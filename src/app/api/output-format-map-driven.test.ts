@@ -127,8 +127,25 @@ const STUB_SOURCE: Record<string, string> = {
     export async function emitPublicationPair() { return { publishesNodeId: 'p', locatedAtNodeId: 'l' }; }`,
 };
 
+// OF3-FX3 criterion 8: FOR ProgressLog.tsx ONLY, `react` is the real module with one change. While
+// `globalThis.__fx3ShowAll` is set, a state that starts `false` starts `true`, so a completed run's steps render as a
+// reader who clicked "Show all steps" sees them: its one such state is `showAll`. The real hook is still called, so the
+// hook order is the component's own (`record-page-layout.test.ts` does the same for SkillSection.tsx).
+const PROGRESS_LOG_URL = pathToFileURL(path.join(SRC, 'components', 'ProgressLog.tsx')).href;
+const SHOW_ALL_REACT_URL = 'file:///of3fx3-show-all/react.mjs';
+const SHOW_ALL_REACT_SOURCE = `
+  import React from ${JSON.stringify(pathToFileURL(nodeModule.createRequire(import.meta.url).resolve('react')).href)};
+  export function useState(initial) {
+    const real = React.useState(initial);
+    return globalThis.__fx3ShowAll === true && initial === false ? [true, real[1]] : real;
+  }
+  export default React;`;
+
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === 'react' && (context as { parentURL?: string }).parentURL === PROGRESS_LOG_URL) {
+      return { url: SHOW_ALL_REACT_URL, format: 'module', shortCircuit: true };
+    }
     if (Object.prototype.hasOwnProperty.call(STUB_SOURCE, specifier)) {
       return { url: `${STUB_PREFIX}${encodeURIComponent(specifier)}.mjs`, format: 'module', shortCircuit: true };
     }
@@ -154,6 +171,7 @@ registerHooks({
     return nextResolve(specifier, context);
   },
   load(loadUrl, context, nextLoad) {
+    if (loadUrl === SHOW_ALL_REACT_URL) return { format: 'module', source: SHOW_ALL_REACT_SOURCE, shortCircuit: true };
     if (loadUrl.startsWith(STUB_PREFIX)) {
       const key = decodeURIComponent(loadUrl.slice(STUB_PREFIX.length).replace(/\.mjs$/, ''));
       return { format: 'module', source: STUB_SOURCE[key], shortCircuit: true };
@@ -1554,11 +1572,17 @@ test('OF3-FX3 criterion 3 (pin): a record with "No map", or with no outcome, dra
   assert.ok(!page.includes('<circle'), 'preset alone with a point');
 });
 
-/** A record's map part with `notShownLine` taken out: the base's part less the one member this phase removes. */
+/**
+ * A record's map part with `notShownLine` taken out, the one member this phase removes, and with O1's line (criterion 8,
+ * `outcome.sourceLine`, the one member it adds) set aside: what is left is compared with the base's part.
+ */
 function lessNotShown(part: unknown): unknown {
   if (part === null || typeof part !== 'object') return part;
   const { notShownLine: _removed, ...rest } = part as Record<string, unknown>; // eslint-disable-line @typescript-eslint/no-unused-vars
-  return rest;
+  const outcome = rest.outcome as Record<string, unknown> | undefined;
+  if (outcome === undefined || !('sourceLine' in outcome)) return rest;
+  const { sourceLine: _added, ...outcomeRest } = outcome; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return { ...rest, outcome: outcomeRest };
 }
 /**
  * Each map drive's stored record, digested. First measured at `5a9fe0d` by this test's first run; re-measured at `32a541a`
@@ -1632,4 +1656,123 @@ test('OF3-FX3 criterion 4 (red): the record\'s map part, which the client receiv
   console.log(`# OF3-FX3 record map part digests, less notShownLine: ${JSON.stringify(measured)}`);
   assert.deepEqual(carrying, [], 'these records\' map parts are absent or carry notShownLine');
   assert.deepEqual(measured, FX3_RECORD_PART_AT_BASE_LESS_NOT_SHOWN);
+});
+
+// --- OF3-FX3 criterion 8 (O1; the owner's OA-1337, D1 = A; addendum 2): the map part names the step its rows came from -
+//
+// Both surfaces' map parts name the step that holds the last accepted choice's call, as each surface's own steps list
+// numbers it: the record page's "Step {n}", and the live answer's card {n} after "Show all steps" (no "Step" label on
+// the live cards in this phase, D2 = A; no link, D3 = A). {n} and the row count are read from each surface's rendered
+// HTML, never from the builder; the sentence comes from its one export in map-words.ts.
+//
+// WHAT MAKES IT ABLE TO FAIL. The mapped call is found on each surface by its dataset and its row count, which the
+// fixtures fix independently of the map: in the staging shape the sample (1 row), the reported query (287) and the
+// aggregate (2) share one heading on each surface, so a step number off by one names a call with another count; in the
+// failed-call drive the failed call is a step of its own before the mapped one. At the base no part carries the line.
+
+const mapWords = (await importOrNull('lib/output-format/map-words.ts'))!;
+/** The live view as a reader sees it after "Show all steps" (ProgressLog's `showAll` starts true; the hook above). */
+function renderShowAll(model: unknown): string {
+  const g = globalThis as unknown as { __fx3ShowAll?: boolean };
+  g.__fx3ShowAll = true;
+  try {
+    return renderView(model);
+  } finally {
+    g.__fx3ShowAll = false;
+  }
+}
+/** Markup to the text a reader reads: tags out, React's text separators out, whitespace folded. */
+const readerText = (html: string): string => html.replace(/<!-- -->/g, '').replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, '\'').replace(/\s+/g, ' ').trim();
+/** The live view's cards after "Show all steps": each card's number (its 20-px circle, ToolCallCard.tsx) and its header's text. */
+function liveCards(html: string): Array<{ n: number; text: string }> {
+  return [...html.matchAll(/<button[^>]*><span style="width:20px;height:20px;border-radius:50%[^"]*">(\d+)<\/span>/g)]
+    .map((m) => ({ n: Number(m[1]), text: readerText(html.slice(m.index, html.indexOf('</button>', m.index))) }));
+}
+/** The record page's steps: each one's "Step {n}" and its text. */
+function recordSteps(html: string): Array<{ n: number; text: string }> {
+  const out: Array<{ n: number; text: string }> = [];
+  for (let at = html.indexOf('<div data-part="step"'); at >= 0; at = html.indexOf('<div data-part="step"', at + 1)) {
+    const element = elementAt(html.slice(at), '<div data-part="step"', 'div');
+    const n = /Step (\d+)<\/span>/.exec(element)?.[1];
+    if (n !== undefined) out.push({ n: Number(n), text: readerText(element) });
+  }
+  return out;
+}
+const rowsOf = (dataset: string): number => {
+  const rows = DATASETS[dataset];
+  assert.ok(Array.isArray(rows), `premise: the fixture ${dataset} has rows`);
+  return rows.length;
+};
+/**
+ * The five drives (addendum 2): the mapped call by its dataset (as each surface's step text names it) and the rows the
+ * fixture returns for it, and what the last accepted choice drew.
+ */
+const O1_DRIVES: Array<[Drive, { dataset: string; rows: number; kind: 'drawn' | 'none' }]> = [
+  [MAP_STAGING_SHAPE, { dataset: '311 Service Requests', rows: REPORTED_ROWS.length, kind: 'drawn' }],
+  [MAP_CORRECTED, { dataset: '311 Service Requests', rows: REPORTED_ROWS.length, kind: 'drawn' }],
+  [MAP_DRAWN_THEN_NO_COLUMN, { dataset: 'nolc-0001', rows: rowsOf('nolc-0001'), kind: 'none' }],
+  [MAP_NO_COLUMN_THEN_DRAWN, { dataset: 'one1-0001', rows: rowsOf('one1-0001'), kind: 'drawn' }],
+  [MAP_ONE_OF_TWO_FAILED, { dataset: 'pts1-0001', rows: POINT_ROWS.length, kind: 'drawn' }],
+];
+/** "{rows} rows", with nothing but a non-digit before it, as both surfaces print a step's count. */
+const countIn = (text: string, rows: string): boolean => new RegExp(`(^|[^0-9,])${rows}(?![0-9a-z])`).test(text);
+
+test('OF3-FX3 criterion 8 (red): both map parts name the step that holds the mapped call, as each surface numbers it, with its row count', async () => {
+  const numbers: Record<string, unknown> = {};
+  for (const [d, { dataset, rows, kind }] of O1_DRIVES) {
+    const live = liveModelOf(d);
+    const record = await recordView(d);
+    // 2. The step a reader finds: the one card, and the one record step, that names the mapped call's dataset and count.
+    const rowsText = mapWords.counted(rows, 'row', 'rows') as string;
+    const cards = liveCards(renderShowAll(live)).filter((c) => c.text.includes(dataset) && countIn(c.text, rowsText));
+    // A data step prints "Returned {rows}"; the map step's own line ("This site mapped … of {rows} …") is not a data step.
+    const steps = recordSteps(renderView(record)).filter((s) => s.text.includes(dataset) && countIn(s.text, `Returned ${rowsText}`));
+    assert.equal(cards.length, 1, `${d.name}: premise: one live card names ${dataset} with ${rowsText}: ${JSON.stringify(liveCards(renderShowAll(live)))}`);
+    assert.equal(steps.length, 1, `${d.name}: premise: one record step names ${dataset} with ${rowsText}: ${JSON.stringify(recordSteps(renderView(record)))}`);
+    const n = cards[0].n;
+    numbers[d.name] = { live: n, record: steps[0].n };
+    assert.equal(steps[0].n, n, `${d.name}: STOP: the surfaces number the mapped call's step differently (live card ${n}, record Step ${steps[0].n})`);
+    // 3. The count that step prints, in the sentence's format: "{rows} rows" on the card, "Returned {rows} rows" on the step.
+    assert.ok(countIn(cards[0].text, rowsText), `${d.name}: the live card does not print ${rowsText}: ${cards[0].text}`);
+    assert.ok(steps[0].text.includes(`Returned ${rowsText}`), `${d.name}: the record step does not print "Returned ${rowsText}": ${steps[0].text}`);
+    console.log(`# OF3-FX3 criterion 8 step (live card, record step), ${d.name}: ${n}, ${steps[0].n}`);
+    // 1. Both map parts carry the sentence for the last accepted choice, from its export, where it belongs.
+    assert.equal(typeof mapWords.mapSourceStepLine, 'function', 'map-words.ts has no export for O1\'s sentence');
+    const drawn = Number(((await formatOf(d)).counts as Json).drawn);
+    const sentence = mapWords.mapSourceStepLine(kind, n, rows, drawn) as string;
+    for (const [surface, html] of [['live', renderView(live)], ['record', renderView(record)]] as const) {
+      const part = elementAt(html, '<div data-part="map"', 'div');
+      assert.equal(occurrences(part, `>${sentence}<`), 1, `${d.name}: the ${surface} map part does not carry "${sentence}"`);
+      const after = kind === 'drawn' ? part.indexOf('data-part="map-count-line"') : part.indexOf('data-part="map-none"');
+      const before = kind === 'drawn' ? part.indexOf('data-part="map-table"') : part.length;
+      const at = part.indexOf(`>${sentence}<`);
+      assert.ok(after >= 0 && after < at && at < before, `${d.name}: the ${surface} sentence is not under the ${kind === 'drawn' ? 'count line' : '"No map" sentence'}`);
+    }
+    // 4. One drawn row takes the singular form.
+    if (kind === 'drawn' && drawn === 1) assert.ok(sentence.startsWith(`The mapped row comes from step ${n}, `), `${d.name}: ${sentence}`);
+  }
+  console.log(`# OF3-FX3 criterion 8 step numbers (live card, record step): ${JSON.stringify(numbers)}`);
+});
+
+test('OF3-FX3 criterion 8 (red): criterion 2\'s equality holds with the sentence included, on the five drives and the two of criterion 2', async () => {
+  for (const d of [...O1_DRIVES.map(([drive]) => drive), ...FX3_DRAWN.map(([drive]) => drive)]) {
+    const live = elementAt(renderView(liveModelOf(d)), '<div data-part="map"', 'div');
+    const page = elementAt(renderView(await recordView(d)), '<div data-part="map"', 'div');
+    assert.equal(occurrences(live, 'data-part="map-source-line"'), 1, `${d.name}: the live part names no step`);
+    const pageLess = page.replace(FORMAT_LINE_ELEMENT, '');
+    const liveLess = live.replace(DOWNLOAD_ELEMENT, '');
+    assert.ok(pageLess === liveLess, `${d.name}: the parts differ: ${firstDifference(pageLess, liveLess)}`);
+  }
+});
+
+test('OF3-FX3 criterion 8 (pin): no part names a step for "No map" with no accepted choice (no-result-named, result-failed)', async () => {
+  const unnamed = NO_MAP.filter(([, reason]) => reason === 'no-result-named' || reason === 'result-failed');
+  assert.equal(unnamed.length, 4, 'premise: the four drives with no accepted choice (three no-result-named, one result-failed)');
+  for (const [d] of unnamed) {
+    for (const [surface, html] of [['live', renderView(liveModelOf(d))], ['record', renderView(await recordView(d))]] as const) {
+      const part = elementAt(html, '<div data-part="map"', 'div');
+      assert.ok(part.includes('>No map: '), `${d.name}: premise: the ${surface} part states "No map"`);
+      assert.ok(!part.includes('data-part="map-source-line"') && !/ from step \d/.test(part), `${d.name}: the ${surface} part names a step`);
+    }
+  }
 });
