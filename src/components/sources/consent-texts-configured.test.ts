@@ -153,23 +153,22 @@ test('D3 (UX-2 P4b D6 B): unset, the card lists no endpoint row, and the privacy
 // --- D4, and correction 5 -----------------------------------------------------------------------
 
 // The owner's card ruling (#729 comment 6727853028, D4 = A) moves the full-statement pointer below the buttons, after
-// the change line and above the analytics line; it stood above the buttons before.
-test('D4: the analytics line and the cookie sentence render below Allow and Don\'t allow (UX-2 P4b, item 8); the full-statement pointer sits below the buttons, above the analytics line; the buttons are alike', async () => {
+// the change line and above the analytics line; it stood above the buttons before. S4 W2c (NB-2 C, hub #335 comment
+// 7226362407) removes the analytics line (S65): the pointer sits above the cookie sentence.
+test('D4, as NB-2 C moves it: the cookie sentence renders below Allow and Don\'t allow (UX-2 P4b, item 8); the full-statement pointer sits below the buttons, above the cookie sentence; the buttons are alike', async () => {
   await under({ NEXT_PUBLIC_ANALYTICS_SERVICE: 'plausible', NEXT_PUBLIC_ANALYTICS_ID: 'pa-fixture', DATABASE_URL: 'fixture' }, async () => {
     const shown = await card();
     const markup = shown.text();
     const buttons = markup.indexOf("Don't allow");
     assert.ok(buttons > 0, 'the card has no Don\'t allow');
     assert.ok(markup.indexOf('Allow') < buttons, 'premise: Allow comes first');
-    const analytics = need('CARD_ANALYTICS');
     const cookie = need('CARD_COOKIE_WITH_ACCOUNTS');
-    assert.ok(markup.indexOf(analytics) > buttons, 'the analytics line is not below the buttons');
     assert.ok(markup.indexOf(cookie) > buttons, 'the cookie sentence is not below the buttons');
     const full = 'The privacy page has the full statement.';
     // The buttons are read as the pair's text, since the effect sentence below them opens "Allow".
     const pair = markup.indexOf("Allow Don't allow");
     assert.ok(pair >= 0, 'premise: the buttons read as the pair');
-    assert.ok(markup.indexOf(full) > pair && markup.indexOf(full) < markup.indexOf(analytics), 'the full-statement pointer is not below the buttons and above the analytics line');
+    assert.ok(markup.indexOf(full) > pair && markup.indexOf(full) < markup.indexOf(cookie), 'the full-statement pointer is not below the buttons and above the cookie sentence');
     const [allow] = shown.buttons('Allow');
     const [dontAllow] = shown.buttons("Don't allow");
     assert.deepEqual(allow.props.style, dontAllow.props.style, 'Allow and Don\'t allow differ in size or style');
@@ -178,11 +177,14 @@ test('D4: the analytics line and the cookie sentence render below Allow and Don\
   });
 });
 
-test('correction 5: the analytics line renders only with analytics configured', async () => {
-  const analytics = need('CARD_ANALYTICS');
+// S4 W2c (NB-2 C): the card drops its analytics line (S65), so it renders with analytics configured or not.
+const S65 = 'An analytics service counts page visits. The privacy page names it and says how to object.';
+test('correction 5, as NB-2 C moves it: the card renders no analytics line, with analytics configured or not', async () => {
+  const analytics = S65;
   await under({ NEXT_PUBLIC_ANALYTICS_SERVICE: 'plausible', NEXT_PUBLIC_ANALYTICS_ID: 'pa-fixture' }, async () => {
     const shown = await card();
-    assert.ok(shown.text().includes(analytics), 'with analytics configured, the card does not say so');
+    assert.ok(shown.text().includes('The privacy page has the full statement.'), 'premise: the card rendered');
+    assert.ok(!shown.text().includes(analytics), 'with analytics configured, the card still renders the analytics line (S65)');
     shown.unmount();
   });
   await under({}, async () => {

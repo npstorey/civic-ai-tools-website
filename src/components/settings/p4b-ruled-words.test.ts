@@ -59,12 +59,14 @@ const DONT_ALLOW = "Don't allow"; // 8
 const ALLOW_ALL = 'Enable all data sources'; // 9's place, moved by S4 W2b: S96
 // The card's own words since the owner's ruling (#729 comment 6727853028: D1 = A, D2 = A with the owner's
 // note): the heading is a question, the lead (item 34) is gone, and the effect is D2's, without item 11's words.
-const CARD_HEADING = 'Allow this site to send your question to a model service?'; // D1 = A
-const CARD_EFFECT = 'Allow sends your question to the model service. It sends the searches the model writes to data sources that are On or that you allow when asked.'; // D2 = A, the owner's note
+// Moved by W3 = A (S4 W2c, npstorey/civic-ai-tools#335; 7174277380 item 4): the heading moves with S85, drafted for the
+// words check; the effect is S85 (C7-S = C).
+const CARD_HEADING = 'Allow this site to send your question to an AI provider?'; // D1 = A's place
+const CARD_EFFECT = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.'; // S85
 // The privacy page keeps item 37's words (items 38/49), apart from the card since that ruling.
 const EFFECT = 'Allow: your question is sent to the model service. A data source is used only if it is On, or if it is set to Ask first and you allow it when asked. Don\'t allow: nothing is sent. You are asked again when you send a question.'; // 37/48, without the Allow-all half
 const ITEM_11 = "Don't allow: nothing is sent. You are asked again when you send a question."; // 11
-const ASK1_LINE = 'You can change or withdraw this in Data source settings.'; // ASK1 = A
+const ASK1_LINE = 'Choose which data sources to enable, or withdraw consent, in Data source settings.'; // ASK1 = A's place; S107 (C7-S = C), moved by S4 W2c
 const DONT_ALLOW_LINE = "You chose Don't allow. Nothing was sent. Edit this question or write a new one, and you will be asked again before it is sent."; // 46
 
 // Part D: the pause.
@@ -81,7 +83,8 @@ const NEXT_QUESTION = 'You can turn it On in Data source settings for your next 
 const ALLOWED_NOT_MOVED = "You chose Enable. The AI's searches for this question are sent to it. It could not be enabled for later questions. You can enable it in Data source settings."; // S113
 const ALLOWED_AFTER_NOT_MOVED = 'You chose Enable, but it could not be enabled. You can enable it in Data source settings.'; // S126[1]
 const FAILED = 'Your answer could not be saved. You can set this source in Data source settings.'; // 40
-const PRIVACY_777 = 'The source is not used for that question. You can turn it On in Data source settings for your next question.'; // 40
+// Item 40's place, moved by S4 W2c (npstorey/civic-ai-tools#335): S121[1]'s last two sentences.
+const PRIVACY_777 = 'The source is not used for that question. You can enable it in Data source settings for your next question.'; // S121
 // Item 54's place, moved by S4 W2a (npstorey/civic-ai-tools#335; 7227321296 A2): S86 replaces card F's words.
 const ASK_FIRST_WITH_PAUSE = 'Not answered yet: the site asks before it uses this source.'; // S86
 

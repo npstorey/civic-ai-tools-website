@@ -157,18 +157,24 @@ const CARD_T7 = '"Allow" turns on the sources shown as On and sends your questio
 // UX-2 P4b (D6 B, ASK1 = A): the card's effect sentence (item 37 without its Allow-all half) and ASK1's line replace
 // T5 and T7 above the buttons; R9 P3's T1 and T2 stay (item 34).
 const CARD_EFFECT_P4B = "Allow: your question is sent to the model service. A data source is used only if it is On, or if it is set to Ask first and you allow it when asked. Don't allow: nothing is sent. You are asked again when you send a question.";
-const CARD_ASK1 = 'You can change or withdraw this in Data source settings.';
+// Moved by S4 W2c (npstorey/civic-ai-tools#335): ASK1's line is S107 (C7-S = C) on every site.
+const CARD_ASK1 = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';
 // The owner's card ruling (#729 comment 6727853028: D1 = A, D2 = A with the owner's note): the heading is a
 // question and stands alone above the buttons; the effect is re-worded and moves below them with ASK1's line. T1, T2
 // and the earlier effect sentence leave the card (the privacy page keeps T2 and, as T7, the earlier effect).
-const CARD_HEADING_RULED = 'Allow this site to send your question to a model service?';
-const CARD_EFFECT_RULED = 'Allow sends your question to the model service. It sends the searches the model writes to data sources that are On or that you allow when asked.';
+// Moved by W3 = A (S4 W2c): the heading with S85 (drafted, 7174277380 item 4), and the effect to S85.
+const CARD_HEADING_RULED = 'Allow this site to send your question to an AI provider?';
+const CARD_EFFECT_RULED = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.';
 /** R6's replaced wording that R9 P3's ruling puts back on the card, and only there: "at any time" (T5). */
 const RULED_BACK_ON_THE_CARD = ['at any time'];
 // UX-2 P4b, item 41 (X2b): the privacy page's sentence on where to set each source.
 const T3_TEXT1 = 'You can set each data source to On, Ask first or Off in Data source settings at any time.';
+// Moved by S4 W2c (npstorey/civic-ai-tools#335; C5 = A, criterion B5): the section's first sentences are S31[1] to
+// S33[1]; its last is kept.
 const T4_EACH = [
-  "Each source's row gives who publishes its connector, where it runs, who holds its logs and what they say they keep, and how current its data is.",
+  'Sources that share a server are listed as a group. A server is the connector this site reaches a source through. A group is the source the server belongs to, and the other sources reached through it. A source that shares no server is listed by itself.',
+  "Each group's line gives how many sources it has, where it runs, who holds its logs and what they say they keep.",
+  "Each source's own line gives what the source is, who publishes its server, and how current its data is. In a group, it is in the list under the group's line.",
   "Where we read the holder's own page, the logs line gives that page and the date we read it.",
 ];
 const T4_KEEP = [

@@ -116,9 +116,11 @@ async function card(): Promise<Surface> {
 // heading alone; below them the effect, ASK1's line with the link to Data source settings, T6, the analytics line and
 // the cookie sentence. The ruling removed T1, T2 and the earlier effect sentence from the card; T3, T4, the local-only
 // offer, T5, T8, T10 and T11 had left it with the recipients' disclosure. The privacy page is the card's full layer.
-const HEADING = 'Allow this site to send your question to a model service?';
-const EFFECT = 'Allow sends your question to the model service. It sends the searches the model writes to data sources that are On or that you allow when asked.';
-const ASK1 = 'You can change or withdraw this in Data source settings.';
+// Moved by W3 = A (S4 W2c, npstorey/civic-ai-tools#335): the heading with S85 (drafted, 7174277380 item 4), the effect
+// to S85, and ASK1's line to S107 (C7-S = C).
+const HEADING = 'Allow this site to send your question to an AI provider?';
+const EFFECT = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.';
+const ASK1 = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';
 const T6 = 'The privacy page has the full statement.';
 // S2-B: router 0.8.0 makes NYC City Record a pack over the Socrata server, offered wherever Socrata is, with one
 // recipient (the Socrata server's host) in place of its sandbox and its upstream: six keeps six sources and has 13
@@ -186,7 +188,8 @@ for (const config of ['six', 'three', 'two'] as const) {
     }
   });
 
-  test(`criterion 1 (${config} sources; UX-2 P4b D6 B): no recipient line and no disclosure; below the buttons the settings link, then analytics where on, then the cookie sentence`, async () => {
+  // S4 W2c (NB-2 C, hub #335 comment 7226362407): the analytics line leaves the card, analytics configured or not.
+  test(`criterion 1 (${config} sources; UX-2 P4b D6 B, NB-2 C): no recipient line and no disclosure; below the buttons the settings link, then the cookie sentence, and no analytics line`, async () => {
     const { surface, elements, below } = await show(config);
     try {
       assert.equal(elements.filter((el) => el.type === 'details' || el.type === 'summary').length, 0, 'the card still carries a disclosure');
@@ -196,10 +199,7 @@ for (const config of ['six', 'three', 'two'] as const) {
       const link = below.indexOf(SETTINGS_LINK);
       const cookie = below.indexOf(COOKIE_NO_DB);
       assert.ok(link > 0 && cookie > link, `the cookie sentence is not below the settings link: ${below}`);
-      if (config === 'six') {
-        const analytics = below.indexOf(ANALYTICS);
-        assert.ok(analytics > link && analytics < cookie, 'the analytics line is not between the settings link and the cookie sentence');
-      }
+      if (config === 'six') assert.ok(!below.includes(ANALYTICS), 'the card still renders the analytics line');
     } finally {
       surface.unmount();
     }

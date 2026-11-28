@@ -15,14 +15,28 @@
 // REMOVED: the heading "Before your first question", the two-sentence lead
 // (T1, T2), the earlier effect sentence and the separate settings line.
 //
-// WHAT IS DRIVEN. The real card on the surface harness, with the real flows
-// and consent routes behind it, on an instance with analytics configured (so
-// its line renders). The loading line is read with the flows route held, so
-// the statement has not arrived.
+// B6 (pin), AS S4 W2c MOVES IT (npstorey/civic-ai-tools#335; the second
+// sitting's C7 C and NB-2 C, hub #335 comment 7226362407). The card's
+// sentences are byte-equal on a site that can ask, but for these, by name, and
+// nothing else:
+//   - CARD_HEADING, moved by W3 = A with S85 (7174277380 item 4; drafted, for
+//     the words check);
+//   - the effect sentence, S85;
+//   - the change line, S107 (C7-S = C), between S139 and the privacy link;
+//   - S138[2] and S139[2], added after S85 (C7 C);
+//   - the analytics line, S65, dropped (NB-2 C).
+//
+// WHAT IS DRIVEN. The real card on the surface harness, with the real flows,
+// consent and decision routes behind it, on an instance with analytics
+// configured (so a line that still rendered would show) that can ask at the
+// pause, with production's seven sources. The loading line is read with the
+// flows route held, so the statement has not arrived.
 //
 // WHAT MAKES IT ABLE TO FAIL. At the base the card opens with "Before your
 // first question" and the lead, puts the effect and the privacy link above the
-// buttons, and has a separate settings line below them.
+// buttons, and has a separate settings line below them. At S4 W2c's base it
+// reads the old heading, effect and change line, names no source, and renders
+// the analytics line.
 //
 // Run with: npm test
 
@@ -43,15 +57,28 @@ import {
   type HostElement,
   type Surface,
 } from './surface-test-harness.ts';
+import { FAKE_VERCEL_KV_MODULE, FakeDecisionKv } from '../../lib/sources/decision-store-for-tests.ts';
 
 // `next/script` renders nothing outside Next; the analytics module imports it.
-registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS, 'next/script': 'export default function Script() { return null; }' });
+registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS, '@vercel/kv': FAKE_VERCEL_KV_MODULE, 'next/script': 'export default function Script() { return null; }' });
 
 for (const name of [
   'NYC_CHARTER_HOSTING', 'DATA_COMMONS_API_KEY', 'MODEL_API_BASE_URL', 'VERCEL_ENV', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET',
   'OIDC_ISSUER', 'NEXT_PUBLIC_GA_MEASUREMENT_ID', 'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL', 'DATABASE_URL',
+  'BOSTON_OPENCONTEXT_MCP_URL',
 ]) delete process.env[name];
+// Production's seven, on a site that can ask at the pause (in loop, with the decision store).
 process.env.SOCRATA_MCP_URL = 'https://socrata.fixture.example';
+process.env.DATA_COMMONS_MCP_URL = 'https://dc.fixture.example/mcp';
+process.env.NYC_CHARTER_HOSTING = 'sandbox';
+process.env.NYC_CHECKBOOK_HOSTING = 'sandbox';
+process.env.NYS_LEGISLATION_HOSTING = 'sandbox';
+process.env.NYS_LEGISLATION_API_KEY = 'fixture-key';
+process.env.CKAN_MCP_URL = 'https://ckan.fixture.example/mcp';
+process.env.SOURCE_ROUTING = 'in-loop';
+process.env.KV_REST_API_URL = 'https://kv.fixture.example';
+process.env.KV_REST_API_TOKEN = 'fixture-kv';
+(globalThis as unknown as { __w2DecisionKv: FakeDecisionKv }).__w2DecisionKv = new FakeDecisionKv();
 process.env.EXECUTOR_DRIVER = 'none';
 process.env.NEXT_PUBLIC_ANALYTICS_SERVICE = 'plausible';
 process.env.NEXT_PUBLIC_ANALYTICS_ID = 'fixture.example';
@@ -63,21 +90,36 @@ const load = async (rel: string): Promise<Mod> => (await import(pathToFileURL(pa
 const Card = (await load('components/sources/ConsentCard.tsx')).default as ComponentType<Record<string, unknown>>;
 const flowsRoute = await load('app/api/flows/route.ts');
 const consentRoute = await load('app/api/sources/consent/route.ts');
+const decisionRoute = await load('app/api/sources/consent/decision/route.ts');
 const { SETTINGS_HREF } = await load('lib/sources/copy.ts');
 
-// The ruled words, byte for byte (#729 comment 6727853028).
-const HEADING = 'Allow this site to send your question to a model service?';
+// The ruled words, byte for byte (#729 comment 6727853028), as S4 W2c moves them by name (B6's pin).
+// Moved by W3 = A with S85 (7174277380 item 4): drafted by S4 W2c, the pair "the model service" to "the AI provider"
+// applied with the heading's own article, for the words check.
+const HEADING = 'Allow this site to send your question to an AI provider?';
 const LOADING = 'Reading where a question can go…';
-const EFFECT = 'Allow sends your question to the model service. It sends the searches the model writes to data sources that are On or that you allow when asked.';
-const CHANGE = 'You can change or withdraw this in Data source settings.';
+// S85 (C7-S = C; moved by W3 = A).
+const EFFECT = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.';
+// S138[2] and S139[2] (C7 C, on a site that can ask; S139 (a)).
+const S138 = ['Allow also enables these two data sources:', 'Socrata', 'CKAN'];
+const S139 = "This site's directory lists 364 Socrata portals and 1,947 CKAN portals.";
+// S107 (C7-S = C).
+const CHANGE = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';
 const SETTINGS_LINK = 'Data source settings';
 const FULL_STATEMENT = 'The privacy page has the full statement.';
+// S65, dropped by NB-2 C.
 const ANALYTICS = 'An analytics service counts page visits. The privacy page names it and says how to object.';
 const COOKIE = 'We keep your answer for this browser session in a cookie.';
-const RULED = [HEADING, 'Allow', "Don't allow", EFFECT, CHANGE, FULL_STATEMENT, ANALYTICS, COOKIE];
+const RULED = [HEADING, 'Allow', "Don't allow", EFFECT, ...S138, S139, CHANGE, FULL_STATEMENT, COOKIE];
 
-// What the ruling removes from the card.
+// What the rulings remove from the card.
 const REMOVED = [
+  // NB-2 C (S4 W2c): the analytics line.
+  ANALYTICS,
+  // The words S4 W2c moves: the heading, the effect and the change line as UX-2 P4b ruled them.
+  'Allow this site to send your question to a model service?',
+  'Allow sends your question to the model service. It sends the searches the model writes to data sources that are On or that you allow when asked.',
+  'You can change or withdraw this in Data source settings.',
   'Before your first question',
   'To answer, this site sends your question to a model service, and sends the searches the model writes to the data sources that are On.',
   'Your question is not sent beyond this site before you answer.',
@@ -92,6 +134,7 @@ async function card(holdFlows = false): Promise<Surface> {
   sessions.client = { status: 'unauthenticated', data: null };
   installFetch(ORIGIN, {
     '/api/flows': () => (holdFlows ? new Response(JSON.stringify({ error: 'fixture: held' }), { status: 503 }) : flowsRoute.GET()),
+    '/api/sources/consent/decision': (request: Request) => (decisionRoute[request.method] as (r: Request) => Promise<Response>)(request),
     '/api/sources/consent': (request: Request) => (consentRoute[request.method] as (r: Request) => Promise<Response>)(request),
   });
   return mount(h(Card, { onAllow: () => undefined, onNotNow: () => undefined }));
@@ -103,7 +146,7 @@ const sectionOf = (s: Surface): HostElement => {
   return found[0];
 };
 
-test('UX-2 P4b ruled card: its readable text, in order, is the seven ruled items byte for byte', async () => {
+test('UX-2 P4b ruled card, B6 (pin) as S4 W2c moves it: its readable text, in order, is the ruled items byte for byte', async () => {
   const shown = await card();
   assert.equal(textOf(sectionOf(shown)), RULED.join(' '), 'the card does not read as ruled');
   shown.unmount();
