@@ -222,7 +222,9 @@ export function refreshConsent(): Promise<void> {
   inflight = (async () => {
     try {
       const [status, statement, { routing, store }] = await Promise.all([
-        fetch('/api/sources/consent', { method: 'GET', headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)),
+        // Marked (S4 W2c fix round 1): this client's card names what the first Allow enables, so the route serves those
+        // defaults to it; an unmarked read, from a page loaded before, is served every source Ask first.
+        fetch('/api/sources/consent?firstAllow=named', { method: 'GET', headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)),
         fetch('/api/flows', { method: 'GET', headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)),
         readRouting(),
       ]);

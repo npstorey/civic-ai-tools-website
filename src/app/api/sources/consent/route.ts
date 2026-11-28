@@ -44,7 +44,8 @@ import { FIRST_ALLOW_ENABLES } from '@/lib/sources/first-allow';
  *           a row, the current statement's for a cookie in force. `accounts`
  *           says whether this instance keeps consents on accounts (a
  *           database), so a surface says "on your account" only where true. `defaults` are the
- *           states a first consent gives (`defaultStates`, below). For a row, `notices` are the changes since
+ *           states a first consent gives (`defaultStates`, below), which read
+ *           `?firstAllow=named` (S4 W2c fix round 1). For a row, `notices` are the changes since
  *           the statement it holds that ask nothing (D2 = A). Sets no cookie.
  *           `keptFromCookie: true` on the one read that kept a consent given
  *           signed out on the account (below); absent on every other read.
@@ -111,27 +112,40 @@ const accounts = () => Boolean(process.env.DATABASE_URL);
 /**
  * The states a first consent gives (D6; UX-2 P4b, Part E, D8 = A in relay
  * 14's variant). Where this instance can ask the reader at a pause (in-loop
- * routing and the decision store set: the consent gate's own `canAsk`), the
- * sources the site's first Allow enables start On (`FIRST_ALLOW_ENABLES`,
- * Socrata and CKAN by source id; S4 W2c, C7 C) and every other configured
- * source starts Ask first; a source so started On is not set on its own (the
- * card's Allow does not mark it, premise 7). Anywhere else a run could not ask,
+ * routing and the decision store set: the consent gate's own `canAsk`), a
+ * read marked `firstAllow=named` (below) is served the sources the site's
+ * first Allow enables On (`FIRST_ALLOW_ENABLES`, Socrata and CKAN by source
+ * id; S4 W2c, C7 C) and every other configured source Ask first; an unmarked
+ * read is served every configured source Ask first (S4 W2c fix round 1). A
+ * source so started On is not set on its own (the card's Allow does not mark
+ * it, premise 7). Anywhere else a run could not ask, marked or not,
  * so each source starts at its manifest `consentDefault`, Ask first where the
  * manifest names none. The route passes no `ask` to the gate, so it reads the
  * routing mode and the store itself. A reader with stored states is not asked
  * again by a change here: the flows statement does not carry the defaults.
  */
-function defaultStates(configured: readonly string[]): Record<string, SourceState> {
+function defaultStates(configured: readonly string[], named: boolean): Record<string, SourceState> {
   const asks = canAsk({ routing: sourceRoutingMode(), store: decisionStoreFromEnv() !== null });
+  const onAsk = (id: string): SourceState => (named && FIRST_ALLOW_ENABLES.includes(id) ? 'on' : 'ask-first');
   return Object.fromEntries(
-    configured.map((id) => [id, (asks ? (FIRST_ALLOW_ENABLES.includes(id) ? 'on' : 'ask-first') : (flowsManifest().find((e) => e.sourceId === id)?.consentDefault ?? 'ask-first')) as SourceState]),
+    configured.map((id) => [id, (asks ? onAsk(id) : (flowsManifest().find((e) => e.sourceId === id)?.consentDefault ?? 'ask-first')) as SourceState]),
   );
 }
 
-async function current(): Promise<{ statement: FlowsStatement; hash: string; configured: string[]; defaults: Record<string, SourceState> }> {
+/**
+ * The read's marker (S4 W2c fix round 1): `GET /api/sources/consent?firstAllow=named` comes from a client whose card
+ * names what the first Allow enables (S138; `useSourceConsent.ts` sends it). No client before S4 W2 sends a parameter
+ * on this read, so an unmarked read is a page that cannot name the list, and where the site can ask it is served every
+ * source Ask first, the defaults that page's card was written for: its Allow writes them, and turns no source On that
+ * its card did not name. Both answers are `no-store` (`json`, above), so nothing between the browser and this route
+ * keeps either one. Not exported: a route module exports its handlers only.
+ */
+const firstAllowNamed = (request: Request): boolean => new URL(request.url).searchParams.get('firstAllow') === 'named';
+
+async function current(firstAllow = false): Promise<{ statement: FlowsStatement; hash: string; configured: string[]; defaults: Record<string, SourceState> }> {
   const statement = await buildFlowsStatement();
   const configured = statement.sources.map((s) => s.sourceId);
-  return { statement, hash: statementHash(statement), configured, defaults: defaultStates(configured) };
+  return { statement, hash: statementHash(statement), configured, defaults: defaultStates(configured, firstAllow) };
 }
 
 async function sessionOf(): Promise<Session | null> {
@@ -140,7 +154,7 @@ async function sessionOf(): Promise<Session | null> {
 
 export async function GET(request: Request): Promise<Response> {
   const session = await sessionOf();
-  const { statement, hash, defaults, configured } = await current();
+  const { statement, hash, defaults, configured } = await current(firstAllowNamed(request));
   const dbId = session?.user?.dbId;
   if (dbId) {
     let row = await readConsentRow(dbId);

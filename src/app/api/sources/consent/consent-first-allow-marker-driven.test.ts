@@ -149,7 +149,6 @@ const load = async (rel: string): Promise<Mod> => (await import(pathToFileURL(pa
 const consentRoute = await load('app/api/sources/consent/route.ts');
 const flowsRoute = await load('app/api/flows/route.ts');
 const decisionRoute = await load('app/api/sources/consent/decision/route.ts');
-const flows = await load('lib/flows/statement.ts');
 const { CIVIC_MANIFEST } = (await import('@typedstandards/civic-typed-router')) as unknown as { CIVIC_MANIFEST: Array<{ sourceId: string; consentDefault?: string }> };
 
 const ORIGIN = 'https://site.fixture.example';
