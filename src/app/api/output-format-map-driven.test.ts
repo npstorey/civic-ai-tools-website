@@ -835,14 +835,14 @@ for (const d of [AUTO_ALL, AUTO_IN_LOOP]) {
   });
 }
 
-test('criterion 6 (red): under "Map", every request\'s composed prompt asks for the located rows and offers present_result', () => {
+test('criterion 6 (red): under "Map", every request\'s composed prompt asks for the rows with their location columns and offers present_result', () => {
   assert.ok(presentModule, 'the present step module does not exist');
   const guidance = String(presentModule!.MAP_FORMAT_GUIDANCE);
   for (const d of [MAP_POINTS, MAP_IN_LOOP]) {
     for (const request of d.modelRequests.filter((r) => Array.isArray(r.tools))) {
       const prompt = systemPromptOf(request);
       assert.ok(prompt.endsWith(guidance), `${d.name}: a request's prompt does not end with the map guidance`);
-      assert.ok(/located rows|location/.test(guidance), 'premise: the guidance asks for located rows');
+      assert.ok(/each with its location columns/.test(guidance), 'premise: the guidance asks for the rows with their location columns');
       assert.equal(toolNamesOf(request).filter((n) => n === 'present_result').length, 1, `${d.name}: ${toolNamesOf(request).join(', ')}`);
     }
   }
