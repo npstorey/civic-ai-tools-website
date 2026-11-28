@@ -1560,29 +1560,34 @@ function lessNotShown(part: unknown): unknown {
   const { notShownLine: _removed, ...rest } = part as Record<string, unknown>; // eslint-disable-line @typescript-eslint/no-unused-vars
   return rest;
 }
-/** Measured at `5a9fe0d` (the base) by this test's first run: each map drive's stored record, digested. */
+/**
+ * Each map drive's stored record, digested. First measured at `5a9fe0d` by this test's first run; re-measured at `32a541a`
+ * (phase A's merge, #832), where every entry moved because phase A's guidance changed the prompt hashes every map
+ * record carries. Measured there with this phase's three source files at their `32a541a` versions, and equal on all
+ * 21 drives to the measure with this phase's source: this phase moves no record byte.
+ */
 const FX3_RECORD_AT_BASE: Record<string, string> = {
-  'map: points': '8cc67f925798e1e83b20806eca1132dff9f79da3f98b2b5d2b194de034f8caef',
-  'map: over the cap': '89cf5d7fd659ba733aa45a861f8a72be777ae69165049086d7ba6ea142f9b715',
-  'map: in loop': '190574aa2c3a7f44d0c2e9e95b3d465b6287aed99ce2d712f8373bb05ad27ff0',
-  'map: a result that names no call': '9ccc810f949351a88dafac94842ddc9679c4eeb24d471aa4b20bfc0ea587234f',
-  'map: a label the result lacks': '717c17c8b5f08e10f2c2ab20f55ed315ac1bb12a6b583e37deac8c24a1c725b2',
-  'map: the step never called': 'cfc1cc505fef0b2dab3f80c30c8082b8cd222d028acf38c77f0fd306862febdf',
-  'map: no location column': 'bee82be7e8bac3e4cb9ee940682da5cf816f55876168feef2c8fb9e2a92849c1',
-  'map: none of 2 rows located': 'd0ba740628807016823c571846a93914d39d17611079df735094035f819ce08c',
-  'map: the one row not located': '933c76d57635a82c143d4fdb86933497a2069140b0a8207ad8aecc74ce3c5eda',
-  'map: no rows': '17b15c7c650413cf1940b9c1cf6740e1bbe819951bc2e6960c7f25b5da5b3651',
-  'map: the named call failed': 'b6750be99df048823134d1212b436a3871296e2e90909b3342be39b0d234daaa',
-  "map: the site's own plain map": '6ee228828ccf15a14075b3ff476ce22e8d14c30bda67cd4ac6e7425db1b7d3d8',
-  'map: accepted, then refused': '766d5dd236e26da9986f8d97aec2035bad4f57ae6b4b92d0c070635ca0ca09af',
-  'map: refused twice, the last for a failed call': '0e538a7196471dc0d82fc92720d404f3b1eb10ff92a359bbd2a7190ce21023db',
-  'map: one of two requests failed, then the step': 'c98ec723f28c9f81a312e401344f0271f9635012e328858a506c326cf795afa6',
-  'map: the only request failed, then the step': '32c46444bee223bbd3a458eac4df4a987eff2811df151681569c6cecac91386b',
-  "map: the staging run's shape": 'd6a32322e96d2c1ba45e2d729537e11be159ccc5ea2fa840a9ca47acef777dd8',
-  'map: the staging shape, the load named first': 'e9b1e560a08441986f4b51d6bab4ea8136f8b09f802fc30cb061c15ecc525f87',
-  'map: the sample chosen, then corrected': '6bfeb9145db888d358be6723b3ef66527f6b54d597c86f3dd4e24dd19abadd66',
-  'map: no location column, then one located row': '8395be681e435460d7b98dc015201225654a92e38896e74bad587a0735564af3',
-  'map: one located row, then no location column': 'c879aa23d2a8b057c2ff6a22c2f8d7e7592b0693837f683e14aefa897976c726',
+  'map: points': 'c89e7c18a159fa320bf98cb9f88c6a0f5f7c20076796b2a11b2a9e9462b9dbcf',
+  'map: over the cap': '1fca2320c6974ee201bb27557ad58b81e9c908d2609e0cf94e1d9aafe45f5a1f',
+  'map: in loop': '414023a40f88581286d86d1b5d4b8fe1e50fade4dffa4b472a76858bee34d216',
+  'map: a result that names no call': 'cd35e42eaf25b7940e95d83af3cf588ce11e7c19db0102bb9a1399390a225be0',
+  'map: a label the result lacks': 'c656c672fcd1911d95b1a7156d385045161043886b83e1165e7e0974ed4600f4',
+  'map: the step never called': 'e37eb875482911bb56a9bea45ae21d3d9304dd798f42a0cb922d825e78c1b82d',
+  'map: no location column': '7e61a1c4658dfc666cfaca427d182ce5b48b62b77c410e340d988a395770f8e4',
+  'map: none of 2 rows located': '22bf464520fd5bc151fcae135072df0ac8fa609217e14252194482fe5305fe8b',
+  'map: the one row not located': '0c7a870906771f881d451f239a3f730152e5f8fcadbb3a243a13d6ca22189c3d',
+  'map: no rows': 'ab9db90e76247d90cfccadf94e1e53380f03d54e34b0e2100e7df7ac92996486',
+  'map: the named call failed': '2431019a0acb18d842514773ae6a102a39d0d476bda868fd4cff30e91c289145',
+  "map: the site's own plain map": 'e3c4da9779c441417b58d2a9e67661006846f126c6ebd3d26875f66f21aeadd9',
+  'map: accepted, then refused': '32777b85b0a291b62d5e3036b39327ed2b16228bc1ad5319d09a566a70a28e88',
+  'map: refused twice, the last for a failed call': '45a72b2a876b1d1561fda4e2f0c66c36cc3936ff1a751de35adb25882fea00e5',
+  'map: one of two requests failed, then the step': '2b6a47c617b4e1745b353a545475d0d5472a2a133cdb3468c8a7d15bd34b4c3d',
+  'map: the only request failed, then the step': '97207edff471c9b0d930ef4f5bd4295d91eabfe5cb731029435fc1d6ec51379b',
+  "map: the staging run's shape": 'cd95332fc9dcbdf302fcc703b3a4629479e101896069208814c2fa949b23ea17',
+  'map: the staging shape, the load named first': '3d71eabfa35b43e8164f833de9ed34429f429a4b51eb694c7af7120c2c793c38',
+  'map: the sample chosen, then corrected': '6a7f61bdc8a96757314bcb0152323d9a980096d374c52f90f209b36ed040b6e4',
+  'map: no location column, then one located row': '75d29380add003b45195b9ff7704238364e67c6db29474c46463f13054925e62',
+  'map: one located row, then no location column': 'ab66940bcddeadb6da75568c11deacf2a57adb6b1961b9453e65b4673cd99277',
 };
 /** Measured at `5a9fe0d` by this test's first run: each map drive's record map part, less `notShownLine`, digested. */
 const FX3_RECORD_PART_AT_BASE_LESS_NOT_SHOWN: Record<string, string> = {
