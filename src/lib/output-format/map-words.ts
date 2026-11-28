@@ -5,7 +5,8 @@
  *
  * THE WORDS. As ruled: W3 ("the AI") and W4 ("rows") applied, W5 = A ("mapped" everywhere; "points" only for the map's
  * own limit). The owner's rulings of the three-card set (website #810, 7175769495) are folded: C1 = A (W8's first
- * reason), C2a = A (the record page's added line), C2b = A (the record page's count line is W7 in full), C2c = A (the
+ * reason), C2a = A (the record page's added line, retired by OF3-FX3 when the record page came to draw the map, the
+ * owner's ruling 7245134216), C2b = A (the record page's count line is W7 in full), C2c = A (the
  * number rule below) and C2d = B (the over-cap sentence). The seat ruled the Compare and Sandbox reason lines
  * (7172716367) and the summary clause with no dataset (7175461805).
  *
@@ -141,9 +142,6 @@ export function mapSummaryClause(dataset: string | undefined): string {
 export function recordFormatLine(label: string): string {
   return `Output format: ${label}`;
 }
-
-/** C2a = A: under the format line on the record page. */
-export const RECORD_MAP_NOT_SHOWN = 'This page lists the mapped rows. It does not show the map.';
 
 // --- The menu's reason lines (C3 = A, K3 = A; the seat's 7172716367) --------------------------------------------------
 

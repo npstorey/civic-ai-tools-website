@@ -1212,11 +1212,17 @@ const PIN_RUNS = [
   ...MAP_RUNS, MAP_PLAIN, MAP_ACCEPTED_THEN_REFUSED, MAP_REFUSED_TWICE, MAP_ONE_OF_TWO_FAILED, MAP_ONLY_REQUEST_FAILED,
   MAP_NO_COLUMN_THEN_DRAWN, MAP_DRAWN_THEN_NO_COLUMN,
 ];
-/** Measured at `04c99df` by this file (the first run of this test, before any fix). */
+/**
+ * Measured at `04c99df` by this file (the first run of this test, before any fix). OF3-FX3 (website #810) moved the seven
+ * entries whose record has a drawn outcome: "points", "over the cap", "in loop", "the site's own plain map", "accepted,
+ * then refused", "one of two requests failed, then the step" and "no location column, then one located row". Their
+ * record part no longer carries `notShownLine`, because the record page draws the map (7245134216); those seven are
+ * measured at the fix by this file, and the others are unchanged.
+ */
 const READER_FACING_AT_BASE: Record<string, string> = {
-  'map: points': '718b64163460a7a940d80df5afca399b9096a368bff53ca99a72529ac0f74a81',
-  'map: over the cap': '98aac4a994b2fed320c871de63adfc14c9006fcae55ddaa2875eda0af6b2c552',
-  'map: in loop': 'b3e003bfe7a1b11f811f3555f8e4e79d74d56b967c4e410c260faa28eb340ddd',
+  'map: points': '8f9ba6eea3aa1bc496d7634dd53176b977d6717bb849efb07c9f361dc46b89d1',
+  'map: over the cap': 'c2f18612a9c882ed604631c1da8a91bd9ace8f3e3a8be1742efe89b9bb1a9890',
+  'map: in loop': '7d784dcd03ab291a3b80ea73c2f68c6bb7b5f75b5e81846d1b7fc1d601e021a6',
   'map: a result that names no call': 'fc1f4a4a47e011be373684efe32f59d23d46a001e35aa63e7fd7d48528ea424e',
   'map: a label the result lacks': '11de5d9be8ab72be64af06115fdbebf0f49fc2d1f6b1a3d5c900593b6ce337f2',
   'map: the step never called': '953135711488b43b9b2a67b3ab971b044e32460522898992fd4e89bfed164594',
@@ -1225,12 +1231,12 @@ const READER_FACING_AT_BASE: Record<string, string> = {
   'map: the one row not located': 'eae48fd86414bc49f2b9c2ec4ae5ee6d3e20a868ec9d7ed06b92323e15587358',
   'map: no rows': 'f925fb4c8a3788ad716f0d5981322f3fa1832b111dc5f8982a5d2ef9d9c9ab58',
   'map: the named call failed': '2cf8d30e92b6e305a73770486bb5376b1729f3d094cb2cea6a4f9273d91e03eb',
-  "map: the site's own plain map": '5a5872a9c68cb22de956d0b297191b9ba52ccc1896385796f7f9e5d90159a489',
-  'map: accepted, then refused': 'd67e9ddee2297844d7ef49f4fb733d9b573a577fe9796e834ebb13d45a188b19',
+  "map: the site's own plain map": '2eb68b1087cf3a6f9e214c7bc8d2950f4efdb64ca171c27cf49a09d68370d87e',
+  'map: accepted, then refused': 'da375a722ccd95b31c8494f1b5c3d51a6fa2969f66de884b7085d6ce67b89d97',
   'map: refused twice, the last for a failed call': 'd01b2f4993236daf9c6bf2bcf0fef8846e7c9650087bb8ed53bff9c98a02aa96',
-  'map: one of two requests failed, then the step': '839c92caeca13b0812aa3fb2c09bbc161430ad7e94f2fcc011781f548ad0ceab',
+  'map: one of two requests failed, then the step': 'e36e24495c48384151589f99e5c0bf0ef8c7fd5b9c7203dbe3adc5fdca271689',
   'map: the only request failed, then the step': '2cf8d30e92b6e305a73770486bb5376b1729f3d094cb2cea6a4f9273d91e03eb',
-  'map: no location column, then one located row': 'c0bc2de3a50fffaded1c2b39430ee3519c96921d756fa0719484055b3fa75ea7',
+  'map: no location column, then one located row': 'a543a0787f7445bfca3256068d0083960e8211d8e4893de28e447480129cdb6c',
   'map: one located row, then no location column': 'a6c50370d432b276df66321c88046e288d19cc142d44ffe962d17395e149d93d',
 };
 

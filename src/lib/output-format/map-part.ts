@@ -8,9 +8,10 @@
  *     uses. The part carries the plot, the count line, the table and "Download map data" (the map data as the record
  *     will keep it), or W8's sentence.
  *   - A record (`mapPartFromRecord`): `extensions["org.civicaitools.output-format"]`. The part carries "Output format:
- *     {name}", the line saying the page draws no map, the count line and the table, or W8's sentence; no plot and no
- *     download (K4 = A; the seat's fold 3). A record with no such key has no part: absence is "not recorded", never
- *     "Auto".
+ *     {name}", then the same outcome as the run's (the plot, the count line and the table), built by the same
+ *     `mapOutcomePart` from the record's own copy of the map (OF3-FX3; the owner's ruling, 7245134216), or W8's
+ *     sentence. No download (K4 = A; the seat's fold 3 and 7245529951). A record with no such key has no part: absence
+ *     is "not recorded", never "Auto".
  *
  * ONLY WHAT IS DRAWN. The part receives each point's id, coordinates and name, the counts' sentences and the dataset's
  * name; the record page passes no other byte of the extension to the client (the map's free-text fields are not read).
@@ -28,7 +29,6 @@ import { UNNAMED_DATA, type MapPresentation, type PlainMapSpec } from './plain-m
 import { PRESENT_STEP_NAME } from './attribute-names.ts';
 import { presentedDatasetName } from '../streaming.ts';
 import {
-  RECORD_MAP_NOT_SHOWN,
   mapAltText,
   mapCaption,
   mapCountLine,
@@ -60,12 +60,10 @@ export type MapOutcomePart =
 
 /** The map part. */
 export interface MapPartModel {
-  /** `run`: plot, table and download; `record`: the format line, the not-shown line and the table, no plot. */
+  /** `run`: the plot, the table and the download; `record`: the format line, the plot and the table, no download (K4 = A). */
   surface: 'run' | 'record';
   /** The record: "Output format: {name}". */
   formatLine?: string;
-  /** The record: "This page lists the mapped rows. It does not show the map." (C2a = A). */
-  notShownLine?: string;
   /** Absent on a record whose run recorded no outcome (the key holds `preset` alone). */
   outcome?: MapOutcomePart;
   /** The run: the map data as the record keeps it, for "Download map data". */
@@ -223,9 +221,9 @@ export function mapPartFromRecord(pkg: { extensions?: Record<string, unknown>; q
   });
   const dataset = presentedDataset(calls);
   try {
+    // OF3-FX3 (7245134216): the page draws this outcome as the run does, so it carries no line saying it does not.
     const outcome = mapOutcomePart(presented, dataset, presentedLabelColumn(calls));
-    // C2a = A: the page lists the mapped rows and draws no map; said only where there are rows to list.
-    return { ...base, ...(outcome.kind === 'drawn' ? { notShownLine: RECORD_MAP_NOT_SHOWN } : {}), outcome, stepLine: mapStepWords(presented, dataset) };
+    return { ...base, outcome, stepLine: mapStepWords(presented, dataset) };
   } catch {
     return base;
   }

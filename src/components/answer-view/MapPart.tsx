@@ -7,8 +7,10 @@
  *   A RUN: the plot, the count line, the table of the mapped rows (in a focusable region, so a keyboard reaches it,
  *   under its caption) and "Download map data"; or W8's sentence. Never an empty plot: a drawn outcome has at least one
  *   point, and any other outcome shows its sentence.
- *   A RECORD: "Output format: {name}", the line saying the page draws no map (C2a = A), the count line and the table;
- *   or W8's sentence. No plot and no download (K4 = A; the seat's fold 3).
+ *   A RECORD: "Output format: {name}", then the same plot, count line and table as the run's, drawn from the record's
+ *   own bytes (OF3-FX3; the owner's ruling, 7245134216, which retires C2a = A's line saying the page draws no map); or
+ *   W8's sentence. No download: "Download map data" stays off the record page (K4 = A; the seat's fold 3 and
+ *   7245529951), where Download Package carries the map.
  *
  * THE PLOT is inline SVG drawn here from the points' coordinates (an equirectangular projection over their extent): no
  * basemap, no tile, no image from any host. Its alternative text is built from the counts (W9).
@@ -105,15 +107,15 @@ export default function MapPart({ map }: { map: MapPartModel }) {
   return (
     <div data-part="map" style={{ margin: '0 0 24px' }}>
       {map.formatLine !== undefined && <p data-part="map-format-line" style={{ ...LINE_STYLE, fontWeight: 600, color: 'var(--text-primary)' }}>{map.formatLine}</p>}
-      {map.notShownLine !== undefined && <p data-part="map-not-shown" style={LINE_STYLE}>{map.notShownLine}</p>}
       {outcome?.kind === 'drawn' && (
         <>
-          {map.surface === 'run' && <Plot points={outcome.points} alt={outcome.alt} />}
-          <p data-part="map-count-line" style={{ ...LINE_STYLE, marginTop: map.surface === 'run' ? '8px' : 0 }}>{outcome.countLine}</p>
+          <Plot points={outcome.points} alt={outcome.alt} />
+          <p data-part="map-count-line" style={{ ...LINE_STYLE, marginTop: '8px' }}>{outcome.countLine}</p>
           <Table points={outcome.points} caption={outcome.caption} />
           {/* Fold 6 (the seat's 7225128356): what "Label" and "Row" hold, under the table. */}
           {outcome.labelLine !== undefined && <p data-part="map-label-line" style={{ ...LINE_STYLE, margin: '8px 0 0', fontSize: '12px' }}>{outcome.labelLine}</p>}
           <p data-part="map-row-line" style={{ ...LINE_STYLE, margin: '4px 0 0', fontSize: '12px' }}>{outcome.rowLine}</p>
+          {/* K4 = A: the download is the run's only; a record's part carries none (`mapPartFromRecord`). */}
           {map.surface === 'run' && download !== undefined && (
             <button
               type="button"
