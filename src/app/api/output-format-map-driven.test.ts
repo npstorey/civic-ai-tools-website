@@ -496,6 +496,8 @@ const MAP_CORRECTED = await drive('map: the sample chosen, then corrected', [...
 const TWO_CHOICE_CALLS: ScriptedCall[] = [loadSocrata, getData('nolc-0001'), getData('one1-0001')];
 const MAP_NO_COLUMN_THEN_DRAWN = await drive('map: no location column, then one located row', [...TWO_CHOICE_CALLS, present(2, 'complaint_type'), present(3, 'complaint_type')], { format: PLAIN_MAP, routing: 'in-loop' });
 const MAP_DRAWN_THEN_NO_COLUMN = await drive('map: one located row, then no location column', [...TWO_CHOICE_CALLS, present(3, 'complaint_type'), present(2, 'complaint_type')], { format: PLAIN_MAP, routing: 'in-loop' });
+// OF3-FX2's drive (website #810): the one refusal no drive above makes, a `label` that is not text.
+const MAP_LABEL_NOT_TEXT = await drive('map: a label that is not text', [getData('pts1-0001'), present(1, 42)], { format: true });
 
 
 // --- Readers --------------------------------------------------------------------------------------------------------
@@ -1320,3 +1322,113 @@ for (const [d, last] of [[MAP_NO_COLUMN_THEN_DRAWN, 'drawn'], [MAP_DRAWN_THEN_NO
     }
   });
 }
+
+// --- OF3-FX2 (website #810): the map guidance says when a map exists ---------------------------------------------------
+//
+// Model-facing words. A scripted model cannot show what the AI does with them: these criteria measure what the model is
+// told, on the prompts and the replies it receives (`modelRequests`), never what it does. The staging re-read with a
+// real model is the test of the behaviour.
+
+/** The guidance's new sentences, verbatim (contract revision 2, section 2). */
+const FX2_NEW = {
+  N1: 'This site draws a map only when you call present_result and its reply, after its call number, begins "Mapped"; otherwise there is no map.',
+  N2: 'A later reply that begins "Nothing was mapped" after its call number replaces an earlier map.',
+  N3: 'The map is drawn from the rows of the call you name; nothing you write is drawn.',
+  N4: 'If the query your answer reports already returns its rows with their location columns, name that query. Do not filter out rows that have no location: this site says how many had none.',
+  N5: 'Write your answer as you would without a map. Do not list coordinates in it, and do not describe the map: this site states what it drew beside your answer.',
+} as const;
+/** D2's clause, and C1's word. */
+const FX2_DROPPED = ['the map shows them', 'the located rows'] as const;
+
+/** The map guidance's section of a composed prompt, from its heading; empty where there is none. */
+function guidanceSectionOf(prompt: string): string {
+  const at = prompt.lastIndexOf('## Output format: Map');
+  return at < 0 ? '' : prompt.slice(at);
+}
+
+test('OF3-FX2 criterion 1 (red): under "Map", every request\'s composed prompt carries the new words, not the dropped ones, and opens with the condition', () => {
+  for (const d of [MAP_POINTS, MAP_IN_LOOP, MAP_STAGING_SHAPE]) {
+    const offered = d.modelRequests.filter((r) => Array.isArray(r.tools));
+    assert.ok(offered.length > 0, `${d.name}: premise`);
+    for (const request of offered) {
+      const prompt = systemPromptOf(request);
+      for (const [n, sentence] of Object.entries(FX2_NEW)) assert.ok(prompt.includes(sentence), `${d.name}: the prompt does not carry ${n}`);
+      for (const dropped of FX2_DROPPED) assert.ok(!prompt.includes(dropped), `${d.name}: the prompt still says "${dropped}"`);
+      const section = guidanceSectionOf(prompt);
+      const condition = section.indexOf(FX2_NEW.N1);
+      const firstBullet = section.indexOf('\n- ');
+      assert.ok(condition >= 0 && firstBullet > condition, `${d.name}: N1 is not before the guidance's first bullet (${condition}, ${firstBullet})`);
+    }
+  }
+});
+
+/**
+ * Each present call's expected reply, by its position in the run (from 1), from the drives' scripts: `drawn` (accepted,
+ * a map drawn), `nothing` (accepted, nothing drawn) or `refused`. The test checks this table against each run's recorded
+ * outcomes, so it cannot silently describe a run it does not match.
+ */
+const FX2_REPLIES: Array<[Drive, Array<[number, 'drawn' | 'nothing' | 'refused']>]> = [
+  [MAP_POINTS, [[3, 'drawn']]],
+  [MAP_CAP, [[2, 'drawn']]],
+  [MAP_IN_LOOP, [[3, 'drawn']]],
+  [MAP_PLAIN, [[3, 'drawn']]],
+  [MAP_ONE_OF_TWO_FAILED, [[3, 'drawn']]],
+  [MAP_STAGING_SHAPE, [[5, 'drawn']]],
+  [MAP_CORRECTED, [[5, 'drawn'], [6, 'drawn']]],
+  [MAP_NO_LOCATION_COLUMNS, [[2, 'nothing']]],
+  [MAP_NO_ROWS, [[2, 'nothing']]],
+  [MAP_NONE_LOCATED_2, [[2, 'nothing']]],
+  [MAP_NONE_LOCATED_1, [[2, 'nothing']]],
+  [MAP_NO_COLUMN_THEN_DRAWN, [[4, 'nothing'], [5, 'drawn']]],
+  [MAP_DRAWN_THEN_NO_COLUMN, [[4, 'drawn'], [5, 'nothing']]],
+  [MAP_NO_SUCH_RESULT, [[2, 'refused']]],
+  [MAP_NO_SUCH_LABEL, [[2, 'refused']]],
+  [MAP_RESULT_FAILED, [[2, 'refused']]],
+  [MAP_ONLY_REQUEST_FAILED, [[2, 'refused']]],
+  [MAP_ACCEPTED_THEN_REFUSED, [[2, 'drawn'], [3, 'refused']]],
+  [MAP_REFUSED_TWICE, [[2, 'refused'], [4, 'refused']]],
+  [MAP_STAGING_REFUSED_FIRST, [[5, 'refused'], [6, 'drawn']]],
+  [MAP_LABEL_NOT_TEXT, [[2, 'refused']]],
+];
+
+test('OF3-FX2 criterion 2 (red): the reply words the guidance quotes are the words the step\'s replies begin with, after the call number', () => {
+  const seen = { drawn: 0, nothing: 0, refusalOpenings: new Set<string>() };
+  for (const [d, expected] of FX2_REPLIES) {
+    // The quoted words, read out of the prompt the model received with these replies.
+    const offered = d.modelRequests.filter((r) => Array.isArray(r.tools));
+    assert.ok(offered.length > 0, `${d.name}: premise`);
+    const section = guidanceSectionOf(systemPromptOf(offered[offered.length - 1]));
+    const mappedWord = /draws a map only when[^"\n]*? begins "([^"]+)"/.exec(section)?.[1];
+    const nothingWord = /A later reply that begins "([^"]+)"/.exec(section)?.[1];
+    assert.ok(mappedWord, `${d.name}: the guidance quotes no reply word for a drawn map`);
+    assert.ok(nothingWord, `${d.name}: the guidance quotes no reply word for a map replaced by nothing`);
+
+    // The table describes this run: every present call, and only those, with its recorded outcome.
+    const calls = toolCallsOf(d);
+    const presents = calls.flatMap((c, i) => (c.name === 'present_result' ? [[i + 1, c.presentOutcome] as const] : []));
+    assert.deepEqual(presents, expected.map(([n, kind]) => [n, kind === 'refused' ? 'refused' : 'accepted']), `${d.name}: premise: the table matches the run`);
+
+    const answers = toolMessagesOf(d);
+    for (const [n, kind] of expected) {
+      const reply = answers[n - 1] ?? '';
+      assert.equal(numberShown(reply), n, `${d.name}: the reply to call ${n} does not begin with its number: ${JSON.stringify(reply.slice(0, 60))}`);
+      const after = reply.replace(/^\[call \d+\]\n/, '');
+      if (kind === 'drawn') {
+        seen.drawn += 1;
+        assert.ok(after.startsWith(mappedWord!), `${d.name}: the drawn reply to call ${n} does not begin "${mappedWord}": ${JSON.stringify(after.slice(0, 80))}`);
+      } else if (kind === 'nothing') {
+        seen.nothing += 1;
+        assert.ok(after.startsWith(nothingWord!), `${d.name}: the nothing-drawn reply to call ${n} does not begin "${nothingWord}": ${JSON.stringify(after.slice(0, 80))}`);
+      } else {
+        seen.refusalOpenings.add(after.split(' ')[0]);
+        assert.ok(!after.startsWith(nothingWord!), `${d.name}: the refusal to call ${n} begins "${nothingWord}", which the guidance says replaces a map: ${JSON.stringify(after.slice(0, 80))}`);
+      }
+    }
+  }
+  // Premise: every reply shape was driven: the accepted shapes with nothing drawn (no location column, no rows, none of
+  // 2 rows located, the one row not located), and every refusal's first word in present-step.ts ("result must be",
+  // "label must be" for a label that is not text and for one the result lacks, "Call {n} … did not return rows").
+  assert.ok(seen.drawn >= 1, 'premise: no drawn reply was driven');
+  assert.ok(seen.nothing >= 4, `premise: ${seen.nothing} nothing-drawn replies were driven`);
+  assert.deepEqual([...seen.refusalOpenings].sort(), ['Call', 'label', 'result'], 'premise: the refusal openings driven');
+});
