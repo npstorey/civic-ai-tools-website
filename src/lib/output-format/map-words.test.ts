@@ -86,9 +86,10 @@ test('W10: the running line, the steps line (singular and plural), and the summa
   assert.equal(W().mapSummaryClause(undefined), 'chose rows for this site to map');
 });
 
-test('W11 (C2a = A): the record page\'s format line and the line saying it draws no map', () => {
+// OF3-FX3 (7245134216): the record page draws the map, so C2a = A's line, which said it did not, is gone.
+test('W11: the record page\'s format line; the line saying it draws no map is gone', () => {
   assert.equal(W().recordFormatLine('Map'), 'Output format: Map');
-  assert.equal(W().RECORD_MAP_NOT_SHOWN, 'This page lists the mapped rows. It does not show the map.');
+  assert.equal(W().RECORD_MAP_NOT_SHOWN, undefined);
 });
 
 test('the menu (C3 = C, the seat\'s 7175128278 and 7172716367): the format\'s line, its cap line, and the two reason lines', () => {

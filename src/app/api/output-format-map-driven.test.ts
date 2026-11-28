@@ -922,7 +922,8 @@ test('OF3b criterion 10 (red): the published record\'s bytes give the record pag
   assert.ok(mapPartModule, 'there is no map-part module');
   const part = mapPartModule!.mapPartFromRecord(await recordOf(MAP_PLAIN));
   assert.equal(part.formatLine, 'Output format: Map');
-  assert.equal(part.notShownLine, 'This page lists the mapped rows. It does not show the map.');
+  // OF3-FX3 (7245134216): the record page draws the map, so it no longer says that it does not.
+  assert.ok(!('notShownLine' in part), 'the record\'s part carries the not-shown line');
   assert.equal(part.outcome.countLine, '3 of 5 rows mapped; 2 had no location.');
   assert.equal(part.outcome.caption, 'The 3 mapped rows from dataset pts1-0001');
   assert.deepEqual(part.outcome.points.map((p: { id: string }) => p.id), ['1', '2', '4']);
@@ -1320,3 +1321,192 @@ for (const [d, last] of [[MAP_NO_COLUMN_THEN_DRAWN, 'drawn'], [MAP_DRAWN_THEN_NO
     }
   });
 }
+
+// --- OF3-FX3 (website #810, phase B): the record page draws the live view's plot ---------------------------------------
+//
+// The owner's ruling (7245134216) and the seat's 7245529951: a map record's page draws the same plot as the live view,
+// from the record's own bytes, and no longer says that it does not show the map. "Download map data" stays off on the
+// record page (K4 = A). The signed record and the package do not change. The live view is the run's state as the page's
+// hook folds it (criterion 6 above); the record page's view is `adaptRecord` over the stored package's bytes.
+//
+// WHAT MAKES IT ABLE TO FAIL. At the base the record page draws no plot and carries the not-shown line, so criteria 1,
+// 2 and 3 fail at their assertions there; criterion 4's record part carries `notShownLine` there.
+
+/** The live view's model once the stream ends, built as criterion 6 above builds it. */
+function liveModelOf(d: Drive) {
+  const state = liveState(d);
+  const panel = state.withMcp as HookState['withMcp'] & { tools_called?: unknown[]; duration_ms?: number; flows?: unknown };
+  assert.ok(panel.isComplete, `${d.name}: premise: the live panel completed`);
+  return adaptRun({
+    content: panel.content, isComplete: true, isActive: false, queryText: QUESTION, toolsCalled: (panel.tools_called ?? []) as never,
+    progressGroups: panel.progressGroups, progressLog: panel.progressLog, duration_ms: panel.duration_ms, model: 'fixture-fast', portal: PORTAL,
+    evidenceTrace: state.evidenceTrace, instance: null, flows: panel.flows as never,
+  });
+}
+/** The element of `tag` that opens at the first `marker`, nesting counted; empty when there is none. */
+function elementAt(html: string, marker: string, tag: string): string {
+  const start = html.indexOf(marker);
+  if (start < 0) return '';
+  const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'g');
+  re.lastIndex = start;
+  let depth = 0;
+  for (let m = re.exec(html); m !== null; m = re.exec(html)) {
+    depth += m[1] === '/' ? -1 : 1;
+    if (depth === 0) return html.slice(start, m.index + m[0].length);
+  }
+  throw new Error(`no closing </${tag}> for ${marker}`);
+}
+const PLOT_OPEN = '<svg data-part="map-plot"';
+const plotOf = (html: string): string => elementAt(html, PLOT_OPEN, 'svg');
+/** Where two strings first differ, for a failure message that does not print a 1,000-row table. */
+function firstDifference(a: string, b: string): string {
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  return `lengths ${a.length} and ${b.length}; first difference at ${i}: ${JSON.stringify(a.slice(Math.max(0, i - 40), i + 80))} against ${JSON.stringify(b.slice(Math.max(0, i - 40), i + 80))}`;
+}
+/** The line the base's record page carried (C2a = A), which this phase removes. */
+const NOT_SHOWN_LINE = 'This page lists the mapped rows. It does not show the map.';
+const FX3_DRAWN: Array<[Drive, number]> = [[MAP_POINTS, 3], [MAP_CAP, 1000]];
+
+test('OF3-FX3 criterion 1 (red): the record page draws the live view\'s plot, byte for byte, one circle per drawn row', async () => {
+  for (const [d, drawn] of FX3_DRAWN) {
+    assert.equal(((await formatOf(d)).counts as Json).drawn, drawn, `${d.name}: premise: counts.drawn`);
+    const live = renderView(liveModelOf(d));
+    const page = renderView(await recordView(d));
+    assert.equal(occurrences(live, PLOT_OPEN), 1, `${d.name}: the live view does not draw one plot`);
+    assert.equal(occurrences(page, PLOT_OPEN), 1, `${d.name}: the record page does not draw one plot`);
+    assert.ok(plotOf(page) === plotOf(live), `${d.name}: the two plots differ: ${firstDifference(plotOf(page), plotOf(live))}`);
+    assert.equal(occurrences(plotOf(live), '<circle'), drawn, `${d.name}: the live plot's circles`);
+    assert.equal(occurrences(plotOf(page), '<circle'), drawn, `${d.name}: the record plot's circles`);
+  }
+});
+
+const FORMAT_LINE_ELEMENT = /<p data-part="map-format-line"[^>]*>[^<]*<\/p>/g;
+const DOWNLOAD_ELEMENT = /<button[^>]*data-part="map-download"[^>]*>[^<]*<\/button>/g;
+
+test('OF3-FX3 criterion 2 (red): apart from the format line and the download, the record page\'s map part is the live view\'s', async () => {
+  for (const [d] of FX3_DRAWN) {
+    const live = elementAt(renderView(liveModelOf(d)), '<div data-part="map"', 'div');
+    const page = elementAt(renderView(await recordView(d)), '<div data-part="map"', 'div');
+    assert.equal(page.match(FORMAT_LINE_ELEMENT)?.length, 1, `${d.name}: premise: the record page's part has one format line`);
+    assert.equal(live.match(DOWNLOAD_ELEMENT)?.length, 1, `${d.name}: premise: the live part has one download`);
+    // R1's pin (7245529951) in rendered bytes: the count line, the row line and the points are among what is compared.
+    for (const part of ['map-count-line', 'map-row-line', 'map-table']) assert.ok(live.includes(`data-part="${part}"`), `${d.name}: premise: the live part has ${part}`);
+    const pageLess = page.replace(FORMAT_LINE_ELEMENT, '');
+    const liveLess = live.replace(DOWNLOAD_ELEMENT, '');
+    assert.ok(pageLess === liveLess, `${d.name}: the parts differ: ${firstDifference(pageLess, liveLess)}`);
+  }
+});
+
+test('OF3-FX3 criterion 3 (red): no record page, record map part or exported word carries the not-shown line', async () => {
+  const words = await importOrNull('lib/output-format/map-words.ts');
+  assert.ok(words, 'premise: the words module loads');
+  assert.ok(!('RECORD_MAP_NOT_SHOWN' in words!), 'map-words.ts still exports RECORD_MAP_NOT_SHOWN');
+  for (const [name, value] of Object.entries(words!)) {
+    assert.ok(!(typeof value === 'string' && value.includes('does not show the map')), `map-words.ts exports the not-shown line as ${name}`);
+  }
+  for (const d of FX_MAP_RUNS) {
+    const part = mapPartModule!.mapPartFromRecord(await recordOf(d));
+    assert.ok(part !== null && !('notShownLine' in part), `${d.name}: the record's map part carries notShownLine`);
+    assert.ok(!renderView(await recordView(d)).includes(NOT_SHOWN_LINE), `${d.name}: the record page carries the not-shown line`);
+  }
+  // Every tracked source file that is not a test: none states the line.
+  const { execFileSync } = await import('node:child_process');
+  const repo = path.resolve(SRC, '..');
+  const tracked = execFileSync('git', ['ls-files', '-z', 'src'], { cwd: repo, encoding: 'utf8' }).split('\0')
+    .filter((f) => f !== '' && !/\.test\.[a-z]+$/.test(f));
+  assert.ok(tracked.some((f) => f.endsWith('map-words.ts')), 'premise: the scan reads map-words.ts');
+  const carrying = tracked.filter((f) => fs.readFileSync(path.join(repo, f), 'utf8').includes('does not show the map'));
+  assert.deepEqual(carrying, [], 'a tracked source file still carries the not-shown line');
+});
+
+test('OF3-FX3 criterion 3 (pin): a record with "No map", or with no outcome, draws no plot, lists no row and shows no point', async () => {
+  for (const [d] of NO_MAP) {
+    const page = renderView(await recordView(d));
+    assert.ok(page.includes('>No map: '), `${d.name}: premise: the record page states "No map"`);
+    for (const part of ['map-plot', 'map-table', 'map-download', 'map-count-line']) assert.ok(!page.includes(`data-part="${part}"`), `${d.name}: "No map" with ${part}`);
+    assert.ok(!page.includes('<circle'), `${d.name}: "No map" with a point`);
+  }
+  // A key with `preset` alone (a run that recorded no outcome): the format line, and nothing else of the map.
+  const pkg = structuredClone(await recordOf(MAP_PLAIN)) as Json & { extensions: Record<string, Json> };
+  pkg.extensions[KEY] = { preset: pkg.extensions[KEY].preset };
+  const page = renderView(adaptStored({ stored: pkg as never, resolution: null, row: { slug: 'of3fx', summary: 'S', contentProfile: 'default', captureMethod: 'chat-flow-stream' }, instance: null, servedStatement: null }));
+  assert.ok(page.includes('>Output format: Map<'), 'premise: the preset-only record states its format');
+  for (const part of ['map-plot', 'map-table', 'map-download', 'map-count-line', 'map-none']) assert.ok(!page.includes(`data-part="${part}"`), `preset alone with ${part}`);
+  assert.ok(!page.includes('<circle'), 'preset alone with a point');
+});
+
+/** A record's map part with `notShownLine` taken out: the base's part less the one member this phase removes. */
+function lessNotShown(part: unknown): unknown {
+  if (part === null || typeof part !== 'object') return part;
+  const { notShownLine: _removed, ...rest } = part as Record<string, unknown>; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return rest;
+}
+/** Measured at `5a9fe0d` (the base) by this test's first run: each map drive's stored record, digested. */
+const FX3_RECORD_AT_BASE: Record<string, string> = {
+  'map: points': '8cc67f925798e1e83b20806eca1132dff9f79da3f98b2b5d2b194de034f8caef',
+  'map: over the cap': '89cf5d7fd659ba733aa45a861f8a72be777ae69165049086d7ba6ea142f9b715',
+  'map: in loop': '190574aa2c3a7f44d0c2e9e95b3d465b6287aed99ce2d712f8373bb05ad27ff0',
+  'map: a result that names no call': '9ccc810f949351a88dafac94842ddc9679c4eeb24d471aa4b20bfc0ea587234f',
+  'map: a label the result lacks': '717c17c8b5f08e10f2c2ab20f55ed315ac1bb12a6b583e37deac8c24a1c725b2',
+  'map: the step never called': 'cfc1cc505fef0b2dab3f80c30c8082b8cd222d028acf38c77f0fd306862febdf',
+  'map: no location column': 'bee82be7e8bac3e4cb9ee940682da5cf816f55876168feef2c8fb9e2a92849c1',
+  'map: none of 2 rows located': 'd0ba740628807016823c571846a93914d39d17611079df735094035f819ce08c',
+  'map: the one row not located': '933c76d57635a82c143d4fdb86933497a2069140b0a8207ad8aecc74ce3c5eda',
+  'map: no rows': '17b15c7c650413cf1940b9c1cf6740e1bbe819951bc2e6960c7f25b5da5b3651',
+  'map: the named call failed': 'b6750be99df048823134d1212b436a3871296e2e90909b3342be39b0d234daaa',
+  "map: the site's own plain map": '6ee228828ccf15a14075b3ff476ce22e8d14c30bda67cd4ac6e7425db1b7d3d8',
+  'map: accepted, then refused': '766d5dd236e26da9986f8d97aec2035bad4f57ae6b4b92d0c070635ca0ca09af',
+  'map: refused twice, the last for a failed call': '0e538a7196471dc0d82fc92720d404f3b1eb10ff92a359bbd2a7190ce21023db',
+  'map: one of two requests failed, then the step': 'c98ec723f28c9f81a312e401344f0271f9635012e328858a506c326cf795afa6',
+  'map: the only request failed, then the step': '32c46444bee223bbd3a458eac4df4a987eff2811df151681569c6cecac91386b',
+  "map: the staging run's shape": 'd6a32322e96d2c1ba45e2d729537e11be159ccc5ea2fa840a9ca47acef777dd8',
+  'map: the staging shape, the load named first': 'e9b1e560a08441986f4b51d6bab4ea8136f8b09f802fc30cb061c15ecc525f87',
+  'map: the sample chosen, then corrected': '6bfeb9145db888d358be6723b3ef66527f6b54d597c86f3dd4e24dd19abadd66',
+  'map: no location column, then one located row': '8395be681e435460d7b98dc015201225654a92e38896e74bad587a0735564af3',
+  'map: one located row, then no location column': 'c879aa23d2a8b057c2ff6a22c2f8d7e7592b0693837f683e14aefa897976c726',
+};
+/** Measured at `5a9fe0d` by this test's first run: each map drive's record map part, less `notShownLine`, digested. */
+const FX3_RECORD_PART_AT_BASE_LESS_NOT_SHOWN: Record<string, string> = {
+  'map: points': '3b35ef6cfb072c59d8306dacf9d0b709073e0e16004ddc8e35c06eac6e6da732',
+  'map: over the cap': '90772f75da22368cf92ed4617adaf72785564f78cc4014ac1445b16fb69e7d9c',
+  'map: in loop': '3b35ef6cfb072c59d8306dacf9d0b709073e0e16004ddc8e35c06eac6e6da732',
+  'map: a result that names no call': '6f4252481da6bf38b9a2e717b7712c747d51e1233317ebeb54d7ea7558f19c36',
+  'map: a label the result lacks': '6f4252481da6bf38b9a2e717b7712c747d51e1233317ebeb54d7ea7558f19c36',
+  'map: the step never called': '6f4252481da6bf38b9a2e717b7712c747d51e1233317ebeb54d7ea7558f19c36',
+  'map: no location column': '54c673f0dca8a58dece71dbd1d4b276ba1dddde2a21ee4ee1aacc356a8c82090',
+  'map: none of 2 rows located': 'f9b72e45d670825adb5f2b821b0c0e556479bf56a701c6e0b772e8337e8b7a77',
+  'map: the one row not located': 'a7526d8dde89571a329dd6232a57781c5a3b4ea32435ffef2b870dbbad7ecf4a',
+  'map: no rows': '7319cafd47f3a334140f91c30a1c07bffa4f4b30a6ac8bd2f195426d8a33fc5a',
+  'map: the named call failed': '336f0bb489c9af7eb753d38304442b6100726777afa313c10587ffcf5627c804',
+  "map: the site's own plain map": 'cf34b48e77c5092575498a3d268a59ea33b15a68e0d3f1b6f5e1a01e8237b3c5',
+  'map: accepted, then refused': '3b35ef6cfb072c59d8306dacf9d0b709073e0e16004ddc8e35c06eac6e6da732',
+  'map: refused twice, the last for a failed call': '336f0bb489c9af7eb753d38304442b6100726777afa313c10587ffcf5627c804',
+  'map: one of two requests failed, then the step': '3b35ef6cfb072c59d8306dacf9d0b709073e0e16004ddc8e35c06eac6e6da732',
+  'map: the only request failed, then the step': '336f0bb489c9af7eb753d38304442b6100726777afa313c10587ffcf5627c804',
+  "map: the staging run's shape": 'db4bdb28b575e63848ac3273e9628f37022e5a184faa62adebbd5bccb42e22e7',
+  'map: the staging shape, the load named first': 'db4bdb28b575e63848ac3273e9628f37022e5a184faa62adebbd5bccb42e22e7',
+  'map: the sample chosen, then corrected': 'db4bdb28b575e63848ac3273e9628f37022e5a184faa62adebbd5bccb42e22e7',
+  'map: no location column, then one located row': '3d45bb3d75cc4dcde3b3bba0b7a2363e8b34778805074ab055629845823e82d0',
+  'map: one located row, then no location column': '5f3b747247315ffb8cf069e970ff4aa095ba4fb28f7705c643418038b619c61d',
+};
+
+test('OF3-FX3 criterion 4 (pin): no record byte changes, for every map drive', async () => {
+  const measured: Record<string, string> = {};
+  for (const d of FX_MAP_RUNS) measured[d.name] = digest(JSON.stringify(await recordOf(d)));
+  console.log(`# OF3-FX3 record digests: ${JSON.stringify(measured)}`);
+  assert.deepEqual(measured, FX3_RECORD_AT_BASE);
+});
+
+test('OF3-FX3 criterion 4 (red): the record\'s map part, which the client receives, is the base\'s less the not-shown line', async () => {
+  const measured: Record<string, string> = {};
+  const carrying: string[] = [];
+  for (const d of FX_MAP_RUNS) {
+    const part = mapPartModule!.mapPartFromRecord(await recordOf(d));
+    measured[d.name] = digest(JSON.stringify(lessNotShown(part)));
+    if (part === null || 'notShownLine' in part) carrying.push(d.name);
+  }
+  console.log(`# OF3-FX3 record map part digests, less notShownLine: ${JSON.stringify(measured)}`);
+  assert.deepEqual(carrying, [], 'these records\' map parts are absent or carry notShownLine');
+  assert.deepEqual(measured, FX3_RECORD_PART_AT_BASE_LESS_NOT_SHOWN);
+});

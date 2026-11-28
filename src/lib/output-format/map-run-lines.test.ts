@@ -152,7 +152,8 @@ test('criterion 8 (red): every no-map outcome is a sentence, never an empty map;
 const KEY = 'org.civicaitools.output-format';
 const recordWith = (ext: unknown, queries: unknown[] = [], trace: unknown = undefined) => ({ extensions: ext === undefined ? {} : { [KEY]: ext }, queries, trace });
 
-test('criterion 10 (red): a record states "Output format: Map", the not-shown line, the count line and the table, from its bytes; no download', () => {
+// OF3-FX3 (7245134216): the record page draws the map, so its part carries no not-shown line.
+test('criterion 10 (red): a record states "Output format: Map", the count line and the table, from its bytes; no not-shown line, no download', () => {
   const queries = [
     { tool: 'socrata__get_data', operationType: 'query', arguments: { dataset_id: 'aaaa-0001' } },
     { tool: 'socrata__get_data', operationType: 'query', arguments: { dataset_id: 'pts1-0001' } },
@@ -168,7 +169,7 @@ test('criterion 10 (red): a record states "Output format: Map", the not-shown li
   const part = M().mapPartFromRecord(recordWith({ preset: { id: 'plain-map', version: '1' }, ...DRAWN }, queries, trace));
   assert.equal(part.surface, 'record');
   assert.equal(part.formatLine, 'Output format: Map');
-  assert.equal(part.notShownLine, 'This page lists the mapped rows. It does not show the map.');
+  assert.ok(!('notShownLine' in part), 'the record\'s part carries the not-shown line');
   assert.equal(part.outcome.countLine, '3 of 5 rows mapped; 2 had no location.');
   assert.equal(part.outcome.caption, 'The 3 mapped rows from dataset pts1-0001');
   assert.equal(part.download, undefined);
@@ -181,7 +182,7 @@ test('criterion 10 (red): a record with no key shows nothing about the format; a
   assert.deepEqual(M().mapPartFromRecord(recordWith({ preset: { id: 'plain-map', version: '1' } })), { surface: 'record', formatLine: 'Output format: Map' });
   const none = M().mapPartFromRecord(recordWith({ preset: { id: 'plain-map', version: '1' }, outcome: { drawn: false, reason: 'no-result-named' } }));
   assert.deepEqual(none.outcome, { kind: 'none', sentence: 'No map: the AI did not make a choice this site could use.' });
-  assert.equal(none.notShownLine, undefined, 'the not-shown line is stated with no rows to list');
+  assert.ok(!('notShownLine' in none), 'a "No map" record\'s part carries the not-shown line');
 });
 
 test('criterion 11 (red): a record\'s map step reads W10\'s line in its step view, not "No result summary was recorded"', () => {
