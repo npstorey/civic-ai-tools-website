@@ -159,6 +159,8 @@ const consentRoute = await load('app/api/sources/consent/route.ts');
 const { buildFlowsStatement, statementHash } = await load('lib/flows/statement.ts');
 /** The step card's sentences by name (S4 W2b): an assertion on an outcome reads it here, so it moves with the words. */
 const STEP_TEXT = (await load('components/answer-view/ConsentStep.tsx')).CONSENT_STEP_TEXT as Record<string, unknown>;
+/** The pause's own facts, which a row's "More about this source" carries while the pause is live (S4 W2b fix round 2). */
+const PauseFacts = (await load('components/answer-view/ConsentStep.tsx')).PauseFacts as ComponentType<Record<string, unknown>>;
 
 // --- The held stream and the answers ------------------------------------------------------------
 
@@ -389,7 +391,8 @@ for (const [reduced, out] of [[false, false], [false, true], [true, true]] as co
     assert.equal(prompts(p).length, 0, `a prompt before any pause: ${summary(p)}`);
     const from = scrolls.length;
     const key = nextKey();
-    stream.push({ type: 'progress', panel: 'withMcp', message: PAUSE_LINE, phase: 'consent_pause', pause: pauseOf(key) });
+    const pause = pauseOf(key);
+    stream.push({ type: 'progress', panel: 'withMcp', message: PAUSE_LINE, phase: 'consent_pause', pause });
     await settle(p, SCROLL_WAIT);
     if (out) assertScrolledToPrompt(from, reduced ? 'auto' : 'smooth', 'the home page');
     else assertNoScroll(from, 'the home page');
@@ -398,8 +401,10 @@ for (const [reduced, out] of [[false, false], [false, true], [true, true]] as co
     assertPrompt(prompt, 'the home page');
     // Leg H: in the answer area, before the run's steps, ahead of the docked box.
     assertPromptInAnswerArea(p, prompt, 'Results', 'the home page');
-    // The source row's own copy (the Settings overlay's row since UX-2 P4b) is byte-identical (the card is the only addition).
-    assert.equal(rowCopy(p), rowBefore, 'the row\'s copy changed when the pause arrived');
+    // The source row's own copy (the Settings overlay's row since UX-2 P4b) is byte-identical but for the card and, at the
+    // end of its "More about this source", the pause's own facts (S4 W2b fix round 2: the row's card carries no
+    // disclosure, so the row's carries them). Any other change to the row's copy still fails here.
+    assert.equal(rowCopy(p), `${rowBefore} ${textOf(h(PauseFacts, { pause }))}`, 'the row\'s copy changed when the pause arrived');
     // A decision from the prompt posts the pause's own key; then the prompt goes and the card shows the outcome.
     await p.click(buttonsIn(prompt)[0]);
     await settle(p);

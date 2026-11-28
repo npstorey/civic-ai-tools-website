@@ -474,6 +474,28 @@ function Disclosure({ summary, children }: { summary: string; children: ReactNod
   );
 }
 
+/**
+ * The pause's facts beyond a source's own: the hosts beyond its address, the privacy link and the local-only offer.
+ * The step card's "More about this source" ends with them, and so does a Settings or picker row's own while a pause
+ * about its source is live (S4 W2b fix round 2): the row's card carries no disclosure of its own.
+ */
+export function PauseFacts({ pause }: { pause: Pick<ConsentPausePayload, 'outbound' | 'links'> }) {
+  // LocalOnlyOffer reads the statement's links alone.
+  const linksOnly: FlowsStatement = { version: '', date: '', recipients: [], sources: [], links: pause.links };
+  return (
+    <>
+      {/* An addressed source's address is the "running at" line above; this line names only the hosts beyond it. */}
+      {pause.outbound.length > 0 && <div>{CONSENT_STEP_TEXT.reach(pause.outbound)}</div>}
+      <div>
+        <a href={pause.links.privacy}>{PANEL_PRIVACY_LINK}</a>
+      </div>
+      <div>
+        <LocalOnlyOffer statement={linksOnly} />
+      </div>
+    </>
+  );
+}
+
 /** "You can change this in Data source settings…", the pointer's link a client-side one (the page beneath stays mounted). */
 function Pointer({ sentence }: { sentence: string }) {
   const at = sentence.indexOf(SETTINGS_TEXT.link);
@@ -552,8 +574,6 @@ export default function ConsentStep({ pause, runMovedOn = false, place = 'steps'
   const source = pause.source;
   const name = readerSourceName(source);
   const lines = sourceRowLines(source);
-  // LocalOnlyOffer reads the statement's links alone.
-  const linksOnly: FlowsStatement = { version: '', date: '', recipients: [], sources: [], links: pause.links };
 
   const answered = slot?.decision !== undefined || slot?.failure !== undefined;
   const afterHold = slot?.afterHold === true;
@@ -622,7 +642,8 @@ export default function ConsentStep({ pause, runMovedOn = false, place = 'steps'
         </>
       )}
       {/* C3-D = C: the source's facts behind one closed disclosure, S103. In a Settings or picker row the row's own
-          "More about this source" holds them, so the row's card carries none (fix round 1, 7239440759). */}
+          "More about this source" holds them, so the row's card carries none (fix round 1, 7239440759); the row's
+          carries the pause's own, `PauseFacts` (fix round 2). */}
       {place !== 'row' && <Disclosure summary={PANEL_ROW_MORE}>
         {lines.what !== null && <div>{lines.what.charAt(0).toUpperCase() + lines.what.slice(1)}</div>}
         <div>
@@ -639,14 +660,7 @@ export default function ConsentStep({ pause, runMovedOn = false, place = 'steps'
         <div>
           Who holds its logs: <KeptByLines keptBy={source.recipients.flatMap((r) => r.keptBy)} retention />.
         </div>
-        {/* An addressed source's address is the "running at" line above; this line names only the hosts beyond it. */}
-        {pause.outbound.length > 0 && <div>{CONSENT_STEP_TEXT.reach(pause.outbound)}</div>}
-        <div>
-          <a href={pause.links.privacy}>{PANEL_PRIVACY_LINK}</a>
-        </div>
-        <div>
-          <LocalOnlyOffer statement={linksOnly} />
-        </div>
+        <PauseFacts pause={pause} />
       </Disclosure>}
       {outcome !== null && (
         <p data-part="consent-outcome" style={{ margin: '6px 0 0', fontWeight: 600, color: 'var(--text-primary)' }}>

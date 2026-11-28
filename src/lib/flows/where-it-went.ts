@@ -411,6 +411,8 @@ export interface WhereToolCall {
   failed?: boolean;
   failureKind?: string;
   loadOutcome?: string;
+  /** Whether a question was put about a load's source, as the span's `tool.load_asked` (S4 W2b fix round 2). */
+  loadAsked?: boolean;
 }
 
 /** A run, from its tool-call records and the resolver the loop was given. */
@@ -434,7 +436,11 @@ export function whereItWentFromCalls(input: {
   // OF3b: nor is the map format's step, the site's own (`present_result`).
   const contacts: Contact[] = input.toolCalls.filter((call) => call.operationType !== SEARCH_OPERATION && call.operationType !== PRESENT_STEP_NAME).map((call): Contact =>
     call.operationType === LOAD_OPERATION
-      ? { kind: 'load', alias: text(call.args?.alias), outcome: call.loadOutcome ?? '' }
+      ? {
+        kind: 'load', alias: text(call.args?.alias), outcome: call.loadOutcome ?? '',
+        // As a record's spans are read (`readSpans`): a load on another source's answer reads as such live too.
+        ...(typeof call.loadAsked === 'boolean' ? { asked: call.loadAsked } : {}),
+      }
       : (() => {
         const pack = input.resolvePack?.(call.name);
         return { kind: 'call' as const, source: input.resolveSource(call.name), failureKind: call.failed ? call.failureKind ?? 'unknown' : undefined, ...(pack !== undefined ? { pack } : {}) };

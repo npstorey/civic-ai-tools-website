@@ -8,7 +8,7 @@
  * `SourceStateControl.tsx`); the mark (S10) for a source set on its own in a
  * group; under a source not answered yet, S86 where a question can stop to ask
  * (in loop with the decision store), else `ASK_FIRST_MEANS`; "More about this source" with the reach,
- * the logs and the currency lines; and the pause card while a question waits
+ * the logs and the currency lines, and the pause's facts while a pause is live; and the pause card while a question waits
  * on this source. One `<li>` element, so the panel's element tree is the one it
  * had inline.
  */
@@ -20,7 +20,7 @@ import { sourceRowLines } from '@/lib/sources/source-name';
 import { KeptByLines } from './KeptByLine';
 import { SourceStateButtons, SourceStateConfirmation, useLineId, type SourceStateControlProps } from './SourceStateControl';
 import { canPauseToAsk, type PendingPause } from './useSourceConsent';
-import ConsentStep from '../answer-view/ConsentStep';
+import ConsentStep, { PauseFacts } from '../answer-view/ConsentStep';
 
 export interface SourceRowProps {
   source: FlowsSource;
@@ -44,6 +44,15 @@ export default function SourceRow({ source, control, consent, pick, marked = fal
   const notAnsweredId = useLineId('source-not-answered');
   const notAnswered = state === 'ask-first';
   const describedBy = [notAnswered ? notAnsweredId : null, marked ? markId : null].filter(Boolean).join(' ') || undefined;
+  // R8 W2 (#644): a question is waiting for an answer about this source; the run's own card is the same.
+  // R9 P1 (#669 D2): the latest pause about this source, for its entry's life, not only its hold's:
+  // unanswered, or answered after the hold (its confirmation stays here). An answer given during the
+  // hold leaves with the hold. An earlier question's pause never comes back in its place.
+  const latest = Object.values(consent.pauses).reverse().find((p) => p.payload.source.sourceId === source.sourceId);
+  const live = latest && !latest.expired
+    && (!latest.holdEnded || latest.afterHold === true || (latest.decision === undefined && latest.failure === undefined))
+    ? latest
+    : undefined;
   return (
     <li data-source={source.sourceId} style={{ padding: '8px 0', borderTop: '1px solid var(--border-color)' }}>
       <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{name}</div>
@@ -73,17 +82,11 @@ export default function SourceRow({ source, control, consent, pick, marked = fal
           Who holds its logs: <KeptByLines keptBy={source.recipients.flatMap((r) => r.keptBy)} retention />.
         </div>
         <div>How current its data is: {source.freshness}</div>
+        {/* While a pause about this source is live, its card here carries no disclosure, so the row's holds the
+            pause's facts too (S4 W2b fix round 2). */}
+        {live && <PauseFacts pause={live.payload} />}
       </details>
-      {/* R8 W2 (#644): a question is waiting for an answer about this source; the run's own card is the same. */}
-      {(() => {
-        // R9 P1 (#669 D2): the latest pause about this source, for its entry's life, not only its hold's:
-        // unanswered, or answered after the hold (its confirmation stays here). An answer given during the
-        // hold leaves with the hold. An earlier question's pause never comes back in its place.
-        const latest = Object.values(consent.pauses).reverse().find((p) => p.payload.source.sourceId === source.sourceId);
-        const shown = latest && !latest.expired
-          && (!latest.holdEnded || latest.afterHold === true || (latest.decision === undefined && latest.failure === undefined));
-        return latest && shown ? <ConsentStep pause={latest.payload} place="row" /> : null;
-      })()}
+      {live && <ConsentStep pause={live.payload} place="row" />}
     </li>
   );
 }
