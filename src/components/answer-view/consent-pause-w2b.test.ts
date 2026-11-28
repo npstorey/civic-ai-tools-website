@@ -99,6 +99,8 @@ const decisionRoute = await load('app/api/sources/consent/decision/route.ts');
 const flows = await load('lib/flows/statement.ts');
 const consent = await load('lib/sources/consent.ts');
 const groups = await load('lib/sources/reader-groups.ts');
+const copy = await load('lib/sources/copy.ts');
+const sourceName = await load('lib/sources/source-name.ts');
 const fixture = JSON.parse(fs.readFileSync(path.join(SRC, 'lib', 'sources', 'fixtures', 'manifest-200.json'), 'utf8')) as { addresses: Record<string, string>; entries: Mod[] };
 
 // --- The taken forms (planning's W2 words lists, byte for byte) --------------------------------------------------------
@@ -218,6 +220,8 @@ interface PauseSetup {
   signedIn?: boolean;
   panel?: boolean;
   runMovedOn?: boolean;
+  /** The pause's hosts beyond the source's address (`outbound`); none when absent. */
+  outbound?: string[];
 }
 
 /** The clock at T0, a consent in force, the pause's entry and its report, and the prompt with the step card (and, with
@@ -242,7 +246,7 @@ async function paused(setup: PauseSetup): Promise<Paused> {
   assert.equal(await kv.set(`consent-decision:${key}`, { sourceId: setup.sourceId }, { ex: 600, nx: true }), 'OK', 'premise: the entry was written');
   const source = (statement.sources as Mod[]).find((s) => s.sourceId === setup.sourceId);
   assert.ok(source, `premise: ${setup.sourceId} is configured`);
-  const pause = { key, source, outbound: [], links: statement.links, expiresAt: iso(T0 + 60_000), entryExpiresAt: iso(T0 + 600_000), holds: true };
+  const pause = { key, source, outbound: setup.outbound ?? [], links: statement.links, expiresAt: iso(T0 + 60_000), entryExpiresAt: iso(T0 + 600_000), holds: true };
   bus.reportConsentPause(pause);
   await bus.refreshConsent();
   const page = await mount(h('div', null, h(Prompt), h(Card, { pause, runMovedOn: setup.runMovedOn === true }), setup.panel ? h(SourcesPanel) : null));
@@ -713,4 +717,43 @@ test('fix round 1, item 5 (red): a Settings row with a live pause shows one "Mor
   assert.equal(summaries.length, 1, `the row shows ${summaries.length} "${W.S103}"`);
   // The step card in the run's steps keeps its own (C3-D = C).
   assert.ok(disclosure(need(p.page, 'step card'), W.S103), 'the step card lost its disclosure');
+});
+
+// Fix round 2, item 1 (the seat's ruling on W2b's flag 2). THE SHAPE THAT CAN FAIL: the pause names hosts beyond the
+// source's address, so the hosts line has something to show, and every fact is read inside the row's one disclosure;
+// the step card on the same page is read for the same facts, so a fact moved out of the card is seen too.
+// The picker's row is the same `SourceRow` (`PickerPanel.tsx` renders it, and `SourceRow` renders the card with
+// `place="row"`), so what holds here holds there.
+test('fix round 2, item 1 (red): a Settings row with a live pause has one "More about this source", holding the hosts beyond the address, the privacy link and the local-only offer as well as the reach, the logs and the freshness', async () => {
+  const OUTBOUND = ['files.fixture.example', 'tiles.fixture.example'];
+  const p = await paused({ sourceId: 'nyc-checkbook', panel: true, outbound: OUTBOUND });
+  const row = p.page.elements().find((el) => el.type === 'li' && el.props['data-source'] === 'nyc-checkbook');
+  assert.ok(row, 'premise: the panel has the row');
+  assert.ok(renderingOf(p.page, 'row card'), 'premise: the row carries the pause card');
+  const summaries = all(row!).filter((el) => el.type === 'summary' && textOf(el) === W.S103);
+  assert.equal(summaries.length, 1, `the row shows ${summaries.length} "${W.S103}"`);
+  const source = (p.pause.source as Json);
+  const lines = sourceName.sourceRowLines(source) as { reach: Array<string | { text: string }> };
+  const reach = lines.reach.map((part) => (typeof part === 'string' ? part : part.text).trim()).filter((part) => part !== '');
+  assert.ok(reach.length > 0, 'premise: the source has a reach line');
+  const facts: Record<string, string[]> = {
+    reach,
+    logs: ['Who holds its logs'],
+    freshness: [`How current its data is: ${String(source.freshness)}`],
+    hosts: [STEP.reach(OUTBOUND) as string],
+    privacy: [copy.PANEL_PRIVACY_LINK as string],
+    offer: [copy.LOCAL_ONLY_OFFER as string],
+  };
+  const missingFrom = (text: string, names: string[]) => names.filter((name) => facts[name].some((part) => !text.includes(part)));
+  const more = disclosure(row!, W.S103);
+  assert.ok(more, 'premise: the row has its disclosure');
+  assert.deepEqual(missingFrom(more!.text, Object.keys(facts)), [], `the row's "${W.S103}" lacks facts: ${more!.text}`);
+  // The privacy link is a link, to the statement's privacy page.
+  const details = all(row!).find((el) => el.type === 'details' && all(el).some((s) => s.type === 'summary' && textOf(s) === W.S103))!;
+  const privacy = all(details).filter((el) => el.type === 'a' && textOf(el) === copy.PANEL_PRIVACY_LINK);
+  assert.deepEqual(privacy.map((a) => a.props.href), [(p.pause.links as Json).privacy], 'the privacy link');
+  // The step card's disclosure is unchanged: the same facts but the freshness, which it never carried.
+  const card = disclosure(need(p.page, 'step card'), W.S103);
+  assert.ok(card, 'the step card lost its disclosure');
+  assert.deepEqual(missingFrom(card!.text, ['reach', 'logs', 'hosts', 'privacy', 'offer']), [], `the step card's "${W.S103}" lacks facts: ${card!.text}`);
 });
