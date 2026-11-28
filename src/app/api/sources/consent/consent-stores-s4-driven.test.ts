@@ -577,7 +577,9 @@ function rng(seed: number): () => number {
 async function explainedOnly(store: Store, steps: number, seed: number, withClasses: boolean): Promise<void> {
   const { hash, ids } = await current();
   const reader: Reader = { store };
-  const defaults = ((await (await get(reader)).json()) as Json).defaults as Record<string, string>;
+  // Read as this PR's client reads it, marked `?firstAllow=named` (S4 W2c fix round 1): C7 C's defaults go only to that
+  // read, and an unmarked read is served every source Ask first (`consent-first-allow-marker-driven.test.ts`).
+  const defaults = ((await (await call(reader, 'GET', consentRoute, '/api/sources/consent?firstAllow=named')).json()) as Json).defaults as Record<string, string>;
   // S4 W2c (C7 C, hub #335 comment 7226362407): on a site that can ask the first Allow also enables Socrata and CKAN,
   // by source id, and every other source starts Ask first. A9 stays a pin because the card's words say so: S138 names
   // each source Allow enables (`consent-card-first-allow.test.ts` reads the list off the card and the store after the

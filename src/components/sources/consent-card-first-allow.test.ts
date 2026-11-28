@@ -157,9 +157,12 @@ const sectionOf = (s: Surface): HostElement => {
   return found[0];
 };
 
-/** What the store holds now, through the route's own GET. */
+/**
+ * What the store holds now, through the route's own GET, read as the card's client reads it: marked
+ * `?firstAllow=named` (S4 W2c fix round 1), so `defaults` are the ones the card is served.
+ */
 async function stored(): Promise<{ inForce: boolean; states: Record<string, string>; own: string[]; defaults: Record<string, string> }> {
-  const body = (await (await fetch('/api/sources/consent', { method: 'GET' })).json()) as Mod;
+  const body = (await (await fetch('/api/sources/consent?firstAllow=named', { method: 'GET' })).json()) as Mod;
   return {
     inForce: body.inForce,
     states: Object.fromEntries(Object.entries(body.states ?? {}).map(([id, e]) => [id, (e as Mod).state as string])),
