@@ -578,10 +578,15 @@ async function explainedOnly(store: Store, steps: number, seed: number, withClas
   const { hash, ids } = await current();
   const reader: Reader = { store };
   const defaults = ((await (await get(reader)).json()) as Json).defaults as Record<string, string>;
-  assert.ok(Object.values(defaults).every((s) => s === 'ask-first'), 'premise: on a site that can ask every source starts Ask first');
+  // S4 W2c (C7 C, hub #335 comment 7226362407): on a site that can ask the first Allow also enables Socrata and CKAN,
+  // by source id, and every other source starts Ask first. A9 stays a pin because the card's words say so: S138 names
+  // each source Allow enables (`consent-card-first-allow.test.ts` reads the list off the card and the store after the
+  // click). So the sources the defaults enable are explained by that answer, and nothing else is.
+  const FIRST_ALLOW = ['socrata', 'ckan-server'];
+  assert.deepEqual(defaults, Object.fromEntries(ids.map((id) => [id, FIRST_ALLOW.includes(id) ? 'on' : 'ask-first'])), 'premise: on a site that can ask, the defaults enable the first Allow\'s list alone');
   const response = await put(reader, { states: defaults, flowsVersion: hash });
   assert.equal(response.status, 200);
-  const explained = new Set<string>();
+  const explained = new Set<string>(ids.filter((id) => defaults[id] === 'on'));
   const manifest = typeof flows.flowsManifest === 'function' ? flows.flowsManifest() : [];
   const membersOf = (id: string) => {
     const base = manifest.find((e: Json) => e.sourceId === id)?.base ?? id;

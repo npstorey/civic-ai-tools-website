@@ -115,6 +115,13 @@ async function page(config: Record<string, string>, hooks?: () => void): Promise
   }
 }
 
+/**
+ * Rendered text as a browser reads it: `readText` turns each tag into a space, so a link reads "( its statement ," and
+ * "BetaNYC 's"; the space a tag left after an opening parenthesis or before punctuation is dropped, on both sides of a
+ * comparison.
+ */
+const norm = (text: string): string => text.replace(/\(\s+/g, '(').replace(/\s+([,.;:)'])/g, '$1');
+
 const statementEl = (s: Surface, id: string): HostElement | undefined => s.elements().find((el) => attr(el, 'data-statement') === id);
 const sectionEl = (s: Surface, id: string): HostElement => {
   const found = s.elements().find((el) => el.type === 'section' && el.props.id === id);
@@ -135,7 +142,7 @@ function tableOf(s: Surface): { heads: string[]; rows: Row[]; after: string[] } 
   const rows: Row[] = [];
   for (const tr of all.filter((el) => el.type === 'tr' && (attr(el, 'data-statement') ?? '').startsWith('source-table-row-'))) {
     const cells = within(tr).filter((el) => el.type === 'th' || el.type === 'td');
-    rows.push({ cells: cells.map(readText), labels: cells.map((c) => attr(c, 'data-label')), summary: '', lines: [], open: false });
+    rows.push({ cells: cells.map((c) => norm(readText(c))), labels: cells.map((c) => attr(c, 'data-label')), summary: '', lines: [], open: false });
   }
   const details = all.filter((el) => el.type === 'details');
   assert.equal(details.length, rows.length, 'premise: one disclosure under each row');
@@ -143,7 +150,7 @@ function tableOf(s: Surface): { heads: string[]; rows: Row[]; after: string[] } 
     const parts = within(d);
     rows[i].summary = readText(parts.find((el) => el.type === 'summary')!);
     rows[i].open = attr(d, 'open') !== null;
-    rows[i].lines = parts.filter((el) => (attr(el, 'data-statement') ?? '').startsWith('source-row-')).map((el) => ({ id: attr(el, 'data-statement')!, text: readText(el) }));
+    rows[i].lines = parts.filter((el) => (attr(el, 'data-statement') ?? '').startsWith('source-row-')).map((el) => ({ id: attr(el, 'data-statement')!, text: norm(readText(el)) }));
   });
   const tableAt = inner.indexOf(tables[0]);
   const after = inner.slice(tableAt + 1 + all.length).filter((el) => attr(el, 'data-statement') !== null).map(readText);
@@ -161,7 +168,7 @@ function holdersOf(lineText: string): string {
 /** A source's line as `sourceRow` builds it, read as text. */
 function rowText(source: Mod | undefined): string {
   assert.ok(source, 'premise: the source is configured');
-  return (facts.sourceRow(source).parts as Array<string | { text?: string; code?: string }>).map((p) => (typeof p === 'string' ? p : p.text ?? p.code ?? '')).join('');
+  return norm((facts.sourceRow(source).parts as Array<string | { text?: string; code?: string }>).map((p) => (typeof p === 'string' ? p : p.text ?? p.code ?? '')).join(''));
 }
 
 // --- B5: the class table at production's seven ---------------------------------------------------------------------------
@@ -327,7 +334,7 @@ test('the dashboard link: shown when analytics is on and the setting is set, aft
   const s = await page({ ...SEVEN, ...PLAUSIBLE, ANALYTICS_DASHBOARD_URL: DASHBOARD_URL });
   const link = statementEl(s, 'recipient-analytics-dashboard');
   assert.ok(link, `no dashboard statement: ${s.elements().map((el) => attr(el, 'data-statement')).filter(Boolean).join(' ')}`);
-  assert.equal(readText(link!), DASHBOARD);
+  assert.equal(norm(readText(link!)), DASHBOARD);
   const anchors = within(link!).filter((el) => el.type === 'a');
   assert.deepEqual(anchors.map((a) => a.props.href), [DASHBOARD_URL]);
   const ids = s.elements().map((el) => attr(el, 'data-statement')).filter((id): id is string => id !== null);

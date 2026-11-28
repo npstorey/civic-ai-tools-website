@@ -4,8 +4,8 @@
 // (#729 comment 6727853028) MOVES ITS WORDS. Above its two buttons the card renders exactly the heading,
 // a question. No kept-by line, no recipient line and no disclosure render anywhere on the card: the
 // privacy page is its full layer. Below the buttons: the effect, ASK1's line with its link to Data
-// source settings, T6 (the privacy link), the analytics line where analytics is on, and the cookie
-// sentence. The two buttons keep their size and style. R9 P3's T3, T4, T5, T8, T10 and T11
+// source settings, T6 (the privacy link), and the cookie sentence (S4 W2c, NB-2 C, removed the analytics
+// line). The two buttons keep their size and style. R9 P3's T3, T4, T5, T8, T10 and T11
 // and the local-only offer left the card (D6 B); the sandbox definition's lifecycle pins left with T10.
 //
 // CRITERION 2 (the parts this file asserts). The flows statement, its base version and its hash, and
@@ -255,22 +255,26 @@ const sha = (value: unknown) => createHash('sha256').update(typeof value === 'st
  * owner's M4 = A (OA-1043) adds one sentence to "What recipients keep", the definition of "not read"; with only that
  * sentence reverted, the base values return. Neither configuration sets `CKAN_MCP_URL`, so the statement, its
  * version and its hash are unchanged.
+ * S4 W2c (npstorey/civic-ai-tools#335) re-captured the two `privacy` values and the consent sections' hash by the same
+ * computation: "Each data source" becomes the class table (C5 = A, B5; S31 to S40), and S119 to S121 re-word three
+ * sentences in the ruled pairs' words. `privacy-source-table.test.ts` and the privacy golden pin those words. The
+ * statement, its version and its hash are unchanged, asserted here, so nobody is asked again.
  */
 const BASE: Record<'six' | 'three', { statement: string; version: string; hash: string; privacy: string }> = {
   six: {
     statement: 'ad7aca3dd4fa6c871565ea3e07d13b75532bf105f1149e4d6d85a6dba0cc6486',
     version: '2489d0dda25a79b3286c380379c6d2c8202e66a77fe5b4f493f558a7ce190f9c',
     hash: '1ee9511a279f58b523082c0dfb3c83125a9a6056929147496f3bb3e5c12e20bc',
-    privacy: 'efdfbf803ffb28ed170fbaa4aa94f3405ab697f002198797ebf9d36830cba397',
+    privacy: '6e122de5674e7c99e2bdb48d22faffa77ecaadf6cce48d9654f24d31f71f5279',
   },
   three: {
     statement: 'b7bab42b2422402ed60b49f3113ce2177677cf53b85be2c941e05abdf9c88fff',
     version: 'ce0f4f09dff9d9d998a00cca59b12ee92486752ce9d94ed1eb310eae01c69325',
     hash: 'cfc7839f4e4064989e5ab43f4fc4b3830a72e7ea2e4af56102f7304b066a38c8',
-    privacy: 'e16f1588789c388998c3f3a4471e314d62966b79ba016437ce87c52841a33591',
+    privacy: '05fba75bf840db8a138b3495538e400854d53891b82bd19d32514ac59c40558a',
   },
 };
-const BASE_PRIVACY_CONSENT_SECTIONS = 'c40c5d73a1b852bf4de78631a2edaa7ba02967259f23e52b6e9d4f99f5543ab3';
+const BASE_PRIVACY_CONSENT_SECTIONS = 'eae1a14550b9c00d63257cfd562ff8fb44a8aff8bef337696fcac1c093187c9f';
 
 for (const config of ['six', 'three'] as const) {
   test(`criterion 2 (${config} sources): the flows statement, its base version and hash, and the privacy page's statements are the base's, byte for byte`, async () => {

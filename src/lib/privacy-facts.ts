@@ -52,6 +52,7 @@ import {
   buildFlowsStatementFor,
   deploymentGuideUrl,
   operatorStatesNoTraining,
+  type FlowsKeptBy,
   type FlowsStatement,
   type PlatformHeldKind,
 } from './flows/statement.ts';
@@ -65,6 +66,7 @@ import { CONSENT_COOKIE_NAME } from './sources/consent.ts';
 import {
   CKAN_PORTAL_RECEIVES,
   COOKIE_HOLDS,
+  countInWords,
   GUIDE_LINK_TEXT,
   GUIDE_SENTENCE,
   KEPT_WITH_ACCOUNTS,
@@ -76,10 +78,12 @@ import {
   PRIVACY_CONSENT_SECTIONS,
   PRIVACY_ENDPOINT_HEADING,
   PRIVACY_ENDPOINT_SENTENCES,
+  PRIVACY_SOURCE_TABLE,
   WITHDRAW_WITH_ACCOUNTS,
   WITHDRAW_WITHOUT_ACCOUNTS,
 } from './sources/copy.ts';
-import { keepsText, readerSourceName, sourceRowLines } from './sources/source-name.ts';
+import { readerBlocks } from './sources/reader-groups.ts';
+import { keepsText, readerSourceName, sourceRowLines, sourceWhere } from './sources/source-name.ts';
 import { users } from './db/schema.ts';
 import { buildProviders, normalizeIssuer, OIDC_PROVIDER_ID } from './auth-providers.ts';
 import { toSignInOptions } from './auth-provider-options.ts';
@@ -115,12 +119,30 @@ export interface Statement {
   items?: Segment[][];
   /** Text after the list. */
   after?: Segment[];
+  /**
+   * A table row's cells, in the table's column order (S4 W2c, the source table): the page renders the statement as
+   * one row of the table. `parts` then holds the cells' text in order, joined by a space, for readers of the text.
+   */
+  cells?: Segment[][];
+}
+
+/**
+ * "Each data source" as a table (S4 W2c, npstorey/civic-ai-tools#335; C5 = A, criterion B5): the heads, then one row
+ * per group or source alone, each with the closed disclosure under it (`more`, its summary) that opens its sources'
+ * own lines. Every statement here is also in its section's `statements`, in reading order, so a reader of the text
+ * reads the table too; the page renders them as this table.
+ */
+export interface PrivacyTable {
+  heads: Statement;
+  rows: { row: Statement; more: Statement; lines: Statement[] }[];
 }
 
 export interface PrivacySection {
   id: string;
   heading: string;
   statements: Statement[];
+  /** The section's table, whose statements sit in `statements` between the ones before it and the ones after. */
+  table?: PrivacyTable;
 }
 
 const MODULE = 'src/lib/privacy-facts.ts';
@@ -229,8 +251,10 @@ export const ALSO_KEPT_ITEMS: readonly string[] = [
   'the name a program gives itself when you approve it to sign in for you from another device, such as a command-line tool',
   'the name you give each API token (a key a program uses to publish for you), with what it is allowed to do and when it was last used',
   'the text you write when you withdraw or reinstate a record, or add a review to one',
-  // R6 W3: the consent row (`source_consents`, `drizzle/0017_source_consents.sql`).
-  'your consent to send questions onward: each source\'s state (On, Ask first or Off), the flows statement it refers to, and the dates you gave it and last changed it',
+  // R6 W3: the consent row (`source_consents`, `drizzle/0017_source_consents.sql`). S4 W2c (npstorey/civic-ai-tools#335):
+  // S119[1] and S119[2], the one item split in two, in the ruled pairs' words.
+  'your consent to send questions onward: each source\'s state (enabled, disabled or not answered yet), and the flows statement it refers to',
+  'the dates you gave that consent and last changed it',
 ];
 
 /**
@@ -742,7 +766,8 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
                 statement(
                   'recipient-pause-store',
                   [
-                    'A question can stop to ask about a data source set to Ask first. ' +
+                    // S120 (S4 W2c): the first sentence, in the ruled pairs' words.
+                    'A question can stop to ask about a data source not answered yet. ' +
                       'When it does, the site keeps a short entry in the same key-value store. ' +
                       'The entry holds the source it asked about, and your answer once you give it. ' +
                       (codes
@@ -773,10 +798,11 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
             ? [
                 statement(
                   'recipient-pause-memory',
+                  // S121 (S4 W2c), in the ruled pairs' words.
                   [
-                    'A question may need a data source set to Ask first. ' +
+                    'A question may need a data source not answered yet. ' +
                       'Then the site cannot stop to ask you, because it has no store to keep your answer in. ' +
-                      'The source is not used for that question. You can turn it On in Data source settings for your next question.',
+                      'The source is not used for that question. You can enable it in Data source settings for your next question.',
                   ],
                   ['env:KV_REST_API_URL', 'env:KV_REST_API_TOKEN', 'env:SOURCE_ROUTING'],
                 ),
@@ -1316,6 +1342,16 @@ function recipients(analytics: AnalyticsConfig | null): Statement[] {
         ['env:NEXT_PUBLIC_ANALYTICS_SERVICE', 'env:NEXT_PUBLIC_ANALYTICS_ID', 'env:NEXT_PUBLIC_GA_MEASUREMENT_ID', c('ANALYTICS_RECIPIENTS'), c('READER_INPUT_ADDRESSES')],
       ),
     );
+    const dashboard = analyticsDashboardUrl();
+    if (dashboard !== null) {
+      out.push(
+        statement(
+          'recipient-analytics-dashboard',
+          [`${service.name}${ANALYTICS_DASHBOARD_SENTENCE.before}`, { link: dashboard, text: dashboardLabel(dashboard) }, ANALYTICS_DASHBOARD_SENTENCE.end],
+          ['env:ANALYTICS_DASHBOARD_URL', 'env:NEXT_PUBLIC_ANALYTICS_SERVICE', 'env:NEXT_PUBLIC_ANALYTICS_ID', c('ANALYTICS_RECIPIENTS'), c('ANALYTICS_DASHBOARD_SENTENCE')],
+        ),
+      );
+    }
   }
   if (isOutboundProxyConfigured()) {
     const exceptions = Object.entries(PROXY_EXCEPTIONS)
@@ -1342,6 +1378,36 @@ function recipients(analytics: AnalyticsConfig | null): Statement[] {
     );
   }
   return out;
+}
+
+/**
+ * The public dashboard link (S4 W2c, npstorey/civic-ai-tools#335; 7146454700 item 5, ruled 7227321296 C3): with
+ * analytics configured and `ANALYTICS_DASHBOARD_URL` set, the page says the service's counts for this site are public
+ * and links them. The shape typedstandards shipped ("Plausible's counts for this site are public", its
+ * `PrivacyStatement.tsx`), the service named from the configuration. Drafted for the words check; the owner rules it
+ * at W2's gate.
+ */
+export const ANALYTICS_DASHBOARD_SENTENCE = { before: "'s counts for this site are public: anyone can see them at ", end: '.' } as const;
+
+/**
+ * The dashboard's address: an absolute `https:` address, read per request (the page is rendered per request), or null
+ * for unset, empty or anything else, so the page links nowhere it cannot name.
+ */
+export function analyticsDashboardUrl(): string | null {
+  const raw = present(process.env.ANALYTICS_DASHBOARD_URL);
+  if (raw === null) return null;
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'https:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A dashboard address as a reader reads it: host and path, no scheme, query or trailing slash. */
+function dashboardLabel(address: string): string {
+  const url = new URL(address);
+  return url.host + url.pathname.replace(/\/+$/, '');
 }
 
 /** "a search on the directory page (`/directory?q=…`) and …", as page segments. */
@@ -1389,19 +1455,89 @@ export const FLOWS_CHANGELOG_PATH = 'docs/flows-changelog.md';
  * `SOURCE_DESCRIPTIONS` gets no what-line and its statement's publisher,
  * unlinked (`sourceRowLines`). Exported for the tests to drive a synthetic
  * source.
+ *
+ * In a group of two or more (S4 W2c, the source table), a source whose holders
+ * are its group's says so in their place (`sameAsGroup`, S37): the group's row
+ * names them once.
  */
-export function sourceRow(source: FlowsStatement['sources'][number]): Statement {
-  const keptBy = source.recipients.flatMap((r) => r.keptBy);
+export function sourceRow(source: FlowsStatement['sources'][number], options: { sameAsGroup?: boolean } = {}): Statement {
   const { what, reach } = sourceRowLines(source);
-  const parts: Segment[] = [`${readerSourceName(source)}: ${what === null ? '' : `${what} `}`, ...reach, ' Who holds its logs: '];
+  const parts: Segment[] = [`${readerSourceName(source)}: ${what === null ? '' : `${what} `}`, ...reach];
+  if (options.sameAsGroup) parts.push(` ${PRIVACY_SOURCE_TABLE.sameAsGroup}`, ` How current its data is: ${source.freshness}`);
+  else parts.push(' Who holds its logs: ', ...holderParts(keptByOf(source)), `. How current its data is: ${source.freshness}`);
+  return statement(`source-row-${source.sourceId}`, parts, [FLOWS_TRACE, k('SOURCE_DESCRIPTIONS'), k('REACH_SENTENCE'), ...(parts.includes(NYC_RECORD_EXAMPLES_SENTENCE.before) ? [k('NYC_RECORD_EXAMPLES_SENTENCE')] : []), ...(parts.includes(` ${CKAN_PORTAL_RECEIVES}`) ? [k('CKAN_PORTAL_RECEIVES')] : []), ...(options.sameAsGroup ? [k('PRIVACY_SOURCE_TABLE')] : []), ...sourceSwitchTraces(source)]);
+}
+
+/** Every log holder a source's recipients name, in order. */
+function keptByOf(source: FlowsStatement['sources'][number]): FlowsKeptBy[] {
+  return source.recipients.flatMap((r) => r.keptBy);
+}
+
+/** Each holder as a source's line prints it: what it says it keeps, how long, and its page and the date read. */
+function holderParts(keptBy: readonly FlowsKeptBy[]): Segment[] {
+  const parts: Segment[] = [];
   keptBy.forEach((line, i) => {
     if (i > 0) parts.push('; ');
     parts.push(keepsText(line));
     if (line.retention) parts.push(` (how long: ${line.retention.charAt(0).toLowerCase()}${line.retention.slice(1).replace(/\.$/, '')})`);
     if (line.statementUrl) parts.push(' (', { link: line.statementUrl, text: 'its statement' }, line.readOn ? `, read ${line.readOn})` : ')');
   });
-  parts.push(`. How current its data is: ${source.freshness}`);
-  return statement(`source-row-${source.sourceId}`, parts, [FLOWS_TRACE, k('SOURCE_DESCRIPTIONS'), k('REACH_SENTENCE'), ...(parts.includes(NYC_RECORD_EXAMPLES_SENTENCE.before) ? [k('NYC_RECORD_EXAMPLES_SENTENCE')] : []), ...(parts.includes(` ${CKAN_PORTAL_RECEIVES}`) ? [k('CKAN_PORTAL_RECEIVES')] : []), 'env:SOCRATA_MCP_URL', 'env:BOSTON_OPENCONTEXT_MCP_URL', ...CIVIC_MANIFEST.filter((entry) => entry.sourceId === source.sourceId && entry.hostings.some((variant) => variant.kind === 'npm-package')).map((entry): Trace => `env:${entry.configuration.addressVariable}`)]);
+  return parts;
+}
+
+/** The configuration a source's line reads: the remote addresses, and the source's own hosting switch when it has one. */
+function sourceSwitchTraces(source: Pick<FlowsStatement['sources'][number], 'sourceId'>): Trace[] {
+  return ['env:SOCRATA_MCP_URL', 'env:BOSTON_OPENCONTEXT_MCP_URL', ...CIVIC_MANIFEST.filter((entry) => entry.sourceId === source.sourceId && entry.hostings.some((variant) => variant.kind === 'npm-package')).map((entry): Trace => `env:${entry.configuration.addressVariable}`)];
+}
+
+/** Two holder lists say the same: every line equal, in order. */
+function sameHolders(a: readonly FlowsKeptBy[], b: readonly FlowsKeptBy[]): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+const GROUPS_TRACE: Trace = 'const:src/lib/sources/reader-groups.ts#readerBlocks';
+
+/**
+ * "Each data source" as a table (S4 W2c, npstorey/civic-ai-tools#335; C5 = A, criterion B5), over the groups every
+ * surface reads (`readerBlocks`): per group or source alone, its name (`groupName`, or the source's own), how many
+ * sources it has, where it runs, and its holders with their pages and dates; under each row, a closed disclosure
+ * holding its sources' own lines.
+ *
+ * A GROUP'S LINE is its server's: the holders and the place of the member the class is named for (the server), or of
+ * its first member where the server is not configured. A member whose holders are the same prints S37 in their place;
+ * a member that names a holder the group's line does not keeps its own holders, and the group's line ends with S38.
+ * A source alone prints its line as before.
+ */
+export function sourceTable(flowsStatement: Pick<FlowsStatement, 'sources'>): PrivacyTable {
+  const heads = PRIVACY_SOURCE_TABLE.heads.map((head): Segment[] => [head]);
+  const tableTraces: Trace[] = [k('PRIVACY_SOURCE_TABLE'), GROUPS_TRACE];
+  const row = (id: string, cells: Segment[][], traces: Trace[]): Statement => ({
+    id,
+    parts: cells.flatMap((cell, i) => (i === 0 ? cell : [' ', ...cell])),
+    traces,
+    cells,
+  });
+  const rows = readerBlocks(flowsStatement.sources).map((block) => {
+    if (block.kind === 'alone') {
+      const source = block.source;
+      return {
+        row: row(`source-table-row-${source.sourceId}`, [[readerSourceName(source)], [countInWords(1)], [sourceWhere(source)], holderParts(keptByOf(source))], [FLOWS_TRACE, ...tableTraces, ...sourceSwitchTraces(source)]),
+        more: statement(`source-table-more-${source.sourceId}`, [PRIVACY_SOURCE_TABLE.aloneLine], tableTraces),
+        lines: [sourceRow(source)],
+      };
+    }
+    const server = block.members.find((m) => m.sourceId === block.classId) ?? block.members[0];
+    const holders = keptByOf(server);
+    const named = new Set(holders.map((line) => line.holder));
+    const other = block.members.some((m) => keptByOf(m).some((line) => !named.has(line.holder)));
+    const cells: Segment[][] = [[block.name], [countInWords(block.members.length)], [sourceWhere(server)], [...holderParts(holders), ...(other ? [` ${PRIVACY_SOURCE_TABLE.otherHolder}`] : [])]];
+    return {
+      row: row(`source-table-row-${block.classId}`, cells, [FLOWS_TRACE, ...tableTraces, ...new Set(block.members.flatMap(sourceSwitchTraces))]),
+      more: statement(`source-table-more-${block.classId}`, [PRIVACY_SOURCE_TABLE.groupLines(block.members.length)], tableTraces),
+      lines: block.members.map((m) => sourceRow(m, { sameAsGroup: sameHolders(keptByOf(m), holders) })),
+    };
+  });
+  return { heads: row('source-table-heads', heads, [k('PRIVACY_SOURCE_TABLE')]), rows };
 }
 
 function consentSections(analytics: AnalyticsConfig | null): PrivacySection[] {
@@ -1429,7 +1565,12 @@ function consentSections(analytics: AnalyticsConfig | null): PrivacySection[] {
       ? statement('consent-guide', [GUIDE_SENTENCE.replace(` ${GUIDE_LINK_TEXT} explains how.`, ' '), { link: guide, text: GUIDE_LINK_TEXT }, ' explains how.'], ['env:SITE_DEPLOYMENT_GUIDE_URL', k('GUIDE_SENTENCE')])
       : statement('consent-guide', [NO_GUIDE_SENTENCE], ['env:SITE_DEPLOYMENT_GUIDE_URL', k('NO_GUIDE_SENTENCE')]),
   );
-  at(each).push(...buildFlowsStatementFor(analytics).sources.map(sourceRow));
+  // S4 W2c (C5 = A, B5): the class table, then its key (S39, S40). Its statements sit in the section's list in reading
+  // order too, so every reader of the text reads them.
+  const table = sourceTable(buildFlowsStatementFor(analytics));
+  at(each).push(table.heads, ...table.rows.flatMap((r) => [r.row, r.more, ...r.lines]));
+  at(each).push(statement('source-table-key', [PRIVACY_SOURCE_TABLE.key.join(' ')], [k('PRIVACY_SOURCE_TABLE'), k('NOT_STATED_DEFINED'), k('NOT_READ_DEFINED')]));
+  sections[PRIVACY_CONSENT_SECTIONS.indexOf(each)].table = table;
   if (repo !== null) {
     at(changes).push(
       statement('consent-changelog', ['The log: ', { link: `${repo.replace(/\/$/, '')}/blob/HEAD/${FLOWS_CHANGELOG_PATH}`, text: FLOWS_CHANGELOG_PATH }, '.'], ['env:SITE_BRAND_REPO_URL', c('FLOWS_CHANGELOG_PATH')]),

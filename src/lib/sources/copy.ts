@@ -16,7 +16,8 @@
  * export, and its surface renders it only when the instance has it:
  *   - "on your account" and "your dashboard" (a database, `DATABASE_URL`);
  *   - D2's notice sentences (a database);
- *   - the card's analytics line (analytics configured);
+ *   - the card's line on what Allow enables: a list where the site can ask at
+ *     the pause, a count where it cannot (S4 W2c);
  *   - D3's endpoint statement (`SITE_OPERATOR_STATES_NO_TRAINING`).
  * The rest is the same on every instance.
  *
@@ -283,26 +284,34 @@ export const KEPT_FOR_OPERATOR = "what it keeps is for this site's operator to s
 
 /**
  * The card as the owner ruled it (UX-2 P4b; #729 comment 6727853028: D1 = A,
- * D2 = A with the owner's note, D3 = A, D4 = A). In render order: the heading,
- * a question (`heading`, the card's accessible name); while the statement
- * loads, the loading line; the two buttons, "Allow" and `decline` (item 8);
- * `effect`; `changeLine`, whose "Data source settings" is the link to the
- * Settings overlay (`settingsLink`); the privacy page's link
- * (`fullStatement`); then, unchanged, the analytics line and the cookie
- * sentence (`CARD_ANALYTICS`, `CARD_COOKIE_*`). The privacy page carries the
- * full statement, so the card states no more than this; after "Don't allow"
- * the form says what happened (`DONT_ALLOW_LINE`). `sentences` lists every
- * sentence the card renders on every instance besides the heading, in order,
- * for the tests.
+ * D2 = A with the owner's note, D3 = A, D4 = A), as S4 W2c moves it
+ * (npstorey/civic-ai-tools#335). In render order: the heading, a question
+ * (`heading`, the card's accessible name); while the statement loads, the
+ * loading line; the two buttons, "Allow" and `decline` (item 8); `effect`;
+ * then the line on what Allow enables (`FIRST_ALLOW_TEXT`: S138 and S139 on a
+ * site that can ask, S44 on one that cannot; C7 C, G0-3 = A); `changeLine`,
+ * whose "Data source settings" is the link to the Settings overlay
+ * (`settingsLink`); the privacy page's link (`fullStatement`); then,
+ * unchanged, the cookie sentence (`CARD_COOKIE_*`). NB-2 C removed the
+ * analytics line (S65): the load notice, Settings and the privacy page carry
+ * it. The privacy page carries the full statement, so the card states no more
+ * than this; after "Don't allow" the form says what happened
+ * (`DONT_ALLOW_LINE`). `sentences` lists every sentence the card renders on
+ * every instance besides the heading, in order, for the tests.
  */
-const CARD_HEADING = 'Allow this site to send your question to a model service?';
+/**
+ * D1 = A's heading, moved by W3 = A with S85 (7174277380 item 4): drafted by S4 W2c for the words check, the pair "the
+ * model service" to "the AI provider" applied with the heading's own article. It was "Allow this site to send your
+ * question to a model service?".
+ */
+const CARD_HEADING = 'Allow this site to send your question to an AI provider?';
 const CARD_FULL_STATEMENT = 'The privacy page has the full statement.';
 
-/** D2 = A, with the owner's note: what Allow does, below the buttons. */
-const CARD_EFFECT = 'Allow sends your question to the model service. It sends the searches the model writes to data sources that are On or that you allow when asked.';
+/** S85 (C7-S = C; moved by W3 = A): what Allow does, below the buttons. */
+const CARD_EFFECT = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.';
 
-/** ASK1 = A, D3 = A: the one line that names where to change or withdraw; its "Data source settings" is the link. */
-const CARD_CHANGE_LINE = 'You can change or withdraw this in Data source settings.';
+/** S107 (C7-S = C): the one line that names where to choose or withdraw, on every site; its "Data source settings" is the link. */
+const CARD_CHANGE_LINE = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';
 
 /**
  * Fact 10's effect as the privacy page's "How consent works" states it: item
@@ -341,8 +350,34 @@ export const CONSENT_CARD = {
 export const WITHDRAW_WITH_ACCOUNTS = 'To withdraw consent, open Data source settings.';
 export const WITHDRAW_WITHOUT_ACCOUNTS = WITHDRAW_WITH_ACCOUNTS;
 
-/** Below the buttons (D4 = A), only when analytics is configured. */
-export const CARD_ANALYTICS = 'An analytics service counts page visits. The privacy page names it and says how to object.';
+/**
+ * The card's line on what Allow enables, after its effect sentence (S4 W2c, npstorey/civic-ai-tools#335; the second
+ * sitting's C7 C and G0-3 = A). The states it counts are the ones Allow writes (`panelStates`): the site's defaults,
+ * the reader's changes in Settings before a consent, or the stored states on a consent asked again.
+ *   - `lead` (S138), on a site that can ask: before the names of the sources Allow will enable, one to a line. S138[2]
+ *     is the ruled form for two; the form for one source is drafted by S4 W2c for the words check and the owner's gate.
+ *     None: no line.
+ *   - `portals` (S139), after the list: the directory's counts of the portal lists for Socrata and CKAN, each only
+ *     when Allow enables its source. S139[2] is the ruled form for both; the form for Socrata alone is S139[1]'s
+ *     words, and the form for CKAN alone is drafted, each for the words check and the owner's gate. Neither: no line.
+ *   - `count` (S44), on a site that cannot ask: `k` of the `n` configured sources. S44[1] and S44[2] are its taken
+ *     forms; the forms for every source and for none are its note's (7227200022 item 2).
+ */
+export const FIRST_ALLOW_TEXT = {
+  lead: (k: number): string => (k === 1 ? 'Allow also enables this data source:' : `Allow also enables these ${countInWords(k)} data sources:`),
+  portals: (socrata: number | null, ckan: number | null): string => {
+    const format = (n: number) => n.toLocaleString('en-US');
+    if (socrata !== null && ckan !== null) return `This site's directory lists ${format(socrata)} Socrata portals and ${format(ckan)} CKAN portals.`;
+    if (socrata !== null) return `This site's directory lists ${format(socrata)} Socrata portals.`;
+    if (ckan !== null) return `This site's directory lists ${format(ckan)} CKAN portals.`;
+    return '';
+  },
+  count: (k: number, n: number): string => {
+    if (k === n) return `Allow enables all ${countInWords(n)} of this site's data sources.`;
+    if (k === 0) return `Allow enables none of this site's ${countInWords(n)} data sources.`;
+    return `Allow enables ${countInWords(k)} of this site's ${countInWords(n)} data sources.`;
+  },
+} as const;
 
 /** Below the buttons (D4 = A): where the choice is kept, with a database, and without one. */
 export const CARD_COOKIE_WITH_ACCOUNTS = 'We keep your answer for this browser session in a cookie, or on your account if signed in.';
@@ -393,6 +428,33 @@ export const PRIVACY_ENDPOINT_SENTENCES: readonly string[] = [ENDPOINT_NO_TRAINI
 /** The cookie, by name (Q8): what it holds. */
 export const COOKIE_HOLDS = 'It holds your choices and the versions of this statement they refer to, never who you are.';
 
+/** The definitions of "not stated" (S39) and "not read" (S40), in "What recipients keep" and under the source table. */
+export const NOT_STATED_DEFINED = 'If a provider says nothing, we write "not stated."';
+// CKAN-2-WEB P2 (OA-1043, M4 = A): the definition of the word the CKAN source's portal line uses.
+export const NOT_READ_DEFINED = 'If we have not read a recipient\'s page, we write "not read."';
+
+/**
+ * "Each data source" as a table (S4 W2c, npstorey/civic-ai-tools#335; C5 = A, criterion B5), the taken forms byte for
+ * byte. One row per group of two or more sources reached through one server, named as every surface names it
+ * (`groupName`, C6 = B), and one per source alone, by its own name:
+ *   - `heads` (S34), the four column heads; at 390 each row stacks, with these as its cells' labels;
+ *   - `groupLines` (S36[1], S36[2]) and `aloneLine` (S36[3]), each row's closed disclosure, which opens its sources'
+ *     own lines;
+ *   - `sameAsGroup` (S37), in a grouped source's own line in place of its holders, when they are its group's (a
+ *     source alone prints its holders, as before);
+ *   - `otherHolder` (S38), after a group's holders, when a source in the group names a holder the group's line does
+ *     not; that source's own line names it;
+ *   - `key` (S39, S40), under the table.
+ */
+export const PRIVACY_SOURCE_TABLE = {
+  heads: ['Group or source', 'How many sources', 'Where it runs', 'Who holds its logs, and what each says it keeps'],
+  groupLines: (n: number) => `Each of the ${countInWords(n)} sources`,
+  aloneLine: "This source's own line",
+  sameAsGroup: 'Who holds its logs: the same as its group.',
+  otherHolder: "Some sources in this group have another log holder. Each one's own line names it.",
+  key: [NOT_STATED_DEFINED, NOT_READ_DEFINED],
+} as const;
+
 export const PRIVACY_CONSENT_SECTIONS: readonly PrivacyConsentSection[] = [
   {
     heading: 'How consent works',
@@ -417,9 +479,8 @@ export const PRIVACY_CONSENT_SECTIONS: readonly PrivacyConsentSection[] = [
     sentences: [
       'For each recipient, we state what it says it keeps, and for how long when it gives a time.',
       'Where it says so on a page, we give that page and the date we read it.',
-      'If a provider says nothing, we write "not stated."',
-      // CKAN-2-WEB P2 (OA-1043, M4 = A): the definition of the word the CKAN source's portal line uses.
-      'If we have not read a recipient\'s page, we write "not read."',
+      NOT_STATED_DEFINED,
+      NOT_READ_DEFINED,
       "Nobody, including this site, can check a hosted service's logging from outside.",
       'That is why there is another option.',
       LOCAL_ONLY_OFFER,
@@ -427,8 +488,12 @@ export const PRIVACY_CONSENT_SECTIONS: readonly PrivacyConsentSection[] = [
   },
   {
     heading: 'Each data source',
+    // S4 W2c (C5 = A): S31[1] to S33[1], the table's lead, in place of the first sentence; the last is kept. The table
+    // itself is `PRIVACY_SOURCE_TABLE`.
     sentences: [
-      "Each source's row gives who publishes its connector, where it runs, who holds its logs and what they say they keep, and how current its data is.",
+      'Sources that share a server are listed as a group. A server is the connector this site reaches a source through. A group is the source the server belongs to, and the other sources reached through it. A source that shares no server is listed by itself.',
+      "Each group's line gives how many sources it has, where it runs, who holds its logs and what they say they keep.",
+      "Each source's own line gives what the source is, who publishes its server, and how current its data is. In a group, it is in the list under the group's line.",
       "Where we read the holder's own page, the logs line gives that page and the date we read it.",
     ],
   },

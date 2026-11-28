@@ -30,6 +30,7 @@ import { errorLogFacts } from '@/lib/streaming';
 import { canAsk } from '@/lib/sources/consent-gate';
 import { sourceRoutingMode } from '@/lib/mcp/source-routing-mode';
 import { decisionStoreFromEnv } from '@/lib/sources/decision';
+import { FIRST_ALLOW_ENABLES } from '@/lib/sources/first-allow';
 
 /**
  * /api/sources/consent — the reader's consent to send a question onward
@@ -110,9 +111,12 @@ const accounts = () => Boolean(process.env.DATABASE_URL);
 /**
  * The states a first consent gives (D6; UX-2 P4b, Part E, D8 = A in relay
  * 14's variant). Where this instance can ask the reader at a pause (in-loop
- * routing and the decision store set: the consent gate's own `canAsk`), every
- * configured source starts Ask first. Anywhere else a run could not ask, so
- * each source starts at its manifest `consentDefault`, Ask first where the
+ * routing and the decision store set: the consent gate's own `canAsk`), the
+ * sources the site's first Allow enables start On (`FIRST_ALLOW_ENABLES`,
+ * Socrata and CKAN by source id; S4 W2c, C7 C) and every other configured
+ * source starts Ask first; a source so started On is not set on its own (the
+ * card's Allow does not mark it, premise 7). Anywhere else a run could not ask,
+ * so each source starts at its manifest `consentDefault`, Ask first where the
  * manifest names none. The route passes no `ask` to the gate, so it reads the
  * routing mode and the store itself. A reader with stored states is not asked
  * again by a change here: the flows statement does not carry the defaults.
@@ -120,7 +124,7 @@ const accounts = () => Boolean(process.env.DATABASE_URL);
 function defaultStates(configured: readonly string[]): Record<string, SourceState> {
   const asks = canAsk({ routing: sourceRoutingMode(), store: decisionStoreFromEnv() !== null });
   return Object.fromEntries(
-    configured.map((id) => [id, (asks ? 'ask-first' : (flowsManifest().find((e) => e.sourceId === id)?.consentDefault ?? 'ask-first')) as SourceState]),
+    configured.map((id) => [id, (asks ? (FIRST_ALLOW_ENABLES.includes(id) ? 'on' : 'ask-first') : (flowsManifest().find((e) => e.sourceId === id)?.consentDefault ?? 'ask-first')) as SourceState]),
   );
 }
 

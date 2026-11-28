@@ -202,38 +202,67 @@ test('criterion 3 (D6 B): CARD_CONTROLS_* no longer exist', () => {
 // --- The privacy golden (H2) -------------------------------------------------------------------
 
 const GOLDEN = path.join(SRC, 'app', '(app)', 'privacy', 'privacy-sections.golden.json');
-/** The lines that move (1-based), and the hash of every other line as the base (664175d) holds them. */
-const MOVES = [10, 25, 243, 258, 274];
-const BASE_LINES = 585;
-const BASE_REST_SHA256 = 'c33cd61a2ff37c6e5b0d2c7e5a89f942886fd49fa7100b3d4a93b6f60ce0499f';
+/**
+ * Read with the two "Each data source" section blocks cut (S4 W2c, below): the lines that move (1-based), and the hash
+ * of every other line as the base (664175d) holds them under the same cut. H2's five moves sat at :10, :25, :243,
+ * :258 and :274 of the uncut golden; the cut moves the last three up by the default configuration's block (16 lines).
+ * `:374` is S4 W2c's S119, the consent item of "What the site keeps" split in two. Computed from `git show
+ * 664175d:<golden>` by the same cut; the uncut H2 hash was c33cd61a….
+ */
+const MOVES = [10, 25, 227, 242, 258, 374];
+const BASE_LINES = 538;
+const BASE_REST_SHA256 = '9e112b9556f5f1557fdee9ade422f228cb6a644a8bc265f157f6264a886798c1';
 const BASE_15 = '          "text": "We keep your answer in a cookie, named below, until this browser session ends."';
 const BASE_248 = '          "text": "If you are signed in, we keep your answer on your account. If not, we keep it in a cookie, named below, until this browser session ends."';
+// S119[1] and S119[2] (S4 W2c).
+const S119 = [
+  "your consent to send questions onward: each source's state (enabled, disabled or not answered yet), and the flows statement it refers to",
+  'the dates you gave that consent and last changed it',
+];
 
 const jsonText = (s: string) => JSON.stringify(s).slice(1, -1);
 
-test('criterion 3 (H2): the privacy golden moves on exactly :10, :25, :243, :258 and :274; :15 and :248 equal the base', () => {
-  // S2-B (W10): the golden gains one row, `source-row-nyc-record` (NYC City Record, offered wherever Socrata is since
-  // router 0.8.0), five lines after NYC Charter's row: "},", "{", its id, trace and text. Read without them, the golden
-  // is H2's, line for line.
-  const all = fs.readFileSync(GOLDEN, 'utf8').split('\n');
-  const at = all.findIndex((line) => line.trim() === '"id": "source-row-nyc-record",');
-  assert.ok(at > 2, 'premise: the golden has S2-B\'s City Record row');
+/** The golden's lines without each section block whose id is `consent-4`, and how many blocks were cut. */
+function withoutEachDataSource(lines: string[]): { lines: string[]; cut: number } {
+  const out: string[] = [];
+  let cut = 0;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i] === '    {' && lines[i + 1]?.trim() === '"id": "consent-4",') {
+      let j = i + 1;
+      while (j < lines.length && lines[j] !== '    },' && lines[j] !== '    }') j += 1;
+      cut += 1;
+      i = j;
+      continue;
+    }
+    out.push(lines[i]);
+  }
+  return { lines: out, cut };
+}
+
+test('criterion 3 (H2): the privacy golden moves on exactly H2\'s five lines and S4 W2c\'s S119; :15 and :248 equal the base', () => {
+  // S2-B (W10) added `source-row-nyc-record` inside "Each data source", and S4 W2c (npstorey/civic-ai-tools#335; C5 =
+  // A, criterion B5) makes that section the class table, which `privacy-source-table.test.ts` pins. Both are read out
+  // by cutting the section's block in each configuration; every other line is H2's.
+  const { lines: uncut, cut } = withoutEachDataSource(fs.readFileSync(GOLDEN, 'utf8').split('\n'));
+  assert.equal(cut, 2, 'premise: the golden has "Each data source" in both configurations');
   // CKAN-2-WEB P2 (OA-1043, M4 = A): two lines gain one sentence, the definition of "not read", after the one of "not
-  // stated". Read without it, every line is H2's: the sentence is removed here, and nowhere else.
+  // stated". Read without it, every line is H2's: the sentence is removed here, and nowhere else. (S4 W2c's table key
+  // repeats it, inside the blocks cut above.)
   const notRead = ` ${jsonText('If we have not read a recipient\'s page, we write "not read."')}`;
-  assert.equal(all.filter((line) => line.includes(notRead)).length, 2, 'premise: the golden carries P2\'s sentence on two lines');
-  const lines = [...all.slice(0, at - 2), ...all.slice(at + 3)].map((line) => line.replace(notRead, ''));
+  assert.equal(uncut.filter((line) => line.includes(notRead)).length, 2, 'premise: the golden carries P2\'s sentence on two lines');
+  const lines = uncut.map((line) => line.replace(notRead, ''));
   assert.equal(lines.length, BASE_LINES, 'the golden gained or lost lines');
   assert.equal(lines[14], BASE_15, ':15 moved');
-  assert.equal(lines[247], BASE_248, ':248 moved');
+  assert.equal(lines[231], BASE_248, ':248 (now :232) moved');
   const skip = new Set(MOVES);
   const rest = lines.filter((_, i) => !skip.has(i + 1)).join('\n');
-  assert.equal(crypto.createHash('sha256').update(rest).digest('hex'), BASE_REST_SHA256, 'a line other than the five moved');
-  for (const n of [10, 243]) {
+  assert.equal(crypto.createHash('sha256').update(rest).digest('hex'), BASE_REST_SHA256, 'a line other than the six moved');
+  for (const n of [10, 227]) {
     assert.ok(lines[n - 1].includes(jsonText(EFFECT)), `:${n} does not carry item 38`);
     assert.ok(lines[n - 1].includes(jsonText(X2B)), `:${n} does not carry X2b`);
   }
   assert.equal(lines[24], `          "text": "${jsonText(WITHDRAW)}"`, ':25 is not item 40\'s withdraw sentence');
-  assert.equal(lines[257], `          "text": "${jsonText(WITHDRAW)}"`, ':258 is not item 40\'s withdraw sentence');
-  assert.ok(lines[273].includes(jsonText(NOTIFY_LAST)), ':274 does not end in item 40\'s words');
+  assert.equal(lines[241], `          "text": "${jsonText(WITHDRAW)}"`, ':258 (now :242) is not item 40\'s withdraw sentence');
+  assert.ok(lines[257].includes(jsonText(NOTIFY_LAST)), ':274 (now :258) does not end in item 40\'s words');
+  for (const item of S119) assert.ok(lines[373].includes(jsonText(item)), `:374 does not carry S119: ${item}`);
 });

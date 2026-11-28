@@ -1808,3 +1808,64 @@ ul[data-target-source] li[data-landing-target] {
     color: var(--text-muted);
   }
 }
+
+/* The privacy page's "Each data source" table (S4 W2c, npstorey/civic-ai-tools#335; C5 = A, criterion B5): one row
+   per group or source alone under four heads, each row's sources' own lines behind a closed disclosure under it. */
+.privacy-source-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 16px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+.privacy-source-table th,
+.privacy-source-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px 10px 8px 0;
+}
+.privacy-source-table thead th {
+  font-weight: 600;
+  border-bottom: 1px solid var(--border-color);
+}
+.privacy-source-table tbody th {
+  font-weight: 600;
+}
+.privacy-source-table tbody {
+  border-bottom: 1px solid var(--border-color);
+}
+.privacy-source-table-more td {
+  padding-top: 0;
+}
+.privacy-source-table summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+/* At 640 px and narrower each row is a stacked block, its four heads shown as its cells' labels. */
+@media (max-width: 640px) {
+  .privacy-source-table thead {
+    display: none;
+  }
+  .privacy-source-table tbody,
+  .privacy-source-table tr,
+  .privacy-source-table th,
+  .privacy-source-table td {
+    display: block;
+  }
+  .privacy-source-table th,
+  .privacy-source-table td {
+    padding: 2px 0;
+  }
+  .privacy-source-table tbody {
+    padding: 8px 0;
+  }
+  .privacy-source-table [data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--text-secondary);
+  }
+}

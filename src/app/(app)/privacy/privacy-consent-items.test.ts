@@ -179,8 +179,10 @@ function text(html: string): string {
 }
 
 interface TracedElement { id: string; traces: string[]; text: string; html: string }
+// S4 W2c (npstorey/civic-ai-tools#335): "Each data source" is a table, whose rows are traced `<tr>`s and whose
+// disclosures' summaries are traced `<summary>`s (`privacy-page.test.ts` reads the same elements).
 function statements(html: string): TracedElement[] {
-  return [...html.matchAll(/<(p|div)[^>]*data-statement="([^"]*)"[^>]*data-trace="([^"]*)"[^>]*>(.*?)<\/\1>/g)].map((m) => ({
+  return [...html.matchAll(/<(p|div|tr|summary)[^>]*data-statement="([^"]*)"[^>]*data-trace="([^"]*)"[^>]*>(.*?)<\/\1>/g)].map((m) => ({
     id: m[2],
     traces: m[3].split(' ').filter(Boolean),
     text: text(m[4]),
@@ -234,6 +236,11 @@ test('criterion 4: the guard reports a source row removed from the page, and a r
 // S2-B: router 0.8.0 offers NYC City Record wherever Socrata is (a pack over its server), so the full configuration has it too.
 const READER_NAME: Record<string, string> = { socrata: 'Socrata', 'data-commons': 'Data Commons', 'boston-opencontext': 'Boston OpenContext', 'nyc-charter': 'NYC Charter, Laws and Rules', 'nyc-record': 'NYC City Record' };
 
+// S4 W2c (C5 = A, B5): in a group of two or more, a source whose holders are its group's says "Who holds its logs: the
+// same as its group." (S37), and the group's row in the table names them once. Its holders are read there.
+const GROUP_ROW: Record<string, string> = { socrata: 'source-table-row-socrata', 'nyc-record': 'source-table-row-socrata' };
+const S37 = 'Who holds its logs: the same as its group.';
+
 test('criterion 4 (full): each source\'s row gives its name, publisher, where it runs, what its holders say they keep, and its freshness', () => {
   const { html, statement } = RENDERED.full;
   for (const source of statement.sources as Array<{ sourceId: string; displayName: string; publisher: string; freshness: string; recipients: Array<{ keptBy: Array<{ holder: string; keeps: string }> }> }>) {
@@ -243,9 +250,13 @@ test('criterion 4 (full): each source\'s row gives its name, publisher, where it
     assert.ok(row!.text.includes(source.publisher), `${source.sourceId}'s row does not name its publisher (${source.publisher})`);
     assert.ok(/, running at [^.]/.test(row!.text), `${source.sourceId}'s row does not say where it runs (", running at")`);
     assert.ok(row!.text.includes(source.freshness), `${source.sourceId}'s row does not say how current its data is`);
+    const grouped = row!.text.includes(S37);
+    assert.equal(grouped, source.sourceId in GROUP_ROW, `${source.sourceId}'s row ${grouped ? 'reads' : 'does not read'} S37`);
+    const holders = grouped ? statements(html).find((s) => s.id === GROUP_ROW[source.sourceId]) : row;
+    assert.ok(holders, `premise: ${source.sourceId}'s group has its row in the table`);
     for (const k of source.recipients.flatMap((r) => r.keptBy)) {
-      assert.ok(row!.text.includes(k.holder), `${source.sourceId}'s row does not name ${k.holder}`);
-      if (k.keeps === 'not-stated') assert.ok(row!.text.includes('not stated'), `${source.sourceId}: ${k.holder}'s posture does not read "not stated"`);
+      assert.ok(holders!.text.includes(k.holder), `${source.sourceId}'s ${grouped ? 'group\'s ' : ''}row does not name ${k.holder}`);
+      if (k.keeps === 'not-stated') assert.ok(holders!.text.includes('not stated'), `${source.sourceId}: ${k.holder}'s posture does not read "not stated"`);
     }
     assert.ok(row!.traces.some((t) => t.startsWith('const:src/lib/flows/statement.ts#')), `${source.sourceId}'s row is not traced to the flows statement`);
   }
@@ -289,13 +300,14 @@ test('criterion 4 (full): the page links the dated change log, kept with the cod
 
 test('criterion 13 (full): what the site keeps for an account includes the consent: the states, the statement they refer to, and the dates', () => {
   const items = facts.ALSO_KEPT_ITEMS as string[];
-  const item = items.find((i) => /consent/i.test(i));
-  assert.ok(item, `ALSO_KEPT_ITEMS has no consent row: ${JSON.stringify(items)}`);
-  assert.match(item!, /On, Ask first or Off|state/i, 'the consent row does not say it keeps the states');
-  assert.match(item!, /statement/i, 'the consent row does not say it keeps the flows statement');
-  assert.match(item!, /date/i, 'the consent row does not say it keeps the dates');
+  // S4 W2c: S119 splits the consent item in two, S119[1] (the states and the statement) and S119[2] (the dates).
+  const consentItems = items.filter((i) => /consent/i.test(i));
+  assert.equal(consentItems.length, 2, `ALSO_KEPT_ITEMS has not the two consent items: ${JSON.stringify(items)}`);
+  assert.match(consentItems[0], /state/i, 'the consent row does not say it keeps the states');
+  assert.match(consentItems[0], /statement/i, 'the consent row does not say it keeps the flows statement');
+  assert.match(consentItems[1], /date/i, 'the consent row does not say it keeps the dates');
   const kept = statements(RENDERED.full.html).find((s) => s.id === 'also-kept');
-  assert.ok(kept?.text.includes(item!), 'the page does not render the consent row');
+  assert.ok(consentItems.every((i) => kept?.text.includes(i)), 'the page does not render the consent row');
   assert.ok(kept!.traces.includes('const:src/lib/db/schema.ts#sourceConsents'), 'the consent row is not traced to its table');
 });
 

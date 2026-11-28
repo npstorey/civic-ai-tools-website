@@ -179,6 +179,11 @@ function listOf(s: Surface): { lead: string; names: string[] } | null {
 
 const onOf = (states: Record<string, string>) => Object.entries(states).filter(([, s]) => s === 'on').map(([id]) => id);
 
+test('S139: the counts the card holds are the directory\'s, the portal lists\' lengths (a refresh of the lists fails here)', async () => {
+  const { DIRECTORY_PORTAL_COUNTS } = await load('lib/sources/first-allow.ts');
+  assert.deepEqual({ ...DIRECTORY_PORTAL_COUNTS }, { socrata: portalList('socrata').length, ckan: portalList('ckan').length });
+});
+
 // --- C7 C: the defaults a first consent gives ---------------------------------------------------------------------------
 
 test('premise: the directory lists 364 Socrata portals and 1,947 CKAN portals, the counts S139[2] states', async () => {
