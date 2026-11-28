@@ -952,16 +952,17 @@ test('OF3b criterion 10 (red): the published record\'s bytes give the record pag
   const located = expectedLocated(CAP_ROWS).length;
   assert.equal(over.outcome.countLine,
     `1,000 of 1,203 rows mapped. Of the rows with a location, the map shows the first 1,000 the data source returned. ${located - 1000} more rows with a location are not shown. The rows not shown may come from other places or dates. ${1203 - located} had no location.`);
-  for (const [d, sentence] of [
-    [MAP_NO_SUCH_RESULT, 'No map: the AI did not make a choice this site could use.'],
-    [MAP_NOT_CALLED, 'No map: the AI did not make a choice this site could use.'],
-    [MAP_NO_LOCATION_COLUMNS, 'No map: the data chosen for the map has no location column.'],
-    [MAP_NONE_LOCATED_2, 'No map: none of the 2 rows had a location.'],
-    [MAP_NONE_LOCATED_1, 'No map: the one row returned had no location.'],
-    [MAP_NO_ROWS, 'No map: the data chosen for the map returned no rows.'],
-    [MAP_RESULT_FAILED, 'No map: the data for the map did not arrive or could not be read.'],
+  // OF3-FX3 criterion 8 (O1, OA-1337): an accepted choice's "No map" also names its step, the call it named (call 1).
+  for (const [d, sentence, sourceLine] of [
+    [MAP_NO_SUCH_RESULT, 'No map: the AI did not make a choice this site could use.', undefined],
+    [MAP_NOT_CALLED, 'No map: the AI did not make a choice this site could use.', undefined],
+    [MAP_NO_LOCATION_COLUMNS, 'No map: the data chosen for the map has no location column.', 'The data chosen for the map comes from step 1, which returned 2 rows.'],
+    [MAP_NONE_LOCATED_2, 'No map: none of the 2 rows had a location.', 'The data chosen for the map comes from step 1, which returned 2 rows.'],
+    [MAP_NONE_LOCATED_1, 'No map: the one row returned had no location.', 'The data chosen for the map comes from step 1, which returned 1 row.'],
+    [MAP_NO_ROWS, 'No map: the data chosen for the map returned no rows.', 'The data chosen for the map comes from step 1, which returned 0 rows.'],
+    [MAP_RESULT_FAILED, 'No map: the data for the map did not arrive or could not be read.', undefined],
   ] as const) {
-    assert.deepEqual(mapPartModule!.mapPartFromRecord(await recordOf(d)).outcome, { kind: 'none', sentence }, d.name);
+    assert.deepEqual(mapPartModule!.mapPartFromRecord(await recordOf(d)).outcome, { kind: 'none', sentence, ...(sourceLine ? { sourceLine } : {}) }, d.name);
   }
 });
 
@@ -1236,28 +1237,31 @@ const PIN_RUNS = [
  * Measured at `04c99df` by this file (the first run of this test, before any fix). OF3-FX3 (website #810) moved the seven
  * entries whose record has a drawn outcome: "points", "over the cap", "in loop", "the site's own plain map", "accepted,
  * then refused", "one of two requests failed, then the step" and "no location column, then one located row". Their
- * record part no longer carries `notShownLine`, because the record page draws the map (7245134216); those seven are
- * measured at the fix by this file, and the others are unchanged.
+ * record part no longer carries `notShownLine`, because the record page draws the map (7245134216). OF3-FX3 criterion 8
+ * (O1, OA-1337) then moved every entry whose last choice was accepted, the seven above and "no location column", "none
+ * of 2 rows located", "the one row not located", "no rows" and "one located row, then no location column": both map
+ * parts' outcome carries `sourceLine`, the step its rows came from. The six with no accepted choice are unchanged.
+ * Every moved entry is measured at the fix by this file.
  */
 const READER_FACING_AT_BASE: Record<string, string> = {
-  'map: points': '8f9ba6eea3aa1bc496d7634dd53176b977d6717bb849efb07c9f361dc46b89d1',
-  'map: over the cap': 'c2f18612a9c882ed604631c1da8a91bd9ace8f3e3a8be1742efe89b9bb1a9890',
-  'map: in loop': '7d784dcd03ab291a3b80ea73c2f68c6bb7b5f75b5e81846d1b7fc1d601e021a6',
+  'map: points': '2c36f7550f522d868bd63536a8db726db396f619ac761451031183b72e77bb01',
+  'map: over the cap': '47386b830f665aba01c02fd4f187da95f3615a668cd04e6b268c4f69ab8d0e0a',
+  'map: in loop': 'd694097126eb4bcac07993deb1456eeef453faffa4ada87a49066eebda2d3361',
   'map: a result that names no call': 'fc1f4a4a47e011be373684efe32f59d23d46a001e35aa63e7fd7d48528ea424e',
   'map: a label the result lacks': '11de5d9be8ab72be64af06115fdbebf0f49fc2d1f6b1a3d5c900593b6ce337f2',
   'map: the step never called': '953135711488b43b9b2a67b3ab971b044e32460522898992fd4e89bfed164594',
-  'map: no location column': 'c284714ac92e2dec9758243f889582435ade95e3a9a6f3f7910edaa3caf04fa5',
-  'map: none of 2 rows located': 'f1194f477ad6a8924487d8d71e478e53f20c2887b849e3298e62c4eaa8539e43',
-  'map: the one row not located': 'eae48fd86414bc49f2b9c2ec4ae5ee6d3e20a868ec9d7ed06b92323e15587358',
-  'map: no rows': 'f925fb4c8a3788ad716f0d5981322f3fa1832b111dc5f8982a5d2ef9d9c9ab58',
+  'map: no location column': '32c715f467b7789dff4360462c76b6b288dbc530474714a462a321240015df7f',
+  'map: none of 2 rows located': 'be4b7122cbed4b6b0b52df8611a408d6a1c939f8621502df239a60e120095789',
+  'map: the one row not located': '9aae61df88f5e7205c1aeb51dc103a4a2dd6f7a0faee9fd518db197443a7b4fc',
+  'map: no rows': '71f008d80a35c3cab4d1169873b9caa6f4cc1570f73798817f0e8f231f509132',
   'map: the named call failed': '2cf8d30e92b6e305a73770486bb5376b1729f3d094cb2cea6a4f9273d91e03eb',
-  "map: the site's own plain map": '2eb68b1087cf3a6f9e214c7bc8d2950f4efdb64ca171c27cf49a09d68370d87e',
-  'map: accepted, then refused': 'da375a722ccd95b31c8494f1b5c3d51a6fa2969f66de884b7085d6ce67b89d97',
+  "map: the site's own plain map": '7c70b863514890434e9b7f96eed5b0933809b8341b5a8ffb43e7d938405fc392',
+  'map: accepted, then refused': '77fde087ad65e8ec284e547f90a0e027e9c38ab921014d78c22c281e34030e7c',
   'map: refused twice, the last for a failed call': 'd01b2f4993236daf9c6bf2bcf0fef8846e7c9650087bb8ed53bff9c98a02aa96',
-  'map: one of two requests failed, then the step': 'e36e24495c48384151589f99e5c0bf0ef8c7fd5b9c7203dbe3adc5fdca271689',
+  'map: one of two requests failed, then the step': '42975b648e9a0249b7e8132f6217853833e0a0a66229a6892364c1e379068015',
   'map: the only request failed, then the step': '2cf8d30e92b6e305a73770486bb5376b1729f3d094cb2cea6a4f9273d91e03eb',
-  'map: no location column, then one located row': 'a543a0787f7445bfca3256068d0083960e8211d8e4893de28e447480129cdb6c',
-  'map: one located row, then no location column': 'a6c50370d432b276df66321c88046e288d19cc142d44ffe962d17395e149d93d',
+  'map: no location column, then one located row': 'e2fcb46b3f47507d49951d4a10fde00861fc0765e6091d86b954d77da8b6c549',
+  'map: one located row, then no location column': 'f7f6cbb0335e1ba571cc5b9c391971143105b90eaa90e2764692b9afcd62898e',
 };
 
 test('OF3-FX1 criterion 5 (pin): the map\'s record part, the run\'s map part, the record page\'s steps and map, and the summary are the base\'s', async () => {

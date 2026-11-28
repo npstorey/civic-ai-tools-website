@@ -34,6 +34,7 @@ import {
   mapCountLine,
   mapLabelLine,
   mapRowLine,
+  mapSourceStepLine,
   mapStepLine,
   noMapSentence,
   recordFormatLine,
@@ -55,8 +56,14 @@ export type MapOutcomePart =
       /** Under the table (fold 6): what "Row" counts, and, when the call's label column is known, what "Label" holds. */
       rowLine: string;
       labelLine?: string;
+      /** O1, under the count line: the step the mapped rows came from, when the calls name it (`presentedStep`). */
+      sourceLine?: string;
     }
-  | { kind: 'none'; sentence: string };
+  | {
+      kind: 'none'; sentence: string;
+      /** O1, under the "No map" sentence, for an accepted choice only (no location column; no located rows). */
+      sourceLine?: string;
+    };
 
 /** The map part. */
 export interface MapPartModel {
@@ -98,6 +105,19 @@ export function presentedDataset(calls: readonly CallLike[]): string {
   return named ?? UNNAMED_DATA;
 }
 
+/**
+ * O1 (OF3-FX3): the step that holds the call the presented rows came from: the last accepted present call's `result`,
+ * which counts every call from 1, the site's own steps included (OF3b reading 1). Both surfaces number their steps the
+ * same way: the record page's "Step {n}" is the nth signed query (`buildRecordStepView`), and the run's card {n} after
+ * "Show all steps" is the nth call (`ProgressLog.tsx`), and a record's queries are the run's calls in order
+ * (`packager.ts`). Undefined when there is no accepted choice, or when its `result` names no data call in `calls`.
+ */
+export function presentedStep(calls: readonly CallLike[]): number | undefined {
+  const result = lastAccepted(calls)?.args?.result;
+  if (typeof result !== 'number' || !Number.isInteger(result) || result < 1 || result > calls.length) return undefined;
+  return isPresent(calls[result - 1]) ? undefined : result;
+}
+
 /** A point's name as text: the schema allows text, a number or a boolean. */
 function nameText(value: unknown): string | undefined {
   if (typeof value === 'string') return value;
@@ -114,8 +134,11 @@ export function pointsOfMap(map: Pick<PlainMapSpec, 'features'>): MapPoint[] {
   });
 }
 
-/** The outcome in the reader's words (W7, W8, W9), from what was presented and the dataset's name. */
-export function mapOutcomePart(presented: MapPresentation, dataset: string, labelColumn?: string): MapOutcomePart {
+/**
+ * The outcome in the reader's words (W7, W8, W9), from what was presented and the dataset's name; with `step`
+ * (`presentedStep`), O1's line naming the step the rows came from.
+ */
+export function mapOutcomePart(presented: MapPresentation, dataset: string, labelColumn?: string, step?: number): MapOutcomePart {
   if (presented.outcome.drawn && presented.counts && presented.map && presented.map.features.length > 0) {
     const c = presented.counts;
     return {
@@ -126,10 +149,17 @@ export function mapOutcomePart(presented: MapPresentation, dataset: string, labe
       points: pointsOfMap(presented.map),
       rowLine: mapRowLine(c.returned),
       ...(labelColumn !== undefined ? { labelLine: mapLabelLine(labelColumn) } : {}),
+      ...(step !== undefined ? { sourceLine: mapSourceStepLine('drawn', step, c.returned, c.drawn) } : {}),
     };
   }
   const why = presented.outcome.drawn ? 'no-located-rows' : presented.outcome.reason;
-  return { kind: 'none', sentence: noMapSentence(why, presented.counts?.returned) };
+  // O1 names a step only for an accepted choice: no-result-named and result-failed name no call that returned rows.
+  const accepted = (why === 'no-location-columns' || why === 'no-located-rows') && presented.counts !== undefined;
+  return {
+    kind: 'none',
+    sentence: noMapSentence(why, presented.counts?.returned),
+    ...(accepted && step !== undefined ? { sourceLine: mapSourceStepLine('none', step, presented.counts!.returned) } : {}),
+  };
 }
 
 /** W10's steps line: "This site mapped {drawn} of {returned} rows from {dataset}", or W8's sentence. */
@@ -157,7 +187,7 @@ export function mapPartFromTrace(trace: unknown, calls: readonly CallLike[]): Ma
   const dataset = presentedDataset(calls);
   return {
     surface: 'run',
-    outcome: mapOutcomePart(presented, dataset, presentedLabelColumn(calls)),
+    outcome: mapOutcomePart(presented, dataset, presentedLabelColumn(calls), presentedStep(calls)),
     stepLine: mapStepWords(presented, dataset),
     ...(presented.map ? { download: { fileName: MAP_DATA_FILE_NAME, json: JSON.stringify(presented.map, null, 2) } } : {}),
   };
@@ -222,7 +252,7 @@ export function mapPartFromRecord(pkg: { extensions?: Record<string, unknown>; q
   const dataset = presentedDataset(calls);
   try {
     // OF3-FX3 (7245134216): the page draws this outcome as the run does, so it carries no line saying it does not.
-    const outcome = mapOutcomePart(presented, dataset, presentedLabelColumn(calls));
+    const outcome = mapOutcomePart(presented, dataset, presentedLabelColumn(calls), presentedStep(calls));
     return { ...base, outcome, stepLine: mapStepWords(presented, dataset) };
   } catch {
     return base;
