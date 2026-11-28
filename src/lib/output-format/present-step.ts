@@ -7,7 +7,9 @@
  * prompt and the same tools array, so every byte such a run sends is what it sent before formats existed.
  *   - The prompt gains `MAP_FORMAT_GUIDANCE` at its end, on every request (the routes and the in-loop routing apply it
  *     wherever the lock section is applied): a count or a trend cannot be mapped, so the AI is asked to fetch the
- *     located rows behind it and to name them through the step (OF0 item 2: 1 of 71 records used points).
+ *     rows behind it with their location columns, rows with no location included, and to name them through the step
+ *     (OF0 item 2: 1 of 71 records used points). It is told that a map exists only when the step's reply says one was
+ *     drawn, and not to describe the map (OF3-FX2, website #810).
  *   - The tools gain `present_result`, after every source's tool. A source's tool of that name, in either spelling,
  *     is refused here (`PresentToolNameError`): the router reserves the name only from OF4's release (7171090588).
  *
@@ -47,24 +49,35 @@ const SITE_STEPS = new Set(['load_source', 'find_source', PRESENT_RESULT_TOOL_NA
 /**
  * What a map format adds to the end of the system prompt, its separator included, on every request. Model-facing
  * text, not a reader's sentence.
+ *
+ * It quotes two reply openings, as the model receives them after the call-number line (`callNumberLine`): "Mapped"
+ * (`acceptedText`, a drawn map) and "Nothing was mapped" (`acceptedText`, an accepted choice with nothing drawn, which
+ * replaces an earlier map; no refusal begins with it). `output-format-map-driven.test.ts` (OF3-FX2 criterion 2) reads
+ * both out of the composed prompt and fails when a reply's opening changes and this text does not.
  */
 export const MAP_FORMAT_GUIDANCE = [
   '',
   '',
   '## Output format: Map',
   '',
-  'The reader asked for a map beside your written answer. This site draws the map itself, from the rows one of your ' +
-    'tool calls returns; nothing you write is drawn.',
+  'The reader asked for a map beside your written answer. ' +
+    `This site draws a map only when you call ${PRESENT_RESULT_TOOL_NAME} and its reply, after its call number, ` +
+    'begins "Mapped"; otherwise there is no map. ' +
+    'A later reply that begins "Nothing was mapped" after its call number replaces an earlier map. ' +
+    'The map is drawn from the rows of the call you name; nothing you write is drawn.',
   '- A count, a total or a trend cannot be mapped. Once you have what your answer needs, make one more query that ' +
-    'returns the located rows behind it: the individual rows, each with its location columns (latitude and longitude, ' +
+    'returns the rows behind it: the individual rows, each with its location columns (latitude and longitude, ' +
     `or a point column) and a column that names it, at most ${MAP_POINT_CAP.toLocaleString('en-US')} rows.`,
+  '- If the query your answer reports already returns its rows with their location columns, name that query. ' +
+    'Do not filter out rows that have no location: this site says how many had none.',
   `- Every tool result you receive begins with its call number in this run, for example ${callNumberLine(3).trim()}. ` +
     `Then call ${PRESENT_RESULT_TOOL_NAME} once, with \`result\` set to the number shown at the start of that query's ` +
     'result and `label` set to the column that names each row. Use the number shown; do not count your tool calls, ' +
     'since this site\'s own steps are numbered too.',
   `- This site's reply names the call it mapped: its number, tool, dataset and row count. If that is not the query ` +
     `your answer reports, call ${PRESENT_RESULT_TOOL_NAME} again with the number shown on that query's result.`,
-  '- Write your answer as you would without a map. Do not list coordinates in it: the map shows them.',
+  '- Write your answer as you would without a map. Do not list coordinates in it, and do not describe the map: ' +
+    'this site states what it drew beside your answer.',
 ].join('\n');
 
 /** The step's tool: `{ result, label }`, both required, both identifiers. A new object on every call. */
