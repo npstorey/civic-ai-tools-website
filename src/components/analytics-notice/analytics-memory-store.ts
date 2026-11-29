@@ -68,7 +68,10 @@ export function currentAnalyticsMemory(service: AnalyticsService): AnalyticsMemo
   return readAnalyticsMemory(readAnalyticsRaw(), service, Date.now());
 }
 
-/** Store a change (hidden, or an answer), keeping what was there, stamped now. */
+/**
+ * Store a change (hidden, or an answer), keeping what was there, stamped now. A Don't allow for Google Analytics, from
+ * the notice or from Settings, also expires that service's own cookies here (R6), so both callers get it once.
+ */
 export function writeAnalyticsMemory(service: AnalyticsService, change: { hidden?: true; answer?: AnalyticsAnswer }): void {
   const next = nextAnalyticsMemory(currentAnalyticsMemory(service), service, Date.now(), change);
   try {
@@ -76,7 +79,63 @@ export function writeAnalyticsMemory(service: AnalyticsService, change: { hidden
   } catch {
     /* refused: nothing kept */
   }
+  if (service === 'google-analytics' && change.answer === 'deny') expireGoogleAnalyticsCookies();
   notify();
+}
+
+// --- Google Analytics' own cookies (R6) ------------------------------------------------------------------------------
+
+/**
+ * The names Google's tag sets: `_ga`, and `_ga_<container>`, the measurement id without its `G-` (measured at W2d R6 on
+ * the vendor's own gtag.js: `_ga` and `_ga_FIXTURE` for `G-FIXTURE`, path `/`, not HttpOnly).
+ */
+const GOOGLE_ANALYTICS_COOKIE = /^_ga(_.+)?$/;
+
+/**
+ * The `Domain` values a cookie this page can read may carry: this host and each parent of it, the last label (a
+ * top-level name) left out. Google's tag sets its cookies on the highest of these the browser accepts
+ * (`cookie_domain: 'auto'`), so on `app.civicaitools.org` they sit on `civicaitools.org`. A parent that is a public
+ * suffix (`co.uk`, `vercel.app`) is not left out here: the browser ignores a cookie write naming one (RFC 6265 5.3,
+ * step 5), so that write changes nothing. An address with no names (an IP literal) has no parents.
+ */
+export function cookieDomainsFor(host: string): string[] {
+  if (host === '' || host.includes(':') || /^[\d.]+$/.test(host)) return [];
+  const labels = host.toLowerCase().split('.');
+  const out: string[] = [];
+  for (let i = 0; i < labels.length - 1; i += 1) out.push(labels.slice(i).join('.'));
+  return out;
+}
+
+/**
+ * Expire every `_ga` and `_ga_<container>` cookie this page can read: once with no `Domain` (a host-only cookie) and
+ * once with each of `cookieDomainsFor`, path `/`. They are the site's own first-party cookies, so the page can. Other
+ * cookies are not touched. `ga-disable-<id>` (set by the callers) keeps the tag already on this page from writing
+ * them again.
+ */
+export function expireGoogleAnalyticsCookies(): void {
+  const doc = (globalThis as { document?: { cookie?: string } }).document;
+  if (doc === undefined) return;
+  let names: string[];
+  try {
+    names = String(doc.cookie ?? '')
+      .split(';')
+      .map((part) => part.split('=')[0].trim())
+      .filter((name) => GOOGLE_ANALYTICS_COOKIE.test(name));
+  } catch {
+    return;
+  }
+  if (names.length === 0) return;
+  const host = (typeof window === 'undefined' ? undefined : window.location?.hostname) ?? '';
+  const domains = [null, ...cookieDomainsFor(host)];
+  for (const name of new Set(names)) {
+    for (const domain of domains) {
+      try {
+        doc.cookie = `${name}=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/${domain === null ? '' : `; Domain=${domain}`}`;
+      } catch {
+        /* refused: nothing to expire */
+      }
+    }
+  }
 }
 
 const UNKNOWN = '\u0000unknown';
