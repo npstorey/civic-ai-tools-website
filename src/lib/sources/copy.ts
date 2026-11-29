@@ -403,8 +403,10 @@ const CARD_CHANGE_LINE = 'Choose which data sources to enable, or withdraw conse
  * Fact 10's effect as the privacy page's "How consent works" states it: item
  * 37's words, byte for byte (items 38/49). Its own literal since the card's
  * words were ruled apart from it (UX-2 P4b): the privacy page does not move.
+ * Moved by S4 W2 fix round 2 (7263794041): the second sentence, drafted, for the owner at W2's gate; it named a
+ * setting Settings no longer offers. The privacy page is its only reader.
  */
-const ALLOW_EFFECT = "Allow: your question is sent to the model service. A data source is used only if it is On, or if it is set to Ask first and you allow it when asked. Don't allow: nothing is sent. You are asked again when you send a question.";
+const ALLOW_EFFECT = "Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you enable it when asked. Don't allow: nothing is sent. You are asked again when you send a question.";
 
 /**
  * Item 9: the pause's third button at twelve or fewer configured sources (never on the card, S3). S4 W2b: S96 (C3 = A,
@@ -548,8 +550,8 @@ export const PRIVACY_CONSENT_SECTIONS: readonly PrivacyConsentSection[] = [
       'Before your first question, we ask once whether this site may send questions onward.',
       'Your question is not sent beyond this site before you answer.',
       ALLOW_EFFECT,
-      // Item 41 (X2b).
-      'You can set each data source to On, Ask first or Off in Data source settings at any time.',
+      // Item 41 (X2b). Moved by S4 W2 fix round 2 (7263794041): drafted, for the owner at W2's gate.
+      'You can enable or disable each data source in Data source settings at any time.',
       'After you withdraw consent, we send no questions until you agree again. Withdrawing cannot take back a question already sent.',
     ],
   },
