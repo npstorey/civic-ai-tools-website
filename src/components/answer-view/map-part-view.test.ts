@@ -174,7 +174,8 @@ for (const [name, layout] of [['answer-first', ANSWER_FIRST], ['envelope-order',
     assert.equal(count(html, 'data-part="map"'), 1, `under ${name} the record page shows ${count(html, 'data-part="map"')} map parts`);
     assert.ok(html.includes('>Output format: Map<') && html.includes('>3 of 5 rows mapped; 2 had no location.<'));
     assert.ok(html.indexOf('data-part="answer"') < html.indexOf('data-part="map"'), 'the map part does not follow the answer');
-    assert.ok(!html.includes('data-part="map-plot"'), 'the record page draws a plot');
+    // OF3-FX3 (7245134216): the record page draws the plot too.
+    assert.equal(count(html, 'data-part="map-plot"'), 1, 'the record page draws no plot');
   });
 }
 
@@ -240,18 +241,20 @@ test('criterion 9 (red): the plot\'s alternative text is built from the counts, 
 
 // --- Criterion 10 --------------------------------------------------------------------------------------------------
 
-test('criterion 10 (red): the record page shows "Output format: Map", the not-shown line, the count line and the table; no plot, no save action', () => {
+// OF3-FX3 (7245134216; the seat's 7245529951): the record page draws the plot and no longer carries the not-shown line;
+// "Download map data" stays off there (K4 = A).
+test('criterion 10 (red): the record page shows "Output format: Map", the plot, the count line and the table; no save action', () => {
   assert.ok(mapPart, 'there is no map-part module');
   const record = { extensions: { 'org.civicaitools.output-format': { preset: { id: 'plain-map', version: '1' }, ...DRAWN } }, queries: [{ tool: 'socrata__get_data', operationType: 'query', arguments: { dataset_id: 'pts1-0001' } }, { tool: 'present_result', operationType: 'present_result', arguments: { result: 1, label: 'complaint_type' } }], trace: { resourceSpans: [{ scopeSpans: [{ spans: [{ name: 'mcp_tool_call', attributes: [attr('tool.operation_type', 'present_result'), attr('tool.present_outcome', 'accepted')] }] }] }] } };
   const base = runModel(traceWith({}));
   const html = render({ ...base, map: mapPart!.mapPartFromRecord(record) });
   assert.ok(html.includes('>Output format: Map<'), 'no format line');
-  assert.ok(html.includes('>This page lists the mapped rows. It does not show the map.<'), 'no not-shown line');
-  assert.ok(html.indexOf('Output format: Map') < html.indexOf('This page lists the mapped rows.'), 'the not-shown line is not under the format line');
+  assert.ok(!html.includes('It does not show the map.'), 'the record page carries the not-shown line');
   assert.ok(html.includes('>3 of 5 rows mapped; 2 had no location.<'));
   assert.ok(html.includes('>The 3 mapped rows from dataset pts1-0001</caption>'));
-  assert.ok(!html.includes('data-part="map-plot"'), 'the record page draws a plot');
-  assert.ok(!html.includes('<svg data-part'), 'the record page draws a plot');
+  assert.equal(count(html, '<svg data-part="map-plot"'), 1, 'the record page draws no plot');
+  assert.ok(html.indexOf('Output format: Map') < html.indexOf('<svg data-part="map-plot"'), 'the plot is not under the format line');
+  assert.ok(html.indexOf('<svg data-part="map-plot"') < html.indexOf('>3 of 5 rows mapped;'), 'the count line is not under the plot');
   assert.ok(!html.includes('data-part="map-download"'), 'the record page offers "Download map data"');
   assert.ok(html.includes('&lt;b&gt;bold&lt;/b&gt;') && !html.includes('<b>bold</b>'), 'the record page rendered a name as markup');
 });

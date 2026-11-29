@@ -7,7 +7,9 @@
  * prompt and the same tools array, so every byte such a run sends is what it sent before formats existed.
  *   - The prompt gains `MAP_FORMAT_GUIDANCE` at its end, on every request (the routes and the in-loop routing apply it
  *     wherever the lock section is applied): a count or a trend cannot be mapped, so the AI is asked to fetch the
- *     located rows behind it and to name them through the step (OF0 item 2: 1 of 71 records used points).
+ *     rows behind it with their location columns, rows with no location included, and to name them through the step
+ *     (OF0 item 2: 1 of 71 records used points). It is told that a map exists only when the step's reply says one was
+ *     drawn, and not to describe the map (OF3-FX2, website #810).
  *   - The tools gain `present_result`, after every source's tool. A source's tool of that name, in either spelling,
  *     is refused here (`PresentToolNameError`): the router reserves the name only from OF4's release (7171090588).
  *
@@ -22,14 +24,20 @@
  *   - otherwise the step is accepted and the map is built from the rows (`plain-map.ts`).
  * A refusal draws nothing, tells the AI why in one line, and lets it call again.
  *
+ * THE NUMBERS (OF3-FX1, website #810). The AI is not asked to count: under a present step the loop begins every answer
+ * it receives with that call's number (`callNumberLine`), and the guidance and the tool ask for the number shown. Every
+ * reply names calls the same way, by number, tool, dataset and row count (`callIdentity`): a refusal lists each call
+ * that returned rows, and an acceptance names the call it mapped and asks the AI to call again if that is not the
+ * query its answer reports. A later accepted choice replaces an earlier one (below).
+ *
  * WHAT THE RECORD STATES (`presentation`): the last accepted call's outcome; with none, the last refused call's; with
  * no call at all, `no-result-named` ("No map: the AI did not make a choice this site could use."). A refusal after an
  * accepted call does not undo it. `counts` are carried when rows were read (accepted), and not on `no-result-named` or
  * `result-failed`, where no rows were read.
  */
 import type { ChatCompletionTool } from 'openai/resources/chat/completions';
-import type { PresentStep, PresentStepContext, PresentStepResult, ToolCallRecord } from '../model-loop/run-tool-loop.ts';
-import { buildPlainMap, columnsOfRows, datasetOfCall, MAP_POINT_CAP, rowsOfResult, type MapPresentation, type NoMapReason } from './plain-map.ts';
+import { callNumberLine, type PresentStep, type PresentStepContext, type PresentStepResult, type ToolCallRecord } from '../model-loop/run-tool-loop.ts';
+import { buildPlainMap, columnsOfRows, datasetOfCall, MAP_POINT_CAP, rowsOfResult, UNNAMED_DATA, type MapPresentation, type NoMapReason } from './plain-map.ts';
 import { isMapFormat, type OutputFormatRef } from './registry.ts';
 
 /** The step's tool name and operation type (S7). */
@@ -41,21 +49,35 @@ const SITE_STEPS = new Set(['load_source', 'find_source', PRESENT_RESULT_TOOL_NA
 /**
  * What a map format adds to the end of the system prompt, its separator included, on every request. Model-facing
  * text, not a reader's sentence.
+ *
+ * It quotes two reply openings, as the model receives them after the call-number line (`callNumberLine`): "Mapped"
+ * (`acceptedText`, a drawn map) and "Nothing was mapped" (`acceptedText`, an accepted choice with nothing drawn, which
+ * replaces an earlier map; no refusal begins with it). `output-format-map-driven.test.ts` (OF3-FX2 criterion 2) reads
+ * both out of the composed prompt and fails when a reply's opening changes and this text does not.
  */
 export const MAP_FORMAT_GUIDANCE = [
   '',
   '',
   '## Output format: Map',
   '',
-  'The reader asked for a map beside your written answer. This site draws the map itself, from the rows one of your ' +
-    'tool calls returns; nothing you write is drawn.',
+  'The reader asked for a map beside your written answer. ' +
+    `This site draws a map only when you call ${PRESENT_RESULT_TOOL_NAME} and its reply, after its call number, ` +
+    'begins "Mapped"; otherwise there is no map. ' +
+    'A later reply that begins "Nothing was mapped" after its call number replaces an earlier map. ' +
+    'The map is drawn from the rows of the call you name; nothing you write is drawn.',
   '- A count, a total or a trend cannot be mapped. Once you have what your answer needs, make one more query that ' +
-    'returns the located rows behind it: the individual rows, each with its location columns (latitude and longitude, ' +
+    'returns the rows behind it: the individual rows, each with its location columns (latitude and longitude, ' +
     `or a point column) and a column that names it, at most ${MAP_POINT_CAP.toLocaleString('en-US')} rows.`,
-  `- Then call ${PRESENT_RESULT_TOOL_NAME} once, with \`result\` set to the number of that tool call in this run ` +
-    '(1 for your first tool call, 2 for the second, counting every tool call you made) and `label` set to the column ' +
-    'that names each row.',
-  '- Write your answer as you would without a map. Do not list coordinates in it: the map shows them.',
+  '- If the query your answer reports already returns its rows with their location columns, name that query. ' +
+    'Do not filter out rows that have no location: this site says how many had none.',
+  `- Every tool result you receive begins with its call number in this run, for example ${callNumberLine(3).trim()}. ` +
+    `Then call ${PRESENT_RESULT_TOOL_NAME} once, with \`result\` set to the number shown at the start of that query's ` +
+    'result and `label` set to the column that names each row. Use the number shown; do not count your tool calls, ' +
+    'since this site\'s own steps are numbered too.',
+  `- This site's reply names the call it mapped: its number, tool, dataset and row count. If that is not the query ` +
+    `your answer reports, call ${PRESENT_RESULT_TOOL_NAME} again with the number shown on that query's result.`,
+  '- Write your answer as you would without a map. Do not list coordinates in it, and do not describe the map: ' +
+    'this site states what it drew beside your answer.',
 ].join('\n');
 
 /** The step's tool: `{ result, label }`, both required, both identifiers. A new object on every call. */
@@ -73,7 +95,7 @@ export function presentResultTool(): ChatCompletionTool {
           result: {
             type: 'integer',
             minimum: 1,
-            description: 'The number of the tool call whose rows to map: 1 for your first tool call in this run, 2 for the second, counting every tool call.',
+            description: `The call number shown at the start of the tool result whose rows to map, as in ${callNumberLine(3).trim()}. Use the number shown; do not count your tool calls.`,
           },
           label: {
             type: 'string',
@@ -122,38 +144,54 @@ export interface RunPresentStep extends PresentStep {
 
 const isWholeNumber = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value);
 
-/** The calls a refusal can point the AI to: those a source answered with rows. */
-function callsWithRows(context: PresentStepContext): number[] {
-  const numbers: number[] = [];
+const rowCount = (n: number): string => `${n} ${n === 1 ? 'row' : 'rows'}`;
+
+/**
+ * How the step's replies identify a call (OF3-FX1, website #810): "call {n} ({tool}, {dataset}, {rows})", the dataset
+ * by `getDatasetName` with its id beside a known name, so the AI can check that a number is the query its answer
+ * reports. Model-facing text, never a reader's sentence.
+ */
+function callIdentity(n: number, call: ToolCallRecord, rows: number | undefined): string {
+  const id = call.args.dataset_id ?? call.args.resource_id;
+  const named = datasetOfCall(call);
+  const dataset = typeof id === 'string' && id.length > 0 && named !== `dataset ${id}` && named !== UNNAMED_DATA ? `${named} (${id})` : named;
+  return `call ${n} (${call.name}, ${dataset}${rows === undefined ? '' : `, ${rowCount(rows)}`})`;
+}
+
+/** Each call a source answered with rows, identified (`callIdentity`): what every refusal points the AI to. */
+function callsWithRows(context: PresentStepContext): string {
+  const usable: string[] = [];
   context.calls.forEach((call, i) => {
     const text = context.results[i];
-    if (!call.failed && text !== undefined && rowsOfResult(text) !== undefined) numbers.push(i + 1);
+    const rows = call.failed || text === undefined ? undefined : rowsOfResult(text);
+    if (rows !== undefined) usable.push(callIdentity(i + 1, call, rows.length));
   });
-  return numbers;
+  return usable.length === 0
+    ? ' None of your tool calls so far returned rows.'
+    : ` Calls that returned rows: ${usable.join('; ')}.`;
 }
 
 function refusedResult(context: PresentStepContext): string {
-  const usable = callsWithRows(context);
-  const which = usable.length === 0
-    ? ' None of your tool calls so far returned rows.'
-    : ` ${usable.length === 1 ? 'Call' : 'Calls'} ${usable.join(', ')} returned rows.`;
-  return `result must be the number of one of your earlier tool calls that returned rows, counting every tool call from 1.${which} Nothing was mapped.`;
+  return `result must be the call number shown at the start of one of your earlier tool results that returned rows.${callsWithRows(context)} Nothing was mapped.`;
 }
 
-function acceptedText(n: number, presented: MapPresentation): string {
+const CALL_AGAIN = `If that is not the query your answer reports, call ${PRESENT_RESULT_TOOL_NAME} again with the number shown on that query's result.`;
+
+function acceptedText(n: number, call: ToolCallRecord, presented: MapPresentation): string {
   const counts = presented.counts!;
+  const which = callIdentity(n, call, counts.returned);
   if (presented.outcome.drawn) {
     const beyond = counts.beyondCap > 0
       ? ` The map shows at most ${MAP_POINT_CAP.toLocaleString('en-US')} points, so ${counts.beyondCap} located rows are not shown.`
       : '';
-    return `Mapped ${counts.drawn} of ${counts.returned} rows from call ${n}.${beyond} This site draws the map beside your answer, so do not list the coordinates in it.`;
+    return `Mapped ${counts.drawn} of ${rowCount(counts.returned)} from ${which}.${beyond} ${CALL_AGAIN} This site draws the map beside your answer, so do not list the coordinates in it.`;
   }
   if (presented.outcome.reason === 'no-location-columns') {
-    return `Call ${n} returned no location column, so nothing was mapped. To map rows, query them with their location columns, then call present_result again.`;
+    return `Nothing was mapped from ${which}: it returned no location column. To map rows, query them with their location columns, then call ${PRESENT_RESULT_TOOL_NAME} again. ${CALL_AGAIN}`;
   }
   return counts.returned === 0
-    ? `Call ${n} returned no rows, so nothing was mapped.`
-    : `None of the ${counts.returned} rows from call ${n} had a location, so nothing was mapped.`;
+    ? `Nothing was mapped from ${which}: it returned no rows. ${CALL_AGAIN}`
+    : `Nothing was mapped from ${which}: none of its rows had a location. ${CALL_AGAIN}`;
 }
 
 /** A new present step for one run. */
@@ -172,17 +210,17 @@ export function createPresentStep(): RunPresentStep {
       if (!isWholeNumber(result) || result < 1 || result > context.calls.length) return refuse('no-result-named', refusedResult(context));
       const call: ToolCallRecord = context.calls[result - 1];
       if (SITE_STEPS.has(call.operationType ?? '') || SITE_STEPS.has(call.name)) return refuse('no-result-named', refusedResult(context));
-      if (typeof label !== 'string') return refuse('no-result-named', 'label must be the name of one of the columns that call returned. Nothing was mapped.');
+      if (typeof label !== 'string') return refuse('no-result-named', `label must be the name of one of the columns that call returned. Nothing was mapped.${callsWithRows(context)}`);
       const text = context.results[result - 1];
       const rows = call.failed || text === undefined ? undefined : rowsOfResult(text);
-      if (!rows) return refuse('result-failed', `Call ${result} did not return rows this site could read, so nothing was mapped.`);
+      if (!rows) return refuse('result-failed', `C${callIdentity(result, call, undefined).slice(1)} did not return rows this site could read, so nothing was mapped.${callsWithRows(context)}`);
       const columns = columnsOfRows(rows);
       if (rows.length > 0 && !columns.includes(label)) {
-        return refuse('no-result-named', `label must be one of the columns call ${result} returned: ${columns.join(', ')}. Nothing was mapped.`);
+        return refuse('no-result-named', `label must be one of the columns ${callIdentity(result, call, rows.length)} returned: ${columns.join(', ')}. Nothing was mapped.${callsWithRows(context)}`);
       }
       const presented = buildPlainMap({ rows, label, dataset: datasetOfCall(call) });
       lastAccepted = presented;
-      return { outcome: 'accepted', text: acceptedText(result, presented) };
+      return { outcome: 'accepted', text: acceptedText(result, call, presented) };
     },
     presentation() {
       return lastAccepted ?? lastRefused ?? { outcome: { drawn: false, reason: 'no-result-named' } };

@@ -86,9 +86,22 @@ test('W10: the running line, the steps line (singular and plural), and the summa
   assert.equal(W().mapSummaryClause(undefined), 'chose rows for this site to map');
 });
 
-test('W11 (C2a = A): the record page\'s format line and the line saying it draws no map', () => {
+// OF3-FX3 criterion 8 (O1; the owner's OA-1337, D1 = A): the step a map's rows came from, in the ruled words, with the
+// number rule (C2c): "mapped row" for one drawn row, and {returned} through `counted`.
+test('O1 (D1 = A): the drawn form, its one-row form, and the "No map" form, with the count line\'s grouping', () => {
+  assert.equal(typeof W().mapSourceStepLine, 'function', 'map-words.ts has no export for O1\'s sentence');
+  assert.equal(W().mapSourceStepLine('drawn', 3, 287, 284), 'The mapped rows come from step 3, which returned 287 rows.');
+  assert.equal(W().mapSourceStepLine('drawn', 3, 1, 1), 'The mapped row comes from step 3, which returned 1 row.');
+  assert.equal(W().mapSourceStepLine('drawn', 2, 1203, 1000), 'The mapped rows come from step 2, which returned 1,203 rows.');
+  assert.equal(W().mapSourceStepLine('none', 2, 2), 'The data chosen for the map comes from step 2, which returned 2 rows.');
+  assert.equal(W().mapSourceStepLine('none', 4, 1), 'The data chosen for the map comes from step 4, which returned 1 row.');
+  assert.equal(W().mapSourceStepLine('none', 4, 0), 'The data chosen for the map comes from step 4, which returned 0 rows.');
+});
+
+// OF3-FX3 (7245134216): the record page draws the map, so C2a = A's line, which said it did not, is gone.
+test('W11: the record page\'s format line; the line saying it draws no map is gone', () => {
   assert.equal(W().recordFormatLine('Map'), 'Output format: Map');
-  assert.equal(W().RECORD_MAP_NOT_SHOWN, 'This page lists the mapped rows. It does not show the map.');
+  assert.equal(W().RECORD_MAP_NOT_SHOWN, undefined);
 });
 
 test('the menu (C3 = C, the seat\'s 7175128278 and 7172716367): the format\'s line, its cap line, and the two reason lines', () => {
