@@ -354,6 +354,29 @@ test('NB-2 C: a notice hidden before the card stays gone after it', async () => 
   assert.equal(notice(s), undefined, 'a hidden notice came back with the card');
 });
 
+// Fix round 1: measured in headless Chrome at 1,280 by 800, both forms, a notice answered on the page came back after
+// the card with its confirmation. The answer is stored, so the notice is no longer unanswered (NB-2 C: it returns "if
+// the notice is still unanswered").
+for (const { form, site, answerWith, confirmation } of [
+  { form: 'telling', site: () => PLAUSIBLE, answerWith: S59, confirmation: S60 },
+  { form: 'asking', site: () => GA, answerWith: S54, confirmation: S56_GOOGLE },
+]) {
+  test(`NB-2 C (${form}): a notice answered on the page, showing its confirmation, stays gone after the card`, async () => {
+    const s = await page(site());
+    shown(s);
+    await s.click(s.button(answerWith));
+    assert.ok(noticeText(s).includes(confirmation), `premise: the confirmation shows: ${noticeText(s)}`);
+    aside = true;
+    pageChanged();
+    await s.settle();
+    assert.ok(notice(s) === undefined || notice(s)!.props.hidden === true, 'shown beside the first-consent card');
+    aside = false;
+    pageChanged();
+    await s.settle();
+    assert.equal(notice(s), undefined, `an answered notice came back after the card: ${noticeText(s)}`);
+  });
+}
+
 // --- NC-W B: Settings' Analytics tab ---------------------------------------------------------------------------------------
 
 const tabs = (s: Surface) => s.elements().filter((el) => el.props.role === 'tab').map((el) => ({ label: textOf(el), selected: el.props['aria-selected'] === true }));
