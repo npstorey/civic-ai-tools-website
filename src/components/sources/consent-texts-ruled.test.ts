@@ -156,7 +156,9 @@ const CARD_T5_NO_DB = 'You can set each source to On, Ask first or Off beside th
 const CARD_T7 = '"Allow" turns on the sources shown as On and sends your question. "Not now" sends nothing.';
 // UX-2 P4b (D6 B, ASK1 = A): the card's effect sentence (item 37 without its Allow-all half) and ASK1's line replace
 // T5 and T7 above the buttons; R9 P3's T1 and T2 stay (item 34).
-const CARD_EFFECT_P4B = "Allow: your question is sent to the model service. A data source is used only if it is On, or if it is set to Ask first and you allow it when asked. Don't allow: nothing is sent. You are asked again when you send a question.";
+// Moved by S4 W2 fix round 2 (7263794041): the second sentence, drafted, for the owner at W2's gate. The card's old
+// form stays among the words the card must not render in `consent-card-ruled.test.ts`.
+const CARD_EFFECT_P4B = "Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you enable it when asked. Don't allow: nothing is sent. You are asked again when you send a question.";
 // Moved by S4 W2c (npstorey/civic-ai-tools#335): ASK1's line is S107 (C7-S = C) on every site.
 const CARD_ASK1 = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';
 // The owner's card ruling (#729 comment 6727853028: D1 = A, D2 = A with the owner's note): the heading is a
@@ -168,7 +170,8 @@ const CARD_EFFECT_RULED = 'Allow sends your question to the AI provider. It send
 /** R6's replaced wording that R9 P3's ruling puts back on the card, and only there: "at any time" (T5). */
 const RULED_BACK_ON_THE_CARD = ['at any time'];
 // UX-2 P4b, item 41 (X2b): the privacy page's sentence on where to set each source.
-const T3_TEXT1 = 'You can set each data source to On, Ask first or Off in Data source settings at any time.';
+// Moved by S4 W2 fix round 2 (7263794041): drafted, for the owner at W2's gate.
+const T3_TEXT1 = 'You can enable or disable each data source in Data source settings at any time.';
 // Moved by S4 W2c (npstorey/civic-ai-tools#335; C5 = A, criterion B5): the section's first sentences are S31[1] to
 // S33[1]; its last is kept.
 const T4_EACH = [

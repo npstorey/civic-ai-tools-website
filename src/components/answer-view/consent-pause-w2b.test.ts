@@ -653,10 +653,13 @@ test('POINTER (b) (red): after the hold, Enable reads S156 and the pointer follo
 
 const DRAFT = {
   declined: "You chose Don't enable. Nothing is sent to it, and it is disabled now.",
-  classAllowedNotMoved: 'You chose Enable all 157 sources reached through Socrata, but they could not be enabled. You can enable them in Data source settings.',
+  // Moved by S4 W2 fix round 2 (words check WC-10/12/13): "for later questions" scopes what did not move.
+  classAllowedNotMoved: 'You chose Enable all 157 sources reached through Socrata, but they could not be enabled for later questions. You can enable them in Data source settings.',
   classDeclinedNotMoved: "You chose Don't enable any of the 157, but they could not be disabled. You can disable them in Data source settings.",
-  allowedAllNotMoved: 'You chose Enable all data sources, but they could not be enabled. You can enable them in Data source settings.',
-  allowedAllFull: 'You chose Enable all data sources, but they could not be enabled, because the cookie that keeps your settings is full.',
+  // Moved by S4 W2 fix round 2 (words check WC-10/12/13).
+  allowedAllNotMoved: 'You chose Enable all data sources, but they could not be enabled for later questions. You can enable them in Data source settings.',
+  // Moved by S4 W2 fix round 2 (words check WC-10/12/13).
+  allowedAllFull: 'You chose Enable all data sources, but they could not be enabled for later questions, because the cookie that keeps your settings is full.',
 };
 
 test('fix round 1, item 1 (red): "Don\'t enable" while the question waits reads its drafted form, with the pointer', async () => {

@@ -259,22 +259,27 @@ const sha = (value: unknown) => createHash('sha256').update(typeof value === 'st
  * computation: "Each data source" becomes the class table (C5 = A, B5; S31 to S40), and S119 to S121 re-word three
  * sentences in the ruled pairs' words. `privacy-source-table.test.ts` and the privacy golden pin those words. The
  * statement, its version and its hash are unchanged, asserted here, so nobody is asked again.
+ * Moved by S4 W2 fix round 2 (7263794041): the two `privacy` values and the consent sections' hash, re-captured by the
+ * same computation. "How consent works" takes two drafted forms (item 41's X2b and the effect sentence's second
+ * sentence); with only those two reverted, the values before this round return. `p4b-ruled-words.test.ts`,
+ * `consent-texts-ruled.test.ts` and the privacy golden pin the words. The statement, its version and its hash are
+ * unchanged, so nobody is asked again.
  */
 const BASE: Record<'six' | 'three', { statement: string; version: string; hash: string; privacy: string }> = {
   six: {
     statement: 'ad7aca3dd4fa6c871565ea3e07d13b75532bf105f1149e4d6d85a6dba0cc6486',
     version: '2489d0dda25a79b3286c380379c6d2c8202e66a77fe5b4f493f558a7ce190f9c',
     hash: '1ee9511a279f58b523082c0dfb3c83125a9a6056929147496f3bb3e5c12e20bc',
-    privacy: '6e122de5674e7c99e2bdb48d22faffa77ecaadf6cce48d9654f24d31f71f5279',
+    privacy: '85d291e34ab727278a2ad03c0e61d7242b19d95e3253eb2b679408ebc622d202',
   },
   three: {
     statement: 'b7bab42b2422402ed60b49f3113ce2177677cf53b85be2c941e05abdf9c88fff',
     version: 'ce0f4f09dff9d9d998a00cca59b12ee92486752ce9d94ed1eb310eae01c69325',
     hash: 'cfc7839f4e4064989e5ab43f4fc4b3830a72e7ea2e4af56102f7304b066a38c8',
-    privacy: '05fba75bf840db8a138b3495538e400854d53891b82bd19d32514ac59c40558a',
+    privacy: 'c8892a6794a4a0984c6f821469fbb2b3188eea11cc84fb4f6e89f827ea84aa30',
   },
 };
-const BASE_PRIVACY_CONSENT_SECTIONS = 'eae1a14550b9c00d63257cfd562ff8fb44a8aff8bef337696fcac1c093187c9f';
+const BASE_PRIVACY_CONSENT_SECTIONS = '86bb60b60255107722cefa8e1fff28db9b3583a3f3e0f47bbbea71887a4de6c7';
 
 for (const config of ['six', 'three'] as const) {
   test(`criterion 2 (${config} sources): the flows statement, its base version and hash, and the privacy page's statements are the base's, byte for byte`, async () => {
