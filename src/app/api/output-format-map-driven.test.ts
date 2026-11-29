@@ -1152,7 +1152,8 @@ test('OF3-FX1 criterion 2 (red): the composed prompt and the tool the model rece
     assert.ok(offered.length > 0, `${d.name}: premise`);
     for (const request of offered) {
       const prompt = systemPromptOf(request);
-      assert.ok(prompt.includes('Every tool result you receive begins with its call number in this run, for example [call 3].'), `${d.name}: the prompt does not say the number is shown`);
+      // OF3-FX4 criterion 5 (the cold read's finding 4): narrowed to the results of calls this site ran.
+      assert.ok(prompt.includes('Every result of a tool call this site ran begins with its call number in this run, for example [call 3].'), `${d.name}: the prompt does not say the number is shown`);
       assert.ok(prompt.includes('Use the number shown; do not count your tool calls'), `${d.name}: the prompt does not say to use the number shown`);
       assert.ok(!/counting every tool call/.test(prompt), `${d.name}: the prompt still asks the AI to count`);
       const tool = ((request.tools ?? []) as Array<{ function?: { name?: string; parameters?: { properties?: { result?: { description?: string } } } } }>)
@@ -1777,6 +1778,88 @@ test('OF3-FX3 criterion 8 (pin): no part names a step for "No map" with no accep
       const part = elementAt(html, '<div data-part="map"', 'div');
       assert.ok(part.includes('>No map: '), `${d.name}: premise: the ${surface} part states "No map"`);
       assert.ok(!part.includes('data-part="map-source-line"') && !/ from step \d/.test(part), `${d.name}: the ${surface} part names a step`);
+    }
+  }
+});
+
+// --- OF3-FX4 (website #810): the site's own reply stops inviting a description of the map ----------------------------
+//
+// Model-facing words, as OF3-FX2's are: these criteria measure what the model is told, on the replies and the prompts it
+// receives (`modelRequests`), never what it writes. The staging re-run with real models measures the behaviour.
+//
+// WHAT MAKES THESE ABLE TO FAIL. At `fc301c5` the drawn reply ends "…, so do not list the coordinates in it.", no
+// accepted not-drawn reply carries the no-map sentence, and the guidance says "Every tool result you receive begins
+// with its call number", so criteria 1, 2 and 5 fail at their first positive assertion there.
+
+/** The drawn reply's last sentence, and the one it replaces (contract section 2). */
+const FX4_DRAWN_END = 'This site draws the map beside your answer and states what it shows, so do not describe the map or list its coordinates in your answer.';
+const FX4_OLD_DRAWN_END = 'This site draws the map beside your answer, so do not list the coordinates in it.';
+/** The last sentence of every accepted reply that drew nothing (contract section 2), "after its call number" included. */
+const FX4_NO_MAP = 'Unless a later reply begins "Mapped" after its call number, there is no map, so do not describe one in your answer.';
+/** The guidance's call-number sentence, narrowed (cold read finding 4), and the one it replaces. */
+const FX4_CALL_SENTENCE = 'Every result of a tool call this site ran begins with its call number in this run, for example [call 3].';
+const FX4_OLD_CALL_SENTENCE = 'Every tool result you receive begins with its call number in this run, for example [call 3].';
+
+/** The reply to call `n` as the model received it, its `[call n]` line checked and taken off. */
+function replyAfterNumber(d: Drive, n: number): string {
+  const reply = answerTo(d, n);
+  assert.equal(numberShown(reply), n, `${d.name}: the reply to call ${n} does not begin with its number: ${JSON.stringify(reply.slice(0, 60))}`);
+  return reply.replace(/^\[call \d+\]\n/, '');
+}
+
+test('OF3-FX4 criterion 1 (red): the drawn reply the model receives ends with the new sentence, and the old one is in no reply', () => {
+  for (const [d, n] of [[MAP_POINTS, 3], [MAP_CAP, 2], [MAP_IN_LOOP, 3], [MAP_STAGING_SHAPE, 5]] as const) {
+    assert.equal(toolCallsOf(d)[n - 1]?.presentOutcome, 'accepted', `${d.name}: premise: call ${n} is an accepted choice`);
+    const after = replyAfterNumber(d, n);
+    assert.ok(after.startsWith('Mapped '), `${d.name}: premise: call ${n}'s reply is a drawn one: ${JSON.stringify(after.slice(0, 60))}`);
+    assert.ok(after.endsWith(` ${FX4_DRAWN_END}`), `${d.name}: the drawn reply to call ${n} does not end with the new sentence: ${JSON.stringify(after.slice(-160))}`);
+  }
+  // The over-the-cap reply carries its cap sentence too, before the new last sentence.
+  const cap = replyAfterNumber(MAP_CAP, 2);
+  const capAt = cap.indexOf(`The map shows at most ${(1000).toLocaleString('en-US')} points, so `);
+  assert.ok(capAt > 0 && capAt < cap.indexOf(FX4_DRAWN_END), `the over-the-cap reply lost its cap sentence: ${cap}`);
+  // The old sentence is in no reply of any map drive.
+  for (const d of [...FX_MAP_RUNS, MAP_LABEL_NOT_TEXT]) {
+    for (const text of toolMessagesOf(d)) assert.ok(!text.includes(FX4_OLD_DRAWN_END), `${d.name}: a reply still carries the old sentence: ${JSON.stringify(text.slice(-160))}`);
+  }
+});
+
+test('OF3-FX4 criterion 2 (red): every accepted not-drawn reply ends with the no-map sentence; no refusal and no drawn reply carries it', () => {
+  for (const [d, n] of [[MAP_NO_LOCATION_COLUMNS, 2], [MAP_NONE_LOCATED_2, 2], [MAP_NONE_LOCATED_1, 2], [MAP_NO_ROWS, 2], [MAP_DRAWN_THEN_NO_COLUMN, 5]] as const) {
+    assert.equal(toolCallsOf(d)[n - 1]?.presentOutcome, 'accepted', `${d.name}: premise: call ${n} is an accepted choice`);
+    const after = replyAfterNumber(d, n);
+    assert.ok(after.startsWith('Nothing was mapped from '), `${d.name}: premise: call ${n}'s reply drew nothing: ${JSON.stringify(after.slice(0, 60))}`);
+    assert.ok(after.endsWith(` ${FX4_NO_MAP}`), `${d.name}: the not-drawn reply to call ${n} does not end with the no-map sentence: ${JSON.stringify(after.slice(-160))}`);
+    assert.equal(after.split(FX4_NO_MAP).length - 1, 1, `${d.name}: the no-map sentence is not carried once`);
+  }
+  // Every present reply OF3-FX2's table describes (checked there against each run's recorded outcomes): the sentence is
+  // on each not-drawn reply, and on no drawn reply and no refusal.
+  const seen = { drawn: 0, nothing: 0, refused: 0 };
+  for (const [d, expected] of FX2_REPLIES) {
+    for (const [n, kind] of expected) {
+      const after = replyAfterNumber(d, n);
+      seen[kind] += 1;
+      if (kind === 'nothing') assert.ok(after.endsWith(` ${FX4_NO_MAP}`), `${d.name}: the not-drawn reply to call ${n} does not end with the no-map sentence`);
+      else assert.ok(!after.includes(FX4_NO_MAP), `${d.name}: the ${kind} reply to call ${n} carries the no-map sentence: ${JSON.stringify(after.slice(-160))}`);
+    }
+  }
+  assert.ok(seen.drawn >= 1 && seen.nothing >= 5 && seen.refused >= 1, `premise: every reply kind was driven: ${JSON.stringify(seen)}`);
+});
+
+test('OF3-FX4 criterion 5 (red): the composed prompt carries the narrowed call-number sentence and not the old one; "Auto" carries neither', () => {
+  for (const d of [MAP_POINTS, MAP_IN_LOOP, MAP_STAGING_SHAPE]) {
+    const offered = d.modelRequests.filter((r) => Array.isArray(r.tools));
+    assert.ok(offered.length > 0, `${d.name}: premise`);
+    for (const request of offered) {
+      const prompt = systemPromptOf(request);
+      assert.ok(prompt.includes(FX4_CALL_SENTENCE), `${d.name}: the prompt does not carry the narrowed sentence`);
+      assert.ok(!prompt.includes(FX4_OLD_CALL_SENTENCE), `${d.name}: the prompt still carries the old sentence`);
+    }
+  }
+  for (const d of [AUTO_ALL, AUTO_IN_LOOP]) {
+    for (const request of d.modelRequests) {
+      const prompt = systemPromptOf(request);
+      assert.ok(!prompt.includes(FX4_CALL_SENTENCE) && !prompt.includes(FX4_OLD_CALL_SENTENCE), `${d.name}: an "Auto" prompt carries a call-number sentence`);
     }
   }
 });
