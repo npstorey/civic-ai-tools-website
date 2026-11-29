@@ -2,7 +2,8 @@
 
 import { Suspense } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import SettingsOverlay, { tabFromQuery } from './SettingsOverlay';
+import SettingsOverlay from './SettingsOverlay';
+import { tabFromQuery } from './settings-tab';
 import { SETTINGS_HREF } from '@/lib/sources/copy';
 
 /**

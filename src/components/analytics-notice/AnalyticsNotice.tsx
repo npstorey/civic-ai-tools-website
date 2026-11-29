@@ -32,7 +32,15 @@ import {
   writeAnalyticsMemory,
 } from './analytics-memory-store';
 import { useAnalyticsSite } from './AnalyticsSiteProvider';
-import { decidePlace, DOCKED_BAR_SELECTOR, focusOverlap, footGap, QUESTION_BOX_SELECTOR, STEP_ASIDE_SELECTOR } from './notice-place';
+import {
+  CONSENT_CARD_SELECTOR,
+  decidePlace,
+  DOCKED_BAR_SELECTOR,
+  focusOverlap,
+  footGap,
+  QUESTION_BOX_SELECTOR,
+  STEP_ASIDE_SELECTOR,
+} from './notice-place';
 
 type Answered = 'off' | 'allow' | 'deny' | null;
 
@@ -41,12 +49,16 @@ type Answered = 'off' | 'allow' | 'deny' | null;
 const asideListeners = new Set<() => void>();
 let asideObserver: MutationObserver | null = null;
 
-function readAside(): boolean {
-  if (typeof document === 'undefined') return false;
+/** What the notice steps aside for now: the first-consent card, an asking pause prompt, or nothing. */
+type Aside = 'card' | 'prompt' | null;
+
+function readAside(): Aside {
+  if (typeof document === 'undefined') return null;
   try {
-    return document.querySelector(STEP_ASIDE_SELECTOR) !== null;
+    if (document.querySelector(CONSENT_CARD_SELECTOR) !== null) return 'card';
+    return document.querySelector(STEP_ASIDE_SELECTOR) !== null ? 'prompt' : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -67,9 +79,9 @@ function subscribeAside(listener: () => void): () => void {
   };
 }
 
-/** Whether the notice steps aside now: the first-consent card or an asking pause prompt is in the page. */
-export function useStepAside(): boolean {
-  return useSyncExternalStore(subscribeAside, readAside, () => false);
+/** Whether the notice steps aside now, and for what: the first-consent card or an asking pause prompt in the page. */
+export function useStepAside(): Aside {
+  return useSyncExternalStore(subscribeAside, readAside, () => null);
 }
 
 // --- The words -----------------------------------------------------------------------------------------------------
@@ -96,9 +108,15 @@ export default function AnalyticsNotice() {
   const ref = useRef<HTMLElement | null>(null);
   const headingId = useId();
 
+  // NB-2 C: after the first-consent card the notice returns only if it is still unanswered. An answer given on this
+  // page is stored, so when the card shows, its confirmation ends: from then on the memory decides, and it holds the
+  // answer (W2d fix round 1; measured coming back in headless Chrome, both forms). A pause prompt is not the card: the
+  // notice returns after it as it was (condition 4).
+  if (aside === 'card' && answered !== null) setAnswered(null);
+
   const known = site !== null && memory !== undefined;
   const shows = known && (answered !== null ? memory?.hidden !== true : noticeShowsFor(memory ?? null));
-  const visible = shows && !aside;
+  const visible = shows && aside === null;
 
   // Placement (ND-2 A): written to the element, re-read on resize, scroll, a docked bar's coming and going, and focus.
   useEffect(() => {
@@ -113,16 +131,19 @@ export default function AnalyticsNotice() {
       root.style.scrollPaddingBottom = prior.scroll;
       body.style.paddingBottom = prior.pad;
     };
+    const barTop = () => {
+      const bar = document.querySelector(DOCKED_BAR_SELECTOR);
+      return bar ? bar.getBoundingClientRect().top : null;
+    };
     const keepClear = () => {
       if (placed !== 'fixed') return clearPage();
       const height = el.getBoundingClientRect().height;
       const bottom = parseFloat(el.style.bottom || '0') || 0;
       root.style.scrollPaddingBottom = `${Math.ceil(height + bottom + 8)}px`;
-      body.style.paddingBottom = `${Math.ceil(height + footGap(window.innerWidth))}px`;
-    };
-    const barTop = () => {
-      const bar = document.querySelector(DOCKED_BAR_SELECTOR);
-      return bar ? bar.getBoundingClientRect().top : null;
+      // The foot margin lets the page's last content scroll clear of a notice fixed at the window's foot. While the box
+      // is docked the notice rides above the docked bar, and at the page's end the bar (sticky) leaves the window's foot
+      // and the notice goes with it: a margin there is blank space under the page that clears nothing (fix round 1, (b)).
+      body.style.paddingBottom = barTop() === null ? `${Math.ceil(height + footGap(window.innerWidth))}px` : prior.pad;
     };
     const settle = () => {
       const box = document.querySelector(QUESTION_BOX_SELECTOR);
@@ -276,7 +297,7 @@ export default function AnalyticsNotice() {
       data-form={site.form}
       data-place="measure"
       aria-labelledby={headingId}
-      hidden={aside}
+      hidden={aside !== null}
     >
       <h2 id={headingId} className="analytics-notice-heading">
         {T.heading}

@@ -16,6 +16,12 @@
 /** What the notice steps aside for: the first-consent card (NB-2 C) and an asking pause prompt (condition 4). */
 export const STEP_ASIDE_SELECTOR = '[data-consent-card], [data-part="consent-pause-prompt"]';
 
+/**
+ * The first-consent card alone (NB-2 C): after it the notice returns only if still unanswered, so an answer's
+ * confirmation shown when the card appears ends there (W2d fix round 1).
+ */
+export const CONSENT_CARD_SELECTOR = '[data-consent-card]';
+
 /** The docked composer's bar (sticky at the window's foot from the send that starts a run). */
 export const DOCKED_BAR_SELECTOR = '.composer--docked > .composer-bar';
 

@@ -263,8 +263,9 @@ async function run5(ctx, label, size, file, variant, targetY) {
     await feed(c, file, {
       onReader: async (action) => {
         if (action !== 'allow') throw new Error(`unknown reader action ${action}`);
-        await c.until(`Boolean(${Q.promptButton('Allow')})`, 5000, 'the prompt\'s Allow');
-        const scrolled = await c.click(Q.promptButton('Allow'), 'Allow at the prompt');
+        // The pause's allowing button reads "Enable" since S4 W2b (S100); the reader action is still named `allow`.
+        await c.until(`Boolean(${Q.promptButton('Enable')})`, 5000, 'the prompt\'s Enable');
+        const scrolled = await c.click(Q.promptButton('Enable'), 'Enable at the prompt');
         await c.frames();
         await snap('click', { scrolledToReachAllow: scrolled });
         await c.until(`!${Q.prompt}`, 10000, 'the prompt to unmount after Allow');

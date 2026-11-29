@@ -66,6 +66,7 @@ import { HARNESS_SENTENCE, WHY_THESE_MODELS } from '@/components/composer/copy';
 import { readAddressSource } from '@/components/SourceLanding';
 import { useAnalyticsSite } from '@/components/analytics-notice/AnalyticsSiteProvider';
 import AnalyticsTab from './AnalyticsTab';
+import type { SettingsTab } from './settings-tab';
 
 export interface SettingsOverlayProps {
   mount?: 'intercepted' | 'page';
@@ -76,12 +77,7 @@ export interface SettingsOverlayProps {
   initialTab?: SettingsTab;
 }
 
-export type SettingsTab = 'data-sources' | 'analytics' | 'about';
-
-/** The tab an address's `tab` asks for: `analytics`, or nothing. */
-export function tabFromQuery(value: string | string[] | null | undefined): SettingsTab | undefined {
-  return value === 'analytics' ? 'analytics' : undefined;
-}
+export type { SettingsTab };
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
