@@ -1869,3 +1869,100 @@ ul[data-target-source] li[data-landing-target] {
     color: var(--text-secondary);
   }
 }
+
+/* The analytics notice (S4 W2d, `src/components/analytics-notice/AnalyticsNotice.tsx`; ND-2 A). Its place is written
+   by the component: `measure` (fixed and hidden, to read its height out of the flow), `fixed` at the lower left (its
+   `bottom` set inline: the foot gap, or above the docked bar), or `flow`, above <main>. Fixed: 360 px wide, 24 px from
+   the left, from 640 px wide; below, the window's width less 16 px gutters. Its z-index sits above the docked bar's 40
+   and below the header's 50 and every dialog, so a dialog's backdrop covers it. No backdrop of its own. */
+.analytics-notice {
+  box-sizing: border-box;
+  padding: 16px 20px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  background-color: var(--card-background);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+.analytics-notice[hidden] {
+  display: none;
+}
+.analytics-notice p {
+  margin: 0 0 8px;
+}
+.analytics-notice-heading {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.analytics-notice[data-place='measure'],
+.analytics-notice[data-place='fixed'] {
+  position: fixed;
+  left: 24px;
+  width: 360px;
+  z-index: 45;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+.analytics-notice[data-place='measure'] {
+  visibility: hidden;
+}
+.analytics-notice[data-place='flow'] {
+  position: static;
+  max-width: 900px;
+  margin: 16px auto;
+  width: calc(100% - 48px);
+}
+@media (max-width: 639px) {
+  .analytics-notice[data-place='measure'],
+  .analytics-notice[data-place='fixed'] {
+    left: 16px;
+    width: auto;
+    right: 16px;
+  }
+  .analytics-notice[data-place='flow'] {
+    width: calc(100% - 32px);
+  }
+}
+.analytics-notice-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 4px 0 10px;
+}
+/* The pair's two buttons: one size and one style, as the first-consent card's are (NA-2's equal pair). */
+.analytics-notice-button {
+  flex: 1 1 0;
+  min-width: 120px;
+  padding: 8px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+  background-color: var(--white);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  cursor: pointer;
+}
+/* The asking form's "Hide this message", drawn lighter than the pair (ND-X-2 A). */
+.analytics-notice-lighter {
+  padding: 0;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.analytics-notice-hide {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.analytics-notice-links {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 0;
+  font-size: 13px;
+}

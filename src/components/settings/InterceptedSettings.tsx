@@ -1,7 +1,8 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
-import SettingsOverlay from './SettingsOverlay';
+import { Suspense } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
+import SettingsOverlay, { tabFromQuery } from './SettingsOverlay';
 import { SETTINGS_HREF } from '@/lib/sources/copy';
 
 /**
@@ -12,9 +13,24 @@ import { SETTINGS_HREF } from '@/lib/sources/copy';
  * only while the address is `/settings`. (A catch-all slot route would clear
  * it too, but it makes every address a page to the linter's
  * `no-html-link-for-pages`, which then refuses every plain `<a>` in the site.)
+ *
+ * `?tab=analytics` opens it on the Analytics tab (S4 W2d). The query is read
+ * from the router's state (`useSearchParams`), which carries the target address
+ * at this render, where `window.location` may still hold the page's (#790);
+ * inside its own `Suspense`, so no page that renders the slot stops prerendering.
  */
-export default function InterceptedSettings() {
+function Intercepted() {
   const pathname = usePathname();
+  const params = useSearchParams();
   if (pathname !== SETTINGS_HREF) return null;
-  return <SettingsOverlay mount="intercepted" />;
+  const initialTab = tabFromQuery(params?.get('tab'));
+  return <SettingsOverlay mount="intercepted" {...(initialTab ? { initialTab } : {})} />;
+}
+
+export default function InterceptedSettings() {
+  return (
+    <Suspense fallback={null}>
+      <Intercepted />
+    </Suspense>
+  );
 }

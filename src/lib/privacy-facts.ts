@@ -79,10 +79,13 @@ import {
   PRIVACY_ENDPOINT_HEADING,
   PRIVACY_ENDPOINT_SENTENCES,
   PRIVACY_SOURCE_TABLE,
+  SETTINGS_ANALYTICS_HREF,
   WITHDRAW_WITH_ACCOUNTS,
   WITHDRAW_WITHOUT_ACCOUNTS,
 } from './sources/copy.ts';
 import { readerBlocks } from './sources/reader-groups.ts';
+import { ANALYTICS_NOTICE_KEY, type AnalyticsNoticeForm } from './analytics-notice.ts';
+import { readHostRoutingConfig } from './host-routing.ts';
 import { keepsText, readerSourceName, sourceRowLines, sourceWhere } from './sources/source-name.ts';
 import { users } from './db/schema.ts';
 import { buildProviders, normalizeIssuer, OIDC_PROVIDER_ID } from './auth-providers.ts';
@@ -368,6 +371,12 @@ export interface VendorRead {
 
 export interface AnalyticsRecipient {
   name: string;
+  /**
+   * The notice's form for this service (S4 W2d, NA-2 B), stated here once: `tells` for a service that sets no cookie
+   * (its tag loads until the reader turns analytics off), `asks` for one that sets a cookie (its tag renders only after
+   * the reader allows it; criterion N6).
+   */
+  notice: AnalyticsNoticeForm;
   /** The host `AnalyticsTags` loads the tag from. */
   host: string;
   /** Who the record title reaches, in the reader's words. */
@@ -399,6 +408,8 @@ export const VENDOR_READ_DATE = '2026-10-18';
 export const ANALYTICS_RECIPIENTS: Readonly<Record<AnalyticsService, AnalyticsRecipient>> = {
   'google-analytics': {
     name: 'Google Analytics',
+    // It sets a cookie in the reader's browser (its `says`, below), so the notice asks (NA-2 B, as A).
+    notice: 'asks',
     host: 'www.googletagmanager.com',
     reaches: 'Google',
     says: [
@@ -464,6 +475,8 @@ export const ANALYTICS_RECIPIENTS: Readonly<Record<AnalyticsService, AnalyticsRe
   },
   plausible: {
     name: 'Plausible',
+    // It says it sets no cookie (its `says`, below), so the notice tells, with a one-click off (NA-2 B).
+    notice: 'tells',
     host: 'plausible.io',
     reaches: 'Plausible',
     says: [
@@ -1325,7 +1338,8 @@ function recipients(analytics: AnalyticsConfig | null): Statement[] {
       statement(
         `recipient-analytics-${analytics.service}`,
         [
-          `Your browser loads ${service.name} from `,
+          // S4 W2d (NA-2 B): where the notice asks, the first sentence carries its condition (S77).
+          `${service.notice === 'asks' ? ANALYTICS_STATEMENT_WORDS.ifAllowed : ''}${service.notice === 'asks' ? 'your' : 'Your'} browser loads ${service.name} from `,
           { code: service.host },
           `, which records the pages you visit on this site. A published record's address includes its title, ` +
             `so the title of any record you open reaches ${service.reaches} too. ` +
@@ -1337,9 +1351,20 @@ function recipients(analytics: AnalyticsConfig | null): Statement[] {
           ...service.says,
           ' ',
           ...service.objection,
+          // S78, after the way to object: where to change the answer (asking) or turn it off (telling).
+          ` ${ANALYTICS_STATEMENT_WORDS.settings[service.notice]}`,
+          { link: SETTINGS_ANALYTICS_HREF, text: ANALYTICS_STATEMENT_WORDS.settingsLink },
+          '.',
           ` If your browser does not load that script, nothing is sent to ${service.notSentTo}.`,
         ],
-        ['env:NEXT_PUBLIC_ANALYTICS_SERVICE', 'env:NEXT_PUBLIC_ANALYTICS_ID', 'env:NEXT_PUBLIC_GA_MEASUREMENT_ID', c('ANALYTICS_RECIPIENTS'), c('READER_INPUT_ADDRESSES')],
+        [
+          'env:NEXT_PUBLIC_ANALYTICS_SERVICE',
+          'env:NEXT_PUBLIC_ANALYTICS_ID',
+          'env:NEXT_PUBLIC_GA_MEASUREMENT_ID',
+          c('ANALYTICS_RECIPIENTS'),
+          c('READER_INPUT_ADDRESSES'),
+          c('ANALYTICS_STATEMENT_WORDS'),
+        ],
       ),
     );
     const dashboard = analyticsDashboardUrl();
@@ -1388,6 +1413,63 @@ function recipients(analytics: AnalyticsConfig | null): Statement[] {
  * at W2's gate.
  */
 export const ANALYTICS_DASHBOARD_SENTENCE = { before: "'s counts for this site are public: anyone can see them at ", end: '.' } as const;
+
+/**
+ * The analytics statement's words for the notice (S4 W2d, NA-2 B; NE-2 A's link target, as drawn): S77's condition,
+ * which the first sentence takes where the notice asks, and S78, after the way to object, in the sentence for the
+ * service that asks and the form its note gives for the one that tells. "Data source settings" opens the overlay on its
+ * Analytics tab.
+ */
+export const ANALYTICS_STATEMENT_WORDS = {
+  ifAllowed: 'If you allow analytics, ',
+  settings: { asks: 'You can also change your answer in ', tells: 'You can also turn it off in ' } as Record<AnalyticsNoticeForm, string>,
+  settingsLink: 'Data source settings',
+} as const;
+
+/**
+ * The notice's memory, on "What the site keeps" (S4 W2d; ND-M-2 B, S76 with its period; ND-H-2 A, S83 in its two
+ * forms, on a site with two hosts only). The key is `ANALYTICS_NOTICE_KEY`, the one the notice writes.
+ */
+export const ANALYTICS_MEMORY_WORDS = {
+  kept: [
+    "This site remembers that you hid its message, and your answer about analytics if you gave one. It keeps both in your browser's storage for this site, under the name ",
+    ', for six months.',
+  ],
+  twoHosts: {
+    asks: "Each of this site's two addresses keeps this by itself, so you may see the message, and be asked, once at each.",
+    tells: "Each of this site's two addresses keeps this by itself, so you may see the message once at each.",
+  } as Record<AnalyticsNoticeForm, string>,
+} as const;
+
+/** Whether this instance serves two hosts (`APP_HOST` and `MARKETING_HOST` both named, not app-only, not the same). */
+function servesTwoHosts(): boolean {
+  const config = readHostRoutingConfig(process.env);
+  return config.appHost !== null && config.marketingHost !== null && !config.appOnly && config.appHost !== config.marketingHost;
+}
+
+/** The memory statement: only where analytics is configured, since only then is there a notice to remember. */
+function analyticsMemory(analytics: AnalyticsConfig | null): Statement[] {
+  if (analytics === null) return [];
+  const form = ANALYTICS_RECIPIENTS[analytics.service].notice;
+  const two = servesTwoHosts();
+  return [
+    statement(
+      'analytics-memory',
+      [ANALYTICS_MEMORY_WORDS.kept[0], { code: ANALYTICS_NOTICE_KEY }, ANALYTICS_MEMORY_WORDS.kept[1], ...(two ? [` ${ANALYTICS_MEMORY_WORDS.twoHosts[form]}`] : [])],
+      [
+        'env:NEXT_PUBLIC_ANALYTICS_SERVICE',
+        'env:NEXT_PUBLIC_ANALYTICS_ID',
+        'env:NEXT_PUBLIC_GA_MEASUREMENT_ID',
+        'env:APP_HOST',
+        'env:MARKETING_HOST',
+        'env:APP_ONLY',
+        'const:src/lib/analytics-notice.ts#ANALYTICS_NOTICE_KEY',
+        c('ANALYTICS_MEMORY_WORDS'),
+        c('ANALYTICS_RECIPIENTS'),
+      ],
+    ),
+  ];
+}
 
 /**
  * The dashboard's address: an absolute `https:` address, read per request (the page is rendered per request), or null
@@ -1598,7 +1680,7 @@ export function buildPrivacySections(analytics: AnalyticsConfig | null): Privacy
     { id: 'use', heading: 'Using the site', statements: signInAndLimits() },
     ...consentSections(analytics),
     { id: 'links', heading: 'What connects your activity to you', statements: whatLinksActivity() },
-    { id: 'stored', heading: 'What the site keeps', statements: whatIsStored() },
+    { id: 'stored', heading: 'What the site keeps', statements: [...whatIsStored(), ...analyticsMemory(analytics)] },
     { id: 'recipients', heading: 'Who receives what', statements: recipients(analytics) },
     { id: 'limits', heading: 'What this page cannot tell you', statements: cannotTell() },
   ];

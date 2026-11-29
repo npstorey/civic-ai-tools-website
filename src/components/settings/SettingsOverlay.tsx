@@ -64,11 +64,23 @@ import { matchingSources } from '@/lib/sources/source-search';
 import { useHostLinks } from '@/components/HostLinksProvider';
 import { HARNESS_SENTENCE, WHY_THESE_MODELS } from '@/components/composer/copy';
 import { readAddressSource } from '@/components/SourceLanding';
+import { useAnalyticsSite } from '@/components/analytics-notice/AnalyticsSiteProvider';
+import AnalyticsTab from './AnalyticsTab';
 
 export interface SettingsOverlayProps {
   mount?: 'intercepted' | 'page';
-  /** The sub-page shown first. */
-  initialTab?: 'data-sources' | 'about';
+  /**
+   * The sub-page shown first. `analytics` (S4 W2d): the Analytics tab, which exists only on a site with analytics
+   * configured; elsewhere it opens Data sources. The routes pass it from `?tab=analytics` (NE-2's link target).
+   */
+  initialTab?: SettingsTab;
+}
+
+export type SettingsTab = 'data-sources' | 'analytics' | 'about';
+
+/** The tab an address's `tab` asks for: `analytics`, or nothing. */
+export function tabFromQuery(value: string | string[] | null | undefined): SettingsTab | undefined {
+  return value === 'analytics' ? 'analytics' : undefined;
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -308,7 +320,10 @@ export default function SettingsOverlay({ mount = 'intercepted', initialTab = 'd
   const router = useRouter();
   // #759: the overlay holds the consent store for both sub-pages, so a switch between them never empties it.
   useSourceConsent();
-  const [tab, setTab] = useState<'data-sources' | 'about'>(initialTab);
+  // S4 W2d (NC = C; P1, hub #335 comment 7255884183): "Analytics" between the two, on a site with analytics only.
+  const analytics = useAnalyticsSite() !== null;
+  const [chosen, setTab] = useState<SettingsTab>(initialTab);
+  const tab: SettingsTab = chosen === 'analytics' && !analytics ? 'data-sources' : chosen;
   // One navigation per opening. A soft navigation is asynchronous: until it
   // unmounts the overlay, the overlay is still open and still the top modal, so
   // a second quick Escape or close click would call `back()` again and leave
@@ -329,12 +344,13 @@ export default function SettingsOverlay({ mount = 'intercepted', initialTab = 'd
         label={SETTINGS_TEXT.heading}
         tabs={[
           { id: 'data-sources', label: SETTINGS_TEXT.tabs.dataSources },
+          ...(analytics ? [{ id: 'analytics', label: SETTINGS_TEXT.tabs.analytics }] : []),
           { id: 'about', label: SETTINGS_TEXT.tabs.about },
         ]}
         selectedId={tab}
-        onSelect={(id) => setTab(id === 'about' ? 'about' : 'data-sources')}
+        onSelect={(id) => setTab(id === 'about' ? 'about' : id === 'analytics' ? 'analytics' : 'data-sources')}
       >
-        {tab === 'data-sources' ? <DataSources /> : <About />}
+        {tab === 'data-sources' ? <DataSources /> : tab === 'analytics' ? <AnalyticsTab /> : <About />}
       </Tabs>
     </Dialog>
   );

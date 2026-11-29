@@ -165,7 +165,8 @@ export const SETTINGS_TEXT = {
   heading: 'Settings',
   ledeWithAccount: 'Your data sources and your consent, kept on your account. A change applies from your next question.',
   ledeCookie: 'Your data sources and your consent, kept in a cookie for this browser session. A change applies from your next question.',
-  tabs: { dataSources: 'Data sources', about: 'About these settings' },
+  /** S4 W2d: `analytics` is S75, the third tab, between the two (NC = C; the seat's P1, hub #335 comment 7255884183). */
+  tabs: { dataSources: 'Data sources', analytics: 'Analytics', about: 'About these settings' },
   search: 'Search data sources',
   noMatch: 'No data source matches.',
   /** FIX-1 D9 = A, N2 (website #786 item 4): in the list's place when `/api/flows` could not be read. Opening Settings reads it again. */
@@ -274,6 +275,91 @@ export const GROUP_TEXT = {
 
 /** The overlay's address: served on both hosts (S1); every pointer opens it with a client-side link. */
 export const SETTINGS_HREF = '/settings';
+
+/**
+ * The overlay opened on its Analytics tab (S4 W2d; NE-2 A's link target, as drawn): where S51, S81, S58 and S78's
+ * "Data source settings" lead. A direct load renders on the tab; a client-side link is intercepted over the page.
+ */
+export const SETTINGS_ANALYTICS_HREF = '/settings?tab=analytics';
+
+// --- The analytics notice and the Analytics tab (S4 W2d, npstorey/civic-ai-tools#335) ---
+//
+// The taken words (`w2-words.md`, S66 and S75; `w2-words2.md`, "The analytics notice", "Settings, the Analytics tab").
+// `holder` is the holder the statement in force names for its analytics recipient ("Plausible", "Google"); `service`
+// is the service's name as the privacy page gives it ("Plausible", "Google Analytics"). Neither is a fixed string here
+// (criterion N3): each row printed with "{holder}" takes the holder, each printed with the service's own name takes
+// `service`.
+
+/** The notice (NE-2 A; NA-2 B: the telling form for a service that sets no cookie, the asking form for one that does). */
+export const ANALYTICS_NOTICE_TEXT = {
+  /** S145: its heading and accessible name. */
+  heading: 'Site analytics',
+  /** S49 (telling). */
+  tells: (holder: string) => `Your browser sends the address of each page you visit on this site to ${holder}, an analytics service.`,
+  /** S50 (asking). */
+  asks: (holder: string) => `May your browser send the address of each page you visit on this site to ${holder}, an analytics service that counts visits?`,
+  /** S81 (asking, before the buttons); `link` is the link. */
+  change: 'You can change your answer about analytics in Data source settings.',
+  /** S54, S55 (asking). */
+  allow: 'Allow analytics',
+  dontAllow: "Don't allow analytics",
+  /** S53 (both). */
+  hide: 'Hide this message',
+  /** S132[2] (asking, beside S53, before an answer only). */
+  hideMeans: (service: string) => `If you hide this message, nothing is sent to ${service}.`,
+  /** S59 (telling). */
+  turnOff: 'Turn analytics off',
+  /** S51 (telling): the link into Settings; also the link text inside S81, S58 and S78. */
+  link: 'Data source settings',
+  /** S52, in the owner's words. */
+  privacy: 'Full privacy page',
+  /** S60 (telling, after S59). */
+  offDone: (holder: string) => `Analytics is off in this browser. Nothing is sent to ${holder} from the next page you open.`,
+  /** S56 (asking, after S54). */
+  allowDone: (holder: string) => `You chose Allow analytics. Your browser will send the address of each page you visit on this site to ${holder}.`,
+  /** S150[2] (asking, after S55). */
+  dontAllowDone: (service: string) => `You chose Don't allow analytics. Nothing is sent to ${service}.`,
+  /** S58 (both, after an answer). */
+  changeDone: 'You can change this in Data source settings.',
+} as const;
+
+/** What each service says of itself (S133; NC-W B): keyed by service, so a service with no sentence fails the type check. */
+export const ANALYTICS_SERVICE_SAYS: Readonly<Record<'plausible' | 'google-analytics', string>> = {
+  plausible: 'Plausible says it sets no cookies and stores no raw network address.',
+  'google-analytics': 'Google says it receives the page address and your network address. It also says it sets a cookie in your browser to tell visitors apart.',
+};
+
+/** The Analytics tab (NC-W B; NC-S = B, the control in the source buttons' style). */
+export const ANALYTICS_TAB_TEXT = {
+  /** S66: the block's heading. */
+  heading: 'Site analytics',
+  /** S68 (asking): the block's first sentence; the telling block takes S49 (`ANALYTICS_NOTICE_TEXT.tells`). */
+  asks: (holder: string) => `If you allow analytics, your browser sends the address of each page you visit on this site to ${holder}, an analytics service.`,
+  /** S140: form 2 (telling) and the "if you allow analytics" branch (asking). */
+  title: (form: 'tells' | 'asks', holder: string) =>
+    `A published record's address includes its title, so ${form === 'tells' ? 'while analytics is on' : 'if you allow analytics'}, the title of any record you open reaches ${holder} too.`,
+  /** S143[2] and S153 (telling). */
+  on: 'On',
+  off: 'Off',
+  tellsName: 'Site analytics: On or Off',
+  /** S143[1] and S69 (asking). */
+  allow: 'Allow',
+  dontAllow: "Don't allow",
+  asksName: "Site analytics: Allow or Don't allow",
+  /** S73, S74 (telling): the status lines after a change. */
+  offDone: (holder: string) => `Analytics is now off. Nothing is sent to ${holder} from the next page you open.`,
+  onDone: 'Analytics is now on.',
+  /** S152[2] (asking): while unanswered, or after the notice was hidden unanswered. */
+  unanswered: (service: string) => `You have not answered, so nothing is sent to ${service}.`,
+  /** S70, S151[3] (had allowed), S151[4] (never had) (asking). */
+  allowDone: 'Analytics is now allowed.',
+  dontAllowDoneAfterAllow: (service: string) => `Analytics is now not allowed. Nothing is sent to ${service} from the next page you open.`,
+  dontAllowDone: (service: string) => `Analytics is now not allowed. Nothing is sent to ${service}.`,
+  /** S67 (telling) and S144 (asking): the block's last sentence; `privacyLink` is the link inside each. */
+  tellsPrivacy: 'The privacy page gives what it says it keeps, and how to object.',
+  asksPrivacy: (service: string) => `The privacy page names ${service} and reports what it says.`,
+  privacyLink: 'privacy page',
+} as const;
 
 // --- What a holder keeps, when only this site's operator can say (T11) ---
 

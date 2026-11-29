@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import QuerySurface from '@/components/shared/QuerySurface';
 import PositioningBand from '@/components/home/PositioningBand';
 import SourceLanding from '@/components/SourceLanding';
+import { watchFirstScreenTop } from '@/components/home/first-screen-top';
 
 /**
  * The first screen before the first question (UX-2-FIX P3, H1 = A): from the wrapper's own top to the window's foot,
@@ -60,20 +61,12 @@ export default function Home() {
   const [asked, setAsked] = useState(false);
   const screenRef = useRef<HTMLDivElement>(null);
   // The first screen's top, in page coordinates, handed to the stylesheet; re-read when the window or anything above
-  // `<main>` changes size. A style write, not React state: nothing re-renders.
+  // `<main>` changes size, and when an element is added above `<main>` or removed from there (S4 W2d, B9). A style
+  // write, not React state: nothing re-renders.
   useEffect(() => {
     const el = screenRef.current;
     if (!el || asked) return;
-    const place = () => el.style.setProperty('--home-first-screen-top', `${el.getBoundingClientRect().top + window.scrollY}px`);
-    place();
-    const observer = new ResizeObserver(place);
-    for (let above = el.closest('main')?.previousElementSibling; above; above = above.previousElementSibling) observer.observe(above);
-    window.addEventListener('resize', place);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', place);
-      el.style.removeProperty('--home-first-screen-top');
-    };
+    return watchFirstScreenTop(el);
   }, [asked]);
   return (
     <>

@@ -47,6 +47,15 @@ export const metadata = {
 function renderSegment(segment: Segment, key: number) {
   if (typeof segment === 'string') return segment;
   if ('link' in segment) {
+    // A link into this site (S4 W2d: S78's "Data source settings", `/settings?tab=analytics`) opens here, as a direct
+    // load; a vendor's or a source's page opens in a new tab, as before.
+    if (segment.link.startsWith('/')) {
+      return (
+        <a key={key} href={segment.link}>
+          {segment.text}
+        </a>
+      );
+    }
     return (
       <a key={key} href={segment.link} target="_blank" rel="noopener noreferrer">
         {segment.text}
