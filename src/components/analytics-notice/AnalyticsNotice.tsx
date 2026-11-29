@@ -33,12 +33,12 @@ import {
 } from './analytics-memory-store';
 import { useAnalyticsSite } from './AnalyticsSiteProvider';
 import {
+  clearOf,
   CONSENT_CARD_SELECTOR,
   decidePlace,
   DOCKED_BAR_SELECTOR,
   focusOverlap,
   footGap,
-  QUESTION_BOX_SELECTOR,
   STEP_ASIDE_SELECTOR,
 } from './notice-place';
 
@@ -146,12 +146,11 @@ export default function AnalyticsNotice() {
       body.style.paddingBottom = barTop() === null ? `${Math.ceil(height + footGap(window.innerWidth))}px` : prior.pad;
     };
     const settle = () => {
-      const box = document.querySelector(QUESTION_BOX_SELECTOR);
       const decided = decidePlace({
         windowWidth: window.innerWidth,
         windowHeight: window.innerHeight,
         noticeHeight: el.getBoundingClientRect().height,
-        boxBottom: box ? box.getBoundingClientRect().bottom : null,
+        boxBottom: clearOf(document),
         barTop: barTop(),
       });
       placed = decided.place;

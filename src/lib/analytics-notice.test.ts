@@ -119,6 +119,34 @@ test('ND-2 A condition 5: docked, the notice\'s foot sits 24 px (16 px under 640
   assert.deepEqual(place.decidePlace?.({ windowWidth: 390, windowHeight: 844, noticeHeight: 338, boxBottom: null, barTop: 720 }), { place: 'fixed', bottom: 140 });
 });
 
+// D1 = B (the owner's ruling on the notice placement memo, OA-1363): a fixed notice leaves clear the composer bar AND
+// the where-line ("Where your question goes…"). What the place decision clears is the foot of the last of those lines,
+// read from the page. The page is modelled here by its boxes, measured in headless Chrome on W2's head at `57b7336` with
+// the running-unsigned banner hidden (the memo's (a) rows); the surface harness has no layout, so this is where the
+// decision is driven with a where-line below the bar. WHAT MAKES IT ABLE TO FAIL: a decision that reads the bar alone
+// places the telling notice (235.5 px) fixed at 1,280 by 720 and 800 and at 390 by 844, over the where-line.
+test('D1 = B: the place decision clears the where-line under the bar; the telling notice sits in the flow at 1,280 by 720 and 800 and 390 by 844, fixed at 840 and 901', () => {
+  const boxOf = (top: number, bottom: number) => ({ getBoundingClientRect: () => ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top }) });
+  /** A page holding the undocked composer's bar and, if given, the where-line under it (by the module's own selectors). */
+  const pageWith = (bar: [number, number] | null, where: [number, number] | null) => ({
+    querySelector: (selector: string) => (selector === place.QUESTION_BOX_SELECTOR && bar ? boxOf(...bar)
+      : selector === place.WHERE_LINE_SELECTOR && where ? boxOf(...where) : null),
+  });
+  assert.equal(place.WHERE_LINE_SELECTOR, '[data-part="composer"]:not(.composer--docked) [data-part="where-this-question-goes"]', 'the where-line is not read from the undocked composer');
+  assert.equal(place.clearOf?.(pageWith([403.1, 456.1], [522.9, 542.4])), 542.4, 'what the notice clears at 1,280 by 800 is not the where-line\'s foot');
+  assert.equal(place.clearOf?.(pageWith([403.1, 456.1], null)), 456.1, 'with no where-line, the bar\'s foot');
+  assert.equal(place.clearOf?.(pageWith(null, [522.9, 542.4])), null, 'with no question box (or docked), nothing to clear');
+  const decide = (w: number, h: number, noticeHeight: number, bar: [number, number], where: [number, number]) => place.decidePlace?.({
+    windowWidth: w, windowHeight: h, noticeHeight, boxBottom: place.clearOf?.(pageWith(bar, where)), barTop: null,
+  });
+  assert.deepEqual(decide(1280, 720, 235.5, [363.1, 416.1], [482.9, 502.4]), { place: 'flow' }, '1,280 by 720: fixed over the where-line');
+  assert.deepEqual(decide(1280, 800, 235.5, [403.1, 456.1], [522.9, 542.4]), { place: 'flow' }, '1,280 by 800: fixed over the where-line');
+  assert.deepEqual(decide(390, 844, 236.3, [417, 535.5], [599.1, 638.1]), { place: 'flow' }, '390 by 844: fixed over the where-line');
+  assert.deepEqual(decide(1280, 840, 235.5, [423.1, 476.1], [542.9, 562.4]), { place: 'fixed', bottom: 24 }, '1,280 by 840: clear of the where-line, so fixed');
+  assert.deepEqual(decide(1280, 901, 235.5, [453.6, 506.6], [573.4, 592.9]), { place: 'fixed', bottom: 24 }, '1,280 by 901: fixed');
+  assert.deepEqual(decide(1280, 893, 337.9, [449.6, 502.6], [569.4, 588.9]), { place: 'flow' }, 'asking at 1,280 by 893: fixed over the where-line');
+});
+
 test('ND-2 A condition 2: a focused box that meets the notice is moved up by the overlap; one beside or above it is not', () => {
   const notice = { top: 500, bottom: 776, left: 24, right: 384 };
   assert.equal(place.focusOverlap?.({ top: 760, bottom: 780, left: 100, right: 200 }, notice), 280);

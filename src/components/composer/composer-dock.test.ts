@@ -1219,6 +1219,34 @@ test('UX-2-FIX P3 fix round 1 (F3b): the first screen is measured from the wrapp
   assert.equal(inlineStyle(holder!).bottom, '16px', 'the link\'s holder is not anchored 16 px above the window\'s foot');
 });
 
+// S4 W2 fix round 2 (hub #335, 7263794041): the link overlaps no line of the first screen. Measured in headless Chrome
+// on W2's head (`dacd163`, banner hidden): with the analytics notice in the flow above `<main>`, the centred block runs
+// past the window's foot, and the link's layer, laid over the whole first screen, kept the link at the foot over the
+// composer bar, the chips, the where-line or the account line. The layer now takes its own place in the flow under the
+// block, growing as the space above it does, so the sticky holder can move only inside it: where the first screen has
+// room the link sits at the window's foot as before, and where it has none the link follows the block. Where it lands is
+// the browser's read; this row holds the shape. WHAT MAKES IT ABLE TO FAIL: on `dacd163` the layer is absolutely
+// positioned over the first screen (`inset: 0`).
+test('S4 W2 fix round 2: the link\'s layer sits in the flow under the block, sharing the free space equally with a spacer above it, not over the first screen', async () => {
+  ANON();
+  answers();
+  const page = await mountPage(HOME());
+  const screen = firstScreens(page)[0];
+  assert.ok(screen, 'premise: a first-screen wrapper');
+  const holder = parentOf(page, homeLinks(page)[0]!);
+  const layer = holder ? parentOf(page, holder) : null;
+  assert.ok(layer, 'premise: the link\'s holder has a layer');
+  assert.notEqual(inlineStyle(layer!).position, 'absolute', 'the link\'s layer is laid over the first screen');
+  assert.equal(inlineStyle(layer!).flex, '1 1 0px', 'the link\'s layer does not take the free space under the block');
+  const kids = childrenOf(screen);
+  const at = (el: HostElement | null) => (el === null ? -1 : kids.indexOf(el));
+  const block = kids.find((el) => within(el).includes(composerOf(page)));
+  assert.ok(block, 'premise: the block around the composer is a child of the first screen');
+  assert.ok(at(layer) > at(block!), 'the link\'s layer is not after the block');
+  const spacers = kids.filter((el, i) => i < at(block!) && inlineStyle(el).flex === '1 1 0px');
+  assert.equal(spacers.length, 1, 'no spacer above the block takes the same share of the free space, so the block is not centred');
+});
+
 test('UX-2-FIX P3 H3: the band the link points at keeps its id and lands below the sticky header (scroll-margin-top)', async () => {
   ANON();
   answers();

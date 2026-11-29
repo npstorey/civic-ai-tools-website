@@ -57,6 +57,8 @@ const store = new Map<string, string>();
 const listeners: { on: string; type: string }[] = [];
 const plausibleCalls: unknown[][] = [];
 let aside = false;
+/** An asking pause prompt in the page (`[data-part="consent-pause-prompt"]`, ND-2 A condition 4; D2 = B). */
+let prompt = false;
 const mutationCallbacks = new Set<() => void>();
 const target = (on: string) => ({
   addEventListener: (type: string) => { listeners.push({ on, type }); },
@@ -77,7 +79,8 @@ Object.assign(globalThis as Record<string, unknown>, {
   document: {
     ...target('document'),
     body: {},
-    querySelector: (selector: string) => (aside && selector.includes('data-consent-card') ? {} : null),
+    querySelector: (selector: string) => ((aside && selector.includes('data-consent-card'))
+      || (prompt && selector.includes('[data-part="consent-pause-prompt"]')) ? {} : null),
   },
   MutationObserver: class {
     cb: () => void;
@@ -193,6 +196,7 @@ afterEach(() => {
   plausibleCalls.length = 0;
   listeners.length = 0;
   aside = false;
+  prompt = false;
   jar.length = 0;
   delete (fakeWindow as Record<string, unknown>)['ga-disable-G-FIXTURE'];
   (globalThis as Record<string, unknown>).__w2dQuery = '';
@@ -376,6 +380,46 @@ for (const { form, site, answerWith, confirmation } of [
     assert.equal(notice(s), undefined, `an answered notice came back after the card: ${noticeText(s)}`);
   });
 }
+
+// D2 = B (the owner's ruling on the notice placement memo, OA-1363): a confirmation showing when a pause prompt appears
+// does not come back after the prompt is answered, as after the first-consent card. Measured coming back in headless
+// Chrome on W2's head (both forms, 1,280 by 800 and 390 by 844). An unanswered notice still returns (condition 4).
+// WHAT MAKES IT ABLE TO FAIL: the prompt here is its own element (`[data-part="consent-pause-prompt"]`, matched only by
+// STEP_ASIDE_SELECTOR, never by the card's selector), so a reset tied to the card alone leaves the answered notice
+// coming back; and a reset that ends every notice at a prompt fails the unanswered case.
+for (const { form, site, answerWith, confirmation } of [
+  { form: 'telling', site: () => PLAUSIBLE, answerWith: S59, confirmation: S60 },
+  { form: 'asking', site: () => GA, answerWith: S55, confirmation: S150 },
+]) {
+  test(`D2 = B (${form}): a notice answered on the page, showing its confirmation, stays gone after a pause prompt`, async () => {
+    const s = await page(site());
+    shown(s);
+    await s.click(s.button(answerWith));
+    assert.ok(noticeText(s).includes(confirmation), `premise: the confirmation shows: ${noticeText(s)}`);
+    prompt = true;
+    pageChanged();
+    await s.settle();
+    assert.ok(notice(s) === undefined || notice(s)!.props.hidden === true, 'shown beside the pause prompt');
+    prompt = false;
+    pageChanged();
+    await s.settle();
+    assert.equal(notice(s), undefined, `an answered notice came back after the pause prompt: ${noticeText(s)}`);
+  });
+}
+
+test('ND-2 A condition 4, D2 = B: an unanswered notice steps aside for the pause prompt and returns after it', async () => {
+  const s = await page(PLAUSIBLE);
+  shown(s);
+  prompt = true;
+  pageChanged();
+  await s.settle();
+  assert.equal(notice(s)?.props.hidden, true, 'shown beside the pause prompt');
+  prompt = false;
+  pageChanged();
+  await s.settle();
+  assert.equal(notice(s)?.props.hidden, false, 'an unanswered notice did not return after the pause prompt');
+  assert.equal(noticeText(s), `${S145} ${S49} ${S53} ${S59} ${S51} ${S52}`, 'what returned is not the unanswered notice');
+});
 
 // --- NC-W B: Settings' Analytics tab ---------------------------------------------------------------------------------------
 

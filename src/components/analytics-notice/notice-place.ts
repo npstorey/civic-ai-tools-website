@@ -28,6 +28,15 @@ export const DOCKED_BAR_SELECTOR = '.composer--docked > .composer-bar';
 /** The question box before it docks: the composer's bar, harness trigger included. */
 export const QUESTION_BOX_SELECTOR = '[data-part="composer"]:not(.composer--docked) > [data-part="composer-bar"]';
 
+/** The where-line under the question box before it docks ("Where your question goes…"). */
+export const WHERE_LINE_SELECTOR = '[data-part="composer"]:not(.composer--docked) [data-part="where-this-question-goes"]';
+
+/** What a fixed notice clears: the question box's foot, or `null` with no question box (or docked). */
+export function clearOf(page: Pick<Document, 'querySelector'>): number | null {
+  const box = page.querySelector(QUESTION_BOX_SELECTOR);
+  return box ? box.getBoundingClientRect().bottom : null;
+}
+
 export const WIDE_FROM = 640;
 
 export function footGap(windowWidth: number): number {
