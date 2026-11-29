@@ -17,6 +17,8 @@
 //     and the document are read, so a dismiss-on-outside-click or on-Escape handler fails.
 //   - NB-2 C: the card's coming and going is told by the page (a mutation); a notice that returns "always" fails the
 //     hidden-then-card case.
+//   - R6: Google's cookies are planted on the host and on its parent domain, beside two that are not Google's; a
+//     removal that names no domain leaves the parent's, and one that clears every cookie fails the survivors.
 // BLIND SPOTS: no layout, focus or real events here. Placement, focus and the browser's own Escape and clicks are
 // measured in headless Chrome (W2d's evidence), not here.
 //
@@ -64,7 +66,7 @@ const fakeWindow: Record<string, unknown> = {
   ...target('window'),
   localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, String(v)); }, removeItem: (k: string) => { store.delete(k); } },
   sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-  location: { href: 'https://site.fixture.example/', origin: 'https://site.fixture.example', pathname: '/', search: '' },
+  location: { href: 'https://site.fixture.example/', origin: 'https://site.fixture.example', hostname: 'site.fixture.example', pathname: '/', search: '' },
   scrollTo() {},
   matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }),
   plausible: (...args: unknown[]) => { plausibleCalls.push(args); },
@@ -86,6 +88,46 @@ Object.assign(globalThis as Record<string, unknown>, {
 });
 /** The page changed: every observer is told, as the browser tells a MutationObserver. */
 const pageChanged = () => { for (const cb of [...mutationCallbacks]) cb(); };
+
+// The page's cookie jar, kept as RFC 6265 keeps it (W2d R6). A cookie is one entry per name, domain, host-only flag and
+// path: a write with no `Domain` names the host-only cookie, a write with `Domain=d` the domain cookie on `d`, and an
+// expired write removes only the entry it names. A `Domain` that is not this host or a parent of it, or is a public
+// suffix (here any one-label name, as `example`), is ignored, as a browser ignores it. `document.cookie` reads every
+// entry this host can see. So a removal that names no domain leaves a parent-domain `_ga` in place, which is the shape
+// Google's tag writes (measured at R6: `_ga` and `_ga_<id without G->` on the registrable domain, path `/`).
+const HOST = 'site.fixture.example';
+interface JarCookie { name: string; value: string; domain: string; hostOnly: boolean; path: string }
+const jar: JarCookie[] = [];
+const domainMatches = (domain: string) => HOST === domain || HOST.endsWith(`.${domain}`);
+function writeCookie(line: string): void {
+  const [pair, ...attrs] = line.split(';');
+  const eq = pair.indexOf('=');
+  if (eq < 1) return;
+  let domain: string | null = null;
+  let cookiePath = '/';
+  let expired = false;
+  for (const attr of attrs) {
+    const [k, ...rest] = attr.split('=');
+    const key = k.trim().toLowerCase();
+    const v = rest.join('=').trim();
+    if (key === 'domain') domain = v.replace(/^\./, '').toLowerCase();
+    else if (key === 'path') cookiePath = v || '/';
+    else if (key === 'max-age') expired ||= Number(v) <= 0;
+    else if (key === 'expires') expired ||= Date.parse(v) <= Date.now();
+  }
+  if (domain !== null && (!domain.includes('.') || !domainMatches(domain))) return;
+  const entry: JarCookie = { name: pair.slice(0, eq).trim(), value: pair.slice(eq + 1).trim(), domain: domain ?? HOST, hostOnly: domain === null, path: cookiePath };
+  const at = jar.findIndex((c) => c.name === entry.name && c.domain === entry.domain && c.hostOnly === entry.hostOnly && c.path === entry.path);
+  if (at >= 0) jar.splice(at, 1);
+  if (!expired) jar.push(entry);
+}
+Object.defineProperty((globalThis as Record<string, unknown>).document, 'cookie', {
+  configurable: true,
+  get: () => jar.filter((c) => (c.hostOnly ? c.domain === HOST : domainMatches(c.domain))).map((c) => `${c.name}=${c.value}`).join('; '),
+  set: (line: string) => writeCookie(String(line)),
+});
+/** Every entry in the jar, as `name@domain` (a domain cookie's domain with its leading dot). */
+const jarNames = () => jar.map((c) => `${c.name}@${c.hostOnly ? c.domain : `.${c.domain}`}`).sort();
 
 type Mod = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const load = async (rel: string): Promise<Mod> => (await import(pathToFileURL(path.join(SRC, rel)).href)) as Mod;
@@ -151,6 +193,7 @@ afterEach(() => {
   plausibleCalls.length = 0;
   listeners.length = 0;
   aside = false;
+  jar.length = 0;
   delete (fakeWindow as Record<string, unknown>)['ga-disable-G-FIXTURE'];
   (globalThis as Record<string, unknown>).__w2dQuery = '';
   (globalThis as Record<string, unknown>).__w2dPath = '/';
@@ -356,6 +399,66 @@ test('NC-W B (asking): Don\'t allow from a reader who never allowed gives S151[4
   tabShown(s);
   await s.click(s.buttons("Don't allow").find((b) => b.props.className === 'source-toggle')!);
   assert.ok(s.text().includes(S151_4), `S151[4]: ${s.text().slice(-300)}`);
+});
+
+// --- R6: Don't allow also expires Google Analytics' own cookies --------------------------------------------------------
+
+const GOOGLE_COOKIE = /^_ga(_.+)?@/;
+/** What Google's tag leaves (on the parent domain, as measured, and on the host), and two cookies that are not its. */
+function plantCookies(): void {
+  for (const line of [
+    '_ga=GA1.1.fixture; Domain=fixture.example; Path=/; Max-Age=34560000',
+    '_ga_FIXTURE=GS2.1.fixture; Domain=fixture.example; Path=/; Max-Age=34560000',
+    '_ga=GA1.1.fixture-host; Path=/',
+    '_ga_FIXTURE=GS2.1.fixture-host; Domain=site.fixture.example; Path=/',
+    'fixture_pref=kept; Path=/',
+    'fixture_site=kept; Domain=fixture.example; Path=/',
+  ]) (globalThis as unknown as { document: { cookie: string } }).document.cookie = line;
+  assert.deepEqual(jarNames(), ['_ga@.fixture.example', '_ga@site.fixture.example', '_ga_FIXTURE@.fixture.example', '_ga_FIXTURE@.site.fixture.example', 'fixture_pref@site.fixture.example', 'fixture_site@.fixture.example'], 'the plant did not land');
+}
+const cookieNow = () => (globalThis as unknown as { document: { cookie: string } }).document.cookie;
+function googleCookiesGone(when: string): void {
+  assert.deepEqual(jarNames().filter((n) => GOOGLE_COOKIE.test(n)), [], `${when}: Google Analytics' cookies are still in the jar`);
+  assert.doesNotMatch(cookieNow(), /(^|; )_ga(_[^=]*)?=/, `${when}: document.cookie still holds _ga or _ga_<container>`);
+  assert.deepEqual(jarNames().filter((n) => !GOOGLE_COOKIE.test(n)), ['fixture_pref@site.fixture.example', 'fixture_site@.fixture.example'], `${when}: a cookie that is not Google's was removed`);
+}
+
+test('R6: after Allow in the notice, then Don\'t allow in Settings, document.cookie holds no _ga and no _ga_<container>, on this host or its parent; the others stay', async () => {
+  const s = await page(GA, h(SettingsOverlay, { mount: 'page', initialTab: 'analytics' }));
+  shown(s);
+  await s.click(s.button(S54));
+  assert.equal(memory()?.answer, 'allow');
+  plantCookies();
+  await s.click(s.buttons("Don't allow").find((b) => b.props.className === 'source-toggle')!);
+  assert.equal(memory()?.answer, 'deny');
+  googleCookiesGone("Settings' Don't allow");
+  assert.equal(fakeWindow['ga-disable-G-FIXTURE'], true, 'ga-disable is no longer set');
+});
+
+test('R6: Don\'t allow from the notice expires them too, including those another host of the site left on the shared parent domain', async () => {
+  const s = await page(GA);
+  shown(s);
+  plantCookies();
+  await s.click(s.button(S55));
+  assert.equal(memory()?.answer, 'deny');
+  googleCookiesGone("the notice's Don't allow");
+});
+
+test('R6: Allow, and Plausible\'s off, leave every cookie as it was', async () => {
+  const g = await page(GA);
+  shown(g);
+  plantCookies();
+  await g.click(g.button(S54));
+  assert.equal(memory()?.answer, 'allow');
+  assert.equal(jarNames().length, 6, `Allow removed a cookie: ${jarNames().join(', ')}`);
+  jar.length = 0;
+  store.clear();
+  const q = await nextPage(g, PLAUSIBLE);
+  shown(q);
+  plantCookies();
+  await q.click(q.button(S59));
+  assert.equal(memory()?.answer, 'off');
+  assert.equal(jarNames().length, 6, `Plausible's off removed a cookie: ${jarNames().join(', ')}`);
 });
 
 test('NC-W B: on a site with no analytics there is no Analytics tab, and ?tab=analytics opens Data sources', async () => {
