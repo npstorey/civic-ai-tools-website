@@ -239,11 +239,30 @@ function withoutEachDataSource(lines: string[]): { lines: string[]; cut: number 
   return { lines: out, cut };
 }
 
+/**
+ * The golden with S4 W2d's analytics statements read out (npstorey/civic-ai-tools#335; ND-M-2 B, NA-2 B; pinned in
+ * `src/lib/analytics-notice.test.ts`): the memory statement in "What the site keeps" (S76), a block of five lines
+ * inserted after the cleanup statement, and S78 with its trace on the Plausible analytics statement. Each is found
+ * exactly once, then removed, which restores those lines byte for byte.
+ */
+function withoutW2dAnalytics(lines: string[]): string[] {
+  const at = lines.findIndex((line) => line.trim() === '"id": "analytics-memory",');
+  assert.ok(at > 1, 'premise: the golden carries S4 W2d\'s memory statement');
+  assert.equal(lines.filter((line) => line.trim() === '"id": "analytics-memory",').length, 1, 'premise: one memory statement');
+  const out = [...lines.slice(0, at - 2), ...lines.slice(at + 3)];
+  const s78 = ` ${jsonText('You can also turn it off in Data source settings .')}`;
+  const trace = ' const:src/lib/privacy-facts.ts#ANALYTICS_STATEMENT_WORDS';
+  assert.equal(out.filter((line) => line.includes(s78)).length, 1, 'premise: S78 (telling) on one line');
+  assert.equal(out.filter((line) => line.includes(trace)).length, 1, 'premise: S78\'s trace on one line');
+  return out.map((line) => line.replace(s78, '').replace(trace, ''));
+}
+
 test('criterion 3 (H2): the privacy golden moves on exactly H2\'s five lines and S4 W2c\'s S119; :15 and :248 equal the base', () => {
   // S2-B (W10) added `source-row-nyc-record` inside "Each data source", and S4 W2c (npstorey/civic-ai-tools#335; C5 =
   // A, criterion B5) makes that section the class table, which `privacy-source-table.test.ts` pins. Both are read out
   // by cutting the section's block in each configuration; every other line is H2's.
-  const { lines: uncut, cut } = withoutEachDataSource(fs.readFileSync(GOLDEN, 'utf8').split('\n'));
+  // S4 W2d's statements are read out first (moved by ND-M-2 B and NA-2 B, `withoutW2dAnalytics`).
+  const { lines: uncut, cut } = withoutEachDataSource(withoutW2dAnalytics(fs.readFileSync(GOLDEN, 'utf8').split('\n')));
   assert.equal(cut, 2, 'premise: the golden has "Each data source" in both configurations');
   // CKAN-2-WEB P2 (OA-1043, M4 = A): two lines gain one sentence, the definition of "not read", after the one of "not
   // stated". Read without it, every line is H2's: the sentence is removed here, and nowhere else. (S4 W2c's table key

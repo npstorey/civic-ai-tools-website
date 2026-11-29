@@ -519,6 +519,11 @@
           "id": "upload-cleanup",
           "trace": "env:CRON_SECRET const:src/lib/evidence/blob-gc.ts#ORPHAN_GRACE_MS",
           "text": "Parts of a record are uploaded while it is being prepared. If the record is never published, those parts are deleted by a daily cleanup once they are 24 hours old."
+        },
+        {
+          "id": "analytics-memory",
+          "trace": "env:NEXT_PUBLIC_ANALYTICS_SERVICE env:NEXT_PUBLIC_ANALYTICS_ID env:NEXT_PUBLIC_GA_MEASUREMENT_ID env:APP_HOST env:MARKETING_HOST env:APP_ONLY const:src/lib/analytics-notice.ts#ANALYTICS_NOTICE_KEY const:src/lib/privacy-facts.ts#ANALYTICS_MEMORY_WORDS const:src/lib/privacy-facts.ts#ANALYTICS_RECIPIENTS",
+          "text": "This site remembers that you hid its message, and your answer about analytics if you gave one. It keeps both in your browser's storage for this site, under the name civicaitools.analyticsNotice , for six months."
         }
       ]
     },
@@ -618,8 +623,8 @@
         },
         {
           "id": "recipient-analytics-plausible",
-          "trace": "env:NEXT_PUBLIC_ANALYTICS_SERVICE env:NEXT_PUBLIC_ANALYTICS_ID env:NEXT_PUBLIC_GA_MEASUREMENT_ID const:src/lib/privacy-facts.ts#ANALYTICS_RECIPIENTS const:src/lib/privacy-facts.ts#READER_INPUT_ADDRESSES",
-          "text": "Your browser loads Plausible from plausible.io , which records the pages you visit on this site. A published record's address includes its title, so the title of any record you open reaches Plausible too. Page addresses also carry what you type into some pages: a search on the directory page ( /directory?q=… ) and the code you enter to approve a sign-in from another device ( /auth/device?user_code=… ). Plausible says that of a page address it keeps the site name and the path, and discards the query part, which holds those words, except the parts it uses to tell where a visit came from, such as a campaign or a referring site (its data policy and query parameters pages, read 2026-10-18). Plausible says it sets no cookies and stores no raw network address (its data policy , read 2026-10-18). To object, use an ad blocker or other content blocker that blocks plausible.io, or set the browser flag Plausible describes at plausible.io/docs/excluding-localstorage . If your browser does not load that script, nothing is sent to plausible.io."
+          "trace": "env:NEXT_PUBLIC_ANALYTICS_SERVICE env:NEXT_PUBLIC_ANALYTICS_ID env:NEXT_PUBLIC_GA_MEASUREMENT_ID const:src/lib/privacy-facts.ts#ANALYTICS_RECIPIENTS const:src/lib/privacy-facts.ts#READER_INPUT_ADDRESSES const:src/lib/privacy-facts.ts#ANALYTICS_STATEMENT_WORDS",
+          "text": "Your browser loads Plausible from plausible.io , which records the pages you visit on this site. A published record's address includes its title, so the title of any record you open reaches Plausible too. Page addresses also carry what you type into some pages: a search on the directory page ( /directory?q=… ) and the code you enter to approve a sign-in from another device ( /auth/device?user_code=… ). Plausible says that of a page address it keeps the site name and the path, and discards the query part, which holds those words, except the parts it uses to tell where a visit came from, such as a campaign or a referring site (its data policy and query parameters pages, read 2026-10-18). Plausible says it sets no cookies and stores no raw network address (its data policy , read 2026-10-18). To object, use an ad blocker or other content blocker that blocks plausible.io, or set the browser flag Plausible describes at plausible.io/docs/excluding-localstorage . You can also turn it off in Data source settings . If your browser does not load that script, nothing is sent to plausible.io."
         }
       ]
     },

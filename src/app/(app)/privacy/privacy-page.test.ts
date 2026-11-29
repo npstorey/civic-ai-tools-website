@@ -582,7 +582,14 @@ test("analytics: each tag sends the page's own address, with no override", () =>
     assert.doesNotMatch(markup, /page_location|page_path|\burl\s*:|\bu\s*:/, `${service}: the tag overrides the page address`);
   }
   const plausible = renderToStaticMarkup(createElement(AnalyticsTags, { config: { service: 'plausible', id: 'fixture-id' } }));
-  assert.match(plausible, /plausible\.init\(\)/, 'plausible.init is called with options');
+  // Moved by S4 W2d (npstorey/civic-ai-tools#335, NA-2 B): `plausible.init` takes one option, `transformRequest`, which
+  // hands the vendor's own payload back untouched or drops the event while the reader has turned analytics off. It
+  // sets no address: the payload's `u` is the vendor's default, as before.
+  assert.match(
+    plausible,
+    /plausible\.init\(\{transformRequest:function\(p\)\{return window\.__civicaitoolsAnalyticsOff&&window\.__civicaitoolsAnalyticsOff\(\)\?null:p\}\}\)/,
+    'plausible.init is called with an option other than the off-check transform',
+  );
 });
 
 // The query parameters the pages read, from the tree: `searchParams.get('x')`,

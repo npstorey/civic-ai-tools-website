@@ -1,0 +1,390 @@
+// S4 W2d (npstorey/civic-ai-tools#335): the analytics notice, the tag gate and Settings' Analytics tab, driven on the
+// surface harness. Criteria N1 to N4, N6 and N7's step-aside (NB-2 C), with the second sitting's NA-2 B, NE-2 A,
+// ND-X-2 A, ND-M-2 B and NC-W B, and the routes that open the Analytics tab (NE-2's link target, as drawn).
+//
+// WHAT IS DRIVEN. The real components (`AnalyticsSiteProvider`, `AnalyticsGate`, `AnalyticsNotice`,
+// `SettingsOverlay`, `InterceptedSettings`, the settings page), on the site the root layout builds from the statement
+// in force (`analyticsSiteFor`, so the names are the statement's), over a browser storage held in this file. Stubbed:
+// `next/link` (a plain anchor), `next/navigation` (the address's query from this file), `next/script` (a `<script>`
+// carrying the props it is given, so "no tag" means no element was handed to Next).
+//
+// WHAT MAKES EACH ABLE TO FAIL.
+//   - N6: Google Analytics' case asserts no `<script>` before Allow and the Google tag after it, on the same tree; a
+//     gate that never renders, or one that always does, fails one half.
+//   - N3: each service's words are pinned to its own form; a fixed "Plausible" fails the Google Analytics case.
+//   - N4: the remount is a later page (the memory is in storage, nothing in memory); Escape, a click elsewhere and
+//     ten minutes of timers are each read on a notice that must still show; the listeners registered on the window
+//     and the document are read, so a dismiss-on-outside-click or on-Escape handler fails.
+//   - NB-2 C: the card's coming and going is told by the page (a mutation); a notice that returns "always" fails the
+//     hidden-then-card case.
+// BLIND SPOTS: no layout, focus or real events here. Placement, focus and the browser's own Escape and clicks are
+// measured in headless Chrome (W2d's evidence), not here.
+//
+// Run with: npm test
+
+import { afterEach, mock, test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+import type { ComponentType } from 'react';
+import { CONSENT_SURFACE_STUBS, SRC, h, installFetch, mount, registerSurfaceHooks, textOf, type HostElement, type Surface } from '../sources/surface-test-harness.ts';
+
+const REACT_URL = pathToFileURL(createRequire(import.meta.url).resolve('react')).href;
+registerSurfaceHooks({
+  ...CONSENT_SURFACE_STUBS,
+  'next/navigation': `
+    const S = globalThis.__w3Sessions;
+    export function useRouter() { return { push(url) { S.pushed.push(url); }, replace(url) { S.pushed.push(url); }, refresh() {}, back() {}, prefetch() {} }; }
+    export function usePathname() { return globalThis.__w2dPath ?? '/'; }
+    export function useSearchParams() { return new URLSearchParams(globalThis.__w2dQuery ?? ''); }
+    export function redirect(url) { throw new Error('redirect ' + url); }
+    export function notFound() { throw new Error('not found'); }`,
+  'next/script': `
+    import { createElement } from ${JSON.stringify(REACT_URL)};
+    export default function Script(props) {
+      return createElement('script', { 'data-src': props.src ?? '', 'data-id': props.id ?? '', 'data-inline': typeof props.children === 'string' ? props.children : '' });
+    }`,
+});
+
+// --- The browser this file stands in for --------------------------------------------------------------------------------
+
+const KEY = 'civicaitools.analyticsNotice';
+const store = new Map<string, string>();
+const listeners: { on: string; type: string }[] = [];
+const plausibleCalls: unknown[][] = [];
+let aside = false;
+const mutationCallbacks = new Set<() => void>();
+const target = (on: string) => ({
+  addEventListener: (type: string) => { listeners.push({ on, type }); },
+  removeEventListener() {},
+});
+const fakeWindow: Record<string, unknown> = {
+  ...target('window'),
+  localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, String(v)); }, removeItem: (k: string) => { store.delete(k); } },
+  sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+  location: { href: 'https://site.fixture.example/', origin: 'https://site.fixture.example', pathname: '/', search: '' },
+  scrollTo() {},
+  matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }),
+  plausible: (...args: unknown[]) => { plausibleCalls.push(args); },
+};
+Object.assign(globalThis as Record<string, unknown>, {
+  window: fakeWindow,
+  localStorage: fakeWindow.localStorage,
+  document: {
+    ...target('document'),
+    body: {},
+    querySelector: (selector: string) => (aside && selector.includes('data-consent-card') ? {} : null),
+  },
+  MutationObserver: class {
+    cb: () => void;
+    constructor(cb: () => void) { this.cb = cb; }
+    observe() { mutationCallbacks.add(this.cb); }
+    disconnect() { mutationCallbacks.delete(this.cb); }
+  },
+});
+/** The page changed: every observer is told, as the browser tells a MutationObserver. */
+const pageChanged = () => { for (const cb of [...mutationCallbacks]) cb(); };
+
+type Mod = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const load = async (rel: string): Promise<Mod> => (await import(pathToFileURL(path.join(SRC, rel)).href)) as Mod;
+const { AnalyticsSiteProvider } = await load('components/analytics-notice/AnalyticsSiteProvider.tsx');
+const AnalyticsGate = (await load('components/analytics-notice/AnalyticsGate.tsx')).default as ComponentType;
+const AnalyticsNotice = (await load('components/analytics-notice/AnalyticsNotice.tsx')).default as ComponentType;
+const SettingsOverlay = (await load('components/settings/SettingsOverlay.tsx')).default as ComponentType<Record<string, unknown>>;
+const InterceptedSettings = (await load('components/settings/InterceptedSettings.tsx')).default as ComponentType;
+const SettingsPage = (await load('app/(app)/settings/page.tsx')).default as (props: Record<string, unknown>) => unknown;
+const { analyticsSiteFor } = await load('lib/analytics-notice-site.ts');
+
+const PLAUSIBLE = analyticsSiteFor?.({ service: 'plausible', id: 'pa-fixture' }) ?? null;
+const GA = analyticsSiteFor?.({ service: 'google-analytics', id: 'G-FIXTURE' }) ?? null;
+
+installFetch('https://site.fixture.example', { '/api': () => new Response(JSON.stringify({ error: 'fixture' }), { status: 503 }) });
+
+// --- The taken words ------------------------------------------------------------------------------------------------
+
+const S145 = 'Site analytics';
+const S49 = 'Your browser sends the address of each page you visit on this site to Plausible, an analytics service.';
+const S50_GOOGLE = 'May your browser send the address of each page you visit on this site to Google, an analytics service that counts visits?';
+const S81 = 'You can change your answer about analytics in Data source settings.';
+const S54 = 'Allow analytics';
+const S55 = "Don't allow analytics";
+const S53 = 'Hide this message';
+const S132 = 'If you hide this message, nothing is sent to Google Analytics.';
+const S59 = 'Turn analytics off';
+const S51 = 'Data source settings';
+const S52 = 'Full privacy page';
+const S60 = 'Analytics is off in this browser. Nothing is sent to Plausible from the next page you open.';
+const S56_GOOGLE = 'You chose Allow analytics. Your browser will send the address of each page you visit on this site to Google.';
+const S150 = "You chose Don't allow analytics. Nothing is sent to Google Analytics.";
+const S58 = 'You can change this in Data source settings.';
+const S75 = 'Analytics';
+const S66 = 'Site analytics';
+const S133 = {
+  plausible: 'Plausible says it sets no cookies and stores no raw network address.',
+  google: 'Google says it receives the page address and your network address. It also says it sets a cookie in your browser to tell visitors apart.',
+};
+const S140 = {
+  plausible: "A published record's address includes its title, so while analytics is on, the title of any record you open reaches Plausible too.",
+  google: "A published record's address includes its title, so if you allow analytics, the title of any record you open reaches Google too.",
+};
+const S68_GOOGLE = 'If you allow analytics, your browser sends the address of each page you visit on this site to Google, an analytics service.';
+const S153 = 'Site analytics: On or Off';
+const S69 = "Site analytics: Allow or Don't allow";
+const S73 = 'Analytics is now off. Nothing is sent to Plausible from the next page you open.';
+const S74 = 'Analytics is now on.';
+const S152 = 'You have not answered, so nothing is sent to Google Analytics.';
+const S70 = 'Analytics is now allowed.';
+const S151_3 = 'Analytics is now not allowed. Nothing is sent to Google Analytics from the next page you open.';
+const S151_4 = 'Analytics is now not allowed. Nothing is sent to Google Analytics.';
+const S67 = 'The privacy page gives what it says it keeps, and how to object.';
+const S144 = 'The privacy page names Google Analytics and reports what it says.';
+const SETTINGS_ANALYTICS = '/settings?tab=analytics';
+
+// --- Driving ----------------------------------------------------------------------------------------------------------
+
+const mounted: Surface[] = [];
+afterEach(() => {
+  for (const s of mounted.splice(0)) s.unmount();
+  store.clear();
+  plausibleCalls.length = 0;
+  listeners.length = 0;
+  aside = false;
+  delete (fakeWindow as Record<string, unknown>)['ga-disable-G-FIXTURE'];
+  (globalThis as Record<string, unknown>).__w2dQuery = '';
+  (globalThis as Record<string, unknown>).__w2dPath = '/';
+});
+async function page(site: Mod | null, ...children: unknown[]): Promise<Surface> {
+  const s = await mount(h(AnalyticsSiteProvider, { value: site }, h(AnalyticsGate), h(AnalyticsNotice), ...(children as [])));
+  mounted.push(s);
+  await s.settle();
+  return s;
+}
+/** A later page: this tree gone, a new one from what the browser kept. */
+async function nextPage(s: Surface, site: Mod | null): Promise<Surface> {
+  mounted.splice(mounted.indexOf(s), 1);
+  s.unmount();
+  return page(site);
+}
+const notice = (s: Surface): HostElement | undefined => s.elements().find((el) => el.props['data-analytics-notice'] !== undefined);
+const noticeText = (s: Surface): string => { const n = notice(s); return n ? textOf(n) : ''; };
+const scripts = (s: Surface): string[] => s.elements().filter((el) => el.type === 'script').map((el) => String(el.props['data-src'] || el.props['data-id']));
+const link = (s: Surface, text: string): HostElement[] => s.elements().filter((el) => el.type === 'a' && textOf(el) === text);
+const memory = () => JSON.parse(store.get(KEY) ?? 'null');
+/** The premise of every click below: the notice, or the tab's control, is on the page. */
+const shown = (s: Surface) => assert.ok(notice(s), `no notice on a first visit: ${s.text().slice(0, 200)}`);
+const tabShown = (s: Surface) => assert.ok(control(s), `no Analytics tab control: ${s.text().slice(0, 200)}`);
+
+// --- N1, N2, N3, N6: what the notice says, and the tag it holds --------------------------------------------------------
+
+test('N1, N3, NA-2 B (telling), Plausible on a first visit: the notice tells, with S53 and S59 equal, the links S51 and S52; the tag renders', async () => {
+  const s = await page(PLAUSIBLE);
+  assert.ok(notice(s), `no notice on a first visit: ${s.text().slice(0, 200)}`);
+  assert.equal(noticeText(s), `${S145} ${S49} ${S53} ${S59} ${S51} ${S52}`);
+  assert.equal(notice(s)!.props['aria-labelledby'] !== undefined, true, 'the notice has no accessible name');
+  const [hide, off] = [s.button(S53), s.button(S59)];
+  assert.equal(hide.props.className, off.props.className, 'S53 and S59 are not one style');
+  assert.deepEqual(link(s, S51).map((a) => a.props.href), [SETTINGS_ANALYTICS], 'N2: S51 does not open the Analytics tab');
+  assert.deepEqual(link(s, S52).map((a) => a.props.href), ['/privacy'], 'N2: S52 does not open the privacy page');
+  assert.deepEqual(scripts(s), ['https://plausible.io/js/pa-fixture.js', 'plausible-init']);
+});
+
+test('N1, N3, N6, NA-2 B (asking), Google Analytics on a first visit: the notice asks, naming the statement\'s holder; no tag before Allow', async () => {
+  const s = await page(GA);
+  assert.equal(noticeText(s), `${S145} ${S50_GOOGLE} ${S81} ${S54} ${S55} ${S53} ${S132} ${S52}`);
+  assert.equal(s.button(S54).props.className, s.button(S55).props.className, 'S54 and S55 are not one style');
+  assert.notEqual(s.button(S53).props.className, s.button(S54).props.className, 'S53 is not drawn lighter than the pair');
+  assert.deepEqual(link(s, S51).map((a) => a.props.href), [SETTINGS_ANALYTICS], 'N2: S81\'s "Data source settings" does not open the Analytics tab');
+  assert.deepEqual(scripts(s), [], 'N6: a Google tag before Allow');
+});
+
+test('N6: one click allows; the Google tag renders at once and on the next page; the notice confirms in words (S56, S58, S53, no S132)', async () => {
+  const s = await page(GA);
+  shown(s);
+  await s.click(s.button(S54));
+  assert.equal(memory()?.answer, 'allow');
+  assert.deepEqual(scripts(s), ['https://www.googletagmanager.com/gtag/js?id=G-FIXTURE', 'ga4-init'], 'no tag after Allow');
+  assert.equal(noticeText(s), `${S145} ${S56_GOOGLE} ${S58} ${S53}`);
+  assert.deepEqual(link(s, S51).map((a) => a.props.href), [SETTINGS_ANALYTICS], 'S58\'s link');
+  const later = await nextPage(s, GA);
+  assert.equal(notice(later), undefined, 'N4: an answered notice shows again on the next page');
+  assert.deepEqual(scripts(later), ['https://www.googletagmanager.com/gtag/js?id=G-FIXTURE', 'ga4-init'], 'no tag on the next page after Allow');
+});
+
+test('N6: one click refuses; no tag on this page or the next, and the switch Google documents is set', async () => {
+  const s = await page(GA);
+  shown(s);
+  await s.click(s.button(S55));
+  assert.equal(memory()?.answer, 'deny');
+  assert.equal(noticeText(s), `${S145} ${S150} ${S58} ${S53}`);
+  assert.deepEqual(scripts(s), []);
+  assert.equal(fakeWindow['ga-disable-G-FIXTURE'], true);
+  const later = await nextPage(s, GA);
+  assert.equal(notice(later), undefined);
+  assert.deepEqual(scripts(later), [], 'a Google tag on the next page after Don\'t allow');
+});
+
+test('NA-2 B (telling): the off confirms (S60, S58, S53), asks the loaded script for one pageview its transform drops, and the next page loads no tag', async () => {
+  const s = await page(PLAUSIBLE);
+  shown(s);
+  await s.click(s.button(S59));
+  assert.equal(memory()?.answer, 'off');
+  assert.equal(noticeText(s), `${S145} ${S60} ${S58} ${S53}`);
+  assert.deepEqual(plausibleCalls, [['pageview']], 'P4: the flush that keeps the next page silent');
+  const later = await nextPage(s, PLAUSIBLE);
+  assert.equal(notice(later), undefined);
+  assert.deepEqual(scripts(later), [], 'a Plausible tag on the page after the off');
+});
+
+test('N3: with no analytics configured there is no notice and no tag', async () => {
+  const s = await page(null);
+  assert.equal(notice(s), undefined);
+  assert.deepEqual(scripts(s), []);
+  assert.equal(s.text(), '');
+});
+
+// --- N4, ND-X-2 A, ND-M-2 B: what removes it, and what is kept ------------------------------------------------------------
+
+test('N4, ND-X-2 A: S53 hides it; the browser keeps the hide under civicaitools.analyticsNotice, so the next page shows none; hiding the telling form leaves analytics on', async () => {
+  const s = await page(PLAUSIBLE);
+  shown(s);
+  await s.click(s.button(S53));
+  assert.equal(notice(s), undefined, 'still shown after S53');
+  assert.equal(memory()?.hidden, true);
+  assert.equal(memory()?.service, 'plausible');
+  const later = await nextPage(s, PLAUSIBLE);
+  assert.equal(notice(later), undefined, 'shown again on the next page');
+  assert.deepEqual(scripts(later), ['https://plausible.io/js/pa-fixture.js', 'plausible-init'], 'hiding turned analytics off');
+});
+
+test('N4, ND-X-2 A: hiding the asking form leaves the question unanswered: no tag, and the Analytics tab says so (S152)', async () => {
+  const s = await page(GA, h(SettingsOverlay, { mount: 'page', initialTab: 'analytics' }));
+  shown(s);
+  await s.click(s.button(S53));
+  assert.equal(notice(s), undefined);
+  assert.deepEqual(scripts(s), []);
+  assert.ok(s.text().includes(S152), `S152 missing: ${s.text().slice(-400)}`);
+});
+
+test('N4, ND-X-2 A: nothing but S53 or an answer removes it: no Escape, outside-click or blur handler, and ten minutes of timers', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  try {
+    const s = await page(GA);
+    shown(s);
+    const n = notice(s)!;
+    for (const handler of ['onKeyDown', 'onKeyUp', 'onBlur', 'onMouseLeave', 'onClick', 'onPointerDown']) assert.equal(n.props[handler], undefined, `the notice handles ${handler}`);
+    const dismissing = listeners.filter((l) => ['keydown', 'keyup', 'click', 'mousedown', 'pointerdown', 'focusout', 'blur'].includes(l.type));
+    assert.deepEqual(dismissing, [], 'a listener that could dismiss it');
+    mock.timers.tick(10 * 60 * 1000);
+    await s.settle();
+    assert.equal(noticeText(s).startsWith(`${S145} ${S50_GOOGLE}`), true, 'gone after ten minutes');
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+// --- NB-2 C and ND-2 A condition 4: it steps aside, and returns only if unanswered -----------------------------------
+
+test('NB-2 C: hidden from the moment the first-consent card shows; back when the card is answered, still unanswered', async () => {
+  const s = await page(PLAUSIBLE);
+  aside = true;
+  pageChanged();
+  await s.settle();
+  assert.equal(notice(s)?.props.hidden, true, 'shown beside the first-consent card');
+  aside = false;
+  pageChanged();
+  await s.settle();
+  assert.equal(notice(s)?.props.hidden, false, 'not back after the card');
+});
+
+test('NB-2 C: a notice hidden before the card stays gone after it', async () => {
+  const s = await page(PLAUSIBLE);
+  shown(s);
+  await s.click(s.button(S53));
+  aside = true;
+  pageChanged();
+  await s.settle();
+  aside = false;
+  pageChanged();
+  await s.settle();
+  assert.equal(notice(s), undefined, 'a hidden notice came back with the card');
+});
+
+// --- NC-W B: Settings' Analytics tab ---------------------------------------------------------------------------------------
+
+const tabs = (s: Surface) => s.elements().filter((el) => el.props.role === 'tab').map((el) => ({ label: textOf(el), selected: el.props['aria-selected'] === true }));
+const control = (s: Surface): HostElement | undefined => s.elements().find((el) => el.props['data-part'] === 'analytics-control');
+const pressedOf = (s: Surface) => s.elements().filter((el) => el.type === 'button' && el.props.className === 'source-toggle' && control(s) && textOf(control(s)!).includes(textOf(el))).map((el) => [textOf(el), el.props['aria-pressed']]);
+
+test('NC-W B, P1: the tabs read Data sources, Analytics, About these settings; a direct open on the tab selects it', async () => {
+  const s = await page(PLAUSIBLE, h(SettingsOverlay, { mount: 'page', initialTab: 'analytics' }));
+  assert.deepEqual(tabs(s), [{ label: 'Data sources', selected: false }, { label: S75, selected: true }, { label: 'About these settings', selected: false }]);
+});
+
+test('NC-W B (telling): S66, S49, S133[1], S140[2], the control S143[2] named S153 with On pressed, then S67; Off gives S73, On gives S74', async () => {
+  const s = await page(PLAUSIBLE, h(SettingsOverlay, { mount: 'page', initialTab: 'analytics' }));
+  const tab = s.elements().find((el) => el.props['data-part'] === 'analytics-tab');
+  assert.ok(tab, 'no Analytics tab content');
+  assert.equal(textOf(tab!), `${S66} ${S49} ${S133.plausible} ${S140.plausible} On Off ${S67}`);
+  assert.equal(control(s)!.props['aria-label'], S153);
+  assert.deepEqual(pressedOf(s), [['On', true], ['Off', false]]);
+  await s.click(s.buttons('Off').find((b) => b.props.className === 'source-toggle')!);
+  assert.ok(s.text().includes(S73), 'S73 after Off');
+  assert.equal(memory()?.answer, 'off');
+  assert.equal(notice(s), undefined, 'N4: the notice still shows after an answer given in Settings');
+  await s.click(s.buttons('On').find((b) => b.props.className === 'source-toggle')!);
+  assert.ok(s.text().includes(S74), 'S74 after On');
+});
+
+test('NC-W B (asking), N6: S66, S68, S133[2], S140, the control S143[1] named S69, S152 unanswered; Allow gives S70, then Don\'t allow S151[3]', async () => {
+  const s = await page(GA, h(SettingsOverlay, { mount: 'page', initialTab: 'analytics' }));
+  const tab = s.elements().find((el) => el.props['data-part'] === 'analytics-tab');
+  assert.equal(textOf(tab!), `${S66} ${S68_GOOGLE} ${S133.google} ${S140.google} Allow Don't allow ${S152} ${S144}`);
+  assert.equal(control(s)!.props['aria-label'], S69);
+  assert.deepEqual(pressedOf(s), [['Allow', false], ["Don't allow", false]]);
+  await s.click(s.buttons('Allow').find((b) => b.props.className === 'source-toggle')!);
+  assert.ok(s.text().includes(S70));
+  assert.deepEqual(scripts(s), ['https://www.googletagmanager.com/gtag/js?id=G-FIXTURE', 'ga4-init'], 'N6: Settings\' Allow does not render the tag');
+  await s.click(s.buttons("Don't allow").find((b) => b.props.className === 'source-toggle')!);
+  assert.ok(s.text().includes(S151_3), 'S151[3] after an Allow');
+  assert.deepEqual(scripts(s), []);
+});
+
+test('NC-W B (asking): Don\'t allow from a reader who never allowed gives S151[4]', async () => {
+  const s = await page(GA, h(SettingsOverlay, { mount: 'page', initialTab: 'analytics' }));
+  tabShown(s);
+  await s.click(s.buttons("Don't allow").find((b) => b.props.className === 'source-toggle')!);
+  assert.ok(s.text().includes(S151_4), `S151[4]: ${s.text().slice(-300)}`);
+});
+
+test('NC-W B: on a site with no analytics there is no Analytics tab, and ?tab=analytics opens Data sources', async () => {
+  const s = await page(null, h(SettingsOverlay, { mount: 'page', initialTab: 'analytics' }));
+  assert.deepEqual(tabs(s), [{ label: 'Data sources', selected: true }, { label: 'About these settings', selected: false }]);
+});
+
+// --- N2: the routes that open the tab ----------------------------------------------------------------------------------
+
+test('N2, a direct load: /settings?tab=analytics hands the overlay the Analytics tab', async () => {
+  const element = (await SettingsPage({ searchParams: Promise.resolve({ tab: 'analytics' }) })) as { props: Record<string, unknown> };
+  assert.equal(element.props.initialTab, 'analytics');
+  const plain = (await SettingsPage({ searchParams: Promise.resolve({}) })) as { props: Record<string, unknown> };
+  assert.equal(plain.props.initialTab, undefined, '/settings alone opens a tab other than the default');
+});
+
+test('N2, a client-side navigation: the intercepted overlay opens on the Analytics tab from the router\'s query', async () => {
+  (globalThis as Record<string, unknown>).__w2dPath = '/settings';
+  (globalThis as Record<string, unknown>).__w2dQuery = 'tab=analytics';
+  const s = await page(PLAUSIBLE, h(InterceptedSettings));
+  assert.deepEqual(tabs(s).find((t) => t.selected)?.label, S75);
+});
+
+// --- N1, in the layout -----------------------------------------------------------------------------------------------------
+
+test('N1, NA-2 B: the root layout renders the gate and the notice on every page, the notice directly above <main>, and no tag of its own', () => {
+  const layout = fs.readFileSync(path.join(SRC, 'app', 'layout.tsx'), 'utf8');
+  assert.match(layout, /<AnalyticsNotice \/>\s*<main>\{children\}<\/main>/, 'the notice is not directly above <main>');
+  assert.match(layout, /<AnalyticsGate \/>/, 'no tag gate');
+  assert.doesNotMatch(layout, /<AnalyticsTags /, 'the layout still renders the tag itself, before any answer');
+  assert.match(layout, /<AnalyticsSiteProvider value=\{ANALYTICS_SITE\}>/, 'the site is not handed to the client');
+});
