@@ -274,8 +274,11 @@ const mcp = http.createServer(async (req, res) => {
   }
   res.end(`event: message\ndata: ${reply({ result: { content: [{ type: 'text', text: JSON.stringify({ data: rows, total_rows: (rows as Row[]).length }) }] } })}\n\n`);
 });
-// Fixed ports: the flows statement's hash, and so the record's content hash, covers the sources' addresses.
-await new Promise<void>((resolve) => mcp.listen(47831, '127.0.0.1', () => resolve()));
+// Fixed ports: the flows statement's hash, and so the record's content hash, covers the sources' addresses, so a port
+// the OS assigns would move every record pin below on every run. Both sit below 32768, outside the ephemeral ranges
+// (Linux 32768-60999, macOS 49152-65535), where a port the OS hands another process cannot take them (OF3-FX4, 2C), and
+// no other tracked file binds either.
+await new Promise<void>((resolve) => mcp.listen(24831, '127.0.0.1', () => resolve()));
 mcp.unref();
 const MCP_ORIGIN = `http://127.0.0.1:${(mcp.address() as AddressInfo).port}`;
 
@@ -326,7 +329,7 @@ const model = http.createServer((req, res) => {
     }));
   });
 });
-await new Promise<void>((resolve) => model.listen(47832, '127.0.0.1', () => resolve()));
+await new Promise<void>((resolve) => model.listen(24832, '127.0.0.1', () => resolve()));
 model.unref();
 const MODEL_ORIGIN = `http://127.0.0.1:${(model.address() as AddressInfo).port}`;
 
@@ -826,17 +829,22 @@ test('criterion 5 (red): composing a map run\'s tools refuses a source tool name
 const normalize = (text: string) => text.split(MODEL_ORIGIN).join('http://model.fixture').split(MCP_ORIGIN).join('http://mcp.fixture');
 const digest = (text: string) => createHash('sha256').update(normalize(text)).digest('hex');
 
-/** Measured at the base (`bd1f978`, harness 0.15.0) by this file's drives. */
+/**
+ * Measured at the base (`bd1f978`, harness 0.15.0) by this file's drives. OF3-FX4 (website #810, 2C) moved the two
+ * `record` digests, and nothing else: the fixture servers' new ports change the flows statement's hash, which the
+ * record carries (the composition extension's `flowsStatement.hash`, the root's `analysis.flows_statement`) and which
+ * its `contentHash` covers. Re-measured at the fix by this file; `send` and `prompt` are unchanged.
+ */
 const BASE_DIGESTS = {
   'Auto, all sources': {
     send: 'da928405d44523d5d618eb39e330ca0e2b76d2497ba712b6b3525275fba09604',
     prompt: '49691ee9b808728dd2254a8c71e0a587872272f646ef42c5b4e88f2fb3b25901',
-    record: '2b773407d201bd9b379460847c45ad99d2029debf798db76022b9e75210025bc',
+    record: '8259d836742f5dc1bde68f6f0709fa411614cde00ffec6557bfa236d16308074',
   },
   'Auto, in loop': {
     send: '0bccfbb6920b1d5fa2c5db714dcf7586d94c9e96e1168169241fcd8dc749a1af',
     prompt: 'e23daec0b02539f47ed18429f5f497f8d983dd11c08722fec697c1f39c821cac',
-    record: 'f060ca893201f4ed73615fdb76d836b737bad5c1a5d3cac9eb4a76f9ab3adaf4',
+    record: 'b028d57c4d4df4a3557e0135806ac1790597016797cac112820248d84a3ff4a2',
   },
 } as const;
 
@@ -1593,30 +1601,35 @@ function lessNotShown(part: unknown): unknown {
  * Each map drive's stored record, digested. First measured at `5a9fe0d` by this test's first run; re-measured at `32a541a`
  * (phase A's merge, #832), where every entry moved because phase A's guidance changed the prompt hashes every map
  * record carries. Measured there with this phase's three source files at their `32a541a` versions, and equal on all
- * 21 drives to the measure with this phase's source: this phase moves no record byte.
+ * 21 drives to the measure with this phase's source: this phase moves no record byte. OF3-FX4 (website #810, 1A and
+ * 2C) moved every entry again, for two reasons, each measured alone on all 21 drives against `fc301c5`: the narrowed
+ * call-number sentence in the guidance moves only the prompt-hash family (`skillMetadata.systemPromptHash`, the skill
+ * ids derived from it, the llm spans' `gen_ai.system_prompt_hash`, `contentHash`), and the new ports move only the
+ * flows-statement family (`flowsStatement.hash`, the root's `analysis.flows_statement`, `contentHash`). Its reply words
+ * move no record byte. Re-measured at the fix by this file.
  */
 const FX3_RECORD_AT_BASE: Record<string, string> = {
-  'map: points': 'c89e7c18a159fa320bf98cb9f88c6a0f5f7c20076796b2a11b2a9e9462b9dbcf',
-  'map: over the cap': '1fca2320c6974ee201bb27557ad58b81e9c908d2609e0cf94e1d9aafe45f5a1f',
-  'map: in loop': '414023a40f88581286d86d1b5d4b8fe1e50fade4dffa4b472a76858bee34d216',
-  'map: a result that names no call': 'cd35e42eaf25b7940e95d83af3cf588ce11e7c19db0102bb9a1399390a225be0',
-  'map: a label the result lacks': 'c656c672fcd1911d95b1a7156d385045161043886b83e1165e7e0974ed4600f4',
-  'map: the step never called': 'e37eb875482911bb56a9bea45ae21d3d9304dd798f42a0cb922d825e78c1b82d',
-  'map: no location column': '7e61a1c4658dfc666cfaca427d182ce5b48b62b77c410e340d988a395770f8e4',
-  'map: none of 2 rows located': '22bf464520fd5bc151fcae135072df0ac8fa609217e14252194482fe5305fe8b',
-  'map: the one row not located': '0c7a870906771f881d451f239a3f730152e5f8fcadbb3a243a13d6ca22189c3d',
-  'map: no rows': 'ab9db90e76247d90cfccadf94e1e53380f03d54e34b0e2100e7df7ac92996486',
-  'map: the named call failed': '2431019a0acb18d842514773ae6a102a39d0d476bda868fd4cff30e91c289145',
-  "map: the site's own plain map": 'e3c4da9779c441417b58d2a9e67661006846f126c6ebd3d26875f66f21aeadd9',
-  'map: accepted, then refused': '32777b85b0a291b62d5e3036b39327ed2b16228bc1ad5319d09a566a70a28e88',
-  'map: refused twice, the last for a failed call': '45a72b2a876b1d1561fda4e2f0c66c36cc3936ff1a751de35adb25882fea00e5',
-  'map: one of two requests failed, then the step': '2b6a47c617b4e1745b353a545475d0d5472a2a133cdb3468c8a7d15bd34b4c3d',
-  'map: the only request failed, then the step': '97207edff471c9b0d930ef4f5bd4295d91eabfe5cb731029435fc1d6ec51379b',
-  "map: the staging run's shape": 'cd95332fc9dcbdf302fcc703b3a4629479e101896069208814c2fa949b23ea17',
-  'map: the staging shape, the load named first': '3d71eabfa35b43e8164f833de9ed34429f429a4b51eb694c7af7120c2c793c38',
-  'map: the sample chosen, then corrected': '6a7f61bdc8a96757314bcb0152323d9a980096d374c52f90f209b36ed040b6e4',
-  'map: no location column, then one located row': '75d29380add003b45195b9ff7704238364e67c6db29474c46463f13054925e62',
-  'map: one located row, then no location column': 'ab66940bcddeadb6da75568c11deacf2a57adb6b1961b9453e65b4673cd99277',
+  'map: points': '5d790f20bf1a2dc39d90d71784531effca875fda517a1e9bad880f93af17b538',
+  'map: over the cap': '34b2b10cd7ad549dcbaa617f384058679038dac971ec26d544d93d85756c5498',
+  'map: in loop': '35a4b84958fa4a795ad738092dd61353deb0f0a379444109a7cee00d5fe8bf9c',
+  'map: a result that names no call': 'b028afae120d7cb86caec9cfd2fd2d98616b8342dff610ceb00419a9d7670bf8',
+  'map: a label the result lacks': 'c92d672839fc4aa86d1841b88ea3f014c7b54e9b86bcb51a4db0fef826b70a5c',
+  'map: the step never called': '07eaaaf4b96575ce7266f31cb88b5f403b9610b70460bed467b1ac22c7079f50',
+  'map: no location column': 'd2bf79827fa1fb517c62067926183a60aa5476732f90571eeb9d49119826b975',
+  'map: none of 2 rows located': 'a4a6e3e293290f6b3185079fab1abefc6d1f924db175e45fd2fa061a931f4410',
+  'map: the one row not located': '75f964c4b16f889c0d894834aff005a1ad0c2d9ade19ed27976bcbfcb0a6f5dc',
+  'map: no rows': '81a989d315fb09078b7e171be403e8b9175fd945d8a98e92e7c4974b2ed5b577',
+  'map: the named call failed': '527336e639298e83c2c2d41c87bf4e79d433e72ce098a3c9c271f1614bff9c04',
+  "map: the site's own plain map": 'd8c0ad274d8c9f5708bfbf820910ec5c52f7f273600a821f2f36767782004146',
+  'map: accepted, then refused': '92b530fb4c223bf9c9c5df1aef732a03c76384040dc355cbc2333e45cb63860f',
+  'map: refused twice, the last for a failed call': '0b10de80e7fd8a40fe91eabaa6f7860e484c01cc66d105e942d00d01f2ae8bb6',
+  'map: one of two requests failed, then the step': '813f7a96f23c565a263efeae08762469e79ed7583846b0ece0dd59a3e1492e00',
+  'map: the only request failed, then the step': 'e6a2dbfffa537775704ec08bea8697386e3e8710887060ca236b8fd8074128c4',
+  "map: the staging run's shape": 'ff5fadb672e54cdd8e1f36c2890f1501e3375c9b71c6a1dba0a1b1f97e509e87',
+  'map: the staging shape, the load named first': 'a1a80afe347612ef53113e630483df6b3ca6f580b7fb9b34e70535904e3e3720',
+  'map: the sample chosen, then corrected': '197d8e39c2b7e6d603c6f37a002b6bfd065dfb24724b3859bf344cb25d1eecea',
+  'map: no location column, then one located row': '622407f4a5332c205340aea282670b946958c5f7a681feb98e5cdf55fe6ba9d4',
+  'map: one located row, then no location column': '81c937482c5c897f573ffe88daf4153bd20f5dc1a4d4dda56e23d6441c3273e0',
 };
 /** Measured at `5a9fe0d` by this test's first run: each map drive's record map part, less `notShownLine`, digested. */
 const FX3_RECORD_PART_AT_BASE_LESS_NOT_SHOWN: Record<string, string> = {

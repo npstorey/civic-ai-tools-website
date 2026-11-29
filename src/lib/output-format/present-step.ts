@@ -24,11 +24,16 @@
  *   - otherwise the step is accepted and the map is built from the rows (`plain-map.ts`).
  * A refusal draws nothing, tells the AI why in one line, and lets it call again.
  *
- * THE NUMBERS (OF3-FX1, website #810). The AI is not asked to count: under a present step the loop begins every answer
- * it receives with that call's number (`callNumberLine`), and the guidance and the tool ask for the number shown. Every
- * reply names calls the same way, by number, tool, dataset and row count (`callIdentity`): a refusal lists each call
- * that returned rows, and an acceptance names the call it mapped and asks the AI to call again if that is not the
- * query its answer reports. A later accepted choice replaces an earlier one (below).
+ * THE NUMBERS (OF3-FX1, website #810). The AI is not asked to count: under a present step the loop begins the answer to
+ * every call it ran with that call's number (`callNumberLine`; a call a budget left unrun is answered with a note and
+ * no number), and the guidance and the tool ask for the number shown. Every reply names calls the same way, by number,
+ * tool, dataset and row count (`callIdentity`): a refusal lists each call that returned rows, and an acceptance names
+ * the call it mapped and asks the AI to call again if that is not the query its answer reports. A later accepted
+ * choice replaces an earlier one (below).
+ *
+ * THE ENDINGS (OF3-FX4, website #810). An accepted reply is the last text the AI reads before it writes. A drawn one
+ * ends by asking the AI not to describe the map; one that drew nothing ends `NO_MAP_UNLESS_MAPPED`, which quotes the
+ * drawn reply's opening as the guidance does. Model-facing words; a refusal's text does not change.
  *
  * WHAT THE RECORD STATES (`presentation`): the last accepted call's outcome; with none, the last refused call's; with
  * no call at all, `no-result-named` ("No map: the AI did not make a choice this site could use."). A refusal after an
@@ -70,7 +75,7 @@ export const MAP_FORMAT_GUIDANCE = [
     `or a point column) and a column that names it, at most ${MAP_POINT_CAP.toLocaleString('en-US')} rows.`,
   '- If the query your answer reports already returns its rows with their location columns, name that query. ' +
     'Do not filter out rows that have no location: this site says how many had none.',
-  `- Every tool result you receive begins with its call number in this run, for example ${callNumberLine(3).trim()}. ` +
+  `- Every result of a tool call this site ran begins with its call number in this run, for example ${callNumberLine(3).trim()}. ` +
     `Then call ${PRESENT_RESULT_TOOL_NAME} once, with \`result\` set to the number shown at the start of that query's ` +
     'result and `label` set to the column that names each row. Use the number shown; do not count your tool calls, ' +
     'since this site\'s own steps are numbered too.',
@@ -177,6 +182,8 @@ function refusedResult(context: PresentStepContext): string {
 
 const CALL_AGAIN = `If that is not the query your answer reports, call ${PRESENT_RESULT_TOOL_NAME} again with the number shown on that query's result.`;
 
+const NO_MAP_UNLESS_MAPPED = 'Unless a later reply begins "Mapped" after its call number, there is no map, so do not describe one in your answer.';
+
 function acceptedText(n: number, call: ToolCallRecord, presented: MapPresentation): string {
   const counts = presented.counts!;
   const which = callIdentity(n, call, counts.returned);
@@ -184,14 +191,14 @@ function acceptedText(n: number, call: ToolCallRecord, presented: MapPresentatio
     const beyond = counts.beyondCap > 0
       ? ` The map shows at most ${MAP_POINT_CAP.toLocaleString('en-US')} points, so ${counts.beyondCap} located rows are not shown.`
       : '';
-    return `Mapped ${counts.drawn} of ${rowCount(counts.returned)} from ${which}.${beyond} ${CALL_AGAIN} This site draws the map beside your answer, so do not list the coordinates in it.`;
+    return `Mapped ${counts.drawn} of ${rowCount(counts.returned)} from ${which}.${beyond} ${CALL_AGAIN} This site draws the map beside your answer and states what it shows, so do not describe the map or list its coordinates in your answer.`;
   }
   if (presented.outcome.reason === 'no-location-columns') {
-    return `Nothing was mapped from ${which}: it returned no location column. To map rows, query them with their location columns, then call ${PRESENT_RESULT_TOOL_NAME} again. ${CALL_AGAIN}`;
+    return `Nothing was mapped from ${which}: it returned no location column. To map rows, query them with their location columns, then call ${PRESENT_RESULT_TOOL_NAME} again. ${CALL_AGAIN} ${NO_MAP_UNLESS_MAPPED}`;
   }
   return counts.returned === 0
-    ? `Nothing was mapped from ${which}: it returned no rows. ${CALL_AGAIN}`
-    : `Nothing was mapped from ${which}: none of its rows had a location. ${CALL_AGAIN}`;
+    ? `Nothing was mapped from ${which}: it returned no rows. ${CALL_AGAIN} ${NO_MAP_UNLESS_MAPPED}`
+    : `Nothing was mapped from ${which}: none of its rows had a location. ${CALL_AGAIN} ${NO_MAP_UNLESS_MAPPED}`;
 }
 
 /** A new present step for one run. */
