@@ -1,11 +1,13 @@
 /**
  * Every reader-facing sentence of the plain map, in one place (OF3b, Sprint OF-1, website #810): the count line (W7),
  * the no-map sentences (W8), the table's caption, the plot's alternative text and the save action (W9), the run's lines
- * (W10), the record page's lines (W11), and the menu's two reason lines (C3 = A, K3 = A).
+ * (W10), the step the map's rows came from (O1, OF3-FX3), the record page's lines (W11), and the menu's two reason
+ * lines (C3 = A, K3 = A).
  *
  * THE WORDS. As ruled: W3 ("the AI") and W4 ("rows") applied, W5 = A ("mapped" everywhere; "points" only for the map's
  * own limit). The owner's rulings of the three-card set (website #810, 7175769495) are folded: C1 = A (W8's first
- * reason), C2a = A (the record page's added line), C2b = A (the record page's count line is W7 in full), C2c = A (the
+ * reason), C2a = A (the record page's added line, retired by OF3-FX3 when the record page came to draw the map, the
+ * owner's ruling 7245134216), C2b = A (the record page's count line is W7 in full), C2c = A (the
  * number rule below) and C2d = B (the over-cap sentence). The seat ruled the Compare and Sandbox reason lines
  * (7172716367) and the summary clause with no dataset (7175461805).
  *
@@ -137,13 +139,25 @@ export function mapSummaryClause(dataset: string | undefined): string {
 
 // --- W11: the record page ----------------------------------------------------------------------------------------------
 
+// --- O1: the step the map's rows came from (OF3-FX3; the owner's OA-1337, D1 = A) --------------------------------------
+
+/**
+ * O1, on the run's map part and the record page's alike. Under a drawn map's count line: "The mapped rows come from step
+ * {n}, which returned {returned} rows." ("The mapped row comes from …" when the map drew one row). Under a "No map"
+ * sentence from an accepted choice (no location column; no located rows): "The data chosen for the map comes from step
+ * {n}, which returned {returned} rows." {n} is the step a reader finds: the record page's "Step {n}" and the run's card
+ * {n}, which both number every call from 1. {returned} follows the number rule (C2c = A) through `counted`.
+ */
+export function mapSourceStepLine(kind: 'drawn' | 'none', step: number, returned: number, drawn = 0): string {
+  const from = `step ${step}, which returned ${counted(returned, 'row', 'rows')}`;
+  if (kind === 'none') return `The data chosen for the map comes from ${from}.`;
+  return drawn === 1 ? `The mapped row comes from ${from}.` : `The mapped rows come from ${from}.`;
+}
+
 /** W11: "Output format: Map", from the format's own name. */
 export function recordFormatLine(label: string): string {
   return `Output format: ${label}`;
 }
-
-/** C2a = A: under the format line on the record page. */
-export const RECORD_MAP_NOT_SHOWN = 'This page lists the mapped rows. It does not show the map.';
 
 // --- The menu's reason lines (C3 = A, K3 = A; the seat's 7172716367) --------------------------------------------------
 
