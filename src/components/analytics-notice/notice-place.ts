@@ -75,6 +75,42 @@ export function decidePlace({ windowWidth, windowHeight, noticeHeight, boxBottom
   return noticeHeight <= windowHeight - gap - boxBottom ? { place: 'fixed', bottom: gap } : { place: 'flow' };
 }
 
+/**
+ * The lines a place decision reads (`clearOf`), as the page stood (S4 W2F, F1): whether the question box (undocked) and
+ * the where-line under it were in the page.
+ */
+export interface PageLines {
+  box: boolean;
+  where: boolean;
+}
+
+export function pageLines(page: Pick<Document, 'querySelector'>): PageLines {
+  return { box: page.querySelector(QUESTION_BOX_SELECTOR) !== null, where: page.querySelector(WHERE_LINE_SELECTOR) !== null };
+}
+
+/** S4 W2F, F1: whether a place decided over the page as it stood (`decided`) is stale now (`now`). Stub: never. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function placeIsStale(decided: PageLines, now: PageLines): boolean {
+  return false;
+}
+
+/** The pause's step card in the run's steps (`ConsentStep`, place "steps"): what a returning notice keeps clear (F2). */
+export const STEP_CARD_SELECTOR = '[data-part="consent-step"][data-consent-place="steps"]';
+
+/** A box in the window. */
+export interface Box {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+/** S4 W2F, F2: how far the window scrolls so a returning notice leaves the step cards clear. Stub: not at all. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function returnScroll(cards: Box[], notice: Box, top: number): number {
+  return 0;
+}
+
 /** How far a focused box must move up to clear the notice's box (0 when they do not meet). */
 export function focusOverlap(
   focused: { top: number; bottom: number; left: number; right: number },
