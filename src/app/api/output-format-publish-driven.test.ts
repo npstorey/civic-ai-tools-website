@@ -8,6 +8,8 @@
 //   condition, before signing, and refuses with a reason otherwise: `400`, `output_format_map_invalid` for a map that
 //   fails the check, `output_format_result_invalid` for any other result or format attribute the record's reader
 //   refuses. Section 3's oracle (`src/lib/output-format/map-check-oracle.test.ts`) proves the check against the schema.
+//   Requirement 3: the map part draws a point only from finite coordinates in range, on the record page and on the
+//   run's view, and never throws on a record's map.
 //
 // WHAT IS DRIVEN. The real `POST` of `src/app/api/evidence/route.ts`, the real packager and the real record reader.
 // The seams replaced, as `hash-only-record-census-driven.test.ts` replaces them: `next/headers`, `next-auth`,
@@ -416,6 +418,134 @@ for (const [name, body] of RESULT_CASES) {
     assertRefused(await publish(body, 'on'), 400, RESULT_INVALID.code, RESULT_INVALID.error, name);
   });
 }
+
+// --- Requirement 3: the map part draws a point only from finite coordinates in range -------------------------------
+//
+// A record already stored, and a run's trace, may carry a map the check above refuses. The map part draws a point
+// only from two finite numbers in range, on both surfaces, and never throws on a record's map. Each surface is
+// rendered as `map-part-view.test.ts` renders it (SessionProvider > AnswerLayoutsProvider > AnswerView).
+
+const { adaptRecord } = (await import('../../components/answer-view/adapt-record.ts')) as unknown as { adaptRecord: (input: Json) => Json };
+const { adaptComparison } = (await import('../../components/answer-view/adapt-comparison.ts')) as unknown as { adaptComparison: (input: Json) => Json };
+const mapPart = (await import('../../lib/output-format/map-part.ts')) as unknown as {
+  pointsOfMap: (map: unknown) => Array<{ id: string; longitude: unknown; latitude: unknown }>;
+  mapPartFromRecord: (pkg: unknown) => Json | null;
+  mapPartFromTrace: (trace: unknown, calls: unknown[]) => Json | null;
+};
+const { createElement } = await import('react');
+const { renderToStaticMarkup } = (await import('react-dom/server')) as unknown as { renderToStaticMarkup: (element: unknown) => string };
+type AnyComponent = import('react').ComponentType<Record<string, unknown>>;
+const { default: AnswerView } = (await import('../../components/answer-view/AnswerView.tsx')) as unknown as { default: AnyComponent };
+const { AnswerLayoutsProvider } = (await import('../../components/answer-view/AnswerLayoutsProvider.tsx')) as unknown as { AnswerLayoutsProvider: AnyComponent };
+const { SessionProvider } = (await import('next-auth/react')) as unknown as { SessionProvider: AnyComponent };
+const { ANSWER_FIRST } = (await import('../../lib/answer-layout/index.ts')) as unknown as { ANSWER_FIRST: unknown };
+
+const render = (model: unknown): string =>
+  renderToStaticMarkup(createElement(SessionProvider, { session: null }, createElement(AnswerLayoutsProvider, { value: { default: ANSWER_FIRST, offered: [ANSWER_FIRST] } }, createElement(AnswerView, { model }))));
+
+/** Three located rows, so one bad point sits between two good ones. */
+const THREE_RESULT = buildPlainMap({
+  rows: [
+    { unique_key: 'k1', complaint_type: 'Noise', latitude: '40.712801', longitude: '-73.990001' },
+    { unique_key: 'k2', complaint_type: 'Heat', latitude: '40.720002', longitude: '-73.980003' },
+    { unique_key: 'k3', complaint_type: 'Rodent', latitude: '40.750005', longitude: '-73.950004' },
+  ],
+  label: 'complaint_type',
+  dataset: datasetOfCall({ args: { dataset_id: DATASET } }),
+}) as unknown as Json;
+
+/** The three bad shapes, each set on the second point. */
+const BAD_POINTS: Array<[string, unknown]> = [
+  ['an object and a string', [{}, 'x']],
+  ['numeric strings', ['1', '2']],
+  ['out-of-range numbers', [1e9, -1e9]],
+];
+function withSecondPoint(result: Json, coordinates: unknown): Json {
+  const planted = structuredClone(result) as { map: { features: Array<{ geometry: { coordinates: unknown } }> } };
+  planted.map.features[1].geometry.coordinates = coordinates;
+  return planted as unknown as Json;
+}
+
+/**
+ * The stored package of the builder's three-point map, published with the setting on. Published inside the first test
+ * that reads it: node:test runs the tests in turn, so no other publish shares the capture meanwhile.
+ */
+let threeStored: string | undefined;
+async function threeStoredText(): Promise<string> {
+  threeStored ??= assertPublished(await publish(formatBody(PLAIN_MAP, THREE_RESULT), 'on'), 'three points, setting on');
+  return threeStored;
+}
+/** That stored package with its map replaced, as a record stored with that map reads. */
+async function storedWithResult(result: Json): Promise<Json> {
+  const pkg = JSON.parse(await threeStoredText()) as { extensions: Record<string, Json> };
+  pkg.extensions[KEY] = { ...pkg.extensions[KEY], map: result.map };
+  return pkg as unknown as Json;
+}
+const recordView = (pkg: Json): Json =>
+  adaptRecord({ stored: pkg, resolution: null, row: { slug: 'of3fx5', summary: 'S', contentProfile: 'default', captureMethod: 'chat-flow-stream' }, instance: null, servedStatement: null });
+
+/** A run's calls, as the run's view holds them. */
+const RUN_CALLS = [
+  { name: 'socrata__get_data', operationType: 'query', args: GET_DATA_ARGS, resultSummary: { rows: 3, columns: 4 } },
+  { name: 'present_result', operationType: 'present_result', args: PRESENT_ARGS, presentOutcome: 'accepted' },
+];
+const runTrace = (result: Json): Json =>
+  traceWith({ 'analysis.output_format': JSON.stringify(PLAIN_MAP), 'analysis.output_format_result': JSON.stringify(result) }, true);
+const runView = (result: Json): Json => adaptComparison({
+  content: 'The complaints were filed at three places.', isComplete: true, isActive: false, queryText: 'Where?', toolsCalled: RUN_CALLS,
+  progressGroups: [], progressLog: [], model: 'vendor/model-fixture-1', evidenceTrace: runTrace(result), instance: null,
+});
+
+/** The plot's circles and the table's row ids, as rendered. */
+function drawn(html: string): { circles: number; rows: string[]; nan: boolean } {
+  const tbody = /<tbody>([\s\S]*?)<\/tbody>/.exec(html)?.[1] ?? '';
+  return {
+    circles: html.split('<circle').length - 1,
+    rows: [...tbody.matchAll(/<tr><td[^>]*>([^<]*)<\/td>/g)].map((m) => m[1]),
+    nan: html.includes('NaN'),
+  };
+}
+
+test('requirement 3 (red): pointsOfMap keeps only points with two finite numbers in range', () => {
+  for (const [name, coordinates] of BAD_POINTS) {
+    const points = mapPart.pointsOfMap(withSecondPoint(THREE_RESULT, coordinates).map);
+    assert.deepEqual(points.map((p) => p.id), ['1', '3'], `${name}: ${JSON.stringify(points)}`);
+  }
+  assert.deepEqual(mapPart.pointsOfMap(THREE_RESULT.map).map((p) => p.id), ['1', '2', '3'], 'premise: the builder\'s three points are kept');
+});
+
+for (const [name, coordinates] of BAD_POINTS) {
+  test(`requirement 3 (red): the record view of a stored map with one point at ${name} among good ones renders, drawing only the good points`, async () => {
+    const model = recordView(await storedWithResult(withSecondPoint(THREE_RESULT, coordinates)));
+    let html = '';
+    assert.doesNotThrow(() => { html = render(model); }, `${name}: the record view threw`);
+    assert.ok(html.includes('>Output format: Map<'), `${name}: no format line`);
+    assert.deepEqual(drawn(html), { circles: 2, rows: ['1', '3'], nan: false }, name);
+  });
+
+  test(`requirement 3 (red): the run's view of a trace whose map has one point at ${name} among good ones renders, drawing only the good points`, () => {
+    const model = runView(withSecondPoint(THREE_RESULT, coordinates));
+    assert.ok(model.map, `${name}: premise: the run's view has a map part`);
+    let html = '';
+    assert.doesNotThrow(() => { html = render(model); }, `${name}: the run's view threw`);
+    assert.deepEqual(drawn(html), { circles: 2, rows: ['1', '3'], nan: false }, name);
+  });
+}
+
+/** The builder's three-point map as each surface renders it, digested. Measured at `bc043e0` by this file. */
+const BUILDER_RENDER_DIGESTS = {
+  record: '726ed0b0c276ec80c16a137963b66d488035b7de4094e9ebe578db2da41f01bc',
+  run: '307fd54445241891187a9dfbc9eb18a5b34a707a02724301247d25beb5b2c11a',
+};
+
+test('requirement 3 (pin): a record the builder made reads and renders as before on both surfaces', async () => {
+  const recordHtml = render(recordView(JSON.parse(await threeStoredText()) as Json));
+  const runHtml = render(runView(THREE_RESULT));
+  assert.deepEqual(drawn(recordHtml), { circles: 3, rows: ['1', '2', '3'], nan: false });
+  assert.deepEqual(drawn(runHtml), { circles: 3, rows: ['1', '2', '3'], nan: false });
+  console.log(`# OF3-FX5 builder render digests: ${JSON.stringify({ record: digest(recordHtml), run: digest(runHtml) })}`);
+  assert.deepEqual({ record: digest(recordHtml), run: digest(runHtml) }, BUILDER_RENDER_DIGESTS);
+});
 
 test('instrument: no network address was requested', () => {
   assert.deepEqual(FETCHES, []);
