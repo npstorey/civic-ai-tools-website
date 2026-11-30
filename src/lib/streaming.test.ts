@@ -153,7 +153,7 @@ test('friendlyStreamError gives distinct, operator-actionable copy for the two c
   assert.match(rejected, /MODEL_API_KEY/);
   assert.match(rejected, /OPENROUTER_API_KEY/);
   // Distinguishing language: absent vs rejected.
-  assert.match(notConfigured, /no AI model API key configured/i);
+  assert.match(notConfigured, /no API key configured for the AI provider/i);
   assert.match(rejected, /rejected/i);
 });
 

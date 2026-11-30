@@ -466,12 +466,12 @@ export default function AttestationDialog({
                   borderRadius: '4px', fontSize: '12px', color: 'var(--text-secondary)',
                   marginBottom: '16px', lineHeight: 1.5,
                 }}>
-                  Your API key is used for this request only and is never stored. It is sent to our server to make AI model calls on your behalf, then discarded.
+                  Your API key is used for this request only and is never stored. It is sent to our server to make calls to the AI provider on your behalf, then discarded.
                 </div>
 
                 <div style={{ marginBottom: '16px' }}>
                   <label htmlFor="attestation-model-api-key" style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px', color: 'var(--text-primary)' }}>
-                    Model API key
+                    API key for the AI provider
                   </label>
                   <p id="attestation-model-api-key-hint" style={{ margin: '0 0 6px', fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
                     The key for the AI provider this site is configured to use. Which service that is depends on how this instance is set up.

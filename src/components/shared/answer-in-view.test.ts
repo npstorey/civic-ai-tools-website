@@ -601,7 +601,7 @@ for (const [label, decision, sentence, path] of [
 
 // --- FX2b: the answer arrives with its author line in view (Seat ruling 7080749045) -----------------------------------
 //
-// THE RULING. The answer is drawn under its author line or lines (`<p data-author>`, "Answer, written by the model …"),
+// THE RULING. The answer is drawn under its author line or lines (`<p data-author>`, "Answer, written by the AI …"),
 // so "the answer's top under the header" (D5 = A) is the topmost author line's top. The surface measures and moves from
 // the first of the `[data-author]` elements directly before the answer part, and from the answer part when there is
 // none; "in view" moves with it. There can be zero, one or two author lines (`adapt-notebook.ts:218-226`).
@@ -660,7 +660,7 @@ test('FX2b criterion 1, one author line, the notebook path: an answer that arriv
   const { page: p, made } = await notebookArrival(ONE_LINE, -400);
   const lines = authorLinesOfMainAnswer(p);
   assert.deepEqual(lines.map((l) => l.props['data-author']), ['answer'], 'premise: one author line over the answer');
-  assert.ok(textOf(lines[0]).startsWith('Answer, written by the model'), `premise: the author line reads ${textOf(lines[0])}`);
+  assert.ok(textOf(lines[0]).startsWith('Answer, written by the AI'), `premise: the author line reads ${textOf(lines[0])}`);
   assert.ok(answersOn(p).length >= 2, 'premise: the disclosure places a second answer part later in the document');
   assertAuthorLineUnderHeader(made, -400 - AUTHOR_LINE_HEIGHT, 'one author line');
 });

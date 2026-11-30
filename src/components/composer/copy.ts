@@ -159,7 +159,7 @@ export const SANDBOX_SIGN_IN_REASON = 'Not offered on this site: a Sandbox sessi
 /** Row 30 (D4 = A): the Compare item; `compareDesc` moved verbatim (`QueryForm.tsx:691-692` at b4766f1); row 16. */
 export const COMPARE_ITEM = {
   label: 'Compare with a second harness',
-  description: 'Adds a second answer from training data alone, side by side. Runs one extra model call per question.',
+  description: 'Adds a second answer from training data alone, side by side. Runs one extra call to the AI per question.',
   sandboxReason: 'Not offered in a Sandbox session. Switch Session type to Standard to compare.',
   /** OF3b (C3 = A; the seat's 7172716367): while a map format is chosen; the compare route refuses with it too. */
   mapReason: MAP_COMPARE_REASON,

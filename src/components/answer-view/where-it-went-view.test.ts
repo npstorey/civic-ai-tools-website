@@ -228,7 +228,7 @@ function assertNoRetiredWords(flat: string, label: string) {
 //
 // The section is a `<details data-part="where-it-went">`, closed by default,
 // whose summary is the only closed-state text: "Where this question went: the
-// model and N data source(s)." Open, it lists each reached row with two levels
+// AI provider and N data source(s)." Open, it lists each reached row with two levels
 // of indentation: the row, then its recipients. A row's recipient is labelled as
 // the consent card labels it, "<source name> (<place>)", an upstream host
 // "<source name>, upstream (<host>)"; the model row reads "The AI provider
@@ -253,9 +253,10 @@ const RECORD_SENTENCE = 'This site cannot show what each one keeps for this anal
 const OLD_RECORD_SENTENCE = 'This record does not say what each one received or keeps.';
 
 /** The summary line, for N reached sources. */
-/** Stage D (finding 2): the notebook runner is named when the run has one; N stays the source count. */
+/** Stage D (finding 2): the notebook runner is named when the run has one; N stays the source count. OF-W (website
+ *  #810), the owner's ruled text (OA-1414): "the AI provider" (it read "the model"). */
 const summaryFor = (n: number, runner = false) =>
-  `${HEADING}: the model${runner ? ', the notebook runner and' : ' and'} ${n === 0 ? 'no data source' : n === 1 ? '1 data source' : `${n} data sources`}.`;
+  `${HEADING}: the AI provider${runner ? ', the notebook runner and' : ' and'} ${n === 0 ? 'no data source' : n === 1 ? '1 data source' : `${n} data sources`}.`;
 
 /** Stage D (findings 3 and 4): the model row's label. */
 const ENDPOINT_DEFINED = ', the endpoint this site sends questions to';

@@ -24,15 +24,17 @@
 // BIDIRECTIONAL. Each entry covers exactly `count` tokens: an entry whose words moved fails, and so does a second
 // copy of an excepted text. An entry names its text whole (`text`, whitespace collapsed and trimmed), or a `phrase`
 // inside a part whose other words are another entry's, or nothing (a path entry: every token in the file no other
-// entry covers). `pending` entries leave the list when the owner's ruled texts land.
+// entry covers). `pending` entries leave the list when the owner's ruled texts land; OF-W's twelve landed together
+// (OA-1414), and none is pending now.
 //
 // WITH THE RECORD CENSUS. `record-word-census.test.ts` forbids a record word in its files unless its ALLOWLIST holds
 // the text. This guard's entries in those files that hold a record word name a text that ALLOWLIST holds, so neither
 // guard asks for an edit the other forbids (the last test below reads its source to check).
 //
 // BLIND SPOTS, stated.
-//   - Files of other kinds are not read: `public/bpmn/mcp-query-flow.bpmn` (its lane `name="AI Model"`, a wording row
-//     pending the owner), Markdown, Python helpers, JSON, the talk deck. `docs/` is not this guard's.
+//   - Files of other kinds are not read: `public/bpmn/mcp-query-flow.bpmn`, Markdown, Python helpers, JSON, the talk
+//     deck. `docs/` is not this guard's. The diagram's lane for the AI, ruled `name="The AI"` (OA-1414), is pinned by
+//     an exact-string test at the end of this file; the rest of that file is not read.
 //   - A word assembled at run time from parts, or read from data or from a package (the router's tool and skill
 //     text), is not seen.
 //   - A singular "record" counting items in any other shape ("one record" is read; "each record" is not).
@@ -141,8 +143,6 @@ const EXCEPTIONS: readonly Exception[] = [
   { path: "src/app/(marketing)/learn/page.tsx", kind: 'other', other: 'path', text: "https://github.com/npstorey/civic-ai-tools/blob/main/docs/research/model-evaluation-results.md", count: 1, rows: ':475' },
   { path: "src/app/(marketing)/learn/page.tsx", kind: 'other', other: 'path', text: "model-evaluation-results.md", count: 1, rows: ':479' },
   { path: "src/app/(marketing)/learn/page.tsx", kind: 'other', other: 'protocol name', phrase: "the Model Context Protocol", count: 1, rows: ':43' },
-  { path: "src/app/(marketing)/learn/page.tsx", kind: 'pending', phrase: "model output", count: 1, rows: ':67 (added by the seat, 7290073233)' },
-  { path: "src/app/(marketing)/learn/page.tsx", kind: 'pending', text: "changes this dynamic. MCP gives the AI structured access to live databases, so instead of guessing, it can query actual records &mdash; running the same kind of structured queries a data analyst would write. Each tool call adds real data to the AI&apos;s working memory, building up evidence before generating an answer.", count: 1, rows: ':157' },
   { path: "src/app/(marketing)/learn/page.tsx", kind: 'published-record', phrase: "verifiable records", count: 1, rows: ':68' },
   { path: "src/app/(marketing)/project/page.tsx", kind: 'other', other: 'verb', text: "records how that direction was decided.", count: 1, rows: ':178' },
   { path: "src/app/(marketing)/project/page.tsx", kind: 'published-record', text: "serves signed records from a static site, and", count: 1, rows: ':199' },
@@ -154,17 +154,11 @@ const EXCEPTIONS: readonly Exception[] = [
   { path: "src/components/ResponsePanel.tsx", kind: 'other', other: 'domain noun', phrase: "current government records", count: 2, rows: ':341, :362' },
   { path: "src/components/SkillPromptDisclosure.tsx", kind: 'one-set', text: "## DATE RANGE GUIDELINES (to avoid timeouts) | Dataset Type | Safe Range | |--------------|------------| | NYC 311 (~10k/day) | Up to 30 days | | Chicago 311 (~5k/day) | Up to 30 days | | Housing Violations (~500/day) | Up to 90 days | ## ERROR HANDLING - 400 Bad Request: Check field names (case-sensitive), validate data types - 404 Not Found: Verify dataset ID format (4x4: abcd-1234) - Empty results: Try broader query, check field values with sample data first", count: 1, rows: ':94' },
   { path: "src/components/SkillPromptDisclosure.tsx", kind: 'one-set', text: "Timeouts, empty results, and safe date ranges", count: 1, rows: ':83' },
-  { path: "src/components/SoqlDisplay.tsx", kind: 'pending', text: "Filters to only matching rows — like using a search filter to narrow results", count: 1, rows: ':5' },
   { path: "src/components/answer-view/AnswerView.tsx", kind: 'other', other: 'verb', text: "The notebook metadata records the sandbox runtime versions used at execution.", count: 1, rows: ':617' },
   { path: "src/components/answer-view/WhereItWent.tsx", kind: 'identity', text: "The model:", count: 1, rows: ':155' },
-  { path: "src/components/answer-view/WhereItWent.tsx", kind: 'pending', text: "Where this question went: the model", count: 1, rows: ':202' },
-  { path: "src/components/answer-view/view-model.ts", kind: 'pending', text: "Answer, written by the model", count: 1, rows: ':50 (the template head, with the model name)' },
-  { path: "src/components/composer/copy.ts", kind: 'pending', text: "Adds a second answer from training data alone, side by side. Runs one extra model call per question.", count: 1, rows: ':161 (added by the seat, 7290073233)' },
   { path: "src/components/evidence/AttestationDialog.tsx", kind: 'one-set', text: "Re-runs the exact same prompt and tools N times to measure how stable the results are. Each run uses your API key and may take 30-120 seconds.", count: 1, rows: ':689' },
   { path: "src/components/evidence/AttestationDialog.tsx", kind: 'one-set', text: "Results (", count: 1, rows: ':754' },
   { path: "src/components/evidence/AttestationDialog.tsx", kind: 'other', other: 'developer output', text: "[attestation] could not load the model list this instance offers", count: 2, rows: ':185, :198' },
-  { path: "src/components/evidence/AttestationDialog.tsx", kind: 'pending', text: "Model API key", count: 1, rows: ':474' },
-  { path: "src/components/evidence/AttestationDialog.tsx", kind: 'pending', text: "Your API key is used for this request only and is never stored. It is sent to our server to make AI model calls on your behalf, then discarded.", count: 2, rows: ':469' },
   { path: "src/components/explore/LiveResponsePanel.tsx", kind: 'one-set', text: "This query is taking longer than usual. Complex queries on this site are subject to token and tool-call limits &mdash; the analysis may be cut short. Don&apos;t close this tab &mdash; results will appear when complete.", count: 1, rows: ':190' },
   { path: "src/components/shared/McpResponseDisplay.tsx", kind: 'model-facing', text: "Continue the analysis below. Do NOT re-query the data — synthesize from the results already described.", count: 1, rows: ':764' },
   { path: "src/components/shared/QuerySurface.tsx", kind: 'one-set', text: "Results", count: 1, rows: ':362' },
@@ -175,8 +169,6 @@ const EXCEPTIONS: readonly Exception[] = [
   { path: "src/lib/bpmn/animation.ts", kind: 'one-set', text: "— evaluating results...", count: 1, rows: ':112' },
   { path: "src/lib/bpmn/animation.ts", kind: 'other', other: 'code value', text: "AI Model", count: 6, rows: ':39, :40, :41, :42, :43, :44' },
   { path: "src/lib/bpmn/traces.ts", kind: 'one-set', text: "Evaluating results", count: 6, rows: ':126, :294, :336, :430, :472, :762' },
-  { path: "src/lib/caller-model-key.ts", kind: 'pending', text: "A model API key is required — the key for the model endpoint this instance is configured to call,", count: 3, rows: ':59' },
-  { path: "src/lib/caller-model-key.ts", kind: 'pending', text: "\" must be a non-empty string — the model API key for this instance's endpoint.", count: 2, rows: ':64' },
   { path: "src/lib/evidence/trust-signal.ts", kind: 'one-set', text: "The notebook was run end-to-end in a signed sandbox; its outputs are the executed results.", count: 1, rows: ':816' },
   { path: "src/lib/evidence/trust-signal.ts", kind: 'other', other: 'stored entry', text: "Status was derived from pre-attestation lifecycle records.", count: 1, rows: ':449' },
   { path: "src/lib/evidence/trust-signal.ts", kind: 'other', other: 'verb', text: "The stated signer matches the identity our registry records for the signing key.", count: 1, rows: ':574' },
@@ -201,7 +193,6 @@ const EXCEPTIONS: readonly Exception[] = [
   { path: "src/lib/streaming.ts", kind: 'other', other: 'code value', text: "no model api key", count: 1, rows: ':370' },
   { path: "src/lib/streaming.ts", kind: 'other', other: 'domain noun', text: "Search legislative records", count: 1, rows: ':1232' },
   { path: "src/lib/streaming.ts", kind: 'other', other: 'domain noun', text: "bills, laws and other legislative records", count: 1, rows: ':1230' },
-  { path: "src/lib/streaming.ts", kind: 'pending', text: "This server has no AI model API key configured, so queries can’t run. If you operate this instance, set MODEL_API_KEY in the server environment and restart.", count: 2, rows: ':419' },
 ];
 
 // --- The reader -----------------------------------------------------------------------------------------------------
@@ -395,4 +386,12 @@ test('with the record census: an entry in a file it reads names a record word on
     .filter((e) => !census.includes(e.text ?? e.phrase ?? ''))
     .map((e) => `${e.path} ${e.rows}: ${JSON.stringify(e.text ?? e.phrase)} is not in the record census's ALLOWLIST`);
   assert.deepEqual(problems, []);
+});
+
+// The blind spot above, closed for its one ruled text (OA-1414; the seat's 7290073233, Q3): the explore diagram's lane
+// for the AI is named "The AI" (it read "AI Model"), which `bpmn-js` renders from this file.
+test('the explore diagram\'s lane for the AI is named "The AI" (public/bpmn/mcp-query-flow.bpmn)', () => {
+  const bpmn = fs.readFileSync(path.join(ROOT, 'public/bpmn/mcp-query-flow.bpmn'), 'utf8');
+  const lanes = [...bpmn.matchAll(/<bpmn:participant id="Participant_AI" name="([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(lanes, ['The AI']);
 });

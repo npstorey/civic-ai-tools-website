@@ -56,12 +56,11 @@ export type CallerModelKeyResolution =
   | { ok: false; error: string };
 
 const REQUIRED_MESSAGE =
-  `A model API key is required — the key for the model endpoint this instance is configured to call, ` +
-  `which is not necessarily any particular vendor's. ` +
+  `An API key is required — the key for whichever AI provider this instance is configured to call. ` +
   `Send it as "${CALLER_MODEL_KEY_FIELD}"; the prior-era field name "${CALLER_MODEL_KEY_PRIOR_ERA_FIELD}" is also accepted.`;
 
 const notAStringMessage = (field: string) =>
-  `"${field}" must be a non-empty string — the model API key for this instance's endpoint.`;
+  `"${field}" must be a non-empty string — the API key for this instance's AI provider.`;
 
 /**
  * Reader-facing copy for an upstream refusal of the CALLER's key. Distinct from

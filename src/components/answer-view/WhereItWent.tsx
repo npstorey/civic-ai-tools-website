@@ -199,7 +199,7 @@ export default function WhereItWent({ model }: { model: WhereItWentModel }) {
       fontSize: '13px', color: 'var(--text-secondary)', borderRadius: '0 4px 4px 0',
     }}>
       <summary style={{ cursor: 'pointer', fontWeight: 600, color: 'var(--text-primary)' }}>
-        {`Where this question went: the model${runner ? ', the notebook runner and' : ' and'} ${dataSources(sources)}.`}
+        {`Where this question went: the AI provider${runner ? ', the notebook runner and' : ' and'} ${dataSources(sources)}.`}
       </summary>
       {model.chooser !== undefined && <ChooserLine chooser={model.chooser} />}
       <ul style={ROWS}>

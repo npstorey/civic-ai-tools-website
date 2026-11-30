@@ -66,7 +66,7 @@ export default async function LearnPage() {
         <p style={prose}>
           Responses can be published as <Link href="/records">signed analyses</Link> &mdash;
           cryptographically signed, timestamped, and independently verifiable records of the question,
-          tool calls, data sources, and model output. Browse the{' '}
+          tool calls, data sources, and the AI&apos;s answer. Browse the{' '}
           <Link href="/records">Analysis page</Link> to see published analyses.
         </p>
       </section>
@@ -154,7 +154,7 @@ export default async function LearnPage() {
         </p>
         <p style={prose}>
           <strong>Tool augmentation</strong> changes this dynamic. MCP gives the AI structured access to live
-          databases, so instead of guessing, it can query actual records &mdash; running the same kind of
+          databases, so instead of guessing, it can query actual rows of data. It runs the same kind of
           structured queries a data analyst would write. Each tool call adds real data to the
           AI&apos;s working memory, building up evidence before generating an answer.
         </p>

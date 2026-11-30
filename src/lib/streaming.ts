@@ -416,7 +416,7 @@ const FRIENDLY_STREAM_COPY: Record<StreamErrorKind, string> = {
   // already exists — telling an operator whose key lives under the prior-era
   // name to check a variable they never set would send them the wrong way.
   model_not_configured:
-    'This server has no AI model API key configured, so queries can’t run. If you operate this instance, set MODEL_API_KEY in the server environment and restart.',
+    'This server has no API key configured for the AI provider, so queries can’t run. If you operate this instance, set MODEL_API_KEY in the server environment and restart.',
   model_auth_rejected:
     'The AI provider rejected this server’s API key, so the query couldn’t run. If you operate this instance, check that the key in MODEL_API_KEY — or in its still-accepted prior-era name OPENROUTER_API_KEY — is valid for the endpoint this instance is configured to call.',
   // Same operator-actionable register as the two credential kinds: this only

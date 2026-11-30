@@ -1232,7 +1232,7 @@ const { upstreamToolName: upstreamOf } = await import('@/lib/mcp/operation-types
 
 const W3P2 = {
   question: 'Question, written by the person who asked',
-  answer: (pkg: { cost: { model: string } }) => `Answer, written by the model ${modelName(pkg.cost.model)}`,
+  answer: (pkg: { cost: { model: string } }) => `Answer, written by the AI (${modelName(pkg.cost.model)})`,
   citation: `Citation, assembled by ${INSTANCE}`,
   steps: `Steps, written by ${INSTANCE} from the AI's calls`,
   instructions: `Instructions, written by ${INSTANCE} and the data source's skill`,

@@ -138,7 +138,7 @@ const W = {
   standard: 'Standard',
   notebookDesc: 'Generates and executes a Jupyter notebook against live data. Typically 30 to 90 seconds. The notebook and a cryptographic execution record are signed by this site.',
   compare: 'Compare with a second harness',
-  compareDesc: 'Adds a second answer from training data alone, side by side. Runs one extra model call per question.',
+  compareDesc: 'Adds a second answer from training data alone, side by side. Runs one extra call to the AI per question.',
   compareReason: 'Not offered in a Sandbox session. Switch Session type to Standard to compare.',
   all: 'All settings',
   signOutModel: 'Sign in to choose a model.',

@@ -47,7 +47,7 @@ export const AUTHOR = {
   questionAsked: (): string => 'Question, written by the person who asked',
   /** The answer, and F. */
   answer: (modelName: string | null): string =>
-    modelName ? `Answer, written by the model ${modelName}` : 'Answer, written by the AI',
+    modelName ? `Answer, written by the AI (${modelName})` : 'Answer, written by the AI',
   /** The answer's outputs that a cell computed in the sandbox. */
   computedOutputs: (): string => 'Tables and figures, computed in the sandbox from the data returned',
   /** The citation. */

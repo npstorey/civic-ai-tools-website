@@ -162,7 +162,7 @@ const DISCLOSURE_LABEL = 'Learn more about how this analysis was produced';
 // author line is checked against. A line the view writes differently fails.
 const SECTION_6 = {
   question: 'Question, written by you',
-  answer: `Answer, written by the model ${formatModelName(MODEL)}`,
+  answer: `Answer, written by the AI (${formatModelName(MODEL)})`,
   computed: 'Tables and figures, computed in the sandbox from the data returned',
   steps: `Steps, written by ${INSTANCE} from the AI's calls`,
   sources: `Rows returned by ${PORTAL}`,

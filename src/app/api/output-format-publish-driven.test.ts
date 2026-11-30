@@ -535,11 +535,14 @@ for (const [name, coordinates] of BAD_POINTS) {
 /**
  * The builder's three-point map as each surface renders it, digested. Measured at `bc043e0` by this file. OF-W
  * (website #810) moved the record view's digest from `726ed0b0…` and nothing else: its "Where this question went" row
- * reads "The AI provider (…)" for "The model service (…)" (measured by reverting `WhereItWent.tsx` alone).
+ * reads "The AI provider (…)" for "The model service (…)" (measured by reverting `WhereItWent.tsx` alone). The
+ * owner's ruled texts (OA-1414) then moved both: the answer's author line reads "Answer, written by the AI ({name})"
+ * (both surfaces; `run` was `307fd544…`) and the record's summary "Where this question went: the AI provider…"
+ * (`record` was `eddcc9ff…`), measured by reverting `view-model.ts`, then `WhereItWent.tsx` too.
  */
 const BUILDER_RENDER_DIGESTS = {
-  record: 'eddcc9ffb2b072d68ce2f11502331c667fb08d9bbfae9e8e3f203b27e9ec53bc',
-  run: '307fd54445241891187a9dfbc9eb18a5b34a707a02724301247d25beb5b2c11a',
+  record: 'b819116c93ca3d6a2330e037727cd5e9e1470432a763e955995a3f395ed08942',
+  run: 'd8fc6ab6b5c9996a2adf6278f59071895e50b7d6b006861157e4bd5ed4c080e5',
 };
 
 test('requirement 3 (pin): a record the builder made reads and renders as before on both surfaces', async () => {
