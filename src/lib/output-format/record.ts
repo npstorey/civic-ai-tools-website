@@ -31,10 +31,19 @@
  * and the map's feature ids are unique (`assertUniqueFeatureIds`, the producer's own check: the schema does not
  * enforce it). An outcome with no `preset` throws too. With no such attribute, a format run's record carries `preset`
  * alone: the run recorded no outcome.
+ *
+ * THE MAP IS CHECKED BEFORE IT IS WRITTEN (OF3-FX5, website #810). `withOutputFormatExtension`, the packager's one
+ * call, writes a map only when `plainMapProblem` finds none: the map is the plain map the map spec's schema admits
+ * (the vendored `schema/squidmaps-map.d7cdb725.schema.json`), and each point meets the builder's point condition. A map
+ * that fails throws `OutputFormatMapError`, and the publish route refuses the request with
+ * `OUTPUT_FORMAT_MAP_INVALID_CODE`; any other `OutputFormatAttributeError` is refused with
+ * `OUTPUT_FORMAT_RESULT_INVALID_CODE`. `map-check-oracle.test.ts` proves the check against the schema with `ajv`.
+ * The reader `outputFormatResultOfTrace` does not run the check: the map part reads a run's trace through it, and
+ * draws each point that meets the point condition (`pointsOfMap`, `map-part.ts`).
  */
 import { OUTPUT_FORMAT_ATTRIBUTE, OUTPUT_FORMAT_RESULT_ATTRIBUTE } from './attribute-names.ts';
 import { OUTPUT_FORMAT_EXTENSION_KEY, type OutputFormatRef } from './registry.ts';
-import { assertUniqueFeatureIds, NO_MAP_REASONS, type MapPresentation } from './plain-map.ts';
+import { assertUniqueFeatureIds, DuplicateFeatureIdError, NO_MAP_REASONS, type MapPresentation } from './plain-map.ts';
 
 /** A root-span `analysis.output_format` that is not `{ id, version }`. */
 export class OutputFormatAttributeError extends Error {
@@ -42,6 +51,83 @@ export class OutputFormatAttributeError extends Error {
     super(`${OUTPUT_FORMAT_ATTRIBUTE}: ${message}`);
     this.name = 'OutputFormatAttributeError';
   }
+}
+
+/** A presented map that is not the plain map the map spec's schema admits (`plainMapProblem`). */
+export class OutputFormatMapError extends OutputFormatAttributeError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'OutputFormatMapError';
+  }
+}
+
+/** The publish route's code for a record whose map fails the check (its reader text is the route's). */
+export const OUTPUT_FORMAT_MAP_INVALID_CODE = 'output_format_map_invalid';
+/** The publish route's code for any other output-format attribute the reader refuses (its reader text is the route's). */
+export const OUTPUT_FORMAT_RESULT_INVALID_CODE = 'output_format_result_invalid';
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+/** A text's length as the schema counts it: in code points. */
+const codePoints = (text: string): number => [...text].length;
+/** The member of `value` that is not in `allowed`, if any. */
+const memberBeyond = (value: Record<string, unknown>, allowed: readonly string[]): string | undefined =>
+  Object.keys(value).find((key) => !allowed.includes(key));
+const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const between = (value: unknown, min: number, max: number): boolean => isFiniteNumber(value) && value >= min && value <= max;
+
+const MAP_MEMBERS = ['name', 'description', 'basemap', 'extent', 'view', 'legend', 'features'] as const;
+const FEATURE_MEMBERS = ['type', 'id', 'geometry', 'properties'] as const;
+
+/**
+ * What keeps `map` from being a plain map the map spec's schema admits, or null when nothing does. The rules are the
+ * schema's for the members a plain map carries, and the plain map's own, which are narrower:
+ *   - the seven required members and no other; `name` text of 1 to 100 code points; `description` text of at most
+ *     100,000; `basemap`, `view` and `legend` null; `extent` exactly `{ zoom: { mode: "range", min, max } }`, `min`
+ *     and `max` numbers in [0, 22];
+ *   - `features` an array, each exactly `{ type: "Feature", id, geometry, properties }`: `id` text of at least one
+ *     code point, unique within the map; `geometry` exactly `{ type: "Point", coordinates }`; `properties` an object
+ *     carrying at most `name`, as text, a number or a boolean;
+ *   - the builder's point condition (`plain-map.ts`): `coordinates` two finite numbers, longitude in [-180, 180] and
+ *     latitude in [-90, 90].
+ */
+export function plainMapProblem(map: unknown): string | null {
+  if (!isObject(map)) return 'is not an object';
+  for (const key of MAP_MEMBERS) if (!Object.hasOwn(map, key)) return `has no ${key}`;
+  if (memberBeyond(map, MAP_MEMBERS) !== undefined) return 'carries a member the plain map does not';
+  if (typeof map.name !== 'string' || codePoints(map.name) < 1 || codePoints(map.name) > 100) return 'name is not text of 1 to 100 characters';
+  if (typeof map.description !== 'string' || codePoints(map.description) > 100_000) return 'description is not text of at most 100,000 characters';
+  if (map.basemap !== null || map.view !== null || map.legend !== null) return 'basemap, view or legend is not null';
+  const extent = map.extent;
+  if (!isObject(extent) || memberBeyond(extent, ['zoom']) !== undefined || !isObject(extent.zoom)) return 'extent is not a zoom range';
+  const zoom = extent.zoom;
+  if (memberBeyond(zoom, ['mode', 'min', 'max']) !== undefined || zoom.mode !== 'range' || !between(zoom.min, 0, 22) || !between(zoom.max, 0, 22)) {
+    return 'extent is not a zoom range';
+  }
+  if (!Array.isArray(map.features)) return 'features is not an array';
+  const ids = new Set<string>();
+  for (const [index, feature] of map.features.entries()) {
+    const at = `feature ${index + 1}`;
+    if (!isObject(feature)) return `${at} is not an object`;
+    for (const key of FEATURE_MEMBERS) if (!Object.hasOwn(feature, key)) return `${at} has no ${key}`;
+    if (memberBeyond(feature, FEATURE_MEMBERS) !== undefined) return `${at} carries a member the plain map does not`;
+    if (feature.type !== 'Feature') return `${at} is not a Feature`;
+    if (typeof feature.id !== 'string' || codePoints(feature.id) < 1) return `${at} has no id`;
+    if (ids.has(feature.id)) return `${at} repeats an id`;
+    ids.add(feature.id);
+    const geometry = feature.geometry;
+    if (!isObject(geometry) || memberBeyond(geometry, ['type', 'coordinates']) !== undefined || geometry.type !== 'Point') return `${at} is not a Point`;
+    const coordinates = geometry.coordinates;
+    if (!Array.isArray(coordinates) || coordinates.length !== 2 || !between(coordinates[0], -180, 180) || !between(coordinates[1], -90, 90)) {
+      return `${at} is not at two finite coordinates in range`;
+    }
+    const properties = feature.properties;
+    if (!isObject(properties) || memberBeyond(properties, ['name']) !== undefined) return `${at} carries a property other than name`;
+    if (Object.hasOwn(properties, 'name') && !['string', 'boolean'].includes(typeof properties.name) && !isFiniteNumber(properties.name)) {
+      return `${at} has a name that is not text, a number or a boolean`;
+    }
+  }
+  return null;
 }
 
 type SpanLike = { parentSpanId?: unknown; attributes?: Array<{ key?: unknown; value?: { stringValue?: unknown } }> };
@@ -120,9 +206,14 @@ export function outputFormatResultOfTrace(trace: unknown): MapPresentation | und
   const map = value.map as { features?: unknown } | undefined;
   if ((drawn === true) !== (map !== undefined)) return fail(drawn === true ? 'carries no map for a drawn outcome' : 'carries a map for no map');
   if (map !== undefined) {
-    if (map === null || typeof map !== 'object' || !Array.isArray(map.features)) return fail('map has no features');
+    if (map === null || typeof map !== 'object' || !Array.isArray(map.features)) throw new OutputFormatMapError(`${OUTPUT_FORMAT_RESULT_ATTRIBUTE} map has no features`);
     if (map.features.length !== (counts as Record<string, number>).drawn) return fail('map does not draw counts.drawn features');
-    assertUniqueFeatureIds(map as { features: Array<{ id?: unknown }> });
+    try {
+      assertUniqueFeatureIds(map as { features: Array<{ id?: unknown }> });
+    } catch (error) {
+      if (error instanceof DuplicateFeatureIdError) throw new OutputFormatMapError(`${OUTPUT_FORMAT_RESULT_ATTRIBUTE} ${error.message}`);
+      throw error;
+    }
   }
   return value as unknown as MapPresentation;
 }
@@ -139,6 +230,10 @@ export function withOutputFormatExtension(
   const format = outputFormatOfTrace(trace);
   const presented = outputFormatResultOfTrace(trace);
   if (presented && !format) throw new OutputFormatAttributeError(`${OUTPUT_FORMAT_RESULT_ATTRIBUTE} is stated on a run that states no format`);
+  if (presented?.map !== undefined) {
+    const problem = plainMapProblem(presented.map);
+    if (problem !== null) throw new OutputFormatMapError(`${OUTPUT_FORMAT_RESULT_ATTRIBUTE} map ${problem}`);
+  }
   const requested = extensions !== undefined && Object.hasOwn(extensions, OUTPUT_FORMAT_EXTENSION_KEY);
   if (!format && !requested) return extensions;
   const rest = Object.fromEntries(Object.entries(extensions ?? {}).filter(([key]) => key !== OUTPUT_FORMAT_EXTENSION_KEY));

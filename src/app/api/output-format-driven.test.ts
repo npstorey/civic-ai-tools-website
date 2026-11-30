@@ -345,9 +345,14 @@ function composedPrompt(d: Drive): string {
   return system!.content as string;
 }
 
-/** Publish a run's trace through the real handler, with the extensions given; the package as stored. */
+/**
+ * Publish a run's trace through the real handler, with the extensions given; the package as stored. The setting is on
+ * while it publishes: the publish route accepts a record that states a format only from an instance that offers it
+ * (OF3-FX5; `output-format-publish-driven.test.ts` drives the publish under each setting).
+ */
 async function publish(trace: Json, extensions?: Json): Promise<Json> {
   OF2.stored = [];
+  process.env.SITE_OUTPUT_FORMAT = 'on';
   const res = await recordsRoute.POST(new Request('http://localhost/api/records', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -365,7 +370,7 @@ async function publish(trace: Json, extensions?: Json): Promise<Json> {
       visibility: 'sealed',
       ...(extensions ? { extensions } : {}),
     }),
-  }));
+  })).finally(() => { delete process.env.SITE_OUTPUT_FORMAT; });
   assert.equal(res.status, 200, `the publish was refused: ${await res.clone().text()}`);
   assert.equal(OF2.stored.length, 1, 'premise: the handler stored one package');
   return JSON.parse(OF2.stored[0]) as Json;
