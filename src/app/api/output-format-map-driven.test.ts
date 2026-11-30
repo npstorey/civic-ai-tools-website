@@ -1111,6 +1111,24 @@ const FX_MAP_RUNS = [
   MAP_STAGING_SHAPE, MAP_STAGING_REFUSED_FIRST, MAP_CORRECTED, MAP_NO_COLUMN_THEN_DRAWN, MAP_DRAWN_THEN_NO_COLUMN,
 ];
 
+// OF3-FX5 requirement 1 (website #810, section 3's oracle, the builder's half): the packager's map check accepts every
+// map a driven record carries, and so does the schema copy. `src/lib/output-format/map-check-oracle.test.ts` holds the
+// rule-by-rule half.
+test('OF3-FX5 requirement 1 (red): every map a driven record carries passes the packager\'s map check and the schema copy', async () => {
+  const check = (await importOrNull('lib/output-format/record.ts'))?.plainMapProblem as ((map: unknown) => string | null) | undefined;
+  assert.equal(typeof check, 'function', 'record.ts exports no plainMapProblem');
+  const drew: string[] = [];
+  for (const d of [...FX_MAP_RUNS, MAP_LABEL_NOT_TEXT]) {
+    const map = (await formatOf(d)).map;
+    if (map === undefined) continue;
+    drew.push(d.name);
+    assert.equal(check!(map), null, `${d.name}: the check refuses the builder's map`);
+    assert.equal(validateMap(map), true, `${d.name}: ${JSON.stringify(validateMap.errors)}`);
+  }
+  console.log(`# OF3-FX5 drives whose record carries a map: ${JSON.stringify(drew)}`);
+  assert.ok(drew.length >= 8, `premise: ${drew.length} drives drew a map`);
+});
+
 test('OF3-FX1 premise: every OF3-FX1 drive ran to completion and emitted its trace', () => {
   for (const d of [MAP_STAGING_SHAPE, MAP_STAGING_REFUSED_FIRST, MAP_CORRECTED, MAP_NO_COLUMN_THEN_DRAWN, MAP_DRAWN_THEN_NO_COLUMN]) {
     assert.equal(d.status, 200, d.name);

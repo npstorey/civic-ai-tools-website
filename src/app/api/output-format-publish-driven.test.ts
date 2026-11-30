@@ -4,6 +4,10 @@
 //   apply (`outputFormatSettingOn`, `offeredOutputFormats`). Otherwise the publish is refused, `400` with
 //   `code: "output_format_not_offered"` and the query routes' reader text for that code, before anything is stored or
 //   signed. An "Auto" request, which states no format, publishes with the setting off and on.
+//   Requirement 1: the packager checks a record's map against the map spec's schema, plus the builder's point
+//   condition, before signing, and refuses with a reason otherwise: `400`, `output_format_map_invalid` for a map that
+//   fails the check, `output_format_result_invalid` for any other result or format attribute the record's reader
+//   refuses. Section 3's oracle (`src/lib/output-format/map-check-oracle.test.ts`) proves the check against the schema.
 //
 // WHAT IS DRIVEN. The real `POST` of `src/app/api/evidence/route.ts`, the real packager and the real record reader.
 // The seams replaced, as `hash-only-record-census-driven.test.ts` replaces them: `next/headers`, `next-auth`,
@@ -352,6 +356,66 @@ test('requirement 2 (pin): an "Auto" request publishes with the setting unset, o
   assert.equal(stored[2], stored[0], 'Auto, on: different bytes from unset');
   assert.equal(digest(stored[0]), STORED_DIGESTS.auto);
 });
+
+// --- Requirement 1 ---------------------------------------------------------------------------------------------------
+//
+// The packager checks a record's map against the map spec's schema, plus the builder's point condition, before
+// signing. With the setting on, each request below differs from the builder-made one that publishes (pinned above) in
+// its map or its result only.
+
+const MAP_INVALID = { code: 'output_format_map_invalid', error: 'The record\'s map does not match the map format\'s schema.' } as const;
+const RESULT_INVALID = { code: 'output_format_result_invalid', error: 'The record\'s output format result is not well formed.' } as const;
+
+const BUILDER_MAP = BUILDER_RESULT.map as Json;
+const withMap = (map: Json): Json => ({ ...BUILDER_RESULT, map });
+/** The builder's map with its first feature's coordinates replaced. */
+function withCoordinates(coordinates: unknown): Json {
+  const map = structuredClone(BUILDER_MAP) as { features: Array<{ geometry: { coordinates: unknown } }> };
+  map.features[0].geometry.coordinates = coordinates;
+  return withMap(map as unknown as Json);
+}
+const without = (value: Json, key: string): Json => Object.fromEntries(Object.entries(value).filter(([k]) => k !== key));
+
+const MAP_CASES: Array<[string, Json]> = [
+  ['a member outside the schema', withMap({ ...BUILDER_MAP, anything: 'a member outside the schema' })],
+  ['a required member missing (legend)', withMap(without(BUILDER_MAP, 'legend'))],
+  ['coordinates that are not two numbers: an object and a string', withCoordinates([{}, 'x'])],
+  ['coordinates that are not two numbers: numeric strings', withCoordinates(['1', '2'])],
+  ['coordinates out of range', withCoordinates([1e9, -1e9])],
+  ['a feature id repeated', (() => {
+    const map = structuredClone(BUILDER_MAP) as { features: Array<{ id: string }> };
+    map.features[1].id = map.features[0].id;
+    return withMap(map as unknown as Json);
+  })()],
+];
+
+for (const [name, result] of MAP_CASES) {
+  test(`requirement 1 (red): with the setting on, a map with ${name} is refused with output_format_map_invalid before anything is stored or signed`, async () => {
+    assertRefused(await publish(formatBody(PLAIN_MAP, result), 'on'), 400, MAP_INVALID.code, MAP_INVALID.error, name);
+  });
+}
+
+/** A request whose root span carries the two attributes as the texts given (undefined leaves one out). */
+function rawFormatBody(formatText: string | undefined, resultText: string | undefined): Json {
+  const root: Record<string, string> = {};
+  if (formatText !== undefined) root['analysis.output_format'] = formatText;
+  if (resultText !== undefined) root['analysis.output_format_result'] = resultText;
+  return bodyWith(traceWith(root, true), [GET_DATA_CALL, PRESENT_CALL]);
+}
+
+const RESULT_CASES: Array<[string, Json]> = [
+  ['counts that do not add up', formatBody(PLAIN_MAP, { ...BUILDER_RESULT, counts: { ...(BUILDER_RESULT.counts as Json), returned: 99 } })],
+  ['an outcome that is not drawn or not', formatBody(PLAIN_MAP, { ...BUILDER_RESULT, outcome: { drawn: 'yes' } })],
+  ['a result that is not JSON', rawFormatBody(JSON.stringify(PLAIN_MAP), '{')],
+  ['a result stated on a run that states no format', rawFormatBody(undefined, JSON.stringify(BUILDER_RESULT))],
+  ['a format attribute that is not { id, version }', rawFormatBody(JSON.stringify({ id: 'plain-map' }), JSON.stringify(BUILDER_RESULT))],
+];
+
+for (const [name, body] of RESULT_CASES) {
+  test(`requirement 1 (red): with the setting on, ${name} is refused with output_format_result_invalid before anything is stored or signed`, async () => {
+    assertRefused(await publish(body, 'on'), 400, RESULT_INVALID.code, RESULT_INVALID.error, name);
+  });
+}
 
 test('instrument: no network address was requested', () => {
   assert.deepEqual(FETCHES, []);
