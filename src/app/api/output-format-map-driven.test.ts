@@ -547,10 +547,15 @@ function systemPromptOf(request: Record<string, unknown>): string {
 const toolNamesOf = (request: Record<string, unknown>): string[] =>
   ((request.tools ?? []) as Array<{ function?: { name?: string } }>).map((t) => t.function?.name ?? '');
 
-/** Publish a run through the real handler, with its own calls; the package as stored. */
+/**
+ * Publish a run through the real handler, with its own calls; the package as stored. The setting is on while it
+ * publishes, as for the drive: the publish route accepts a record that states a format only from an instance that
+ * offers it (OF3-FX5; `output-format-publish-driven.test.ts` drives the publish under each setting).
+ */
 async function publish(d: Drive, extensions?: Json): Promise<Json> {
   OF3A.stored = [];
   randomCounter = 0;
+  process.env.SITE_OUTPUT_FORMAT = 'on';
   const res = await recordsRoute.POST(new Request('http://localhost/api/records', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -568,7 +573,7 @@ async function publish(d: Drive, extensions?: Json): Promise<Json> {
       visibility: 'sealed',
       ...(extensions ? { extensions } : {}),
     }),
-  }));
+  })).finally(() => { delete process.env.SITE_OUTPUT_FORMAT; });
   assert.equal(res.status, 200, `${d.name}: the publish was refused: ${await res.clone().text()}`);
   assert.equal(OF3A.stored.length, 1, 'premise: the handler stored one package');
   return JSON.parse(OF3A.stored[0]) as Json;

@@ -23,6 +23,8 @@ import {
   resolveRequestedVisibility,
 } from '@/lib/evidence/seal-only';
 import { isSealOnly } from '@/lib/site-config';
+import { offeredOutputFormats, outputFormatRefusalPayload } from '@/lib/output-format/registry';
+import { outputFormatOfTrace } from '@/lib/output-format/record';
 import {
   toDbValue,
   ACCEPTED_VISIBILITY_INPUTS,
@@ -383,6 +385,19 @@ export async function POST(request: NextRequest) {
           { status: 400 },
         );
       }
+    }
+
+    // A RECORD CARRIES AN OUTPUT FORMAT ONLY IF THIS INSTANCE OFFERS IT
+    // (website #810, OF3-FX5), by the rule the query routes apply
+    // (`outputFormatFromBody`): `SITE_OUTPUT_FORMAT` on, and the format one
+    // it offers. The format is the one the trace's root span states, which is
+    // the one the packager writes into the record (`withOutputFormatExtension`).
+    // A request that states none ("Auto") is not affected. Refused with the
+    // query routes' own code and reader text, before the package is built,
+    // stored or signed.
+    const statedFormat = outputFormatOfTrace(body.trace);
+    if (statedFormat && !(offeredOutputFormats() ?? []).some((f) => f.id === statedFormat.id && f.version === statedFormat.version)) {
+      return NextResponse.json(outputFormatRefusalPayload(), { status: 400 });
     }
 
     // website#30 P3: `body.model` is a catalog id when this app's own client
