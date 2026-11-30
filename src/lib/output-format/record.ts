@@ -61,12 +61,10 @@ export class OutputFormatMapError extends OutputFormatAttributeError {
   }
 }
 
-/** The publish route's refusal of a record whose map fails the check: its code and reader text. */
+/** The publish route's code for a record whose map fails the check (its reader text is the route's). */
 export const OUTPUT_FORMAT_MAP_INVALID_CODE = 'output_format_map_invalid';
-export const OUTPUT_FORMAT_MAP_INVALID_ERROR = 'The record\'s map does not match the map format\'s schema.';
-/** The publish route's refusal of any other output-format attribute the reader refuses: its code and reader text. */
+/** The publish route's code for any other output-format attribute the reader refuses (its reader text is the route's). */
 export const OUTPUT_FORMAT_RESULT_INVALID_CODE = 'output_format_result_invalid';
-export const OUTPUT_FORMAT_RESULT_INVALID_ERROR = 'The record\'s output format result is not well formed.';
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);

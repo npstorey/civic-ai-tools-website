@@ -29,9 +29,7 @@ import {
   OutputFormatAttributeError,
   OutputFormatMapError,
   OUTPUT_FORMAT_MAP_INVALID_CODE,
-  OUTPUT_FORMAT_MAP_INVALID_ERROR,
   OUTPUT_FORMAT_RESULT_INVALID_CODE,
-  OUTPUT_FORMAT_RESULT_INVALID_ERROR,
 } from '@/lib/output-format/record';
 import {
   toDbValue,
@@ -152,6 +150,11 @@ function receivedValue(value: unknown): string {
   if (value === undefined || value === null) return 'absent';
   return `"${String(value).replace(/[\u0000-\u001f\u007f-\u009f]/g, '').slice(0, RECEIVED_VALUE_MAX)}"`;
 }
+
+/** The reader text of the `output_format_map_invalid` refusal. */
+const OUTPUT_FORMAT_MAP_INVALID_ERROR = 'The record\'s map does not match the map format\'s schema.';
+/** The reader text of the `output_format_result_invalid` refusal. */
+const OUTPUT_FORMAT_RESULT_INVALID_ERROR = 'The record\'s output format result is not well formed.';
 
 /**
  * The 400 for a record whose output-format attributes the record's reader
