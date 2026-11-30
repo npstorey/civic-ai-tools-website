@@ -7,7 +7,7 @@
         {
           "id": "consent-1",
           "trace": "const:src/lib/sources/copy.ts#PRIVACY_CONSENT_SECTIONS",
-          "text": "Before your first question, we ask once whether this site may send questions onward. Your question is not sent beyond this site before you answer. Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you enable it when asked. Don't allow: nothing is sent. You are asked again when you send a question. You can enable or disable each data source in Data source settings at any time. After you withdraw consent, we send no questions until you agree again. Withdrawing cannot take back a question already sent."
+          "text": "Before your first question, we ask once whether this site may send questions onward. Your question is not sent beyond this site before you answer. Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you choose Enable when asked. Don't allow: nothing is sent. You are asked again when you send a question. You can enable or disable each data source in Data source settings at any time. After you withdraw consent, we send no questions until you agree again. Withdrawing cannot take back a question already sent."
         },
         {
           "id": "consent-kept",
@@ -260,7 +260,7 @@
         {
           "id": "consent-1",
           "trace": "const:src/lib/sources/copy.ts#PRIVACY_CONSENT_SECTIONS",
-          "text": "Before your first question, we ask once whether this site may send questions onward. Your question is not sent beyond this site before you answer. Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you enable it when asked. Don't allow: nothing is sent. You are asked again when you send a question. You can enable or disable each data source in Data source settings at any time. After you withdraw consent, we send no questions until you agree again. Withdrawing cannot take back a question already sent."
+          "text": "Before your first question, we ask once whether this site may send questions onward. Your question is not sent beyond this site before you answer. Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you choose Enable when asked. Don't allow: nothing is sent. You are asked again when you send a question. You can enable or disable each data source in Data source settings at any time. After you withdraw consent, we send no questions until you agree again. Withdrawing cannot take back a question already sent."
         },
         {
           "id": "consent-kept",
@@ -624,7 +624,7 @@
         {
           "id": "recipient-analytics-plausible",
           "trace": "env:NEXT_PUBLIC_ANALYTICS_SERVICE env:NEXT_PUBLIC_ANALYTICS_ID env:NEXT_PUBLIC_GA_MEASUREMENT_ID const:src/lib/privacy-facts.ts#ANALYTICS_RECIPIENTS const:src/lib/privacy-facts.ts#READER_INPUT_ADDRESSES const:src/lib/privacy-facts.ts#ANALYTICS_STATEMENT_WORDS",
-          "text": "Your browser loads Plausible from plausible.io , which records the pages you visit on this site. A published record's address includes its title, so the title of any record you open reaches Plausible too. Page addresses also carry what you type into some pages: a search on the directory page ( /directory?q=… ) and the code you enter to approve a sign-in from another device ( /auth/device?user_code=… ). Plausible says that of a page address it keeps the site name and the path, and discards the query part, which holds those words, except the parts it uses to tell where a visit came from, such as a campaign or a referring site (its data policy and query parameters pages, read 2026-10-18). Plausible says it sets no cookies and stores no raw network address (its data policy , read 2026-10-18). To object, use an ad blocker or other content blocker that blocks plausible.io, or set the browser flag Plausible describes at plausible.io/docs/excluding-localstorage . You can also turn it off in Data source settings . If your browser does not load that script, nothing is sent to plausible.io."
+          "text": "Your browser loads Plausible from plausible.io , which records the pages you visit on this site. A published record's address includes its title, so the title of any record you open reaches Plausible too. Page addresses also carry what you type into some pages: a search on the directory page ( /directory?q=… ) and the code you enter to approve a sign-in from another device ( /auth/device?user_code=… ). Plausible says that of a page address it keeps the site name and the path, and discards the query part, which holds those words, except the parts it uses to tell where a visit came from, such as a campaign or a referring site (its data policy and query parameters pages, read 2026-10-18). Plausible says it sets no cookies and stores no raw network address (its data policy , read 2026-10-18). To object, use an ad blocker or other content blocker that blocks plausible.io, or set the browser flag Plausible describes at plausible.io/docs/excluding-localstorage . You can also turn analytics off in Data source settings . If your browser does not load that script, nothing is sent to plausible.io."
         }
       ]
     },

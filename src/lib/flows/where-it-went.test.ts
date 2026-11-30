@@ -145,7 +145,8 @@ const fromPackage = (pkg: unknown, served: FlowsStatement | null) => {
 const REASON = {
   allowedNotUsed: 'Accepted when asked, but not used for this question.',
   // S4 W2b fix round 1 (drafted, for the words check): loaded on an answer about another source.
-  allowedByAnother: 'Enabled by an answer about another source, but not used for this question.',
+  // Moved by S4 W2 final words round (OA-1379, G09 B).
+  allowedByAnother: 'Enabled for this question by an answer about another source, but not used.',
   declined: 'Declined when asked, so not used for this question.',
   noAnswer: 'Not enabled: it could not be asked about, or no answer arrived in time.',
   unavailable: 'Unavailable. This site could not load it for this question.',

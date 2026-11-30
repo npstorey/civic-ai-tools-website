@@ -122,7 +122,8 @@ test('R9 P4 criterion 1: the first signed-in read keeps the cookie\'s choice on 
   assert.deepEqual(net.sent.filter((r) => r.path === '/api/sources/consent').map((r) => r.method), ['GET', 'GET'], 'the mount did not read the consent twice, so the line was not seen surviving a read without the flag');
   const markup = panel.markup();
   // Moved by S4 W2a fix round 1 (item 3): PANEL_LEAD's drafted form.
-  const lead = markup.indexOf('Set each data source to enabled or disabled. Your choice applies from your next question.');
+  // Moved by S4 W2 final words round (OA-1379, G01 B): the button verbs.
+  const lead = markup.indexOf('Enable or disable each data source. Your choice applies from your next question.');
   assert.ok(lead >= 0, 'the panel does not show the lead for a consent in force, in PANEL_LEAD\'s drafted form');
   assert.ok(lead < markup.indexOf(LINE) && markup.indexOf(LINE) < markup.indexOf('<li'), 'the line is not under the lead, above the rows');
   assert.ok(sessions.rows.has(DB_ID), 'the read wrote no row');

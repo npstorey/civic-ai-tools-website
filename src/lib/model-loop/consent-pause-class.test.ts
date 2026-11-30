@@ -215,7 +215,8 @@ test('fix round 1, item 3 (red): after allow-class, "Where this question went" w
   const model = whereItWentFromSpans({ spans: d.trace.spans, sourcesOffered: d.sourcesOffered, statement });
   const why = Object.fromEntries(model.notReached.map((row) => [row.sourceId, row.whyNotSent]));
   assert.equal(why.socrata, 'Accepted when asked, but not used for this question.', 'the member asked (S125[7])');
-  assert.equal(why['nyc-record'], 'Enabled by an answer about another source, but not used for this question.', 'the member loaded on the group answer');
+  // Moved by S4 W2 final words round (OA-1379, G09 B).
+  assert.equal(why['nyc-record'], 'Enabled for this question by an answer about another source, but not used.', 'the member loaded on the group answer');
 });
 
 test('B3 (decoy): the same run with allow, not allow-class, pauses on the second load', async () => {

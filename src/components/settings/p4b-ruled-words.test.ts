@@ -65,7 +65,8 @@ const CARD_HEADING = 'Allow this site to send your question to an AI provider?';
 const CARD_EFFECT = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.'; // S85
 // The privacy page keeps item 37's words (items 38/49), apart from the card since that ruling.
 // Moved by S4 W2 fix round 2 (7263794041): the second sentence, drafted, for the owner at W2's gate.
-const EFFECT = 'Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you enable it when asked. Don\'t allow: nothing is sent. You are asked again when you send a question.'; // 37/48, without the Allow-all half
+// Moved by S4 W2 final words round (OA-1379, G16 B): the second sentence names the pause's button, "Enable".
+const EFFECT = 'Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you choose Enable when asked. Don\'t allow: nothing is sent. You are asked again when you send a question.'; // 37/48, without the Allow-all half
 const ITEM_11 = "Don't allow: nothing is sent. You are asked again when you send a question."; // 11
 const ASK1_LINE = 'Choose which data sources to enable, or withdraw consent, in Data source settings.'; // ASK1 = A's place; S107 (C7-S = C), moved by S4 W2c
 const DONT_ALLOW_LINE = "You chose Don't allow. Nothing was sent. Edit this question or write a new one, and you will be asked again before it is sent."; // 46
@@ -252,7 +253,8 @@ function withoutW2dAnalytics(lines: string[]): string[] {
   assert.ok(at > 1, 'premise: the golden carries S4 W2d\'s memory statement');
   assert.equal(lines.filter((line) => line.trim() === '"id": "analytics-memory",').length, 1, 'premise: one memory statement');
   const out = [...lines.slice(0, at - 2), ...lines.slice(at + 3)];
-  const s78 = ` ${jsonText('You can also turn it off in Data source settings .')}`;
+  // Moved by S4 W2 final words round (OA-1379, G21 B): "turn analytics off".
+  const s78 = ` ${jsonText('You can also turn analytics off in Data source settings .')}`;
   const trace = ' const:src/lib/privacy-facts.ts#ANALYTICS_STATEMENT_WORDS';
   assert.equal(out.filter((line) => line.includes(s78)).length, 1, 'premise: S78 (telling) on one line');
   assert.equal(out.filter((line) => line.includes(trace)).length, 1, 'premise: S78\'s trace on one line');

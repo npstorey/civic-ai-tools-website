@@ -158,7 +158,8 @@ const CARD_T7 = '"Allow" turns on the sources shown as On and sends your questio
 // T5 and T7 above the buttons; R9 P3's T1 and T2 stay (item 34).
 // Moved by S4 W2 fix round 2 (7263794041): the second sentence, drafted, for the owner at W2's gate. The card's old
 // form stays among the words the card must not render in `consent-card-ruled.test.ts`.
-const CARD_EFFECT_P4B = "Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you enable it when asked. Don't allow: nothing is sent. You are asked again when you send a question.";
+// Moved by S4 W2 final words round (OA-1379, G16 B).
+const CARD_EFFECT_P4B = "Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you choose Enable when asked. Don't allow: nothing is sent. You are asked again when you send a question.";
 // Moved by S4 W2c (npstorey/civic-ai-tools#335): ASK1's line is S107 (C7-S = C) on every site.
 const CARD_ASK1 = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';
 // The owner's card ruling (#729 comment 6727853028: D1 = A, D2 = A with the owner's note): the heading is a

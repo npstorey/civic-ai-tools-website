@@ -685,7 +685,8 @@ test('R9 P1 (#668): query-notebook, the request\'s signal aborted mid-hold: the 
 // comparison is shown able to fail: a field the packager maps, moved by one, moves the bytes.
 
 const S125_7 = 'Accepted when asked, but not used for this question.';
-const FORM_6 = 'Enabled by an answer about another source, but not used for this question.';
+// Moved by S4 W2 final words round (OA-1379, G09 B).
+const FORM_6 = 'Enabled for this question by an answer about another source, but not used.';
 const CLASS_ASK_FIRST = { socrata: 'ask-first', 'nyc-record': 'ask-first' };
 const CLASS_SCRIPT: Array<Call[] | null> = [
   [call('call-load-socrata', 'load_source', { alias: 'socrata' })],

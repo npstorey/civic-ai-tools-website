@@ -97,9 +97,9 @@ const S = {
     all22: 'Sets all 22, except any set on its own. A source set on its own keeps its own setting.',
     bothOneOwn: 'Sets both, except one set on its own. A source set on its own keeps its own setting.',
     both: 'Sets both. A source set on its own keeps its own setting.',
-    // Drafted in S4 W2a fix round 1 (item 4), built as S2[1] and S2[2] are, for a group of two with both set on their
-    // own; no ruled form. The owner rules it at W2's gate.
-    bothBothOwn: 'Sets both, except any set on its own. A source set on its own keeps its own setting.',
+    // Drafted in S4 W2a fix round 1 (item 4) for a group of two with both set on their own.
+    // Moved by S4 W2 final words round (OA-1379, G04 B): the control sets neither, and its first sentence says so.
+    bothBothOwn: 'Both are set on their own, so this sets neither. A source set on its own keeps its own setting.',
   },
   S3: {
     all157: 'Sources reached through Socrata: Enable or Disable, for all 157, except any set on its own',
@@ -135,7 +135,8 @@ const S = {
 /** Card F's words, the line under an Ask-first row at the base (item 54). */
 const CARD_F = "Ask first: nothing is sent to this source until you turn it On, here or when the site asks you during a question. If you choose Allow then, it stays On for later questions. If you choose Don't allow, it is turned Off.";
 // Moved by S4 W2a fix round 1 (item 3): PANEL_LEAD's drafted form, the ruled pairs applied.
-const PANEL_LEAD = 'Set each data source to enabled or disabled. Your choice applies from your next question.';
+// Moved by S4 W2 final words round (OA-1379, G01 B): the button verbs.
+const PANEL_LEAD = 'Enable or disable each data source. Your choice applies from your next question.';
 
 const SEVEN = ['socrata', 'data-commons', 'nyc-charter', 'nyc-checkbook', 'nyc-record', 'nys-legislation', 'ckan-server'];
 const ALONE_AT_SEVEN = ['data-commons', 'nyc-charter', 'nyc-checkbook', 'nys-legislation', 'ckan-server'];

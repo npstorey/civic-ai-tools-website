@@ -218,9 +218,19 @@ test('NA-2 B, S77 and S78: the analytics statement carries the asking condition 
   const pl = statementIn(sectionsWith(PLAUSIBLE, { service: 'plausible', id: 'pa-fixture' }), 'recipients', 'recipient-analytics-plausible');
   const plText = textOfParts(pl?.parts ?? []);
   assert.ok(plText.startsWith('Your browser loads Plausible from plausible.io, which records the pages you visit on this site.'), 'the telling form keeps its first sentence');
-  assert.ok(plText.includes(' You can also turn it off in Data source settings.'), 'S78 (telling)');
+  // Moved by S4 W2 final words round (OA-1379, G21 B): "turn analytics off"; the old form is gone.
+  assert.ok(plText.includes(' You can also turn analytics off in Data source settings.'), 'S78 (telling)');
+  assert.ok(!plText.includes('turn it off'), 'S78 (telling) still reads "turn it off"');
   for (const st of [ga, pl]) {
     const links = (st?.parts ?? []).filter((p: Mod) => typeof p === 'object' && 'link' in p && p.text === 'Data source settings').map((p: Mod) => p.link);
     assert.deepEqual(links, ['/settings?tab=analytics'], 'S78\'s "Data source settings" does not open the Analytics tab');
   }
+});
+
+// S4 W2 final words round (OA-1379, G19 A): one helper makes the possessive for G13's dashboard sentence and G20's
+// sentence: an apostrophe alone after a name ending in "s", otherwise "'s".
+test('G19 A: the possessive helper gives "Plausible\'s" and "Google Analytics\'"', async () => {
+  const copy = await load('lib/sources/copy.ts');
+  assert.equal(copy.possessive?.('Plausible'), "Plausible's");
+  assert.equal(copy.possessive?.('Google Analytics'), "Google Analytics'");
 });

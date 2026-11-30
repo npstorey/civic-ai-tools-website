@@ -355,3 +355,62 @@ for (const [name, config] of [
     s.unmount();
   });
 }
+
+// S4 W2 final words round (OA-1379, G19 A): the possessive takes an apostrophe alone after a name ending in "s". On a
+// Google Analytics site the dashboard sentence (G13) reads "Google Analytics'", where "Plausible's" (above) keeps "'s".
+test('G19 A: the dashboard sentence on a Google Analytics site reads "Google Analytics\' counts"', async () => {
+  const url = 'https://analytics.fixture.example/site';
+  const s = await page({ ...SEVEN, NEXT_PUBLIC_ANALYTICS_SERVICE: 'google-analytics', NEXT_PUBLIC_ANALYTICS_ID: 'G-FIXTURE', ANALYTICS_DASHBOARD_URL: url });
+  const link = statementEl(s, 'recipient-analytics-dashboard');
+  assert.ok(link, 'premise: the dashboard statement renders');
+  assert.equal(norm(readText(link!)), "Google Analytics' counts for this site are public: anyone can see them at analytics.fixture.example/site.");
+  s.unmount();
+});
+
+// S4 W2 final words round (OA-1379, G14 C): on a site that can ask (in-loop routing and the decision store set), "How
+// consent works" says what the first Allow enables, right after the Allow paragraph (`ALLOW_EFFECT`) and before X2b, with
+// the names of the sources in `FIRST_ALLOW_ENABLES` this site configures. WHAT MAKES IT ABLE TO FAIL: the sentence is
+// read in place between its two neighbours, in its two-source and both one-source forms, and its absence is read on a
+// site that can ask but configures neither source and on two that cannot ask (no store; routing all-sources).
+const CAN_ASK = { SOURCE_ROUTING: 'in-loop', KV_REST_API_URL: 'https://kv.fixture.example', KV_REST_API_TOKEN: 'fixture' };
+const BEFORE_G14 = "Don't allow: nothing is sent. You are asked again when you send a question.";
+const AFTER_G14 = 'You can enable or disable each data source in Data source settings at any time.';
+const G14 = {
+  two: 'On this site, your first Allow also enables two data sources, Socrata and CKAN.',
+  socrata: 'On this site, your first Allow also enables one data source, Socrata.',
+  ckan: 'On this site, your first Allow also enables one data source, CKAN.',
+};
+const without = (config: Record<string, string>, ...names: string[]): Record<string, string> =>
+  Object.fromEntries(Object.entries(config).filter(([name]) => !names.includes(name)));
+
+for (const [form, config] of [
+  ['two', { ...SEVEN, ...CAN_ASK }],
+  ['socrata', { ...without(SEVEN, 'CKAN_MCP_URL'), ...CAN_ASK }],
+  ['ckan', { ...without(SEVEN, 'SOCRATA_MCP_URL'), ...CAN_ASK }],
+] as Array<[keyof typeof G14, Record<string, string>]>) {
+  test(`G14 C (${form}): on a site that can ask, "How consent works" says what the first Allow enables, after the Allow paragraph`, async () => {
+    const s = await page(config);
+    const how = statementEl(s, 'consent-1');
+    assert.ok(how, 'premise: "How consent works" renders');
+    const text = readText(how!);
+    assert.ok(text.includes(`${BEFORE_G14} ${G14[form]} ${AFTER_G14}`), `the first-Allow sentence is not between the Allow paragraph and X2b: ${text}`);
+    assert.equal(text.split('your first Allow').length - 1, 1, 'the sentence appears more than once');
+    s.unmount();
+  });
+}
+
+for (const [name, config] of [
+  ['can ask, neither source configured', { ...without(SEVEN, 'SOCRATA_MCP_URL', 'CKAN_MCP_URL'), ...CAN_ASK }],
+  ['cannot ask: no store', { ...SEVEN, SOURCE_ROUTING: 'in-loop' }],
+  ['cannot ask: routing all-sources', { ...SEVEN, KV_REST_API_URL: CAN_ASK.KV_REST_API_URL, KV_REST_API_TOKEN: CAN_ASK.KV_REST_API_TOKEN }],
+] as Array<[string, Record<string, string>]>) {
+  test(`G14 C: no first-Allow sentence where ${name}`, async () => {
+    const s = await page(config);
+    const how = statementEl(s, 'consent-1');
+    assert.ok(how, 'premise: "How consent works" renders');
+    const text = readText(how!);
+    assert.ok(text.includes(`${BEFORE_G14} ${AFTER_G14}`), `${name}: the Allow paragraph is not followed by X2b: ${text}`);
+    assert.ok(!text.includes('your first Allow'), `${name}: the first-Allow sentence shows`);
+    s.unmount();
+  });
+}

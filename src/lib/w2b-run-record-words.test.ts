@@ -95,7 +95,8 @@ test('fix round 1, item 3 (red): a record whose load span says no question was p
   });
   assert.deepEqual(model.notReached.map((row) => [row.sourceId, row.whyNotSent]), [
     ['socrata', 'Accepted when asked, but not used for this question.'],
-    ['nyc-record', 'Enabled by an answer about another source, but not used for this question.'],
+    // Moved by S4 W2 final words round (OA-1379, G09 B).
+    ['nyc-record', 'Enabled for this question by an answer about another source, but not used.'],
     ['nyc-checkbook', 'Accepted when asked, but not used for this question.'],
   ]);
 });

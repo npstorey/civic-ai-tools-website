@@ -264,22 +264,27 @@ const sha = (value: unknown) => createHash('sha256').update(typeof value === 'st
  * sentence); with only those two reverted, the values before this round return. `p4b-ruled-words.test.ts`,
  * `consent-texts-ruled.test.ts` and the privacy golden pin the words. The statement, its version and its hash are
  * unchanged, so nobody is asked again.
+ * Moved by S4 W2 final words round (OA-1379, G16 B): the two `privacy` values and the consent sections' hash,
+ * re-captured by the same computation. The effect sentence's second sentence takes "you choose Enable when asked", the
+ * one change of the round these configurations render (neither can ask, and neither has analytics). The same pins as
+ * above hold the words. The statement,
+ * its version and its hash are unchanged, so nobody is asked again.
  */
 const BASE: Record<'six' | 'three', { statement: string; version: string; hash: string; privacy: string }> = {
   six: {
     statement: 'ad7aca3dd4fa6c871565ea3e07d13b75532bf105f1149e4d6d85a6dba0cc6486',
     version: '2489d0dda25a79b3286c380379c6d2c8202e66a77fe5b4f493f558a7ce190f9c',
     hash: '1ee9511a279f58b523082c0dfb3c83125a9a6056929147496f3bb3e5c12e20bc',
-    privacy: '85d291e34ab727278a2ad03c0e61d7242b19d95e3253eb2b679408ebc622d202',
+    privacy: '4639a51af0929d5361233b3c7884c43209bf7265c7743bf21c6045cd510c6f20',
   },
   three: {
     statement: 'b7bab42b2422402ed60b49f3113ce2177677cf53b85be2c941e05abdf9c88fff',
     version: 'ce0f4f09dff9d9d998a00cca59b12ee92486752ce9d94ed1eb310eae01c69325',
     hash: 'cfc7839f4e4064989e5ab43f4fc4b3830a72e7ea2e4af56102f7304b066a38c8',
-    privacy: 'c8892a6794a4a0984c6f821469fbb2b3188eea11cc84fb4f6e89f827ea84aa30',
+    privacy: 'b7317566a8774fc4b4686f3783e03e7f4f9b91516fe27ce4903b07dafc2aedde',
   },
 };
-const BASE_PRIVACY_CONSENT_SECTIONS = '86bb60b60255107722cefa8e1fff28db9b3583a3f3e0f47bbbea71887a4de6c7';
+const BASE_PRIVACY_CONSENT_SECTIONS = 'dd048bc3683e5542b9abcf6ecf563f8a4845d4eb89565d36388d6abd21a8b8c7';
 
 for (const config of ['six', 'three'] as const) {
   test(`criterion 2 (${config} sources): the flows statement, its base version and hash, and the privacy page's statements are the base's, byte for byte`, async () => {

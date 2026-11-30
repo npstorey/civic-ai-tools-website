@@ -151,7 +151,9 @@ installFetch('https://site.fixture.example', { '/api': () => new Response(JSON.s
 
 const S145 = 'Site analytics';
 const S49 = 'Your browser sends the address of each page you visit on this site to Plausible, an analytics service.';
-const S50_GOOGLE = 'May your browser send the address of each page you visit on this site to Google, an analytics service that counts visits?';
+// S50, S56, S68 and S140's Google forms moved by S4 W2 final words round (OA-1379, G18 B): each names the service,
+// "Google Analytics", not the holder "Google".
+const S50_GOOGLE = 'May your browser send the address of each page you visit on this site to Google Analytics, an analytics service that counts visits?';
 const S81 = 'You can change your answer about analytics in Data source settings.';
 const S54 = 'Allow analytics';
 const S55 = "Don't allow analytics";
@@ -160,8 +162,9 @@ const S132 = 'If you hide this message, nothing is sent to Google Analytics.';
 const S59 = 'Turn analytics off';
 const S51 = 'Data source settings';
 const S52 = 'Full privacy page';
-const S60 = 'Analytics is off in this browser. Nothing is sent to Plausible from the next page you open.';
-const S56_GOOGLE = 'You chose Allow analytics. Your browser will send the address of each page you visit on this site to Google.';
+// Moved by S4 W2 final words round (OA-1379, G23 B): "at this address".
+const S60 = 'Analytics is off at this address in this browser. Nothing is sent to Plausible from the next page you open.';
+const S56_GOOGLE = 'You chose Allow analytics. Your browser will send the address of each page you visit on this site to Google Analytics.';
 const S150 = "You chose Don't allow analytics. Nothing is sent to Google Analytics.";
 const S58 = 'You can change this in Data source settings.';
 const S75 = 'Analytics';
@@ -172,9 +175,9 @@ const S133 = {
 };
 const S140 = {
   plausible: "A published record's address includes its title, so while analytics is on, the title of any record you open reaches Plausible too.",
-  google: "A published record's address includes its title, so if you allow analytics, the title of any record you open reaches Google too.",
+  google: "A published record's address includes its title, so if you allow analytics, the title of any record you open reaches Google Analytics too.",
 };
-const S68_GOOGLE = 'If you allow analytics, your browser sends the address of each page you visit on this site to Google, an analytics service.';
+const S68_GOOGLE = 'If you allow analytics, your browser sends the address of each page you visit on this site to Google Analytics, an analytics service.';
 const S153 = 'Site analytics: On or Off';
 const S69 = "Site analytics: Allow or Don't allow";
 const S73 = 'Analytics is now off. Nothing is sent to Plausible from the next page you open.';
@@ -183,7 +186,10 @@ const S152 = 'You have not answered, so nothing is sent to Google Analytics.';
 const S70 = 'Analytics is now allowed.';
 const S151_3 = 'Analytics is now not allowed. Nothing is sent to Google Analytics from the next page you open.';
 const S151_4 = 'Analytics is now not allowed. Nothing is sent to Google Analytics.';
-const S67 = 'The privacy page gives what it says it keeps, and how to object.';
+// Moved by S4 W2 final words round (OA-1379, G22 B): the service named for "it".
+const S67 = 'The privacy page gives what Plausible says it keeps, and how to object.';
+// S4 W2 final words round (OA-1379, G20 A, with G19 A's possessive): after "Don't allow" following an earlier "Allow".
+const G20 = "Google Analytics' cookies in this browser for this site were removed.";
 const S144 = 'The privacy page names Google Analytics and reports what it says.';
 const SETTINGS_ANALYTICS = '/settings?tab=analytics';
 
@@ -466,6 +472,56 @@ test('NC-W B (asking): Don\'t allow from a reader who never allowed gives S151[4
   tabShown(s);
   await s.click(s.buttons("Don't allow").find((b) => b.props.className === 'source-toggle')!);
   assert.ok(s.text().includes(S151_4), `S151[4]: ${s.text().slice(-300)}`);
+});
+
+// S4 W2 final words round (OA-1379, G20 A): after "Don't allow" following an earlier "Allow" (S151[3], where R6 expires
+// the `_ga` cookies), the tab says Google Analytics' cookies were removed. WHAT MAKES IT ABLE TO FAIL: the status line is
+// read whole, so a sentence missing, misplaced or shown after a first "Don't allow" (S151[4]) or on Plausible's "Off"
+// (S73) fails; and the cookies are read from the jar, so the sentence is shown only where they were removed.
+const statusOf = (s: Surface): string | undefined => {
+  const el = s.elements().find((e) => e.props['data-part'] === 'analytics-status');
+  return el ? textOf(el) : undefined;
+};
+test('G20 A: Don\'t allow after an earlier Allow reads S151[3], then Google Analytics\' cookies were removed', async () => {
+  const s = await page(GA, h(SettingsOverlay, { mount: 'page', initialTab: 'analytics' }));
+  tabShown(s);
+  await s.click(s.buttons('Allow').find((b) => b.props.className === 'source-toggle')!);
+  assert.equal(statusOf(s), S70, 'premise: Allow first');
+  plantCookies();
+  await s.click(s.buttons("Don't allow").find((b) => b.props.className === 'source-toggle')!);
+  googleCookiesGone('premise: after Don\'t allow');
+  assert.equal(statusOf(s), `${S151_3} ${G20}`);
+});
+
+test('G20 A: no cookie sentence after a first Don\'t allow, nor after Plausible\'s Off', async () => {
+  const ga = await page(GA, h(SettingsOverlay, { mount: 'page', initialTab: 'analytics' }));
+  tabShown(ga);
+  await ga.click(ga.buttons("Don't allow").find((b) => b.props.className === 'source-toggle')!);
+  assert.equal(statusOf(ga), S151_4, 'a first Don\'t allow');
+  assert.ok(!ga.text().includes('were removed'), `a cookie sentence after a first Don't allow: ${ga.text().slice(-300)}`);
+  mounted.splice(mounted.indexOf(ga), 1);
+  ga.unmount();
+  store.clear();
+  const pl = await page(PLAUSIBLE, h(SettingsOverlay, { mount: 'page', initialTab: 'analytics' }));
+  tabShown(pl);
+  await pl.click(pl.buttons('Off').find((b) => b.props.className === 'source-toggle')!);
+  assert.equal(statusOf(pl), S73, 'Plausible\'s Off');
+  assert.ok(!pl.text().includes('were removed'), `a cookie sentence on Plausible: ${pl.text().slice(-300)}`);
+});
+
+// S4 W2 final words round (OA-1379, G18 B): the four sentences take the statement's service, not its holder. On a
+// Plausible site the two are one name, so its rendered words do not change; on a Google Analytics site they differ, so
+// the Google forms above (S50, S56, S68, S140) fail if a sentence still takes the holder.
+test('G18 B: on a Plausible site holder and service are both "Plausible", so its tab reads as before; Google\'s two names differ', async () => {
+  assert.equal(PLAUSIBLE?.name, 'Plausible');
+  assert.equal(PLAUSIBLE?.holder, 'Plausible');
+  assert.equal(GA?.name, 'Google Analytics');
+  assert.equal(GA?.holder, 'Google', 'premise: the Google case can tell the service from the holder');
+  const s = await page(PLAUSIBLE, h(SettingsOverlay, { mount: 'page', initialTab: 'analytics' }));
+  const tab = s.elements().find((el) => el.props['data-part'] === 'analytics-tab');
+  assert.ok(tab, 'no Analytics tab content');
+  assert.ok(textOf(tab!).includes(S140.plausible), `S140 (Plausible) moved: ${textOf(tab!)}`);
+  assert.ok(textOf(tab!).startsWith(`${S66} ${S49} `), `S49 (Plausible) moved: ${textOf(tab!)}`);
 });
 
 // --- R6: Don't allow also expires Google Analytics' own cookies --------------------------------------------------------

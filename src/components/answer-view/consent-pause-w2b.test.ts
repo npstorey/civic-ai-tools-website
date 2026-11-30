@@ -134,7 +134,8 @@ const W = {
   S154: "Enable: it is enabled for later questions. Don't enable: it is disabled for later questions.",
   S156: 'You chose Enable. It is enabled for later questions.',
   S157: "You chose Don't enable. It is disabled for later questions.",
-  S158: { 1: "You chose Don't enable, but it could not be disabled. You can disable it in Data source settings.", 2: "You chose Don't enable, but it could not be disabled, because the cookie that keeps your settings is full." },
+  // S158[1] moved by S4 W2 final words round (OA-1379, G06 B): "for later questions". S158[2] does not change.
+  S158: { 1: "You chose Don't enable, but it could not be disabled for later questions. You can disable it in Data source settings.", 2: "You chose Don't enable, but it could not be disabled, because the cookie that keeps your settings is full." },
 };
 /** The pointer (item 13), `CONSENT_STEP_TEXT.pointer`: its words do not move. */
 const POINTER = 'You can change this in Data source settings.';
@@ -655,7 +656,8 @@ const DRAFT = {
   declined: "You chose Don't enable. Nothing is sent to it, and it is disabled now.",
   // Moved by S4 W2 fix round 2 (words check WC-10/12/13): "for later questions" scopes what did not move.
   classAllowedNotMoved: 'You chose Enable all 157 sources reached through Socrata, but they could not be enabled for later questions. You can enable them in Data source settings.',
-  classDeclinedNotMoved: "You chose Don't enable any of the 157, but they could not be disabled. You can disable them in Data source settings.",
+  // Moved by S4 W2 final words round (OA-1379, G06 B): "for later questions", as the Enable forms above.
+  classDeclinedNotMoved: "You chose Don't enable any of the 157, but they could not be disabled for later questions. You can disable them in Data source settings.",
   // Moved by S4 W2 fix round 2 (words check WC-10/12/13).
   allowedAllNotMoved: 'You chose Enable all data sources, but they could not be enabled for later questions. You can enable them in Data source settings.',
   // Moved by S4 W2 fix round 2 (words check WC-10/12/13).
