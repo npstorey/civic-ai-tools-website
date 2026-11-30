@@ -1134,7 +1134,7 @@ test('OF3-FX5 requirement 1 (red): every map a driven record carries passes the 
     assert.equal(validateMap(map), true, `${d.name}: ${JSON.stringify(validateMap.errors)}`);
   }
   console.log(`# OF3-FX5 drives whose record carries a map: ${JSON.stringify(drew)}`);
-  assert.ok(drew.length >= 8, `premise: ${drew.length} drives drew a map`);
+  assert.equal(drew.length, 10, `premise: ${drew.length} drives drew a map`);
 });
 
 test('OF3-FX1 premise: every OF3-FX1 drive ran to completion and emitted its trace', () => {
