@@ -114,7 +114,7 @@ const SECTION_6 = {
   answer: `Answer, written by the model ${formatModelName(MODEL)}`,
   computed: 'Tables and figures, computed in the sandbox from the data returned',
   citation: `Citation, assembled by ${INSTANCE}`,
-  steps: `Steps, written by ${INSTANCE} from the model's calls`,
+  steps: `Steps, written by ${INSTANCE} from the AI's calls`,
   instructions: `Instructions, written by ${INSTANCE} and the data source's skill`,
 };
 

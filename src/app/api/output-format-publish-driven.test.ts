@@ -532,9 +532,13 @@ for (const [name, coordinates] of BAD_POINTS) {
   });
 }
 
-/** The builder's three-point map as each surface renders it, digested. Measured at `bc043e0` by this file. */
+/**
+ * The builder's three-point map as each surface renders it, digested. Measured at `bc043e0` by this file. OF-W
+ * (website #810) moved the record view's digest from `726ed0b0…` and nothing else: its "Where this question went" row
+ * reads "The AI provider (…)" for "The model service (…)" (measured by reverting `WhereItWent.tsx` alone).
+ */
 const BUILDER_RENDER_DIGESTS = {
-  record: '726ed0b0c276ec80c16a137963b66d488035b7de4094e9ebe578db2da41f01bc',
+  record: 'eddcc9ffb2b072d68ce2f11502331c667fb08d9bbfae9e8e3f203b27e9ec53bc',
   run: '307fd54445241891187a9dfbc9eb18a5b34a707a02724301247d25beb5b2c11a',
 };
 

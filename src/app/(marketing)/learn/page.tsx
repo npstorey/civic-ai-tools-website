@@ -140,7 +140,7 @@ export default async function LearnPage() {
             >
               <li>- Queries live databases directly</li>
               <li>- Returns structured, verifiable data</li>
-              <li>- Cites specific datasets and records</li>
+              <li>- Cites specific datasets and rows</li>
             </ul>
           </div>
         </div>
@@ -514,7 +514,7 @@ export default async function LearnPage() {
           Our system prompt includes anti-hallucination rules (never invent data, always cite sources,
           discover columns before querying) and uncertainty guidelines (state date ranges, flag
           field interpretation assumptions, disclose limitations). These significantly reduce errors
-          but cannot eliminate them entirely &mdash; the model can still misread data or draw
+          but cannot eliminate them entirely &mdash; the AI can still misread data or draw
           unsupported conclusions.
         </p>
 

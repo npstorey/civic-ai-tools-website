@@ -1035,14 +1035,14 @@ errors** — there is no silent hang to diagnose. Recognize them:
   in the server environment and restart."*
 
 - Key present but refused upstream (HTTP 401/403 from the endpoint) —
-  the page shows: *"The AI model service rejected this server's API key,
+  the page shows: *"The AI provider rejected this server's API key,
   so the query couldn't run. If you operate this instance, check that the
   key in MODEL_API_KEY — or in its still-accepted prior-era name
   OPENROUTER_API_KEY — is valid for the endpoint this instance is
   configured to call."*
 
 - Endpoint rate-limiting this server (HTTP 429 from the endpoint) — the
-  page shows: *"The AI model service is limiting how many requests this
+  page shows: *"The AI provider is limiting how many requests this
   server can make right now, so this query couldn't run. This is not your
   own daily limit — please try again shortly."* **This is not the app's
   own per-day request limiter**, which also answers 429 but is about one

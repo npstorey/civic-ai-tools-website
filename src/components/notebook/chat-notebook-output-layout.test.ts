@@ -584,7 +584,7 @@ function renderRun(state: Record<string, unknown>, instance: string | null): str
 
 const W2_RUN = renderRun(W2_STATE, W2_INSTANCE);
 const W2_RUN_ANONYMOUS = renderRun(W2_STATE, null);
-const AUTHOR_LINE = `Steps, written by ${W2_INSTANCE} from the model&#x27;s calls`;
+const AUTHOR_LINE = `Steps, written by ${W2_INSTANCE} from the AI&#x27;s calls`;
 
 /** The step view's markup, or a failure saying there is none. */
 function stepView(html: string): string {

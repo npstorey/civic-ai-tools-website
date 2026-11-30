@@ -217,9 +217,9 @@ test('a reader whose session ended is asked to sign in again: only the stream cl
 /** Every kind's sentence before this rule, byte for byte. */
 const BEFORE: Record<string, string> = {
   rate_limit: 'You have no questions left today, so this question went no further than this site. Ask again after the count resets at midnight UTC.',
-  model_rate_limited: 'The AI model service is limiting how many requests this server can make right now, so this query couldn’t run. This is not your own daily limit — please try again shortly.',
+  model_rate_limited: 'The AI provider is limiting how many requests this server can make right now, so this query couldn’t run. This is not your own daily limit — please try again shortly.',
   model_not_configured: 'This server has no AI model API key configured, so queries can’t run. If you operate this instance, set MODEL_API_KEY in the server environment and restart.',
-  model_auth_rejected: 'The AI model service rejected this server’s API key, so the query couldn’t run. If you operate this instance, check that the key in MODEL_API_KEY — or in its still-accepted prior-era name OPENROUTER_API_KEY — is valid for the endpoint this instance is configured to call.',
+  model_auth_rejected: 'The AI provider rejected this server’s API key, so the query couldn’t run. If you operate this instance, check that the key in MODEL_API_KEY — or in its still-accepted prior-era name OPENROUTER_API_KEY — is valid for the endpoint this instance is configured to call.',
   mcp_not_configured: 'This server has no live data source configured, so queries can’t run. If you operate this instance, set SOCRATA_MCP_URL in the server environment and restart.',
   mcp_timeout: 'The live data source took too long to respond, so this query couldn’t finish. Try again in a moment, or narrow the question (for example, add a date range).',
   mcp_unavailable: 'The live data source is temporarily unavailable, so this query couldn’t be completed. Please try again shortly.',

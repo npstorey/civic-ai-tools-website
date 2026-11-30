@@ -795,7 +795,7 @@ test('#342: the other tools drop their `unknown` placeholders too', () => {
     ],
     [
       { name: 'ckan__query_data', args: {}, failed: true },
-      /fetch records from the Boston open-data store/,
+      /fetch rows from the Boston open-data store/,
     ],
   ];
   for (const [call, expected] of cases) {

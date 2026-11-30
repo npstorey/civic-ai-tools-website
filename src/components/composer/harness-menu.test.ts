@@ -121,7 +121,7 @@ const W = {
     // S4 W2a (npstorey/civic-ai-tools#335): S110, the words W2 uses ("Seen and not carded" item 6, W3 = A's pair applied).
     desc: 'The AI chooses which data sources to use, from those you have not disabled. The site asks before it uses one not answered yet.',
     // S3-B W1 (B13): the in-loop form's reason left with the commit that enabled the option; S1 describes it there.
-    pickDesc: 'You search for data sources and pick the ones this question can use. The model uses no others.',
+    pickDesc: 'You search for data sources and pick the ones this question can use. The AI uses no others.',
   },
   allSources: {
     // S4 W2a: S115 and S116, the words W2 uses.
@@ -316,7 +316,7 @@ const whereLine = (page: Surface): string[] => page.elements().filter((el) => pa
 const WHERE = {
   // Moved by S4 W2b (npstorey/civic-ai-tools#335): S87's Standard form; the Sandbox form has no taken form and keeps its words.
   standardOne: "Where your question goes: the AI provider; the AI's searches go to 1 data source · Select sources",
-  sandboxOne: 'Where your question goes: the model service, the notebook runner and 1 data source · Select sources',
+  sandboxOne: 'Where your question goes: the AI provider, the notebook runner and 1 data source · Select sources',
 };
 const oneOn = (): Record<string, string> => Object.fromEntries(IDS.map((id, i) => [id, i === 0 ? 'on' : 'off']));
 

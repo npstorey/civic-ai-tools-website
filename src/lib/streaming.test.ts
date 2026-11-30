@@ -182,7 +182,8 @@ test('#30 P4: a carried model_rate_limited code renders its own copy', () => {
   assert.equal(classifyStreamError({ code: 'model_rate_limited' }), 'model_rate_limited');
   assert.notEqual(copy, friendlyStreamError({ status: 429 }), 'the two limits read differently');
   // Honest about whose limit it is, in both directions.
-  assert.match(copy, /AI model service/i);
+  // OF-W (website #810): the provider is "the AI provider" (it read "The AI model service").
+  assert.match(copy, /the AI provider/i);
   assert.match(copy, /not your own daily limit/i);
   assert.match(copy, /try again shortly/i);
   // No promised retry time — nothing here knows one (design-principles P3).

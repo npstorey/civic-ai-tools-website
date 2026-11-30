@@ -474,7 +474,7 @@ export default function AttestationDialog({
                     Model API key
                   </label>
                   <p id="attestation-model-api-key-hint" style={{ margin: '0 0 6px', fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                    The key for the AI model endpoint this site is configured to use. Which service that is depends on how this instance is set up.
+                    The key for the AI provider this site is configured to use. Which service that is depends on how this instance is set up.
                   </p>
                   <input
                     id="attestation-model-api-key"

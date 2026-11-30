@@ -68,7 +68,7 @@ const notAStringMessage = (field: string) =>
  * `friendlyStreamError('model_auth_rejected')`, which addresses the operator.
  */
 export const CALLER_MODEL_KEY_REJECTED_MESSAGE =
-  'The model endpoint rejected this API key. Check that the key you supplied is valid for the ' +
+  'The AI provider rejected this API key. Check that the key you supplied is valid for the ' +
   "endpoint this instance calls — it is that endpoint's key that is needed, not any other service's.";
 
 /**
@@ -77,7 +77,7 @@ export const CALLER_MODEL_KEY_REJECTED_MESSAGE =
  * the model service limiting the key, not this app limiting the reader.
  */
 export const CALLER_MODEL_RATE_LIMITED_MESSAGE =
-  'The model service is limiting requests for this API key right now, so this could not run. ' +
+  'The AI provider is limiting requests for this API key right now, so this could not run. ' +
   'This is not a limit set by this site — please try again shortly.';
 
 /**

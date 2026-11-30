@@ -448,7 +448,7 @@ test('W2 P2 the record’s step view: one step per entry, the sentence and outco
 });
 
 test('W2 P2 the author line names the instance, and is absent when none is declared', () => {
-  assert.equal(stepsAuthorLine('records.example.test'), "Steps, written by records.example.test from the model's calls");
+  assert.equal(stepsAuthorLine('records.example.test'), "Steps, written by records.example.test from the AI's calls");
   assert.equal(stepsAuthorLine(null), null);
   assert.equal(stepsAuthorLine(''), null);
 });

@@ -1108,7 +1108,7 @@ const STEPS_HTML = {
   agfAnonymous: await renderWithInstance(AGF, null),
   aliased: await renderWithInstance(ALIASED_AGF, INSTANCE),
 };
-const STEPS_AUTHOR_LINE = `Steps, written by ${INSTANCE} from the model&#x27;s calls`;
+const STEPS_AUTHOR_LINE = `Steps, written by ${INSTANCE} from the AI&#x27;s calls`;
 
 function stepView(html: string): string {
   const start = at(html, '<div data-part="steps"');
@@ -1234,7 +1234,7 @@ const W3P2 = {
   question: 'Question, written by the person who asked',
   answer: (pkg: { cost: { model: string } }) => `Answer, written by the model ${modelName(pkg.cost.model)}`,
   citation: `Citation, assembled by ${INSTANCE}`,
-  steps: `Steps, written by ${INSTANCE} from the model's calls`,
+  steps: `Steps, written by ${INSTANCE} from the AI's calls`,
   instructions: `Instructions, written by ${INSTANCE} and the data source's skill`,
 };
 
@@ -1603,7 +1603,7 @@ const OUTPUT_UNAVAILABLE = 'The answer is not shown: the stored copy of this ana
 test('W3 P2 fix 1 (1) an output that could not be fetched: no line names the model, and the page says so in its own words', () => {
   const lines = authorLines(UNFETCHED_HTML);
   assert.deepEqual(lines.filter((l) => l.key === 'answer' || l.key === 'computed'), [], 'a line names the model over text the site wrote');
-  assert.doesNotMatch(UNFETCHED_HTML, /written by the model/, 'no line on the page names the model');
+  assert.doesNotMatch(UNFETCHED_HTML, /written by the (?:model|AI)\b/, 'no line on the page names the model');
   const answers = occurrences(UNFETCHED_HTML, '<div data-part="answer"').map((s) => UNFETCHED_HTML.slice(s, elementEnd(UNFETCHED_HTML, s, 'div')));
   assert.equal(answers.length, 2, 'the answer part is placed first and as F');
   for (const a of answers) assert.ok(unescapeHtml(a.replace(/<[^>]*>/g, '')).includes(OUTPUT_UNAVAILABLE), 'the answer part states that the output is unavailable');
@@ -1809,7 +1809,7 @@ test('W3 fix (4) the record’s none: the site’s sentence, and no "written by 
   const answers = answerParts(html);
   assert.equal(answers.length, 2, 'the answer part is placed first and as F');
   for (const a of answers) assert.ok(plain(a).includes('No synthesis was produced for this analysis.'), 'the answer part renders the site’s sentence');
-  assert.doesNotMatch(html, /Answer, written by the model/, 'no line names the model over it');
+  assert.doesNotMatch(html, /Answer, written by the (?:model|AI)\b/, 'no line names the model over it');
   assert.ok(authorLines(html).some((l) => l.key === 'question'), 'premise: the other author lines stay');
 });
 

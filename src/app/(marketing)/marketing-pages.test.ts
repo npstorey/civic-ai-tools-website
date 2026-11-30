@@ -569,7 +569,8 @@ const KEPT: { where: string; surface: () => Surface; lines: string[] }[] = [
     surface: () => PAGES['/learn'],
     lines: [
       'cryptographically signed, timestamped, and independently verifiable records of the question, tool calls, data sources, and model output.',
-      'Cites specific datasets and records',
+      // OF-W (website #810, W4 = A): data items are "rows"; this line read "…datasets and records".
+      'Cites specific datasets and rows',
       'When asked about current government records',
       'it can query actual records',
     ],

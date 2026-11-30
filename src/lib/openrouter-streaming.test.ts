@@ -319,7 +319,7 @@ test('queryWithMcpStreaming: a Socrata envelope ({data, total_rows}) populates r
 
   // Second surface: the live-panel narration, `formatToolResult` at
   // openrouter-streaming.ts:339, keyed off the same resultSummary.
-  assert.equal(toolResultNarration(progress), 'Retrieved 2 records from 311 Service Requests');
+  assert.equal(toolResultNarration(progress), 'Retrieved 2 rows from 311 Service Requests');
 });
 
 test('queryWithMcpStreaming: a bare JSON array still populates resultSummary (no regression)', async () => {
@@ -355,7 +355,7 @@ test('queryWithMcpStreaming: a zero-row envelope yields resultSummary {rows: 0, 
 
   assert.equal(result.tools_called?.length, 1);
   assert.deepEqual(result.tools_called?.[0].resultSummary, { rows: 0, columns: 0 });
-  assert.equal(toolResultNarration(progress), 'Retrieved 0 records from 311 Service Requests');
+  assert.equal(toolResultNarration(progress), 'Retrieved 0 rows from 311 Service Requests');
 });
 
 test('queryWithMcpStreaming: an envelope without a data array leaves resultSummary unset', async () => {
@@ -501,9 +501,9 @@ test('queryWithMcpStreaming: buildStatsSummary and buildProvenanceLine sum data.
     ]);
 
     const stats = buildStatsSummary(toolsCalled, result!.duration_ms);
-    assert.match(stats, /\b5 records analyzed\b/);
+    assert.match(stats, /\b5 rows analyzed\b/);
     assert.doesNotMatch(stats, /\b300\b/);
-    assert.doesNotMatch(stats, /\b0 records analyzed\b/);
+    assert.doesNotMatch(stats, /\b0 rows analyzed\b/);
 
     const provenance = buildProvenanceLine(toolsCalled);
     assert.ok(provenance, 'buildProvenanceLine must return a line for query-type tool calls');

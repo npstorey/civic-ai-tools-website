@@ -231,7 +231,7 @@ function assertNoRetiredWords(flat: string, label: string) {
 // model and N data source(s)." Open, it lists each reached row with two levels
 // of indentation: the row, then its recipients. A row's recipient is labelled as
 // the consent card labels it, "<source name> (<place>)", an upstream host
-// "<source name>, upstream (<host>)"; the model row reads "The model service
+// "<source name>, upstream (<host>)"; the model row reads "The AI provider
 // (<host>)" then "The model: <name>"; each recipient's "Receives: <receives>"
 // and "Who holds its logs: " followed by the panel's own kept-by lines (with
 // how long), the model row by the card's rule. On a record with no matching
@@ -262,8 +262,8 @@ const ENDPOINT_DEFINED = ', the endpoint this site sends questions to';
 /** Stage E (the seat's re-check, finding 2): a service the site has a reader name for prints it; any other id as the record names it. */
 const SERVICE_READER_NAME: Readonly<Record<string, string>> = { openrouter: 'OpenRouter' };
 function modelLabel(place: string, service: string | null, keptBy: readonly Holder[] | undefined): string {
-  if (place === 'not recorded') return service ? `The model service (${SERVICE_READER_NAME[service] ?? service}, host not recorded)` : 'The model service (not recorded)';
-  return `The model service (${place})${keptBy?.some((k) => k.operatorStatement) ? ENDPOINT_DEFINED : ''}`;
+  if (place === 'not recorded') return service ? `The AI provider (${SERVICE_READER_NAME[service] ?? service}, host not recorded)` : 'The AI provider (not recorded)';
+  return `The AI provider (${place})${keptBy?.some((k) => k.operatorStatement) ? ENDPOINT_DEFINED : ''}`;
 }
 
 /** What `KeptByLines` renders for these holders, as text: the panel's own line, read through the real component. */
@@ -590,7 +590,7 @@ test('criterion 3: d887c1, passed the statement with its hash: what each receive
   assert.ok(model && runner && socrata, 'premise: the statement holds the model endpoint, the runner and Socrata');
   assert.ok(model.keptBy.some((k) => k.operatorStatement), 'premise: the 78c516db statement carries the operator\'s no-training statement');
   assertRows(s.flat, 1, [
-    { name: `The model service (openrouter.ai)${ENDPOINT_DEFINED}`, texts: ['The model: Claude Haiku 5.5', `Receives: ${model.receives}`, modelLogsLine(model.keptBy, 'openrouter.ai')] },
+    { name: `The AI provider (openrouter.ai)${ENDPOINT_DEFINED}`, texts: ['The model: Claude Haiku 5.5', `Receives: ${model.receives}`, modelLogsLine(model.keptBy, 'openrouter.ai')] },
     { name: rowLine('Socrata', 1), texts: ['Socrata (socrata-mcp.civicaitools.org)', `Receives: ${socrata.recipients[0].receives}`, logsLine(socrata.recipients[0].keptBy)] },
     { name: 'Notebook runner (Vercel Sandbox)', texts: [`Receives: ${runner.receives}`, logsLine(runner.keptBy)] },
   ], [...D887C1_NOT_REACHED.filter((t) => t !== 'Socrata'), 'not recorded', RECORD_SENTENCE, OLD_RECORD_SENTENCE, D1_LINE], 'd887c1 matched');
@@ -610,7 +610,7 @@ for (const [label, served] of [
     assertClosedDetails(html, 1, label, true);
     const s = section(html);
     assertRows(s.flat, 1, [
-      { name: 'The model service (OpenRouter, host not recorded)', texts: ['The model: Claude Haiku 5.5'] },
+      { name: 'The AI provider (OpenRouter, host not recorded)', texts: ['The model: Claude Haiku 5.5'] },
       { name: rowLine('Socrata', 1), texts: ['Socrata (socrata-mcp.civicaitools.org)'] },
       { name: 'Notebook runner (not recorded)', texts: [RECORD_SENTENCE, D1_LINE] },
     ], [OLD_RECORD_SENTENCE, ENDPOINT_DEFINED, 'Receives:', 'Who holds its logs', 'Data Commons', 'Off.', 'Not set up on the site that ran this question.', 'On, not used for this question.'], label);
@@ -641,7 +641,7 @@ for (const [label, pkg, name, host, absent] of [
     assertClosedDetails(html, 1, label, true);
     const s = section(html);
     assertRows(s.flat, 1, [
-      { name: 'The model service (OpenRouter, host not recorded)', texts: ['The model: Claude Haiku 5.5'] },
+      { name: 'The AI provider (OpenRouter, host not recorded)', texts: ['The model: Claude Haiku 5.5'] },
       { name: rowLine(name, 2), texts: [`${name} (${host})`] },
       { name: 'Notebook runner (not recorded)', texts: [RECORD_SENTENCE] },
     ], [...absent, 'Receives:', 'Who holds its logs', 'On, not used for this question.', 'Not set up on the site that ran this question.', 'where a question can go'], label);
@@ -674,19 +674,19 @@ test('Stage D (finding 3) and Stage E (finding 2): on no match the model row nam
   });
   const flatOf = (html: string) => section(html).flat;
   const named = flatOf(withProviders(createElement(WhereItWent, { model: model('openrouter') })));
-  assert.ok(named.includes('The model service (OpenRouter, host not recorded)'), named);
+  assert.ok(named.includes('The AI provider (OpenRouter, host not recorded)'), named);
   assert.ok(!named.includes('openrouter.ai'), 'no host guessed from the service');
   const other = flatOf(withProviders(createElement(WhereItWent, { model: model('az.ai.openai') })));
-  assert.ok(other.includes('The model service (az.ai.openai, host not recorded)'), `any other id as the record names it: ${other}`);
+  assert.ok(other.includes('The AI provider (az.ai.openai, host not recorded)'), `any other id as the record names it: ${other}`);
   const neither = flatOf(withProviders(createElement(WhereItWent, { model: model(null) })));
-  assert.ok(neither.includes('The model service (not recorded)'), neither);
+  assert.ok(neither.includes('The AI provider (not recorded)'), neither);
 });
 
 test('Stage D (finding 4): "the endpoint" is defined in the row label only where the operator\'s sentence uses it', () => {
   const run = section(withProviders(createElement(WhereItWent, { model: RUN_FLOWS }))).flat;
   assert.ok(!run.includes(ENDPOINT_NO_TRAINING) && !run.includes(ENDPOINT_DEFINED), 'no operator statement, no definition');
   const matched = section(renderRecord(D887C1, SERVED_78, 'endpoint-w4')).flat;
-  assert.ok(matched.includes(`The model service (openrouter.ai)${ENDPOINT_DEFINED}`), 'the label defines the endpoint');
+  assert.ok(matched.includes(`The AI provider (openrouter.ai)${ENDPOINT_DEFINED}`), 'the label defines the endpoint');
   assert.ok(matched.indexOf(ENDPOINT_DEFINED) < matched.indexOf(ENDPOINT_NO_TRAINING), 'before the sentence that uses it');
 });
 

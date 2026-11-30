@@ -144,13 +144,8 @@ const ALLOWLIST: readonly Allowed[] = [
   { file: 'src/lib/streaming.ts', rows: ':1064', reason: 'sense 2', text: 'bill, law or other legislative record', count: 1 },
   { file: 'src/lib/streaming.ts', rows: ':1065', reason: 'sense 2', text: 'bills, laws and other legislative records', count: 1 },
   { file: 'src/lib/streaming.ts', rows: ':1067', reason: 'sense 2', text: 'Search legislative records', count: 1 },
-  { file: 'src/lib/streaming.ts', rows: ':1510, :1554 (`Retrieved ${n} record${…}`)', reason: 'sense 2', text: 'record', count: 2 },
-  { file: 'src/lib/streaming.ts', rows: ':1461, :1587, :1821, :1901 (twice)', reason: 'sense 2', text: 'records', count: 5 },
-  { file: 'src/lib/streaming.ts', rows: ':1677', reason: 'sense 2', text: 'count or aggregate records', count: 1 },
-  { file: 'src/lib/streaming.ts', rows: ':1751', reason: 'sense 2', text: 'Running a structured query against the dataset — filtering and aggregating records to answer the question.', count: 1 },
-  { file: 'src/lib/streaming.ts', rows: ':1759', reason: 'sense 2', text: 'Checking dataset statistics — how many records exist and how often the data is updated.', count: 1 },
-  { file: 'src/lib/streaming.ts', rows: ':1905', reason: 'sense 2', text: 'queried records', count: 1 },
-  { file: 'src/lib/streaming.ts', rows: ':2118', reason: 'sense 2', text: 'records analyzed', count: 1 },
+  // OF-W (website #810, W4 = A): the step lines, labels and stats line that counted rows of a dataset as "record(s)"
+  // now say "row(s)"; their eleven sense-2 text parts left this list with the words (`ai-words-guard.test.ts`).
 
   // composer/copy.ts: "execution record" (C12), moved from QueryForm.tsx with the words by UX-2 P3b-2 (fix 5, #729
   // 6865424128): the Sandbox option's description (`notebookDesc`; its last sentence as ruled, D4 = B, #729 6877110969).

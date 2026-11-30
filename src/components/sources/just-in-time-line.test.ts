@@ -188,13 +188,13 @@ const MIX = statesOf(['on', 'on'], 'ask-first');
 test('owner fix, re-cut (W3): in notebook mode the line names the notebook runner', async () => {
   const page = await askWith(MIX, 'notebook');
   const mode = page.elements().filter((el) => el.props.role === 'radio' && el.props['aria-checked'] === true).map((el) => textOf(el));
-  assert.deepEqual(lineOf(page), [`${LEAD}the model service, the notebook runner and 2 data sources${LINK}`], `mode shown: ${mode.join(',')}`);
+  assert.deepEqual(lineOf(page), [`${LEAD}the AI provider, the notebook runner and 2 data sources${LINK}`], `mode shown: ${mode.join(',')}`);
   page.unmount();
 });
 
 test('owner fix, re-cut (W4): in notebook mode with none On and one Ask first, the runner is still named', async () => {
   const page = await askWith(statesOf(['off', 'off', 'off', 'ask-first'], 'off'), 'notebook');
-  assert.deepEqual(lineOf(page), [`${LEAD}the model service and the notebook runner; data sources ask first${LINK}`]);
+  assert.deepEqual(lineOf(page), [`${LEAD}the AI provider and the notebook runner; data sources ask first${LINK}`]);
   page.unmount();
 });
 

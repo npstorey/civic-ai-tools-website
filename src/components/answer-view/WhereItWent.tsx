@@ -126,10 +126,10 @@ function ModelLogs({ recipient }: { recipient: WhereRecipientRow }) {
 function modelServiceLabel(service: string | null, recipient: WhereRecipientRow | undefined): string {
   const place = recipient?.place ?? NOT_RECORDED_PLACE;
   if (place === NOT_RECORDED_PLACE) {
-    return service ? `The model service (${SERVICE_READER_NAME[service] ?? service}, host not recorded)` : `The model service (${NOT_RECORDED_PLACE})`;
+    return service ? `The AI provider (${SERVICE_READER_NAME[service] ?? service}, host not recorded)` : `The AI provider (${NOT_RECORDED_PLACE})`;
   }
   const definesEndpoint = recipient?.keptBy?.some((k) => k.operatorStatement) === true;
-  return `The model service (${place})${definesEndpoint ? ', the endpoint this site sends questions to' : ''}`;
+  return `The AI provider (${place})${definesEndpoint ? ', the endpoint this site sends questions to' : ''}`;
 }
 
 /** What a recipient receives and who holds its logs; nothing when the record does not say. */

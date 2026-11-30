@@ -588,7 +588,7 @@ export function closeStepsOnError(log: StepLog): StepLog {
 
 /** The line above the steps: they are the site's sentences, written from the model's calls. */
 export function stepsAuthorLine(instance: string | null | undefined): string | null {
-  return instance ? `Steps, written by ${instance} from the model's calls` : null;
+  return instance ? `Steps, written by ${instance} from the AI's calls` : null;
 }
 
 /**
