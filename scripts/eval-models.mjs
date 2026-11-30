@@ -1308,7 +1308,7 @@ function priceRequests(requests, listed, reservation) {
 const sha256Text = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
 
 /** One row: the routing at its configuration, the shared loop, and what it recorded. */
-async function runRow(client, row, spec, model, query, configured, now) {
+export async function runRow(client, row, spec, model, query, configured, now) {
   const askedSources = new Set();
   const loads = [];
   const routing = await routingFor(spec, query, configured, now, askedSources);
