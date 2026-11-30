@@ -759,6 +759,10 @@ export const ENV_SPEC = [
   { name: 'NEXT_PUBLIC_ANALYTICS_SERVICE', readBy: 'build', tier: 'optional', purpose: "Page analytics service: 'google-analytics' or 'plausible'; unset, no tag. Any other value is refused", allowedValues: ['google-analytics', 'plausible'] },
   { name: 'NEXT_PUBLIC_ANALYTICS_ID', readBy: 'build', tier: 'optional', purpose: "Page analytics id for that service: the GA4 measurement id, or the Plausible site's script key (pa-…); unset, no tag" },
   { name: 'NEXT_PUBLIC_GA_MEASUREMENT_ID', readBy: 'build', tier: 'optional', purpose: 'Google Analytics 4 id, prior-era: read only when both NEXT_PUBLIC_ANALYTICS_* are empty, as google-analytics with this id' },
+  // S4 W2c (npstorey/civic-ai-tools#335; the public dashboard link): read at run time by the privacy page, which is
+  // rendered per request, so it needs no build argument. It links only while analytics is configured (the two build
+  // variables above); set alone, it renders nothing. An address that is not absolute `https:` is ignored.
+  { name: 'ANALYTICS_DASHBOARD_URL', tier: 'optional', purpose: "Address of the analytics service's public dashboard for this site (absolute https:); with analytics configured, the privacy page links it. Unset, no link" },
 
   // --- Tuning knobs with coded defaults (previously unenumerated; the app
   //     reads them but runs on built-in defaults when absent) ---

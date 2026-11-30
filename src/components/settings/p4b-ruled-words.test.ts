@@ -56,34 +56,42 @@ const TAB_SENTENCE = 'Your data sources are set in Data source settings.'; // 41
 
 // Part C: the card.
 const DONT_ALLOW = "Don't allow"; // 8
-const ALLOW_ALL = 'Allow all data sources'; // 9
+const ALLOW_ALL = 'Enable all data sources'; // 9's place, moved by S4 W2b: S96
 // The card's own words since the owner's ruling (#729 comment 6727853028: D1 = A, D2 = A with the owner's
 // note): the heading is a question, the lead (item 34) is gone, and the effect is D2's, without item 11's words.
-const CARD_HEADING = 'Allow this site to send your question to a model service?'; // D1 = A
-const CARD_EFFECT = 'Allow sends your question to the model service. It sends the searches the model writes to data sources that are On or that you allow when asked.'; // D2 = A, the owner's note
+// Moved by W3 = A (S4 W2c, npstorey/civic-ai-tools#335; 7174277380 item 4): the heading moves with S85, drafted for the
+// words check; the effect is S85 (C7-S = C).
+const CARD_HEADING = 'Allow this site to send your question to an AI provider?'; // D1 = A's place
+const CARD_EFFECT = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.'; // S85
 // The privacy page keeps item 37's words (items 38/49), apart from the card since that ruling.
-const EFFECT = 'Allow: your question is sent to the model service. A data source is used only if it is On, or if it is set to Ask first and you allow it when asked. Don\'t allow: nothing is sent. You are asked again when you send a question.'; // 37/48, without the Allow-all half
+// Moved by S4 W2 fix round 2 (7263794041): the second sentence, drafted, for the owner at W2's gate.
+// Moved by S4 W2 final words round (OA-1379, G16 B): the second sentence names the pause's button, "Enable".
+const EFFECT = 'Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you choose Enable when asked. Don\'t allow: nothing is sent. You are asked again when you send a question.'; // 37/48, without the Allow-all half
 const ITEM_11 = "Don't allow: nothing is sent. You are asked again when you send a question."; // 11
-const ASK1_LINE = 'You can change or withdraw this in Data source settings.'; // ASK1 = A
+const ASK1_LINE = 'Choose which data sources to enable, or withdraw consent, in Data source settings.'; // ASK1 = A's place; S107 (C7-S = C), moved by S4 W2c
 const DONT_ALLOW_LINE = "You chose Don't allow. Nothing was sent. Edit this question or write a new one, and you will be asked again before it is sent."; // 46
 
 // Part D: the pause.
-const CHOICES = "Allow: this question is sent to it, and it is turned On for later questions. Don't allow: nothing is sent to it, and it is turned Off for later questions. Allow all data sources: every data source is turned On, and this question goes on without asking again."; // 20, 39, B4c with S4's clause
-const DECLINED = "You chose Don't allow. Nothing is sent to it, and it is Off now."; // 13, 21, 39
-const AFTER_CHOICES = "Allow: it is turned On for later questions. Don't allow: it is turned Off for later questions."; // 39
-const DECLINED_AFTER = "You chose Don't allow. It is Off for later questions."; // 39
+// Item 39's and item 40's places, moved by S4 W2b (npstorey/civic-ai-tools#335): S98, S154, S157, S102, S113 and
+// S126[1] (the rulings of 2026-11-24 and OUTCOME_LINES A). `declined` and `nextQuestion` have no taken form and stay.
+const CHOICES = "Enable: the AI's searches for this question are sent to it, and it is enabled for later questions. Don't enable: nothing is sent to it, and it is disabled for later questions. Enable all data sources: every data source is enabled, including any you disabled, and this question goes on without asking again."; // S98
+const DECLINED = "You chose Don't enable. Nothing is sent to it, and it is disabled now."; // 13, 21, 39's place; moved by S4 W2b fix round 1 (drafted)
+const AFTER_CHOICES = "Enable: it is enabled for later questions. Don't enable: it is disabled for later questions."; // S154
+const DECLINED_AFTER = "You chose Don't enable. It is disabled for later questions."; // S157
 const STILL = 'You can still answer for later questions.'; // 39: unchanged
-const ALLOWED_ALL = 'You chose Allow all data sources. Every data source is On now.'; // B4b
+const ALLOWED_ALL = 'You chose Enable all data sources. Every data source is enabled now. A source added later is not enabled until you enable it.'; // S102
 const CHANGE = 'You can change this in Data source settings at any time.'; // 13 (56), 40
 const NEXT_QUESTION = 'You can turn it On in Data source settings for your next question.'; // 40
-const ALLOWED_NOT_MOVED = 'You chose Allow. This question is sent to it, but it could not be turned On for later questions. You can turn it On in Data source settings.'; // 40
-const ALLOWED_AFTER_NOT_MOVED = 'You chose Allow, but it could not be turned On. You can turn it On in Data source settings.'; // 40
+const ALLOWED_NOT_MOVED = "You chose Enable. The AI's searches for this question are sent to it. It could not be enabled for later questions. You can enable it in Data source settings."; // S113
+const ALLOWED_AFTER_NOT_MOVED = 'You chose Enable, but it could not be enabled. You can enable it in Data source settings.'; // S126[1]
 const FAILED = 'Your answer could not be saved. You can set this source in Data source settings.'; // 40
-const PRIVACY_777 = 'The source is not used for that question. You can turn it On in Data source settings for your next question.'; // 40
-const ASK_FIRST_WITH_PAUSE = "Ask first: nothing is sent to this source until you turn it On, here or when the site asks you during a question. If you choose Allow then, it stays On for later questions. If you choose Don't allow, it is turned Off."; // 54
+// Item 40's place, moved by S4 W2c (npstorey/civic-ai-tools#335): S121[1]'s last two sentences.
+const PRIVACY_777 = 'The source is not used for that question. You can enable it in Data source settings for your next question.'; // S121
+// Item 54's place, moved by S4 W2a (npstorey/civic-ai-tools#335; 7227321296 A2): S86 replaces card F's words.
+const ASK_FIRST_WITH_PAUSE = 'Not answered yet: the site asks before it uses this source.'; // S86
 
 // Part E: the refusal (42/50), read here because it is a "panel" sentence of item 40.
-const NO_SOURCES_ON = 'Every data source is set to Off or Ask first, so nothing was sent. Turn a source On in Data source settings, then ask again.';
+const NO_SOURCES_ON = 'No data source is enabled, so nothing was sent. Enable a source in Data source settings, then ask again.'; // moved by S4 W2b: S90
 
 // Part F: the panel and privacy sentences.
 const WITHDRAW = 'To withdraw consent, open Data source settings.'; // 40 (X2c): one sentence for both
@@ -91,7 +99,8 @@ const WITHDRAW = 'To withdraw consent, open Data source settings.'; // 40 (X2c):
 // the notices; the panel's removal (#729 comment 6728493444) drops that clause, as W1 left it to.
 const NOTIFY_LAST = 'We tell you in Data source settings, until you dismiss it.'; // 40 (X2d)
 const NOTIFY_FIRST = 'A recipient may also be removed, or say it keeps less. If your answer is kept on your account, we tell you and do not ask again. If it is kept in a cookie, we may ask again instead.';
-const X2B = 'You can set each data source to On, Ask first or Off in Data source settings at any time.'; // 41 (X2b)
+// Moved by S4 W2 fix round 2 (7263794041): drafted, for the owner at W2's gate.
+const X2B = 'You can enable or disable each data source in Data source settings at any time.'; // 41 (X2b)
 
 // --- Part B ------------------------------------------------------------------------------------
 
@@ -158,7 +167,7 @@ test('criterion 3 (D): the pause\'s sentences equal the ruled text', () => {
   assert.equal(STEP.allowedNotMoved, ALLOWED_NOT_MOVED, 'item 40: allowedNotMoved');
   assert.equal(STEP.allowedAfterNotMoved, ALLOWED_AFTER_NOT_MOVED, 'item 40: allowedAfterNotMoved');
   assert.equal(STEP.failed, FAILED, 'item 40: failed');
-  assert.equal(copy.ASK_FIRST_MEANS_WITH_PAUSE, ASK_FIRST_WITH_PAUSE, 'item 54');
+  assert.equal(copy.ASK_FIRST_MEANS_WITH_PAUSE, ASK_FIRST_WITH_PAUSE, 'item 54\'s place: S86 (S4 W2a)');
   assert.equal(copy.ALLOW_ALL_SOURCES, ALLOW_ALL, 'item 9: the third button');
 });
 
@@ -196,38 +205,87 @@ test('criterion 3 (D6 B): CARD_CONTROLS_* no longer exist', () => {
 // --- The privacy golden (H2) -------------------------------------------------------------------
 
 const GOLDEN = path.join(SRC, 'app', '(app)', 'privacy', 'privacy-sections.golden.json');
-/** The lines that move (1-based), and the hash of every other line as the base (664175d) holds them. */
-const MOVES = [10, 25, 243, 258, 274];
-const BASE_LINES = 585;
-const BASE_REST_SHA256 = 'c33cd61a2ff37c6e5b0d2c7e5a89f942886fd49fa7100b3d4a93b6f60ce0499f';
+/**
+ * Read with the two "Each data source" section blocks cut (S4 W2c, below): the lines that move (1-based), and the hash
+ * of every other line as the base (664175d) holds them under the same cut. H2's five moves sat at :10, :25, :243,
+ * :258 and :274 of the uncut golden; the cut moves the last three up by the default configuration's block (16 lines).
+ * `:374` is S4 W2c's S119, the consent item of "What the site keeps" split in two. Computed from `git show
+ * 664175d:<golden>` by the same cut; the uncut H2 hash was c33cd61a….
+ */
+const MOVES = [10, 25, 227, 242, 258, 374];
+const BASE_LINES = 538;
+const BASE_REST_SHA256 = '9e112b9556f5f1557fdee9ade422f228cb6a644a8bc265f157f6264a886798c1';
 const BASE_15 = '          "text": "We keep your answer in a cookie, named below, until this browser session ends."';
 const BASE_248 = '          "text": "If you are signed in, we keep your answer on your account. If not, we keep it in a cookie, named below, until this browser session ends."';
+// S119[1] and S119[2] (S4 W2c).
+const S119 = [
+  "your consent to send questions onward: each source's state (enabled, disabled or not answered yet), and the flows statement it refers to",
+  'the dates you gave that consent and last changed it',
+];
 
 const jsonText = (s: string) => JSON.stringify(s).slice(1, -1);
 
-test('criterion 3 (H2): the privacy golden moves on exactly :10, :25, :243, :258 and :274; :15 and :248 equal the base', () => {
-  // S2-B (W10): the golden gains one row, `source-row-nyc-record` (NYC City Record, offered wherever Socrata is since
-  // router 0.8.0), five lines after NYC Charter's row: "},", "{", its id, trace and text. Read without them, the golden
-  // is H2's, line for line.
-  const all = fs.readFileSync(GOLDEN, 'utf8').split('\n');
-  const at = all.findIndex((line) => line.trim() === '"id": "source-row-nyc-record",');
-  assert.ok(at > 2, 'premise: the golden has S2-B\'s City Record row');
+/** The golden's lines without each section block whose id is `consent-4`, and how many blocks were cut. */
+function withoutEachDataSource(lines: string[]): { lines: string[]; cut: number } {
+  const out: string[] = [];
+  let cut = 0;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i] === '    {' && lines[i + 1]?.trim() === '"id": "consent-4",') {
+      let j = i + 1;
+      while (j < lines.length && lines[j] !== '    },' && lines[j] !== '    }') j += 1;
+      cut += 1;
+      i = j;
+      continue;
+    }
+    out.push(lines[i]);
+  }
+  return { lines: out, cut };
+}
+
+/**
+ * The golden with S4 W2d's analytics statements read out (npstorey/civic-ai-tools#335; ND-M-2 B, NA-2 B; pinned in
+ * `src/lib/analytics-notice.test.ts`): the memory statement in "What the site keeps" (S76), a block of five lines
+ * inserted after the cleanup statement, and S78 with its trace on the Plausible analytics statement. Each is found
+ * exactly once, then removed, which restores those lines byte for byte.
+ */
+function withoutW2dAnalytics(lines: string[]): string[] {
+  const at = lines.findIndex((line) => line.trim() === '"id": "analytics-memory",');
+  assert.ok(at > 1, 'premise: the golden carries S4 W2d\'s memory statement');
+  assert.equal(lines.filter((line) => line.trim() === '"id": "analytics-memory",').length, 1, 'premise: one memory statement');
+  const out = [...lines.slice(0, at - 2), ...lines.slice(at + 3)];
+  // Moved by S4 W2 final words round (OA-1379, G21 B): "turn analytics off".
+  const s78 = ` ${jsonText('You can also turn analytics off in Data source settings .')}`;
+  const trace = ' const:src/lib/privacy-facts.ts#ANALYTICS_STATEMENT_WORDS';
+  assert.equal(out.filter((line) => line.includes(s78)).length, 1, 'premise: S78 (telling) on one line');
+  assert.equal(out.filter((line) => line.includes(trace)).length, 1, 'premise: S78\'s trace on one line');
+  return out.map((line) => line.replace(s78, '').replace(trace, ''));
+}
+
+test('criterion 3 (H2): the privacy golden moves on exactly H2\'s five lines and S4 W2c\'s S119; :15 and :248 equal the base', () => {
+  // S2-B (W10) added `source-row-nyc-record` inside "Each data source", and S4 W2c (npstorey/civic-ai-tools#335; C5 =
+  // A, criterion B5) makes that section the class table, which `privacy-source-table.test.ts` pins. Both are read out
+  // by cutting the section's block in each configuration; every other line is H2's.
+  // S4 W2d's statements are read out first (moved by ND-M-2 B and NA-2 B, `withoutW2dAnalytics`).
+  const { lines: uncut, cut } = withoutEachDataSource(withoutW2dAnalytics(fs.readFileSync(GOLDEN, 'utf8').split('\n')));
+  assert.equal(cut, 2, 'premise: the golden has "Each data source" in both configurations');
   // CKAN-2-WEB P2 (OA-1043, M4 = A): two lines gain one sentence, the definition of "not read", after the one of "not
-  // stated". Read without it, every line is H2's: the sentence is removed here, and nowhere else.
+  // stated". Read without it, every line is H2's: the sentence is removed here, and nowhere else. (S4 W2c's table key
+  // repeats it, inside the blocks cut above.)
   const notRead = ` ${jsonText('If we have not read a recipient\'s page, we write "not read."')}`;
-  assert.equal(all.filter((line) => line.includes(notRead)).length, 2, 'premise: the golden carries P2\'s sentence on two lines');
-  const lines = [...all.slice(0, at - 2), ...all.slice(at + 3)].map((line) => line.replace(notRead, ''));
+  assert.equal(uncut.filter((line) => line.includes(notRead)).length, 2, 'premise: the golden carries P2\'s sentence on two lines');
+  const lines = uncut.map((line) => line.replace(notRead, ''));
   assert.equal(lines.length, BASE_LINES, 'the golden gained or lost lines');
   assert.equal(lines[14], BASE_15, ':15 moved');
-  assert.equal(lines[247], BASE_248, ':248 moved');
+  assert.equal(lines[231], BASE_248, ':248 (now :232) moved');
   const skip = new Set(MOVES);
   const rest = lines.filter((_, i) => !skip.has(i + 1)).join('\n');
-  assert.equal(crypto.createHash('sha256').update(rest).digest('hex'), BASE_REST_SHA256, 'a line other than the five moved');
-  for (const n of [10, 243]) {
+  assert.equal(crypto.createHash('sha256').update(rest).digest('hex'), BASE_REST_SHA256, 'a line other than the six moved');
+  for (const n of [10, 227]) {
     assert.ok(lines[n - 1].includes(jsonText(EFFECT)), `:${n} does not carry item 38`);
     assert.ok(lines[n - 1].includes(jsonText(X2B)), `:${n} does not carry X2b`);
   }
   assert.equal(lines[24], `          "text": "${jsonText(WITHDRAW)}"`, ':25 is not item 40\'s withdraw sentence');
-  assert.equal(lines[257], `          "text": "${jsonText(WITHDRAW)}"`, ':258 is not item 40\'s withdraw sentence');
-  assert.ok(lines[273].includes(jsonText(NOTIFY_LAST)), ':274 does not end in item 40\'s words');
+  assert.equal(lines[241], `          "text": "${jsonText(WITHDRAW)}"`, ':258 (now :242) is not item 40\'s withdraw sentence');
+  assert.ok(lines[257].includes(jsonText(NOTIFY_LAST)), ':274 (now :258) does not end in item 40\'s words');
+  for (const item of S119) assert.ok(lines[373].includes(jsonText(item)), `:374 does not carry S119: ${item}`);
 });

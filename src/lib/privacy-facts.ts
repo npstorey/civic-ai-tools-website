@@ -52,6 +52,7 @@ import {
   buildFlowsStatementFor,
   deploymentGuideUrl,
   operatorStatesNoTraining,
+  type FlowsKeptBy,
   type FlowsStatement,
   type PlatformHeldKind,
 } from './flows/statement.ts';
@@ -65,6 +66,7 @@ import { CONSENT_COOKIE_NAME } from './sources/consent.ts';
 import {
   CKAN_PORTAL_RECEIVES,
   COOKIE_HOLDS,
+  countInWords,
   GUIDE_LINK_TEXT,
   GUIDE_SENTENCE,
   KEPT_WITH_ACCOUNTS,
@@ -76,10 +78,18 @@ import {
   PRIVACY_CONSENT_SECTIONS,
   PRIVACY_ENDPOINT_HEADING,
   PRIVACY_ENDPOINT_SENTENCES,
+  PRIVACY_FIRST_ALLOW,
+  PRIVACY_SOURCE_TABLE,
+  possessive,
+  SETTINGS_ANALYTICS_HREF,
   WITHDRAW_WITH_ACCOUNTS,
   WITHDRAW_WITHOUT_ACCOUNTS,
 } from './sources/copy.ts';
-import { keepsText, readerSourceName, sourceRowLines } from './sources/source-name.ts';
+import { FIRST_ALLOW_ENABLES } from './sources/first-allow.ts';
+import { readerBlocks } from './sources/reader-groups.ts';
+import { ANALYTICS_NOTICE_KEY, type AnalyticsNoticeForm } from './analytics-notice.ts';
+import { readHostRoutingConfig } from './host-routing.ts';
+import { keepsText, readerSourceName, sourceRowLines, sourceWhere } from './sources/source-name.ts';
 import { users } from './db/schema.ts';
 import { buildProviders, normalizeIssuer, OIDC_PROVIDER_ID } from './auth-providers.ts';
 import { toSignInOptions } from './auth-provider-options.ts';
@@ -115,12 +125,30 @@ export interface Statement {
   items?: Segment[][];
   /** Text after the list. */
   after?: Segment[];
+  /**
+   * A table row's cells, in the table's column order (S4 W2c, the source table): the page renders the statement as
+   * one row of the table. `parts` then holds the cells' text in order, joined by a space, for readers of the text.
+   */
+  cells?: Segment[][];
+}
+
+/**
+ * "Each data source" as a table (S4 W2c, npstorey/civic-ai-tools#335; C5 = A, criterion B5): the heads, then one row
+ * per group or source alone, each with the closed disclosure under it (`more`, its summary) that opens its sources'
+ * own lines. Every statement here is also in its section's `statements`, in reading order, so a reader of the text
+ * reads the table too; the page renders them as this table.
+ */
+export interface PrivacyTable {
+  heads: Statement;
+  rows: { row: Statement; more: Statement; lines: Statement[] }[];
 }
 
 export interface PrivacySection {
   id: string;
   heading: string;
   statements: Statement[];
+  /** The section's table, whose statements sit in `statements` between the ones before it and the ones after. */
+  table?: PrivacyTable;
 }
 
 const MODULE = 'src/lib/privacy-facts.ts';
@@ -229,8 +257,10 @@ export const ALSO_KEPT_ITEMS: readonly string[] = [
   'the name a program gives itself when you approve it to sign in for you from another device, such as a command-line tool',
   'the name you give each API token (a key a program uses to publish for you), with what it is allowed to do and when it was last used',
   'the text you write when you withdraw or reinstate a record, or add a review to one',
-  // R6 W3: the consent row (`source_consents`, `drizzle/0017_source_consents.sql`).
-  'your consent to send questions onward: each source\'s state (On, Ask first or Off), the flows statement it refers to, and the dates you gave it and last changed it',
+  // R6 W3: the consent row (`source_consents`, `drizzle/0017_source_consents.sql`). S4 W2c (npstorey/civic-ai-tools#335):
+  // S119[1] and S119[2], the one item split in two, in the ruled pairs' words.
+  'your consent to send questions onward: each source\'s state (enabled, disabled or not answered yet), and the flows statement it refers to',
+  'the dates you gave that consent and last changed it',
 ];
 
 /**
@@ -344,6 +374,12 @@ export interface VendorRead {
 
 export interface AnalyticsRecipient {
   name: string;
+  /**
+   * The notice's form for this service (S4 W2d, NA-2 B), stated here once: `tells` for a service that sets no cookie
+   * (its tag loads until the reader turns analytics off), `asks` for one that sets a cookie (its tag renders only after
+   * the reader allows it; criterion N6).
+   */
+  notice: AnalyticsNoticeForm;
   /** The host `AnalyticsTags` loads the tag from. */
   host: string;
   /** Who the record title reaches, in the reader's words. */
@@ -375,6 +411,8 @@ export const VENDOR_READ_DATE = '2026-10-18';
 export const ANALYTICS_RECIPIENTS: Readonly<Record<AnalyticsService, AnalyticsRecipient>> = {
   'google-analytics': {
     name: 'Google Analytics',
+    // It sets a cookie in the reader's browser (its `says`, below), so the notice asks (NA-2 B, as A).
+    notice: 'asks',
     host: 'www.googletagmanager.com',
     reaches: 'Google',
     says: [
@@ -440,6 +478,8 @@ export const ANALYTICS_RECIPIENTS: Readonly<Record<AnalyticsService, AnalyticsRe
   },
   plausible: {
     name: 'Plausible',
+    // It says it sets no cookie (its `says`, below), so the notice tells, with a one-click off (NA-2 B).
+    notice: 'tells',
     host: 'plausible.io',
     reaches: 'Plausible',
     says: [
@@ -742,7 +782,8 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
                 statement(
                   'recipient-pause-store',
                   [
-                    'A question can stop to ask about a data source set to Ask first. ' +
+                    // S120 (S4 W2c): the first sentence, in the ruled pairs' words.
+                    'A question can stop to ask about a data source not answered yet. ' +
                       'When it does, the site keeps a short entry in the same key-value store. ' +
                       'The entry holds the source it asked about, and your answer once you give it. ' +
                       (codes
@@ -773,10 +814,11 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
             ? [
                 statement(
                   'recipient-pause-memory',
+                  // S121 (S4 W2c), in the ruled pairs' words.
                   [
-                    'A question may need a data source set to Ask first. ' +
+                    'A question may need a data source not answered yet. ' +
                       'Then the site cannot stop to ask you, because it has no store to keep your answer in. ' +
-                      'The source is not used for that question. You can turn it On in Data source settings for your next question.',
+                      'The source is not used for that question. You can enable it in Data source settings for your next question.',
                   ],
                   ['env:KV_REST_API_URL', 'env:KV_REST_API_TOKEN', 'env:SOURCE_ROUTING'],
                 ),
@@ -1299,7 +1341,8 @@ function recipients(analytics: AnalyticsConfig | null): Statement[] {
       statement(
         `recipient-analytics-${analytics.service}`,
         [
-          `Your browser loads ${service.name} from `,
+          // S4 W2d (NA-2 B): where the notice asks, the first sentence carries its condition (S77).
+          `${service.notice === 'asks' ? ANALYTICS_STATEMENT_WORDS.ifAllowed : ''}${service.notice === 'asks' ? 'your' : 'Your'} browser loads ${service.name} from `,
           { code: service.host },
           `, which records the pages you visit on this site. A published record's address includes its title, ` +
             `so the title of any record you open reaches ${service.reaches} too. ` +
@@ -1311,11 +1354,32 @@ function recipients(analytics: AnalyticsConfig | null): Statement[] {
           ...service.says,
           ' ',
           ...service.objection,
+          // S78, after the way to object: where to change the answer (asking) or turn it off (telling).
+          ` ${ANALYTICS_STATEMENT_WORDS.settings[service.notice]}`,
+          { link: SETTINGS_ANALYTICS_HREF, text: ANALYTICS_STATEMENT_WORDS.settingsLink },
+          '.',
           ` If your browser does not load that script, nothing is sent to ${service.notSentTo}.`,
         ],
-        ['env:NEXT_PUBLIC_ANALYTICS_SERVICE', 'env:NEXT_PUBLIC_ANALYTICS_ID', 'env:NEXT_PUBLIC_GA_MEASUREMENT_ID', c('ANALYTICS_RECIPIENTS'), c('READER_INPUT_ADDRESSES')],
+        [
+          'env:NEXT_PUBLIC_ANALYTICS_SERVICE',
+          'env:NEXT_PUBLIC_ANALYTICS_ID',
+          'env:NEXT_PUBLIC_GA_MEASUREMENT_ID',
+          c('ANALYTICS_RECIPIENTS'),
+          c('READER_INPUT_ADDRESSES'),
+          c('ANALYTICS_STATEMENT_WORDS'),
+        ],
       ),
     );
+    const dashboard = analyticsDashboardUrl();
+    if (dashboard !== null) {
+      out.push(
+        statement(
+          'recipient-analytics-dashboard',
+          [`${possessive(service.name)}${ANALYTICS_DASHBOARD_SENTENCE.before}`, { link: dashboard, text: dashboardLabel(dashboard) }, ANALYTICS_DASHBOARD_SENTENCE.end],
+          ['env:ANALYTICS_DASHBOARD_URL', 'env:NEXT_PUBLIC_ANALYTICS_SERVICE', 'env:NEXT_PUBLIC_ANALYTICS_ID', c('ANALYTICS_RECIPIENTS'), c('ANALYTICS_DASHBOARD_SENTENCE'), k('possessive')],
+        ),
+      );
+    }
   }
   if (isOutboundProxyConfigured()) {
     const exceptions = Object.entries(PROXY_EXCEPTIONS)
@@ -1342,6 +1406,95 @@ function recipients(analytics: AnalyticsConfig | null): Statement[] {
     );
   }
   return out;
+}
+
+/**
+ * The public dashboard link (S4 W2c, npstorey/civic-ai-tools#335; 7146454700 item 5, ruled 7227321296 C3): with
+ * analytics configured and `ANALYTICS_DASHBOARD_URL` set, the page says the service's counts for this site are public
+ * and links them. The shape typedstandards shipped ("Plausible's counts for this site are public", its
+ * `PrivacyStatement.tsx`), the service named from the configuration. Drafted for the words check; the owner rules it
+ * at W2's gate, which kept its words (OA-1379, G13 A) and gave it G19 A's possessive (`possessive`): "Plausible's",
+ * "Google Analytics'".
+ */
+export const ANALYTICS_DASHBOARD_SENTENCE = { before: ' counts for this site are public: anyone can see them at ', end: '.' } as const;
+
+/**
+ * The analytics statement's words for the notice (S4 W2d, NA-2 B; NE-2 A's link target, as drawn): S77's condition,
+ * which the first sentence takes where the notice asks, and S78, after the way to object, in the sentence for the
+ * service that asks and the form its note gives for the one that tells. "Data source settings" opens the overlay on its
+ * Analytics tab.
+ */
+export const ANALYTICS_STATEMENT_WORDS = {
+  ifAllowed: 'If you allow analytics, ',
+  // S78 (telling) names what it turns off (the owner's gate, OA-1379, G21 B): the nearest "it" was the browser flag.
+  settings: { asks: 'You can also change your answer in ', tells: 'You can also turn analytics off in ' } as Record<AnalyticsNoticeForm, string>,
+  settingsLink: 'Data source settings',
+} as const;
+
+/**
+ * The notice's memory, on "What the site keeps" (S4 W2d; ND-M-2 B, S76 with its period; ND-H-2 A, S83 in its two
+ * forms, on a site with two hosts only). The key is `ANALYTICS_NOTICE_KEY`, the one the notice writes.
+ */
+export const ANALYTICS_MEMORY_WORDS = {
+  kept: [
+    "This site remembers that you hid its message, and your answer about analytics if you gave one. It keeps both in your browser's storage for this site, under the name ",
+    ', for six months.',
+  ],
+  twoHosts: {
+    asks: "Each of this site's two addresses keeps this by itself, so you may see the message, and be asked, once at each.",
+    tells: "Each of this site's two addresses keeps this by itself, so you may see the message once at each.",
+  } as Record<AnalyticsNoticeForm, string>,
+} as const;
+
+/** Whether this instance serves two hosts (`APP_HOST` and `MARKETING_HOST` both named, not app-only, not the same). */
+function servesTwoHosts(): boolean {
+  const config = readHostRoutingConfig(process.env);
+  return config.appHost !== null && config.marketingHost !== null && !config.appOnly && config.appHost !== config.marketingHost;
+}
+
+/** The memory statement: only where analytics is configured, since only then is there a notice to remember. */
+function analyticsMemory(analytics: AnalyticsConfig | null): Statement[] {
+  if (analytics === null) return [];
+  const form = ANALYTICS_RECIPIENTS[analytics.service].notice;
+  const two = servesTwoHosts();
+  return [
+    statement(
+      'analytics-memory',
+      [ANALYTICS_MEMORY_WORDS.kept[0], { code: ANALYTICS_NOTICE_KEY }, ANALYTICS_MEMORY_WORDS.kept[1], ...(two ? [` ${ANALYTICS_MEMORY_WORDS.twoHosts[form]}`] : [])],
+      [
+        'env:NEXT_PUBLIC_ANALYTICS_SERVICE',
+        'env:NEXT_PUBLIC_ANALYTICS_ID',
+        'env:NEXT_PUBLIC_GA_MEASUREMENT_ID',
+        'env:APP_HOST',
+        'env:MARKETING_HOST',
+        'env:APP_ONLY',
+        'const:src/lib/analytics-notice.ts#ANALYTICS_NOTICE_KEY',
+        c('ANALYTICS_MEMORY_WORDS'),
+        c('ANALYTICS_RECIPIENTS'),
+      ],
+    ),
+  ];
+}
+
+/**
+ * The dashboard's address: an absolute `https:` address, read per request (the page is rendered per request), or null
+ * for unset, empty or anything else, so the page links nowhere it cannot name.
+ */
+export function analyticsDashboardUrl(): string | null {
+  const raw = present(process.env.ANALYTICS_DASHBOARD_URL);
+  if (raw === null) return null;
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'https:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A dashboard address as a reader reads it: host and path, no scheme, query or trailing slash. */
+function dashboardLabel(address: string): string {
+  const url = new URL(address);
+  return url.host + url.pathname.replace(/\/+$/, '');
 }
 
 /** "a search on the directory page (`/directory?q=…`) and …", as page segments. */
@@ -1389,30 +1542,117 @@ export const FLOWS_CHANGELOG_PATH = 'docs/flows-changelog.md';
  * `SOURCE_DESCRIPTIONS` gets no what-line and its statement's publisher,
  * unlinked (`sourceRowLines`). Exported for the tests to drive a synthetic
  * source.
+ *
+ * In a group of two or more (S4 W2c, the source table), a source whose holders
+ * are its group's says so in their place (`sameAsGroup`, S37): the group's row
+ * names them once.
  */
-export function sourceRow(source: FlowsStatement['sources'][number]): Statement {
-  const keptBy = source.recipients.flatMap((r) => r.keptBy);
+export function sourceRow(source: FlowsStatement['sources'][number], options: { sameAsGroup?: boolean } = {}): Statement {
   const { what, reach } = sourceRowLines(source);
-  const parts: Segment[] = [`${readerSourceName(source)}: ${what === null ? '' : `${what} `}`, ...reach, ' Who holds its logs: '];
+  const parts: Segment[] = [`${readerSourceName(source)}: ${what === null ? '' : `${what} `}`, ...reach];
+  if (options.sameAsGroup) parts.push(` ${PRIVACY_SOURCE_TABLE.sameAsGroup}`, ` How current its data is: ${source.freshness}`);
+  else parts.push(' Who holds its logs: ', ...holderParts(keptByOf(source)), `. How current its data is: ${source.freshness}`);
+  return statement(`source-row-${source.sourceId}`, parts, [FLOWS_TRACE, k('SOURCE_DESCRIPTIONS'), k('REACH_SENTENCE'), ...(parts.includes(NYC_RECORD_EXAMPLES_SENTENCE.before) ? [k('NYC_RECORD_EXAMPLES_SENTENCE')] : []), ...(parts.includes(` ${CKAN_PORTAL_RECEIVES}`) ? [k('CKAN_PORTAL_RECEIVES')] : []), ...(options.sameAsGroup ? [k('PRIVACY_SOURCE_TABLE')] : []), ...sourceSwitchTraces(source)]);
+}
+
+/** Every log holder a source's recipients name, in order. */
+function keptByOf(source: FlowsStatement['sources'][number]): FlowsKeptBy[] {
+  return source.recipients.flatMap((r) => r.keptBy);
+}
+
+/** Each holder as a source's line prints it: what it says it keeps, how long, and its page and the date read. */
+function holderParts(keptBy: readonly FlowsKeptBy[]): Segment[] {
+  const parts: Segment[] = [];
   keptBy.forEach((line, i) => {
     if (i > 0) parts.push('; ');
     parts.push(keepsText(line));
     if (line.retention) parts.push(` (how long: ${line.retention.charAt(0).toLowerCase()}${line.retention.slice(1).replace(/\.$/, '')})`);
     if (line.statementUrl) parts.push(' (', { link: line.statementUrl, text: 'its statement' }, line.readOn ? `, read ${line.readOn})` : ')');
   });
-  parts.push(`. How current its data is: ${source.freshness}`);
-  return statement(`source-row-${source.sourceId}`, parts, [FLOWS_TRACE, k('SOURCE_DESCRIPTIONS'), k('REACH_SENTENCE'), ...(parts.includes(NYC_RECORD_EXAMPLES_SENTENCE.before) ? [k('NYC_RECORD_EXAMPLES_SENTENCE')] : []), ...(parts.includes(` ${CKAN_PORTAL_RECEIVES}`) ? [k('CKAN_PORTAL_RECEIVES')] : []), 'env:SOCRATA_MCP_URL', 'env:BOSTON_OPENCONTEXT_MCP_URL', ...CIVIC_MANIFEST.filter((entry) => entry.sourceId === source.sourceId && entry.hostings.some((variant) => variant.kind === 'npm-package')).map((entry): Trace => `env:${entry.configuration.addressVariable}`)]);
+  return parts;
 }
 
-function consentSections(analytics: AnalyticsConfig | null): PrivacySection[] {
+/** The configuration a source's line reads: the remote addresses, and the source's own hosting switch when it has one. */
+function sourceSwitchTraces(source: Pick<FlowsStatement['sources'][number], 'sourceId'>): Trace[] {
+  return ['env:SOCRATA_MCP_URL', 'env:BOSTON_OPENCONTEXT_MCP_URL', ...CIVIC_MANIFEST.filter((entry) => entry.sourceId === source.sourceId && entry.hostings.some((variant) => variant.kind === 'npm-package')).map((entry): Trace => `env:${entry.configuration.addressVariable}`)];
+}
+
+/** Two holder lists say the same: every line equal, in order. */
+function sameHolders(a: readonly FlowsKeptBy[], b: readonly FlowsKeptBy[]): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+const GROUPS_TRACE: Trace = 'const:src/lib/sources/reader-groups.ts#readerBlocks';
+
+/**
+ * "Each data source" as a table (S4 W2c, npstorey/civic-ai-tools#335; C5 = A, criterion B5), over the groups every
+ * surface reads (`readerBlocks`): per group or source alone, its name (`groupName`, or the source's own), how many
+ * sources it has, where it runs, and its holders with their pages and dates; under each row, a closed disclosure
+ * holding its sources' own lines.
+ *
+ * A GROUP'S LINE is its server's: the holders and the place of the member the class is named for (the server), or of
+ * its first member where the server is not configured. A member whose holders are the same prints S37 in their place;
+ * a member that names a holder the group's line does not keeps its own holders, and the group's line ends with S38.
+ * A source alone prints its line as before.
+ */
+export function sourceTable(flowsStatement: Pick<FlowsStatement, 'sources'>): PrivacyTable {
+  const heads = PRIVACY_SOURCE_TABLE.heads.map((head): Segment[] => [head]);
+  const tableTraces: Trace[] = [k('PRIVACY_SOURCE_TABLE'), GROUPS_TRACE];
+  const row = (id: string, cells: Segment[][], traces: Trace[]): Statement => ({
+    id,
+    parts: cells.flatMap((cell, i) => (i === 0 ? cell : [' ', ...cell])),
+    traces,
+    cells,
+  });
+  const rows = readerBlocks(flowsStatement.sources).map((block) => {
+    if (block.kind === 'alone') {
+      const source = block.source;
+      return {
+        row: row(`source-table-row-${source.sourceId}`, [[readerSourceName(source)], [countInWords(1)], [sourceWhere(source)], holderParts(keptByOf(source))], [FLOWS_TRACE, ...tableTraces, ...sourceSwitchTraces(source)]),
+        more: statement(`source-table-more-${source.sourceId}`, [PRIVACY_SOURCE_TABLE.aloneLine], tableTraces),
+        lines: [sourceRow(source)],
+      };
+    }
+    const server = block.members.find((m) => m.sourceId === block.classId) ?? block.members[0];
+    const holders = keptByOf(server);
+    const named = new Set(holders.map((line) => line.holder));
+    const other = block.members.some((m) => keptByOf(m).some((line) => !named.has(line.holder)));
+    const cells: Segment[][] = [[block.name], [countInWords(block.members.length)], [sourceWhere(server)], [...holderParts(holders), ...(other ? [` ${PRIVACY_SOURCE_TABLE.otherHolder}`] : [])]];
+    return {
+      row: row(`source-table-row-${block.classId}`, cells, [FLOWS_TRACE, ...tableTraces, ...new Set(block.members.flatMap(sourceSwitchTraces))]),
+      more: statement(`source-table-more-${block.classId}`, [PRIVACY_SOURCE_TABLE.groupLines(block.members.length)], tableTraces),
+      lines: block.members.map((m) => sourceRow(m, { sameAsGroup: sameHolders(keptByOf(m), holders) })),
+    };
+  });
+  return { heads: row('source-table-heads', heads, [k('PRIVACY_SOURCE_TABLE')]), rows };
+}
+
+function consentSections(analytics: AnalyticsConfig | null, canAsk: boolean): PrivacySection[] {
   const accounts = Boolean(process.env.DATABASE_URL);
   const guide = deploymentGuideUrl();
   const repo = getBrandRepoUrl();
   const [how, again, keep, each, changes] = PRIVACY_CONSENT_SECTIONS;
+  const flows = buildFlowsStatementFor(analytics);
+  // G14 C (the owner's gate, OA-1379): on a site that can ask (`canAsk`, read by the caller), what the first Allow
+  // enables, after the Allow paragraph, naming the sources in `FIRST_ALLOW_ENABLES` this site configures.
+  const firstAllow = canAsk
+    ? PRIVACY_FIRST_ALLOW.sentence(
+        FIRST_ALLOW_ENABLES.map((id) => flows.sources.find((source) => source.sourceId === id))
+          .filter((source): source is NonNullable<typeof source> => source !== undefined)
+          .map(readerSourceName),
+      )
+    : '';
+  const sentencesOf = (section: typeof how): readonly string[] => {
+    const at = section.sentences.indexOf(PRIVACY_FIRST_ALLOW.after);
+    return section === how && firstAllow !== '' && at >= 0 ? [...section.sentences.slice(0, at + 1), firstAllow, ...section.sentences.slice(at + 1)] : section.sentences;
+  };
+  const firstAllowTraces: Trace[] = ['env:SOURCE_ROUTING', 'env:KV_REST_API_URL', 'env:KV_REST_API_TOKEN', 'const:src/lib/sources/first-allow.ts#FIRST_ALLOW_ENABLES', k('PRIVACY_FIRST_ALLOW')];
   const sections = PRIVACY_CONSENT_SECTIONS.map((section, i): PrivacySection => ({
     id: `consent-${i + 1}`,
     heading: section.heading,
-    statements: [statement(`consent-${i + 1}`, [section.sentences.join(' ')], [k('PRIVACY_CONSENT_SECTIONS')])],
+    statements: [
+      statement(`consent-${i + 1}`, [sentencesOf(section).join(' ')], [k('PRIVACY_CONSENT_SECTIONS'), ...(section === how && firstAllow !== '' ? firstAllowTraces : [])]),
+    ],
   }));
   const at = (section: typeof how) => sections[PRIVACY_CONSENT_SECTIONS.indexOf(section)].statements;
 
@@ -1429,7 +1669,12 @@ function consentSections(analytics: AnalyticsConfig | null): PrivacySection[] {
       ? statement('consent-guide', [GUIDE_SENTENCE.replace(` ${GUIDE_LINK_TEXT} explains how.`, ' '), { link: guide, text: GUIDE_LINK_TEXT }, ' explains how.'], ['env:SITE_DEPLOYMENT_GUIDE_URL', k('GUIDE_SENTENCE')])
       : statement('consent-guide', [NO_GUIDE_SENTENCE], ['env:SITE_DEPLOYMENT_GUIDE_URL', k('NO_GUIDE_SENTENCE')]),
   );
-  at(each).push(...buildFlowsStatementFor(analytics).sources.map(sourceRow));
+  // S4 W2c (C5 = A, B5): the class table, then its key (S39, S40). Its statements sit in the section's list in reading
+  // order too, so every reader of the text reads them.
+  const table = sourceTable(flows);
+  at(each).push(table.heads, ...table.rows.flatMap((r) => [r.row, r.more, ...r.lines]));
+  at(each).push(statement('source-table-key', [PRIVACY_SOURCE_TABLE.key.join(' ')], [k('PRIVACY_SOURCE_TABLE'), k('NOT_STATED_DEFINED'), k('NOT_READ_DEFINED')]));
+  sections[PRIVACY_CONSENT_SECTIONS.indexOf(each)].table = table;
   if (repo !== null) {
     at(changes).push(
       statement('consent-changelog', ['The log: ', { link: `${repo.replace(/\/$/, '')}/blob/HEAD/${FLOWS_CHANGELOG_PATH}`, text: FLOWS_CHANGELOG_PATH }, '.'], ['env:SITE_BRAND_REPO_URL', c('FLOWS_CHANGELOG_PATH')]),
@@ -1449,15 +1694,20 @@ function consentSections(analytics: AnalyticsConfig | null): PrivacySection[] {
  * Every section of the page, for this instance as configured now. `analytics`
  * is passed in rather than read: it is a build-time value the caller reads by
  * literal name, as the root layout does, so the page and the tag agree.
+ * `canAsk` (S4 W2 final words round, G14 C) is whether this site can ask at the
+ * pause, which the page reads at render as the consent route does (`canAsk` over
+ * the routing mode and `decisionStoreFromEnv`); absent, the page is a site that
+ * cannot ask. This module reads the mode only inside the store's entry
+ * (`consent-pause-privacy-text.test.ts`, criterion 6 (B)).
  */
-export function buildPrivacySections(analytics: AnalyticsConfig | null): PrivacySection[] {
+export function buildPrivacySections(analytics: AnalyticsConfig | null, options: { canAsk?: boolean } = {}): PrivacySection[] {
   const sections: PrivacySection[] = [
     { id: 'basis', heading: 'How this page is written', statements: [statement('basis', [PAGE_BASIS], [c('PAGE_BASIS')])] },
     { id: 'who', heading: 'Who runs this site', statements: whoRunsThis() },
     { id: 'use', heading: 'Using the site', statements: signInAndLimits() },
-    ...consentSections(analytics),
+    ...consentSections(analytics, options.canAsk === true),
     { id: 'links', heading: 'What connects your activity to you', statements: whatLinksActivity() },
-    { id: 'stored', heading: 'What the site keeps', statements: whatIsStored() },
+    { id: 'stored', heading: 'What the site keeps', statements: [...whatIsStored(), ...analyticsMemory(analytics)] },
     { id: 'recipients', heading: 'Who receives what', statements: recipients(analytics) },
     { id: 'limits', heading: 'What this page cannot tell you', statements: cannotTell() },
   ];

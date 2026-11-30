@@ -4,8 +4,8 @@
 // (#729 comment 6727853028) MOVES ITS WORDS. Above its two buttons the card renders exactly the heading,
 // a question. No kept-by line, no recipient line and no disclosure render anywhere on the card: the
 // privacy page is its full layer. Below the buttons: the effect, ASK1's line with its link to Data
-// source settings, T6 (the privacy link), the analytics line where analytics is on, and the cookie
-// sentence. The two buttons keep their size and style. R9 P3's T3, T4, T5, T8, T10 and T11
+// source settings, T6 (the privacy link), and the cookie sentence (S4 W2c, NB-2 C, removed the analytics
+// line). The two buttons keep their size and style. R9 P3's T3, T4, T5, T8, T10 and T11
 // and the local-only offer left the card (D6 B); the sandbox definition's lifecycle pins left with T10.
 //
 // CRITERION 2 (the parts this file asserts). The flows statement, its base version and its hash, and
@@ -116,9 +116,11 @@ async function card(): Promise<Surface> {
 // heading alone; below them the effect, ASK1's line with the link to Data source settings, T6, the analytics line and
 // the cookie sentence. The ruling removed T1, T2 and the earlier effect sentence from the card; T3, T4, the local-only
 // offer, T5, T8, T10 and T11 had left it with the recipients' disclosure. The privacy page is the card's full layer.
-const HEADING = 'Allow this site to send your question to a model service?';
-const EFFECT = 'Allow sends your question to the model service. It sends the searches the model writes to data sources that are On or that you allow when asked.';
-const ASK1 = 'You can change or withdraw this in Data source settings.';
+// Moved by W3 = A (S4 W2c, npstorey/civic-ai-tools#335): the heading with S85 (drafted, 7174277380 item 4), the effect
+// to S85, and ASK1's line to S107 (C7-S = C).
+const HEADING = 'Allow this site to send your question to an AI provider?';
+const EFFECT = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.';
+const ASK1 = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';
 const T6 = 'The privacy page has the full statement.';
 // S2-B: router 0.8.0 makes NYC City Record a pack over the Socrata server, offered wherever Socrata is, with one
 // recipient (the Socrata server's host) in place of its sandbox and its upstream: six keeps six sources and has 13
@@ -186,7 +188,8 @@ for (const config of ['six', 'three', 'two'] as const) {
     }
   });
 
-  test(`criterion 1 (${config} sources; UX-2 P4b D6 B): no recipient line and no disclosure; below the buttons the settings link, then analytics where on, then the cookie sentence`, async () => {
+  // S4 W2c (NB-2 C, hub #335 comment 7226362407): the analytics line leaves the card, analytics configured or not.
+  test(`criterion 1 (${config} sources; UX-2 P4b D6 B, NB-2 C): no recipient line and no disclosure; below the buttons the settings link, then the cookie sentence, and no analytics line`, async () => {
     const { surface, elements, below } = await show(config);
     try {
       assert.equal(elements.filter((el) => el.type === 'details' || el.type === 'summary').length, 0, 'the card still carries a disclosure');
@@ -196,10 +199,7 @@ for (const config of ['six', 'three', 'two'] as const) {
       const link = below.indexOf(SETTINGS_LINK);
       const cookie = below.indexOf(COOKIE_NO_DB);
       assert.ok(link > 0 && cookie > link, `the cookie sentence is not below the settings link: ${below}`);
-      if (config === 'six') {
-        const analytics = below.indexOf(ANALYTICS);
-        assert.ok(analytics > link && analytics < cookie, 'the analytics line is not between the settings link and the cookie sentence');
-      }
+      if (config === 'six') assert.ok(!below.includes(ANALYTICS), 'the card still renders the analytics line');
     } finally {
       surface.unmount();
     }
@@ -255,22 +255,36 @@ const sha = (value: unknown) => createHash('sha256').update(typeof value === 'st
  * owner's M4 = A (OA-1043) adds one sentence to "What recipients keep", the definition of "not read"; with only that
  * sentence reverted, the base values return. Neither configuration sets `CKAN_MCP_URL`, so the statement, its
  * version and its hash are unchanged.
+ * S4 W2c (npstorey/civic-ai-tools#335) re-captured the two `privacy` values and the consent sections' hash by the same
+ * computation: "Each data source" becomes the class table (C5 = A, B5; S31 to S40), and S119 to S121 re-word three
+ * sentences in the ruled pairs' words. `privacy-source-table.test.ts` and the privacy golden pin those words. The
+ * statement, its version and its hash are unchanged, asserted here, so nobody is asked again.
+ * Moved by S4 W2 fix round 2 (7263794041): the two `privacy` values and the consent sections' hash, re-captured by the
+ * same computation. "How consent works" takes two drafted forms (item 41's X2b and the effect sentence's second
+ * sentence); with only those two reverted, the values before this round return. `p4b-ruled-words.test.ts`,
+ * `consent-texts-ruled.test.ts` and the privacy golden pin the words. The statement, its version and its hash are
+ * unchanged, so nobody is asked again.
+ * Moved by S4 W2 final words round (OA-1379, G16 B): the two `privacy` values and the consent sections' hash,
+ * re-captured by the same computation. The effect sentence's second sentence takes "you choose Enable when asked", the
+ * one change of the round these configurations render (neither can ask, and neither has analytics). The same pins as
+ * above hold the words. The statement,
+ * its version and its hash are unchanged, so nobody is asked again.
  */
 const BASE: Record<'six' | 'three', { statement: string; version: string; hash: string; privacy: string }> = {
   six: {
     statement: 'ad7aca3dd4fa6c871565ea3e07d13b75532bf105f1149e4d6d85a6dba0cc6486',
     version: '2489d0dda25a79b3286c380379c6d2c8202e66a77fe5b4f493f558a7ce190f9c',
     hash: '1ee9511a279f58b523082c0dfb3c83125a9a6056929147496f3bb3e5c12e20bc',
-    privacy: 'efdfbf803ffb28ed170fbaa4aa94f3405ab697f002198797ebf9d36830cba397',
+    privacy: '4639a51af0929d5361233b3c7884c43209bf7265c7743bf21c6045cd510c6f20',
   },
   three: {
     statement: 'b7bab42b2422402ed60b49f3113ce2177677cf53b85be2c941e05abdf9c88fff',
     version: 'ce0f4f09dff9d9d998a00cca59b12ee92486752ce9d94ed1eb310eae01c69325',
     hash: 'cfc7839f4e4064989e5ab43f4fc4b3830a72e7ea2e4af56102f7304b066a38c8',
-    privacy: 'e16f1588789c388998c3f3a4471e314d62966b79ba016437ce87c52841a33591',
+    privacy: 'b7317566a8774fc4b4686f3783e03e7f4f9b91516fe27ce4903b07dafc2aedde',
   },
 };
-const BASE_PRIVACY_CONSENT_SECTIONS = 'c40c5d73a1b852bf4de78631a2edaa7ba02967259f23e52b6e9d4f99f5543ab3';
+const BASE_PRIVACY_CONSENT_SECTIONS = 'dd048bc3683e5542b9abcf6ecf563f8a4845d4eb89565d36388d6abd21a8b8c7';
 
 for (const config of ['six', 'three'] as const) {
   test(`criterion 2 (${config} sources): the flows statement, its base version and hash, and the privacy page's statements are the base's, byte for byte`, async () => {

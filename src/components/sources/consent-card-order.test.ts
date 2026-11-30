@@ -72,10 +72,12 @@ const copy = await load('lib/sources/copy.ts');
 
 // The ruled words (the research check's text; `p4b-ruled-words.test.ts` pins the constants).
 // The owner's card ruling (#729 comment 6727853028): D1 = A's heading, D2 = A's effect with the owner's note.
-const HEADING = 'Allow this site to send your question to a model service?';
-const EFFECT = 'Allow sends your question to the model service. It sends the searches the model writes to data sources that are On or that you allow when asked.';
+// Moved by W3 = A (S4 W2c, npstorey/civic-ai-tools#335): the heading with S85 (drafted, 7174277380 item 4), the effect
+// to S85, and ASK1's line to S107 (C7-S = C).
+const HEADING = 'Allow this site to send your question to an AI provider?';
+const EFFECT = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.';
 const ITEM_11 = "Don't allow: nothing is sent. You are asked again when you send a question.";
-const ASK1_LINE = 'You can change or withdraw this in Data source settings.';
+const ASK1_LINE = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';
 const DONT_ALLOW = "Don't allow";
 const ALLOW_ALL = 'Allow all data sources';
 const SETTINGS_LINK = 'Data source settings';
@@ -101,7 +103,8 @@ const count = (haystack: string, needle: string): number => haystack.split(needl
 
 // The owner's card ruling moves the order: the lead is gone, the buttons follow the heading, and the settings link
 // sits inside ASK1's line (it was a line of its own below the buttons).
-test('UX-2 P4b criterion 3 (Task C, M2): the card renders heading, Allow and Don\'t allow, effect, ASK1\'s line with Data source settings, privacy link, analytics, cookie, in that order', async () => {
+// S4 W2c (NB-2 C, hub #335 comment 7226362407): the analytics line leaves the card; the rest keeps its order.
+test('UX-2 P4b criterion 3 (Task C, M2), as NB-2 C moves it: the card renders heading, Allow and Don\'t allow, effect, ASK1\'s line with Data source settings, privacy link, cookie, in that order, and no analytics line', async () => {
   const { shown } = await card();
   const els = shown.elements();
   const order: Record<string, number> = {
@@ -112,11 +115,11 @@ test('UX-2 P4b criterion 3 (Task C, M2): the card renders heading, Allow and Don
     ask1: at(els, (el) => el.type === 'p' && textOf(el) === ASK1_LINE),
     settings: at(els, (el) => el.type === 'a' && el.props.href === '/settings' && textOf(el) === SETTINGS_LINK),
     privacy: at(els, (el) => el.type === 'a' && el.props.href === '/privacy'),
-    analytics: at(els, (el) => el.type === 'p' && textOf(el) === ANALYTICS),
     cookie: at(els, (el) => el.type === 'p' && textOf(el) === COOKIE),
   };
   const missing = Object.entries(order).filter(([, i]) => i < 0).map(([k]) => k);
   assert.deepEqual(missing, [], `the card does not render: ${missing.join(', ')}; it reads: ${shown.text().slice(0, 600)}`);
+  assert.ok(!shown.text().includes(ANALYTICS), `NB-2 C: the card still renders the analytics line: ${shown.text().slice(0, 600)}`);
   const names = Object.keys(order);
   const sorted = [...names].sort((a, b) => order[a] - order[b]);
   assert.deepEqual(sorted, names, `the card's order is ${sorted.join(', ')}`);

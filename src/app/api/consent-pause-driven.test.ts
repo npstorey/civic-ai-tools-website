@@ -42,8 +42,9 @@
 //
 // Run with: npm test
 
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'crypto';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -188,10 +189,14 @@ const MCP_ORIGIN = `http://127.0.0.1:${(mcp.address() as AddressInfo).port}`;
 type Call = { id: string; type: 'function'; function: { name: string; arguments: string } };
 const call = (id: string, name: string, args: Record<string, unknown>): Call => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
 
+/** A test's own tool turns, by assistant turn (S4 W2b fix round 2); null, the turns below. */
+let SCRIPT: Array<Call[] | null> | null = null;
+
 function turnFor(body: Json): Call[] | null {
   const tools = ((body.tools ?? []) as Array<{ function: { name: string } }>).map((t) => t.function.name);
   if (tools.length === 0) return null;
   const assistantTurns = ((body.messages ?? []) as Array<{ role?: string }>).filter((m) => m.role === 'assistant').length;
+  if (SCRIPT) return SCRIPT[assistantTurns] ?? null;
   if (assistantTurns === 0) return [call('call-load-boston', 'load_source', { alias: 'boston_opencontext' })];
   if (assistantTurns === 1 && tools.includes('boston_opencontext__ckan__query_data')) return [call('call-boston', 'boston_opencontext__ckan__query_data', { resource_id: 'r-1', limit: 1 })];
   return null;
@@ -258,6 +263,8 @@ const compareRoute = (await import('./compare/route.ts')) as Mod;
 const { replayLoopOptionsForPackage } = await import('../../lib/model-loop/replay-loop.ts');
 const { runToolLoop } = await import('../../lib/model-loop/run-tool-loop.ts');
 const { createModelClient } = await import('../../lib/model-client.ts');
+const { generateNotebook } = await import('../../lib/notebook.ts');
+const { getInstanceAttribution } = await import('../../lib/site-config.ts');
 
 /** What W2 adds (specifiers typed `string`, so the red commit type-checks). */
 const DECISION_ROUTE: string = pathToFileURL(path.join(HERE, 'sources', 'consent', 'decision', 'route.ts')).href;
@@ -520,6 +527,23 @@ test('criterion 1: the JSON compare route records declined with no event and no 
   assert.ok(elapsed < 5_000, `the compare route held for ${elapsed} ms`);
 });
 
+test('S4 W2b fix round 1, item 4 (red): the JSON compare route, which asks no one, words its Ask-first load "Not enabled: not asked for this question." (S125[6]), not "Declined when asked"', async () => {
+  await setRow(BOSTON_ASK_FIRST);
+  process.env.SOURCE_ROUTING = 'in-loop';
+  let body: Json;
+  try {
+    const response = (await compareRoute.POST(request('/api/compare', { query: QUESTION, model: 'fixture-fast', portal: 'data.example.org' }))) as Response;
+    body = (await response.json()) as Json;
+  } finally {
+    delete process.env.SOURCE_ROUTING;
+  }
+  assert.match(JSON.stringify(body), /"loadOutcome":"declined"/, 'premise: the compare route recorded declined');
+  const rows = (((body.withMcp as Json).flows as Json).notReached ?? []) as Array<{ sourceId: string; whyNotSent: string }>;
+  const boston = rows.find((row) => row.sourceId === 'boston-opencontext');
+  assert.ok(boston, `premise: Boston is listed as not reached: ${JSON.stringify(rows)}`);
+  assert.equal(boston!.whyNotSent, 'Not enabled: not asked for this question.');
+});
+
 test('criterion 1: replay passes no hold, and a replayed load emits no consent_pause', async () => {
   kv.calls.length = 0;
   const pkg = {
@@ -642,4 +666,189 @@ test('R9 P1 (#668): query-notebook, the request\'s signal aborted mid-hold: the 
   assert.equal(d.readsAfter, d.readsAtDrop, `the hold kept reading the store after the stream was dropped: ${d.readsAtDrop} reads at the drop, ${d.readsAfter} 1.5 s later`);
   assert.equal(d.allowStatus, 200, 'the entry was not left for the reader');
   assert.equal(d.bostonCalls, 0, `the run went on to the source after the stream was dropped (${d.bostonCalls} call(s) to Boston)`);
+});
+
+// --- S4 W2b fix round 2, item 2: the live run's "Where this question went" after a class answer -------------------
+//
+// The seat's ruling on W2b's flag 1: a member loaded on another source's answer reads form 6 on the live routes, as a
+// record's page already does from the span's `tool.load_asked: false`. The live section is built from the run's
+// tool-call records (`whereItWentFromCalls`), so the record carries the answer's `asked` as `loadAsked`.
+//
+// THE SHAPE THAT CAN FAIL. Socrata and NYC City Record are one class, both Ask first. The model loads Socrata; the
+// reader answers its pause with the class answer (`allow-class`, posted to the real decision route); the model then
+// loads NYC City Record, which loads on that answer and is never asked about itself. THE CONTRAST: the same two loads,
+// each answered Enable at its own pause, so NYC City Record is asked itself and reads S125[7]. Neither run calls a data
+// tool, so both members are listed as not reached, with the reasons their loads give.
+//
+// Criterion 3: the package built from the class run's records, which carry the new field, is byte for byte the package
+// built from the same records without it, notebook included (`generateNotebook`, as the publish dialog builds it). The
+// comparison is shown able to fail: a field the packager maps, moved by one, moves the bytes.
+
+const S125_7 = 'Accepted when asked, but not used for this question.';
+// Moved by S4 W2 final words round (OA-1379, G09 B).
+const FORM_6 = 'Enabled for this question by an answer about another source, but not used.';
+const CLASS_ASK_FIRST = { socrata: 'ask-first', 'nyc-record': 'ask-first' };
+const CLASS_SCRIPT: Array<Call[] | null> = [
+  [call('call-load-socrata', 'load_source', { alias: 'socrata' })],
+  [call('call-load-record', 'load_source', { alias: 'nyc_record' })],
+  null,
+];
+type LiveRoute = 'compare-stream' | 'query-notebook';
+
+async function postChoice(key: string, choice: string): Promise<number> {
+  assert.ok(decisionRoute, 'src/app/api/sources/consent/decision/route.ts does not exist');
+  const response = await decisionRoute!.POST(new Request('http://localhost/api/sources/consent/decision', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ key, decision: choice }),
+  }));
+  return response.status;
+}
+
+/** Read a stream to its end, answering the n-th pause with `choices[n]`. */
+async function readAnsweringEach(response: Response, choices: string[], pauseOf: (e: Json) => Json | undefined): Promise<Drive & { pauses: number }> {
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffered = '';
+  let body = '';
+  const events: Json[] = [];
+  const decided: number[] = [];
+  let pauses = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    const text = decoder.decode(value, { stream: true });
+    body += text;
+    buffered += text;
+    const lines = buffered.split('\n');
+    buffered = lines.pop() ?? '';
+    for (const line of lines) {
+      const event = parse(line);
+      if (!event) continue;
+      events.push(event);
+      const pause = pauseOf(event);
+      if (!pause || typeof pause.key !== 'string') continue;
+      pauses += 1;
+      if (decided.length < choices.length) decided.push(await postChoice(pause.key, choices[decided.length]));
+    }
+  }
+  return { events, body, decided, pauses };
+}
+
+async function driveClassRun(route: LiveRoute, choices: string[]): Promise<Drive & { pauses: number }> {
+  await setRow(CLASS_ASK_FIRST);
+  SCRIPT = CLASS_SCRIPT;
+  process.env.SOURCE_ROUTING = 'in-loop';
+  try {
+    const response = route === 'compare-stream'
+      ? (await compareStreamRoute.POST(request('/api/compare-stream', streamBody))) as Response
+      : (await notebookRoute.POST(request('/api/query-notebook', { query: QUESTION, portal: 'data.example.org' }))) as Response;
+    return await readAnsweringEach(response, choices, route === 'compare-stream' ? comparePause : notebookPause);
+  } finally {
+    SCRIPT = null;
+    delete process.env.SOURCE_ROUTING;
+  }
+}
+
+/** The live section's reason for each source not reached, from the route's own event. */
+function liveReasons(d: Drive, route: LiveRoute): Record<string, string> {
+  const flows = route === 'compare-stream'
+    ? ((d.events.find((e) => e.type === 'complete' && e.panel === 'withMcp')?.data as Json | undefined)?.flows as Json | undefined)
+    : (d.events.find((e) => e.type === 'phase' && e.name === 'complete')?.flows as Json | undefined);
+  assert.ok(flows, `premise — the ${route} run carried no "Where this question went":\n${d.body.slice(0, 800)}`);
+  return Object.fromEntries(((flows!.notReached ?? []) as Array<{ sourceId: string; whyNotSent: string }>).map((row) => [row.sourceId, row.whyNotSent]));
+}
+
+const loadsOf = (d: Drive) => loadSpanAttributes(traceOf(d)).map((a) => [JSON.parse(String(a['tool.arguments'])).alias, a['tool.load_outcome'], a['tool.load_asked']]);
+
+for (const route of ['compare-stream', 'query-notebook'] as const) {
+  test(`S4 W2b fix round 2, item 2 (red): ${route}, after the class answer about Socrata, the live "Where this question went" reads form 6 for NYC City Record, loaded on that answer, and S125[7] for Socrata, asked`, async () => {
+    const d = await driveClassRun(route, ['allow-class']);
+    assert.equal(d.pauses, 1, `premise: the run paused ${d.pauses} times`);
+    assert.deepEqual(d.decided, [200], 'premise: the class answer was taken');
+    // The span (B7): Socrata asked, NYC City Record loaded on the class answer with no question put.
+    assert.deepEqual(loadsOf(d), [['socrata', 'loaded', true], ['nyc_record', 'loaded', false]], 'premise: the run\'s loads');
+    const why = liveReasons(d, route);
+    assert.equal(why.socrata, S125_7, 'Socrata, asked');
+    assert.equal(why['nyc-record'], FORM_6, 'NYC City Record, loaded on the answer about Socrata');
+  });
+
+  test(`S4 W2b fix round 2, item 2 (contrast): ${route}, NYC City Record asked itself reads S125[7]`, async () => {
+    const d = await driveClassRun(route, ['allow', 'allow']);
+    assert.equal(d.pauses, 2, `premise: the run paused ${d.pauses} times`);
+    assert.deepEqual(d.decided, [200, 200], 'premise: both answers were taken');
+    assert.deepEqual(loadsOf(d), [['socrata', 'loaded', true], ['nyc_record', 'loaded', true]], 'premise: the run\'s loads');
+    const why = liveReasons(d, route);
+    assert.equal(why.socrata, S125_7, 'Socrata, asked');
+    assert.equal(why['nyc-record'], S125_7, 'NYC City Record, asked itself');
+  });
+}
+
+const FIXED_PACKAGE_ID = '00000000-0000-4000-8000-0000000002b2';
+const FIXED_NOW = '2026-11-28T12:00:00.000Z';
+
+/** The package a publish builds from these records, notebook included, with its id and clock fixed. */
+function packageFrom(trace: Json, toolCalls: Json[]): { json: string; hash: string } {
+  mock.method(crypto, 'randomUUID', () => FIXED_PACKAGE_ID as ReturnType<typeof crypto.randomUUID>);
+  mock.timers.enable({ apis: ['Date'], now: new Date(FIXED_NOW).getTime() });
+  try {
+    const notebook = generateNotebook(QUESTION, 'data.example.org', toolCalls as never, ANSWER, getInstanceAttribution(), { promptVisibility: 'full_text' });
+    const { pkg, hash } = buildEvidencePackage({
+      trace,
+      prompt: QUESTION,
+      output: ANSWER,
+      toolCalls: toolCalls as never,
+      model: 'vendor/model-fixture-1',
+      tokenUsage: { promptTokens: 10, completionTokens: 5 },
+      promptVisibility: 'full_text',
+      title: 'Service requests',
+      summary: 'Service requests.',
+      type: 'content/analysis/v1',
+      captureMethod: 'chat-flow-stream',
+      contentProfile: 'datHere',
+      extensions: { 'org.civicaitools.notebook': notebook },
+    });
+    return { json: JSON.stringify(pkg), hash };
+  } finally {
+    mock.timers.reset();
+    mock.restoreAll();
+  }
+}
+
+test('S4 W2b fix round 2, criterion 3 (red at its premise): the class run\'s load records carry loadAsked, and the package built from them is byte for byte the package built without it; the span\'s tool.load_asked is unchanged', async () => {
+  const d = await driveClassRun('compare-stream', ['allow-class']);
+  const trace = traceOf(d);
+  // The span, unchanged: what B7's record reads.
+  assert.deepEqual(loadsOf(d), [['socrata', 'loaded', true], ['nyc_record', 'loaded', false]], 'the span\'s tool.load_asked');
+  const calls = toolCallsOf(d);
+  const loads = calls.filter((c) => c.operationType === 'load_source');
+  assert.deepEqual(loads.map((c) => c.loadAsked), [true, false], 'premise: the run\'s load records carry loadAsked, as the span does');
+  const without = calls.map((c) => Object.fromEntries(Object.entries(c).filter(([k]) => k !== 'loadAsked')));
+  assert.equal(JSON.stringify(without).includes('loadAsked'), false, 'premise: the copy carries no loadAsked');
+  const withField = packageFrom(trace, calls);
+  assert.equal(packageFrom(trace, calls).json, withField.json, 'premise: the build is deterministic');
+  const withoutField = packageFrom(trace, without);
+  assert.equal(withField.json, withoutField.json, 'the package moved with the new field');
+  assert.equal(withField.hash, withoutField.hash, 'the package hash moved with the new field');
+  // No query entry carries the record's field. The provenance graph's `civic:loadAsked` is the span's, in both builds.
+  const pkg = JSON.parse(withField.json) as Json;
+  assert.deepEqual((pkg.queries as Json[]).filter((q) => Object.hasOwn(q, 'loadAsked')), [], 'a query entry carries loadAsked');
+  assert.deepEqual([...withField.json.matchAll(/"civic:loadAsked":(true|false)/g)].map((m) => m[1]), ['true', 'false'], 'the graph\'s civic:loadAsked, from the span');
+  // The instrument can fail: a field the packager maps, moved by one on the first load, moves the bytes.
+  const moved = without.map((c, i) => (i === calls.indexOf(loads[0]) ? { ...c, duration_ms: Number(c.duration_ms) + 1 } : c));
+  assert.notEqual(packageFrom(trace, moved).hash, withoutField.hash, 'the comparison cannot see a change the packager maps');
+});
+
+test('S4 W2b fix round 2 (a cost, measured): the JSON compare route\'s records now show loadAsked on a load to an API client', async () => {
+  await setRow(BOSTON_ASK_FIRST);
+  process.env.SOURCE_ROUTING = 'in-loop';
+  let body: Json;
+  try {
+    const response = (await compareRoute.POST(request('/api/compare', { query: QUESTION, model: 'fixture-fast', portal: 'data.example.org' }))) as Response;
+    body = (await response.json()) as Json;
+  } finally {
+    delete process.env.SOURCE_ROUTING;
+  }
+  const loads = (((body.withMcp as Json).tools_called ?? []) as Json[]).filter((c) => c.operationType === 'load_source');
+  assert.deepEqual(loads.map((c) => [c.loadOutcome, c.loadAsked]), [['declined', false]]);
 });

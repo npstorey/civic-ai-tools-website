@@ -123,10 +123,12 @@ const todaysGoogleScripts = (id: string): ScriptProps[] => [
   { id: 'ga4-init', strategy: 'afterInteractive', children: gaInit(id) },
 ];
 
-// The vendor's two initializer lines, as instructions.ex@2e385f14:181-182 gives them.
+// The vendor's two initializer lines, as instructions.ex@2e385f14:181-182 gives them; the second moved by S4 W2d
+// (npstorey/civic-ai-tools#335, NA-2 B): `plausible.init` takes `transformRequest`, which drops every event while the
+// reader has turned analytics off in this browser (the vendor's v37 script drops an event the transform answers `null`).
 const PLAUSIBLE_INIT_LINES = [
   'window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};',
-  'plausible.init()',
+  'plausible.init({transformRequest:function(p){return window.__civicaitoolsAnalyticsOff&&window.__civicaitoolsAnalyticsOff()?null:p}})',
 ];
 
 function assertNothing(env: Record<string, string>, why: string) {

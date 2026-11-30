@@ -106,6 +106,12 @@ export interface ToolCallRecord {
    */
   loadOutcome?: LoadOutcome;
   /**
+   * Whether a question was put to the reader about a load's source (S4 W2b fix round 2): the load answer's `asked`, the
+   * value the span records as `tool.load_asked`, set on a load call only and absent when the answer has none. The
+   * live "Where this question went" reads it; the packager maps its fields one by one and does not.
+   */
+  loadAsked?: boolean;
+  /**
    * How a `find_source` call ended (S3-B W2; harness 0.14.0's `SEARCH_OUTCOMES`), set by the loop on a search call
    * only. A search is never `failed`: the instance's own step answered it.
    */
@@ -1176,6 +1182,7 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
         const loadDuration = Date.now() - loadStartTime;
         loadEntry.duration_ms = loadDuration;
         loadEntry.loadOutcome = answer.outcome;
+        if (answer.asked !== undefined) loadEntry.loadAsked = answer.asked;
         if (loadSpanId) {
           trace!.builder.endSpan(loadSpanId, {
             'tool.load_outcome': answer.outcome,

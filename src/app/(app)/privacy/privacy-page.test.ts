@@ -273,9 +273,14 @@ function text(html: string): string {
 interface TracedElement { id: string; traces: string[]; text: string }
 
 // A statement is a `<p>`, or, when it carries a list, a `<div>` holding its
-// lead, the list and any text after it. Neither nests inside itself.
+// lead, the list and any text after it. Neither nests inside itself. S4 W2c
+// (npstorey/civic-ai-tools#335, the source table): a table row is a `<tr>`
+// holding its cells, and a disclosure's summary a `<summary>`; neither holds
+// another statement, and the row under each that holds the disclosure carries
+// no trace of its own.
+const TRACED = 'p|div|tr|summary';
 function statements(html: string): TracedElement[] {
-  return [...html.matchAll(/<(p|div)[^>]*data-statement="([^"]*)"[^>]*data-trace="([^"]*)"[^>]*>(.*?)<\/\1>/g)].map((m) => ({
+  return [...html.matchAll(new RegExp(`<(${TRACED})[^>]*data-statement="([^"]*)"[^>]*data-trace="([^"]*)"[^>]*>(.*?)<\\/\\1>`, 'g'))].map((m) => ({
     id: m[2],
     traces: m[3].split(' ').filter(Boolean),
     text: text(m[4]),
@@ -290,7 +295,7 @@ async function traceProblems(html: string): Promise<string[]> {
   const untraced = text(
     html
       .replace(/<h[12][^>]*>.*?<\/h[12]>/g, '')
-      .replace(/<(p|div)[^>]*data-trace="[^"]+"[^>]*>.*?<\/\1>/g, ''),
+      .replace(new RegExp(`<(${TRACED})[^>]*data-trace="[^"]+"[^>]*>.*?<\\/\\1>`, 'g'), ''),
   );
   if (untraced !== '') problems.push(`untraced text: "${untraced}"`);
   for (const element of statements(html)) {
@@ -339,6 +344,19 @@ test('the trace check fails on untraced text inside a list item, and passes a tr
   assert.match(untraced[0], /untraced text: "An untraced item\."/);
   const emptyTrace = await traceProblems('<div data-statement="x" data-trace=""><ul><li>An item.</li></ul></div>');
   assert.ok(emptyTrace.some((problem) => /untraced text/.test(problem)), 'a list whose element carries no trace passed');
+});
+
+test('the trace check (S4 W2c): a traced table row and summary pass; untraced text in a cell or a summary fails', async () => {
+  const traced =
+    '<table><thead><tr data-statement="h" data-trace="env:SITE_SEAL_ONLY"><th>Head</th></tr></thead>' +
+    '<tbody><tr data-statement="r" data-trace="env:SITE_SEAL_ONLY"><th>Name</th><td>Cell</td></tr>' +
+    '<tr><td colspan="2"><details><summary data-statement="s" data-trace="env:SITE_SEAL_ONLY">Open</summary><p data-statement="l" data-trace="env:SITE_SEAL_ONLY">A line.</p></details></td></tr></tbody></table>';
+  assert.deepEqual(await traceProblems(traced), []);
+  assert.deepEqual(statements(traced).map((s) => s.id), ['h', 'r', 's', 'l']);
+  const cell = await traceProblems(traced.replace('<td>Cell</td></tr>', '<td>Cell</td></tr><tr><td>An untraced cell.</td></tr>'));
+  assert.ok(cell.some((problem) => /untraced text: "An untraced cell\."/.test(problem)), `untraced text in a cell passed: ${cell.join('; ')}`);
+  const summary = await traceProblems(traced.replace('<summary data-statement="s" data-trace="env:SITE_SEAL_ONLY">', '<summary>'));
+  assert.ok(summary.some((problem) => /untraced text: "Open"/.test(problem)), `an untraced summary passed: ${summary.join('; ')}`);
 });
 
 for (const name of [...Object.keys(CONFIGS), 'full']) {
@@ -564,7 +582,14 @@ test("analytics: each tag sends the page's own address, with no override", () =>
     assert.doesNotMatch(markup, /page_location|page_path|\burl\s*:|\bu\s*:/, `${service}: the tag overrides the page address`);
   }
   const plausible = renderToStaticMarkup(createElement(AnalyticsTags, { config: { service: 'plausible', id: 'fixture-id' } }));
-  assert.match(plausible, /plausible\.init\(\)/, 'plausible.init is called with options');
+  // Moved by S4 W2d (npstorey/civic-ai-tools#335, NA-2 B): `plausible.init` takes one option, `transformRequest`, which
+  // hands the vendor's own payload back untouched or drops the event while the reader has turned analytics off. It
+  // sets no address: the payload's `u` is the vendor's default, as before.
+  assert.match(
+    plausible,
+    /plausible\.init\(\{transformRequest:function\(p\)\{return window\.__civicaitoolsAnalyticsOff&&window\.__civicaitoolsAnalyticsOff\(\)\?null:p\}\}\)/,
+    'plausible.init is called with an option other than the off-check transform',
+  );
 });
 
 // The query parameters the pages read, from the tree: `searchParams.get('x')`,

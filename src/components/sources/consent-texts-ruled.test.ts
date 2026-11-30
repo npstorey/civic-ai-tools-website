@@ -156,19 +156,29 @@ const CARD_T5_NO_DB = 'You can set each source to On, Ask first or Off beside th
 const CARD_T7 = '"Allow" turns on the sources shown as On and sends your question. "Not now" sends nothing.';
 // UX-2 P4b (D6 B, ASK1 = A): the card's effect sentence (item 37 without its Allow-all half) and ASK1's line replace
 // T5 and T7 above the buttons; R9 P3's T1 and T2 stay (item 34).
-const CARD_EFFECT_P4B = "Allow: your question is sent to the model service. A data source is used only if it is On, or if it is set to Ask first and you allow it when asked. Don't allow: nothing is sent. You are asked again when you send a question.";
-const CARD_ASK1 = 'You can change or withdraw this in Data source settings.';
+// Moved by S4 W2 fix round 2 (7263794041): the second sentence, drafted, for the owner at W2's gate. The card's old
+// form stays among the words the card must not render in `consent-card-ruled.test.ts`.
+// Moved by S4 W2 final words round (OA-1379, G16 B).
+const CARD_EFFECT_P4B = "Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you choose Enable when asked. Don't allow: nothing is sent. You are asked again when you send a question.";
+// Moved by S4 W2c (npstorey/civic-ai-tools#335): ASK1's line is S107 (C7-S = C) on every site.
+const CARD_ASK1 = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';
 // The owner's card ruling (#729 comment 6727853028: D1 = A, D2 = A with the owner's note): the heading is a
 // question and stands alone above the buttons; the effect is re-worded and moves below them with ASK1's line. T1, T2
 // and the earlier effect sentence leave the card (the privacy page keeps T2 and, as T7, the earlier effect).
-const CARD_HEADING_RULED = 'Allow this site to send your question to a model service?';
-const CARD_EFFECT_RULED = 'Allow sends your question to the model service. It sends the searches the model writes to data sources that are On or that you allow when asked.';
+// Moved by W3 = A (S4 W2c): the heading with S85 (drafted, 7174277380 item 4), and the effect to S85.
+const CARD_HEADING_RULED = 'Allow this site to send your question to an AI provider?';
+const CARD_EFFECT_RULED = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.';
 /** R6's replaced wording that R9 P3's ruling puts back on the card, and only there: "at any time" (T5). */
 const RULED_BACK_ON_THE_CARD = ['at any time'];
 // UX-2 P4b, item 41 (X2b): the privacy page's sentence on where to set each source.
-const T3_TEXT1 = 'You can set each data source to On, Ask first or Off in Data source settings at any time.';
+// Moved by S4 W2 fix round 2 (7263794041): drafted, for the owner at W2's gate.
+const T3_TEXT1 = 'You can enable or disable each data source in Data source settings at any time.';
+// Moved by S4 W2c (npstorey/civic-ai-tools#335; C5 = A, criterion B5): the section's first sentences are S31[1] to
+// S33[1]; its last is kept.
 const T4_EACH = [
-  "Each source's row gives who publishes its connector, where it runs, who holds its logs and what they say they keep, and how current its data is.",
+  'Sources that share a server are listed as a group. A server is the connector this site reaches a source through. A group is the source the server belongs to, and the other sources reached through it. A source that shares no server is listed by itself.',
+  "Each group's line gives how many sources it has, where it runs, who holds its logs and what they say they keep.",
+  "Each source's own line gives what the source is, who publishes its server, and how current its data is. In a group, it is in the list under the group's line.",
   "Where we read the holder's own page, the logs line gives that page and the date we read it.",
 ];
 const T4_KEEP = [
@@ -177,7 +187,8 @@ const T4_KEEP = [
 ];
 // UX-2 P4b, item 46: the line after the card's "Don't allow".
 const T5 = "You chose Don't allow. Nothing was sent. Edit this question or write a new one, and you will be asked again before it is sent.";
-const T6 = 'Ask first: nothing is sent to this source until you turn it On.';
+// Moved by S4 W2a fix round 1 (item 3): T6's drafted form, the ruled pairs applied.
+const T6 = 'Not answered yet: nothing is sent to this source until you enable it.';
 // UX-2 P4b, items 38/49: the privacy page's effect sentence is item 37's words, byte for byte (the card's own
 // effect was re-worded apart from it by the owner's card ruling).
 const T7 = CARD_EFFECT_P4B;
@@ -186,7 +197,8 @@ const T8_NO_DB = 'We keep your answer for this browser session in a cookie.';
 // R9 P2 (#661, D3 = A of the UX pass): the panel's lead before consent counts the states Allow will use, at the
 // reference configuration's three sources, all On by default. It replaces row 2(a)'s "Allow uses these settings."
 // S2-B: four since router 0.8.0, which offers NYC City Record (On by default) wherever Socrata is.
-const T9_PANEL = 'These are the settings Allow will use: four sources On. Set them now, or change them after you allow.';
+// Moved by S4 W2a fix round 1 (item 3): the states renamed by the ruled pairs; the card's Allow keeps its word.
+const T9_PANEL = 'These are the settings Allow will use: four sources enabled. Set them now, or change them after you allow.';
 const T9_TAB = 'This site asks before your next question.';
 const T10 = "A dated log of every change to where a question can go is kept with the site's code.";
 const T11 = (holder: string) => `${holder}: what it keeps is for this site's operator to state`;
@@ -364,6 +376,8 @@ test('criterion 2 (S2; UX-2 P4b D6 B): the card lists no endpoint row, set or un
 // --- The panel: no consent; in force; a re-ask with stored states -----------------------------------
 
 const CONFIGURED = ['socrata', 'data-commons', 'nyc-charter', 'nyc-record'];
+/** Settings lists the sources by group (S4 W2a, C1 = A): NYC City Record under Socrata's group, then the two alone. */
+const GROUPED = ['socrata', 'nyc-record', 'data-commons', 'nyc-charter'];
 
 test('criterion 1, the panel with no consent: T9\'s lead, T12\'s link and T13\'s names', async () => {
   await under({}, async () => {
@@ -485,7 +499,7 @@ test('criterion 1, Data sources in the Settings overlay (UX-2 P4b), with notices
     const tab = await sourcesTab();
     assert.deepEqual([...noticeLines(tab)].sort(), [...expectedNotices(statement)].sort(), 'the tab\'s notice lines are not as ruled');
     assert.ok(tab.text().includes(T12_TAB(held.version, held.date)), `the tab does not read "${T12_TAB(held.version, held.date)}": ${tab.text().slice(0, 600)}`);
-    assertRowNames(tab, 'the Sources tab', CONFIGURED);
+    assertRowNames(tab, 'the Sources tab', GROUPED);
     assertNoneReplaced(readWithLinks(tab), 'the Sources tab (with notices)');
     tab.unmount();
   });
@@ -500,7 +514,7 @@ test('criterion 1, Data sources in the Settings overlay (UX-2 P4b), in force: T1
     const statement = await buildFlowsStatement();
     const tab = await sourcesTab();
     assert.ok(tab.text().includes(T12_TAB(statement.version, statement.date)), `the tab does not read "${T12_TAB(statement.version, statement.date)}": ${tab.text().slice(0, 600)}`);
-    assertRowNames(tab, 'the Sources tab', CONFIGURED);
+    assertRowNames(tab, 'the Sources tab', GROUPED);
     assertNoneReplaced(readWithLinks(tab), 'the Sources tab (in force)');
     tab.unmount();
   });

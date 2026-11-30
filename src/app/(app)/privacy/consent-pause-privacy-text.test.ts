@@ -150,16 +150,17 @@ function text(html: string): string {
 
 // --- The words, byte for byte ------------------------------------------------------------
 
-const LEAD = 'A question can stop to ask about a data source set to Ask first. ' +
+// S4 W2c (npstorey/civic-ai-tools#335): the first sentence is S120, and the memory text S121, in the ruled pairs' words.
+const LEAD = 'A question can stop to ask about a data source not answered yet. ' +
   'When it does, the site keeps a short entry in the same key-value store. ' +
   'The entry holds the source it asked about, and your answer once you give it.';
 const EXPIRY = 'The site sets the entry to expire 10 minutes after it is made.';
 const CODE_TEXT = `${LEAD} Signed in, it also holds a code. The site makes the code from your account and a secret only the operator holds. Not signed in, it holds no code for you. ${EXPIRY}`;
 const NO_CODE_TEXT = `${LEAD} It holds no code for you. ${EXPIRY}`;
-const MEMORY_TEXT = 'A question may need a data source set to Ask first. ' +
+const MEMORY_TEXT = 'A question may need a data source not answered yet. ' +
   'Then the site cannot stop to ask you, because it has no store to keep your answer in. ' +
-  // UX-2 P4b (item 40): "in the panel" becomes "in Data source settings".
-  'The source is not used for that question. You can turn it On in Data source settings for your next question.';
+  // UX-2 P4b (item 40): "in the panel" becomes "in Data source settings"; S121 then "turn it On" becomes "enable it".
+  'The source is not used for that question. You can enable it in Data source settings for your next question.';
 
 // --- The settings ----------------------------------------------------------------------------
 

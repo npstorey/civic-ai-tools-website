@@ -32,6 +32,11 @@
  *     (`pa-` followed by a 21-character id), which names the script file. Not
  *     the site's domain: only the vendor's older script took that.
  *
+ * WHO RENDERS IT (S4 W2d, npstorey/civic-ai-tools#335). Not the root layout's server tree any more: the tag gate
+ * (`src/components/analytics-notice/AnalyticsGate.tsx`) renders `AnalyticsTags` after hydration, once it has read the
+ * reader's answer in this browser. Plausible's tag renders unless the reader turned analytics off; Google Analytics'
+ * only after the reader allowed it (NA-2 B; criterion N6).
+ *
  * WHAT EACH SERVICE RENDERS.
  *   - `google-analytics`: the two scripts the root layout carried before this
  *     module existed, byte for byte, whitespace included.
@@ -55,9 +60,15 @@ import type { AnalyticsConfig } from './analytics-config.ts';
 export { ANALYTICS_SERVICES, resolveAnalytics } from './analytics-config.ts';
 export type { AnalyticsService, AnalyticsEnv, AnalyticsConfig } from './analytics-config.ts';
 
+/**
+ * The vendor's two-line initializer, with one option (S4 W2d, NA-2 B): `transformRequest`, which the vendor's script
+ * calls before every event and drops the event when it returns `null`. It returns `null` while the reader has turned
+ * analytics off in this browser (`__civicaitoolsAnalyticsOff`, set by the notice's memory store), so from that moment
+ * the script sends nothing more; the tag gate then renders no tag on later pages.
+ */
 const PLAUSIBLE_INIT =
   'window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};\n' +
-  'plausible.init()';
+  'plausible.init({transformRequest:function(p){return window.__civicaitoolsAnalyticsOff&&window.__civicaitoolsAnalyticsOff()?null:p}})';
 
 export function AnalyticsTags({ config }: { config: AnalyticsConfig | null }) {
   if (config === null) return null;

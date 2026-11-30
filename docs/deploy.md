@@ -1712,6 +1712,17 @@ run-time value changes nothing. On the compose path they are `build.args`,
 delivered by `docker compose --env-file … up -d --build`; on a hosted
 platform, set them in the build environment and redeploy.
 
+**The public dashboard (optional).** If the service publishes this site's
+counts on a public dashboard, set its address:
+
+| Variable | Meaning | Unset |
+| --- | --- | --- |
+| `ANALYTICS_DASHBOARD_URL` | The dashboard's absolute `https:` address, such as `https://plausible.io/<your-site>`. While analytics is configured (the two variables above), the privacy page's "Who receives what" says, after the analytics statement, that the service's counts for this site are public, and links the address. | No link. The link is also left out while analytics is not configured, and for a value that is not an absolute `https:` address. |
+
+Unlike the three above, it is read at run time: the privacy page is rendered
+per request, so a change applies on the next page load with no rebuild. On
+the compose path it is in the app service's `environment`.
+
 The app shows no consent notice for either service. Whether one is needed
 depends on the service and on where the readers are, and is the operator's
 to decide.

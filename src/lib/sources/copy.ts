@@ -16,7 +16,8 @@
  * export, and its surface renders it only when the instance has it:
  *   - "on your account" and "your dashboard" (a database, `DATABASE_URL`);
  *   - D2's notice sentences (a database);
- *   - the card's analytics line (analytics configured);
+ *   - the card's line on what Allow enables: a list where the site can ask at
+ *     the pause, a count where it cannot (S4 W2c);
  *   - D3's endpoint statement (`SITE_OPERATOR_STATES_NO_TRAINING`).
  * The rest is the same on every instance.
  *
@@ -39,18 +40,28 @@ export const NO_GUIDE_SENTENCE = 'This site does not name a deployment guide.';
 
 // --- The Sources panel ---
 
-/** What Ask first means in R6, in literal words (Q1): the pause is R8's. */
-export const ASK_FIRST_MEANS = 'Ask first: nothing is sent to this source until you turn it On.';
 /**
- * The same, where a question can stop to ask (`SOURCE_ROUTING=in-loop` with the decision store, R8 W2): the owner's
- * card F, as UX-2's item 54 re-words it under D7 C. The panel and the Settings overlay's Data sources rows render it
- * only there, where its "here" names the place it is read (M4).
+ * What not answered yet means, in literal words (Q1), where a question cannot stop to ask. Drafted in S4 W2a fix round
+ * 1 by the ruled pairs (Ask first to "Not answered yet", as S86 has it; On to enabled), for the words check; it was
+ * "Ask first: nothing is sent to this source until you turn it On.".
  */
-export const ASK_FIRST_MEANS_WITH_PAUSE = "Ask first: nothing is sent to this source until you turn it On, here or when the site asks you during a question. If you choose Allow then, it stays On for later questions. If you choose Don't allow, it is turned Off.";
+export const ASK_FIRST_MEANS = 'Not answered yet: nothing is sent to this source until you enable it.';
+/**
+ * Under a source not answered yet, whose control shows neither button pressed, where a question can stop to ask
+ * (`SOURCE_ROUTING=in-loop` with the decision store): S86 as ruled (S4, npstorey/civic-ai-tools#335; C1 = A,
+ * C9-L = A; DR-8 A), in place of card F's item 54 words. Settings and the picker render it only there, through
+ * `SourceRow`.
+ */
+export const ASK_FIRST_MEANS_WITH_PAUSE = 'Not answered yet: the site asks before it uses this source.';
 
-/** The panel's heading, and its lead sentence. */
+/**
+ * The panel's heading, and its lead sentence ("About these settings", first). The lead is drafted in S4 W2a fix round
+ * 1 by the ruled pairs (On to enabled, Off to disabled; "not answered yet" is a condition, not a setting, DR-8 A), for
+ * the words check; it was "Set each data source to On, Ask first or Off. …". The owner's gate (OA-1379, G01 B) gave it
+ * the button verbs, Enable and Disable.
+ */
 export const PANEL_HEADING = 'Data sources';
-export const PANEL_LEAD = 'Set each data source to On, Ask first or Off. Your choice applies from your next question.';
+export const PANEL_LEAD = 'Enable or disable each data source. Your choice applies from your next question.';
 
 /**
  * The panel's lead before a consent is given (R9 P2, #661): the states Allow
@@ -73,7 +84,9 @@ const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'
 
 /** The lead before a consent, for these counts; empty when there is no source to count. */
 export function panelLeadBeforeConsent(counts: { on: number; askFirst: number; off: number }): string {
-  const groups = ([[counts.on, 'On'], [counts.askFirst, 'Ask first'], [counts.off, 'Off']] as const).filter(([n]) => n > 0);
+  // S4 W2a fix round 1: the states by the ruled pairs (`STATE_WORDS`), drafted for the words check; Allow, the card's
+  // button, keeps its word.
+  const groups = ([[counts.on, STATE_WORDS.on], [counts.askFirst, STATE_WORDS['ask-first']], [counts.off, STATE_WORDS.off]] as const).filter(([n]) => n > 0);
   if (groups.length === 0) return '';
   const named = groups.map(([n, state], i) => {
     const count = n < COUNT_WORDS.length ? COUNT_WORDS[n] : String(n);
@@ -95,6 +108,19 @@ export const PANEL_PRIVACY_LINK = 'Where a question can go, in full';
  * question." The row's "Set <State> since <date>." follows on the same line.
  */
 export const PANEL_STATE_CHANGED = { middle: ' is now ', end: '. This applies from your next question.' } as const;
+
+/**
+ * A stored state in words (S4 W2a fix round 1, the ruled pairs: On to enabled, Off to disabled, Ask first to "not
+ * answered yet", as S86 has it), drafted for the words check: the row's confirmation ("{name} is now enabled. …"),
+ * the lead before a consent, and the since line.
+ */
+export const STATE_WORDS = { on: 'enabled', 'ask-first': 'not answered yet', off: 'disabled' } as const;
+
+/** The panel's since line, drafted in S4 W2a fix round 1 ("Enabled since <date>."); it was "Set On since <date>.". */
+export function sinceLine(state: keyof typeof STATE_WORDS, since: string): string {
+  const word = STATE_WORDS[state];
+  return `${word.charAt(0).toUpperCase()}${word.slice(1)} since ${since}.`;
+}
 
 /**
  * Under a source's control, as a status line, when its change was refused because the signed-out reader's cookie is
@@ -140,7 +166,8 @@ export const SETTINGS_TEXT = {
   heading: 'Settings',
   ledeWithAccount: 'Your data sources and your consent, kept on your account. A change applies from your next question.',
   ledeCookie: 'Your data sources and your consent, kept in a cookie for this browser session. A change applies from your next question.',
-  tabs: { dataSources: 'Data sources', about: 'About these settings' },
+  /** S4 W2d: `analytics` is S75, the third tab, between the two (NC = C; the seat's P1, hub #335 comment 7255884183). */
+  tabs: { dataSources: 'Data sources', analytics: 'Analytics', about: 'About these settings' },
   search: 'Search data sources',
   noMatch: 'No data source matches.',
   /** FIX-1 D9 = A, N2 (website #786 item 4): in the list's place when `/api/flows` could not be read. Opening Settings reads it again. */
@@ -156,8 +183,198 @@ export function sourcesShownLine(shown: number, total: number): string {
   return `${shown} of ${total} sources shown`;
 }
 
+// --- Settings' groups and each source's control (S4 W2a, npstorey/civic-ai-tools#335) ---
+//
+// The words are the taken forms of the owner's rulings of 2026-11-24 (C1 = A, C2 = B, C3-ALL = A, C6 = B, C9-L = A),
+// byte for byte; where a form carries a count, the count is the site's (`countInWords`, as the lead counts).
+
+/** A count as the site writes it: in words up to twelve, in digits above. */
+export function countInWords(n: number): string {
+  return n < COUNT_WORDS.length ? COUNT_WORDS[n] : String(n);
+}
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * A source's control (S109, S118; P-1 = A, C9-L = A): two equal buttons, Enable and Disable, the one set drawn
+ * pressed, each keeping its word; `name` is the control's accessible name.
+ */
+export const SOURCE_CONTROL_TEXT = {
+  enable: 'Enable',
+  disable: 'Disable',
+  name: (source: string) => `${source}: Enable or Disable`,
+} as const;
+
+/** S10 (C2 = B): under the control of a source set on its own, in a group of two or more. */
+export const SET_ON_ITS_OWN_LINE = 'Set on its own: the group\'s control leaves it as it is.';
+
+/** S11 (C2 = B): "About these settings", after the tab's first sentence. */
+export const ABOUT_SET_ON_ITS_OWN = 'A source set on its own follows its group again once you set the group to that source\'s setting.';
+
+/** S96 (C3-ALL = A): Settings' button above the groups. */
+export const ENABLE_ALL_SOURCES = 'Enable all data sources';
+
+/** S97 (C3-ALL = A): the status line after "Enable all data sources", for the configured count. */
+export function enableAllDoneLine(total: number): string {
+  return `All ${countInWords(total)} data sources are now enabled, including any you disabled. A source added later is not enabled until you enable it. This applies from your next question.`;
+}
+
+/** The states a group's line counts. */
+export interface GroupCounts {
+  on: number;
+  askFirst: number;
+  off: number;
+}
+
+/**
+ * A group's words (C1 = A; C2 = B), for a group of two or more sources reached through one server, named by
+ * `groupName` (S42, `source-name.ts`):
+ *   - `count` (S1), after the group's name;
+ *   - `sets` (S2), under the group's control; a group of two reads "both", and its first sentence names the
+ *     exception only when one of the two is set on its own, and says it sets neither when both are;
+ *   - `controlName` (S3), the control's accessible name;
+ *   - `statesLine` (S4), under the control when it shows neither button pressed: the lead's order with no clause
+ *     while the group's rows show, and on a closed group (above twelve) the sources not answered yet last, with
+ *     S86's condition where the site can ask;
+ *   - `disclosure` (S5), the summary that opens the rows of a group of more than twelve;
+ *   - `changed` (S6, S7, S8), the status line after a change that was saved.
+ */
+export const GROUP_TEXT = {
+  count: (n: number) => `${countInWords(n)} sources`,
+  sets: (n: number, own: number) => {
+    // A group of two with both set on their own: the control sets neither, and says so (the owner's gate, OA-1379,
+    // G04 B). The one-set form and the larger groups' form are S2's.
+    const first = n === 2
+      ? (own === 1 ? 'Sets both, except one set on its own.' : own === 2 ? 'Both are set on their own, so this sets neither.' : 'Sets both.')
+      : `Sets all ${countInWords(n)}, except any set on its own.`;
+    return `${first} A source set on its own keeps its own setting.`;
+  },
+  controlName: (group: string, n: number) => `${group}: Enable or Disable, ${n === 2 ? 'for both' : `for all ${countInWords(n)}`}, except any set on its own`,
+  statesLine: (counts: GroupCounts, rowsShown: boolean, canAsk: boolean): string => {
+    const order: Array<[number, string]> = rowsShown
+      ? [[counts.on, 'enabled'], [counts.askFirst, 'not answered yet'], [counts.off, 'disabled']]
+      : [[counts.on, 'enabled'], [counts.off, 'disabled'], [counts.askFirst, 'not answered yet']];
+    const named = order
+      .filter(([n]) => n > 0)
+      .map(([n, state], i) => (i === 0 ? `${capital(countInWords(n))} ${n === 1 ? 'source' : 'sources'} ${state}` : `${countInWords(n)} ${state}`));
+    if (named.length === 0) return '';
+    const clause = !rowsShown && canAsk && counts.askFirst > 0 ? `: the site asks before it uses ${counts.askFirst === 1 ? 'it' : 'them'}` : '';
+    return `${named.join(', ')}${clause}.`;
+  },
+  disclosure: (n: number) => `The ${countInWords(n)} sources in this group`,
+  /**
+   * After a group's change was saved: `changed` sources now hold `state`; `left` set on their own to another setting
+   * were left as they are. `reached` is the group's phrase after "sources", "reached through Socrata".
+   */
+  changed: (changed: number, left: number, reached: string, state: 'enabled' | 'disabled') => {
+    if (changed === 0) return 'Nothing changed. Each source in this group is set on its own. Change each one on its own row.';
+    const now = `${capital(countInWords(changed))} ${changed === 1 ? 'source' : 'sources'} ${reached} ${changed === 1 ? 'is' : 'are'} now ${state}.`;
+    const kept = left === 0 ? '' : ` ${capital(countInWords(left))} set on ${left === 1 ? 'its' : 'their'} own ${left === 1 ? 'was' : 'were'} left as ${left === 1 ? 'it is' : 'they are'}.`;
+    return `${now}${kept} This applies from your next question.`;
+  },
+} as const;
+
 /** The overlay's address: served on both hosts (S1); every pointer opens it with a client-side link. */
 export const SETTINGS_HREF = '/settings';
+
+/**
+ * The overlay opened on its Analytics tab (S4 W2d; NE-2 A's link target, as drawn): where S51, S81, S58 and S78's
+ * "Data source settings" lead. A direct load renders on the tab; a client-side link is intercepted over the page.
+ */
+export const SETTINGS_ANALYTICS_HREF = '/settings?tab=analytics';
+
+// --- The analytics notice and the Analytics tab (S4 W2d, npstorey/civic-ai-tools#335) ---
+//
+// The taken words (`w2-words.md`, S66 and S75; `w2-words2.md`, "The analytics notice", "Settings, the Analytics tab").
+// `holder` is the holder the statement in force names for its analytics recipient ("Plausible", "Google"); `service`
+// is the service's name as the privacy page gives it ("Plausible", "Google Analytics"). Neither is a fixed string here
+// (criterion N3): each row printed with "{holder}" takes the holder, each printed with the service's own name takes
+// `service`. The owner's gate (OA-1379, G18 B) moved S50, S56, S68 and S140 to the service, so one recipient has one
+// name on the notice and on the tab; on a Plausible site the two names are one.
+
+/**
+ * The possessive of a name (the owner's gate, OA-1379, G19 A): an apostrophe alone after a name ending in "s"
+ * ("Google Analytics'"), otherwise "'s" ("Plausible's"). G13's dashboard sentence and G20's sentence both take it.
+ */
+export function possessive(name: string): string {
+  return name.endsWith('s') ? `${name}'` : `${name}'s`;
+}
+
+/** The notice (NE-2 A; NA-2 B: the telling form for a service that sets no cookie, the asking form for one that does). */
+export const ANALYTICS_NOTICE_TEXT = {
+  /** S145: its heading and accessible name. */
+  heading: 'Site analytics',
+  /** S49 (telling). */
+  tells: (holder: string) => `Your browser sends the address of each page you visit on this site to ${holder}, an analytics service.`,
+  /** S50 (asking); the service (G18 B). */
+  asks: (service: string) => `May your browser send the address of each page you visit on this site to ${service}, an analytics service that counts visits?`,
+  /** S81 (asking, before the buttons); `link` is the link. */
+  change: 'You can change your answer about analytics in Data source settings.',
+  /** S54, S55 (asking). */
+  allow: 'Allow analytics',
+  dontAllow: "Don't allow analytics",
+  /** S53 (both). */
+  hide: 'Hide this message',
+  /** S132[2] (asking, beside S53, before an answer only). */
+  hideMeans: (service: string) => `If you hide this message, nothing is sent to ${service}.`,
+  /** S59 (telling). */
+  turnOff: 'Turn analytics off',
+  /** S51 (telling): the link into Settings; also the link text inside S81, S58 and S78. */
+  link: 'Data source settings',
+  /** S52, in the owner's words. */
+  privacy: 'Full privacy page',
+  /** S60 (telling, after S59); "at this address" (G23 B): each of a site's two addresses keeps its own answer. */
+  offDone: (holder: string) => `Analytics is off at this address in this browser. Nothing is sent to ${holder} from the next page you open.`,
+  /** S56 (asking, after S54); the service (G18 B). */
+  allowDone: (service: string) => `You chose Allow analytics. Your browser will send the address of each page you visit on this site to ${service}.`,
+  /** S150[2] (asking, after S55). */
+  dontAllowDone: (service: string) => `You chose Don't allow analytics. Nothing is sent to ${service}.`,
+  /** S58 (both, after an answer). */
+  changeDone: 'You can change this in Data source settings.',
+} as const;
+
+/** What each service says of itself (S133; NC-W B): keyed by service, so a service with no sentence fails the type check. */
+export const ANALYTICS_SERVICE_SAYS: Readonly<Record<'plausible' | 'google-analytics', string>> = {
+  plausible: 'Plausible says it sets no cookies and stores no raw network address.',
+  'google-analytics': 'Google says it receives the page address and your network address. It also says it sets a cookie in your browser to tell visitors apart.',
+};
+
+/** The Analytics tab (NC-W B; NC-S = B, the control in the source buttons' style). */
+export const ANALYTICS_TAB_TEXT = {
+  /** S66: the block's heading. */
+  heading: 'Site analytics',
+  /** S68 (asking): the block's first sentence, naming the service (G18 B); the telling block takes S49 (`ANALYTICS_NOTICE_TEXT.tells`). */
+  asks: (service: string) => `If you allow analytics, your browser sends the address of each page you visit on this site to ${service}, an analytics service.`,
+  /** S140: form 2 (telling) and the "if you allow analytics" branch (asking), naming the service (G18 B). */
+  title: (form: 'tells' | 'asks', service: string) =>
+    `A published record's address includes its title, so ${form === 'tells' ? 'while analytics is on' : 'if you allow analytics'}, the title of any record you open reaches ${service} too.`,
+  /** S143[2] and S153 (telling). */
+  on: 'On',
+  off: 'Off',
+  tellsName: 'Site analytics: On or Off',
+  /** S143[1] and S69 (asking). */
+  allow: 'Allow',
+  dontAllow: "Don't allow",
+  asksName: "Site analytics: Allow or Don't allow",
+  /** S73, S74 (telling): the status lines after a change. */
+  offDone: (holder: string) => `Analytics is now off. Nothing is sent to ${holder} from the next page you open.`,
+  onDone: 'Analytics is now on.',
+  /** S152[2] (asking): while unanswered, or after the notice was hidden unanswered. */
+  unanswered: (service: string) => `You have not answered, so nothing is sent to ${service}.`,
+  /** S70, S151[3] (had allowed), S151[4] (never had) (asking). */
+  allowDone: 'Analytics is now allowed.',
+  dontAllowDoneAfterAllow: (service: string) => `Analytics is now not allowed. Nothing is sent to ${service} from the next page you open.`,
+  dontAllowDone: (service: string) => `Analytics is now not allowed. Nothing is sent to ${service}.`,
+  /**
+   * G20 A (the owner's gate, OA-1379), after S151[3], on a site whose service sets cookies (Google Analytics): its
+   * cookies were expired by that "Don't allow" (R6). The possessive is G19 A's.
+   */
+  cookiesRemoved: (service: string) => `${possessive(service)} cookies in this browser for this site were removed.`,
+  /** S67 (telling) and S144 (asking): the block's last sentence; `privacyLink` is the link inside each. S67 names the service (G22 B). */
+  tellsPrivacy: (service: string) => `The privacy page gives what ${service} says it keeps, and how to object.`,
+  asksPrivacy: (service: string) => `The privacy page names ${service} and reports what it says.`,
+  privacyLink: 'privacy page',
+} as const;
 
 // --- What a holder keeps, when only this site's operator can say (T11) ---
 
@@ -168,36 +385,65 @@ export const KEPT_FOR_OPERATOR = "what it keeps is for this site's operator to s
 
 /**
  * The card as the owner ruled it (UX-2 P4b; #729 comment 6727853028: D1 = A,
- * D2 = A with the owner's note, D3 = A, D4 = A). In render order: the heading,
- * a question (`heading`, the card's accessible name); while the statement
- * loads, the loading line; the two buttons, "Allow" and `decline` (item 8);
- * `effect`; `changeLine`, whose "Data source settings" is the link to the
- * Settings overlay (`settingsLink`); the privacy page's link
- * (`fullStatement`); then, unchanged, the analytics line and the cookie
- * sentence (`CARD_ANALYTICS`, `CARD_COOKIE_*`). The privacy page carries the
- * full statement, so the card states no more than this; after "Don't allow"
- * the form says what happened (`DONT_ALLOW_LINE`). `sentences` lists every
- * sentence the card renders on every instance besides the heading, in order,
- * for the tests.
+ * D2 = A with the owner's note, D3 = A, D4 = A), as S4 W2c moves it
+ * (npstorey/civic-ai-tools#335). In render order: the heading, a question
+ * (`heading`, the card's accessible name); while the statement loads, the
+ * loading line; the two buttons, "Allow" and `decline` (item 8); `effect`;
+ * then the line on what Allow enables (`FIRST_ALLOW_TEXT`: S138 and S139 on a
+ * site that can ask, S44 on one that cannot; C7 C, G0-3 = A); `changeLine`,
+ * whose "Data source settings" is the link to the Settings overlay
+ * (`settingsLink`); the privacy page's link (`fullStatement`); then,
+ * unchanged, the cookie sentence (`CARD_COOKIE_*`). NB-2 C removed the
+ * analytics line (S65): the load notice, Settings and the privacy page carry
+ * it. The privacy page carries the full statement, so the card states no more
+ * than this; after "Don't allow" the form says what happened
+ * (`DONT_ALLOW_LINE`). `sentences` lists every sentence the card renders on
+ * every instance besides the heading, in order, for the tests.
  */
-const CARD_HEADING = 'Allow this site to send your question to a model service?';
+/**
+ * D1 = A's heading, moved by W3 = A with S85 (7174277380 item 4): drafted by S4 W2c for the words check, the pair "the
+ * model service" to "the AI provider" applied with the heading's own article. It was "Allow this site to send your
+ * question to a model service?".
+ */
+const CARD_HEADING = 'Allow this site to send your question to an AI provider?';
 const CARD_FULL_STATEMENT = 'The privacy page has the full statement.';
 
-/** D2 = A, with the owner's note: what Allow does, below the buttons. */
-const CARD_EFFECT = 'Allow sends your question to the model service. It sends the searches the model writes to data sources that are On or that you allow when asked.';
+/** S85 (C7-S = C; moved by W3 = A): what Allow does, below the buttons. */
+const CARD_EFFECT = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.';
 
-/** ASK1 = A, D3 = A: the one line that names where to change or withdraw; its "Data source settings" is the link. */
-const CARD_CHANGE_LINE = 'You can change or withdraw this in Data source settings.';
+/** S107 (C7-S = C): the one line that names where to choose or withdraw, on every site; its "Data source settings" is the link. */
+const CARD_CHANGE_LINE = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';
 
 /**
  * Fact 10's effect as the privacy page's "How consent works" states it: item
  * 37's words, byte for byte (items 38/49). Its own literal since the card's
  * words were ruled apart from it (UX-2 P4b): the privacy page does not move.
+ * Moved by S4 W2 fix round 2 (7263794041): the second sentence, drafted, for the owner at W2's gate; it named a
+ * setting Settings no longer offers. The owner's gate (OA-1379, G16 B) gave it the pause's button, "Enable", which
+ * also covers a choice that could not be saved. The privacy page is its only reader.
  */
-const ALLOW_EFFECT = "Allow: your question is sent to the model service. A data source is used only if it is On, or if it is set to Ask first and you allow it when asked. Don't allow: nothing is sent. You are asked again when you send a question.";
+const ALLOW_EFFECT = "Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you choose Enable when asked. Don't allow: nothing is sent. You are asked again when you send a question.";
 
-/** Item 9: the pause's third button (never on the card, S3). */
-export const ALLOW_ALL_SOURCES = 'Allow all data sources';
+/**
+ * The privacy page's sentence on what the first Allow enables (the owner's gate, OA-1379, G14 C), in "How consent
+ * works" right after `ALLOW_EFFECT` (`after`), only on a site that can ask, with the names of the sources in
+ * `FIRST_ALLOW_ENABLES` this site configures. No such source: no sentence. It is the page's own text, outside the
+ * versioned flows statement.
+ */
+export const PRIVACY_FIRST_ALLOW = {
+  after: ALLOW_EFFECT,
+  sentence: (names: readonly string[]): string => {
+    if (names.length === 0) return '';
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    return `On this site, your first Allow also enables ${countInWords(names.length)} data ${names.length === 1 ? 'source' : 'sources'}, ${list}.`;
+  },
+} as const;
+
+/**
+ * Item 9: the pause's third button at twelve or fewer configured sources (never on the card, S3). S4 W2b: S96 (C3 = A,
+ * C3-ALL = A; DR-7 B), the words of Settings' button, which sets the same thing.
+ */
+export const ALLOW_ALL_SOURCES = ENABLE_ALL_SOURCES;
 
 export const CONSENT_CARD = {
   /** D1 = A: the heading, a question, and the card's accessible name. */
@@ -223,8 +469,34 @@ export const CONSENT_CARD = {
 export const WITHDRAW_WITH_ACCOUNTS = 'To withdraw consent, open Data source settings.';
 export const WITHDRAW_WITHOUT_ACCOUNTS = WITHDRAW_WITH_ACCOUNTS;
 
-/** Below the buttons (D4 = A), only when analytics is configured. */
-export const CARD_ANALYTICS = 'An analytics service counts page visits. The privacy page names it and says how to object.';
+/**
+ * The card's line on what Allow enables, after its effect sentence (S4 W2c, npstorey/civic-ai-tools#335; the second
+ * sitting's C7 C and G0-3 = A). The states it counts are the ones Allow writes (`panelStates`): the site's defaults,
+ * the reader's changes in Settings before a consent, or the stored states on a consent asked again.
+ *   - `lead` (S138), on a site that can ask: before the names of the sources Allow will enable, one to a line. S138[2]
+ *     is the ruled form for two; the form for one source is drafted by S4 W2c for the words check and the owner's gate.
+ *     None: no line.
+ *   - `portals` (S139), after the list: the directory's counts of the portal lists for Socrata and CKAN, each only
+ *     when Allow enables its source. S139[2] is the ruled form for both; the form for Socrata alone is S139[1]'s
+ *     words, and the form for CKAN alone is drafted, each for the words check and the owner's gate. Neither: no line.
+ *   - `count` (S44), on a site that cannot ask: `k` of the `n` configured sources. S44[1] and S44[2] are its taken
+ *     forms; the forms for every source and for none are its note's (7227200022 item 2).
+ */
+export const FIRST_ALLOW_TEXT = {
+  lead: (k: number): string => (k === 1 ? 'Allow also enables this data source:' : `Allow also enables these ${countInWords(k)} data sources:`),
+  portals: (socrata: number | null, ckan: number | null): string => {
+    const format = (n: number) => n.toLocaleString('en-US');
+    if (socrata !== null && ckan !== null) return `This site's directory lists ${format(socrata)} Socrata portals and ${format(ckan)} CKAN portals.`;
+    if (socrata !== null) return `This site's directory lists ${format(socrata)} Socrata portals.`;
+    if (ckan !== null) return `This site's directory lists ${format(ckan)} CKAN portals.`;
+    return '';
+  },
+  count: (k: number, n: number): string => {
+    if (k === n) return `Allow enables all ${countInWords(n)} of this site's data sources.`;
+    if (k === 0) return `Allow enables none of this site's ${countInWords(n)} data sources.`;
+    return `Allow enables ${countInWords(k)} of this site's ${countInWords(n)} data sources.`;
+  },
+} as const;
 
 /** Below the buttons (D4 = A): where the choice is kept, with a database, and without one. */
 export const CARD_COOKIE_WITH_ACCOUNTS = 'We keep your answer for this browser session in a cookie, or on your account if signed in.';
@@ -275,6 +547,33 @@ export const PRIVACY_ENDPOINT_SENTENCES: readonly string[] = [ENDPOINT_NO_TRAINI
 /** The cookie, by name (Q8): what it holds. */
 export const COOKIE_HOLDS = 'It holds your choices and the versions of this statement they refer to, never who you are.';
 
+/** The definitions of "not stated" (S39) and "not read" (S40), in "What recipients keep" and under the source table. */
+export const NOT_STATED_DEFINED = 'If a provider says nothing, we write "not stated."';
+// CKAN-2-WEB P2 (OA-1043, M4 = A): the definition of the word the CKAN source's portal line uses.
+export const NOT_READ_DEFINED = 'If we have not read a recipient\'s page, we write "not read."';
+
+/**
+ * "Each data source" as a table (S4 W2c, npstorey/civic-ai-tools#335; C5 = A, criterion B5), the taken forms byte for
+ * byte. One row per group of two or more sources reached through one server, named as every surface names it
+ * (`groupName`, C6 = B), and one per source alone, by its own name:
+ *   - `heads` (S34), the four column heads; at 390 each row stacks, with these as its cells' labels;
+ *   - `groupLines` (S36[1], S36[2]) and `aloneLine` (S36[3]), each row's closed disclosure, which opens its sources'
+ *     own lines;
+ *   - `sameAsGroup` (S37), in a grouped source's own line in place of its holders, when they are its group's (a
+ *     source alone prints its holders, as before);
+ *   - `otherHolder` (S38), after a group's holders, when a source in the group names a holder the group's line does
+ *     not; that source's own line names it;
+ *   - `key` (S39, S40), under the table.
+ */
+export const PRIVACY_SOURCE_TABLE = {
+  heads: ['Group or source', 'How many sources', 'Where it runs', 'Who holds its logs, and what each says it keeps'],
+  groupLines: (n: number) => `Each of the ${countInWords(n)} sources`,
+  aloneLine: "This source's own line",
+  sameAsGroup: 'Who holds its logs: the same as its group.',
+  otherHolder: "Some sources in this group have another log holder. Each one's own line names it.",
+  key: [NOT_STATED_DEFINED, NOT_READ_DEFINED],
+} as const;
+
 export const PRIVACY_CONSENT_SECTIONS: readonly PrivacyConsentSection[] = [
   {
     heading: 'How consent works',
@@ -282,8 +581,8 @@ export const PRIVACY_CONSENT_SECTIONS: readonly PrivacyConsentSection[] = [
       'Before your first question, we ask once whether this site may send questions onward.',
       'Your question is not sent beyond this site before you answer.',
       ALLOW_EFFECT,
-      // Item 41 (X2b).
-      'You can set each data source to On, Ask first or Off in Data source settings at any time.',
+      // Item 41 (X2b). Moved by S4 W2 fix round 2 (7263794041): drafted, for the owner at W2's gate.
+      'You can enable or disable each data source in Data source settings at any time.',
       'After you withdraw consent, we send no questions until you agree again. Withdrawing cannot take back a question already sent.',
     ],
   },
@@ -299,9 +598,8 @@ export const PRIVACY_CONSENT_SECTIONS: readonly PrivacyConsentSection[] = [
     sentences: [
       'For each recipient, we state what it says it keeps, and for how long when it gives a time.',
       'Where it says so on a page, we give that page and the date we read it.',
-      'If a provider says nothing, we write "not stated."',
-      // CKAN-2-WEB P2 (OA-1043, M4 = A): the definition of the word the CKAN source's portal line uses.
-      'If we have not read a recipient\'s page, we write "not read."',
+      NOT_STATED_DEFINED,
+      NOT_READ_DEFINED,
       "Nobody, including this site, can check a hosted service's logging from outside.",
       'That is why there is another option.',
       LOCAL_ONLY_OFFER,
@@ -309,8 +607,12 @@ export const PRIVACY_CONSENT_SECTIONS: readonly PrivacyConsentSection[] = [
   },
   {
     heading: 'Each data source',
+    // S4 W2c (C5 = A): S31[1] to S33[1], the table's lead, in place of the first sentence; the last is kept. The table
+    // itself is `PRIVACY_SOURCE_TABLE`.
     sentences: [
-      "Each source's row gives who publishes its connector, where it runs, who holds its logs and what they say they keep, and how current its data is.",
+      'Sources that share a server are listed as a group. A server is the connector this site reaches a source through. A group is the source the server belongs to, and the other sources reached through it. A source that shares no server is listed by itself.',
+      "Each group's line gives how many sources it has, where it runs, who holds its logs and what they say they keep.",
+      "Each source's own line gives what the source is, who publishes its server, and how current its data is. In a group, it is in the list under the group's line.",
       "Where we read the holder's own page, the logs line gives that page and the date we read it.",
     ],
   },
@@ -456,13 +758,22 @@ export const NYC_RECORD_EXAMPLES_SENTENCE = {
  * reason `not-selected` on a run whose sources the reader picked: an allowed source the reader did not pick.
  */
 export const WHERE_IT_WENT_REASONS = {
-  allowedNotUsed: 'Ask first: allowed when asked, but not used for this question.',
-  declined: 'Ask first: not allowed for this question.',
-  noAnswer: 'Ask first: no answer arrived in time, so it was not used.',
+  // S4 W2b: C3-O = B's forms, S125[7], S125[8], S125[3], S125[4], S125[5] and S125[6] (OA-1158), on a run and on a
+  // record, whenever it was made: the page reads these at render time, so the signed bytes do not move (B7).
+  allowedNotUsed: 'Accepted when asked, but not used for this question.',
+  /**
+   * Drafted in S4 W2b fix round 1 (the seat's ruling 7239440759), for the words check: a source not enabled at the
+   * start that loaded with no question put about it, on an answer about another source (a class answer, or "Enable
+   * all data sources"); the record says so in `tool.load_asked: false`. "For this question" leads (the owner's gate,
+   * OA-1379, G09 B): true whether or not that answer could be saved for later questions.
+   */
+  allowedByAnother: 'Enabled for this question by an answer about another source, but not used.',
+  declined: 'Declined when asked, so not used for this question.',
+  noAnswer: 'Not enabled: it could not be asked about, or no answer arrived in time.',
   unavailable: 'Unavailable. This site could not load it for this question.',
-  onNotUsed: 'On, not used for this question.',
-  off: 'Off.',
-  notAsked: 'Ask first: not asked for this question.',
+  onNotUsed: 'Enabled, not used for this question.',
+  off: 'Disabled.',
+  notAsked: 'Not enabled: not asked for this question.',
   notSetUp: 'Not set up on the site that ran this question.',
   notPicked: 'Not picked for this question.',
 } as const;
@@ -628,8 +939,8 @@ export const ECHO_LIMIT = 40;
  * them claims a question put to the reader: `declined` is also the outcome when
  * no pause could be held, and `no-answer` when the reader could not be asked
  * (`decision.ts`, `notHeld`); a record states whether a question was put only
- * in `tool.load_asked`. `WHERE_IT_WENT_REASONS` above is owner-approved and
- * unchanged.
+ * in `tool.load_asked`. `WHERE_IT_WENT_REASONS` above is owner-approved; S4 W2b
+ * gave it C3-O = B's forms, and these three are not among the rows it ruled.
  */
 export const CHOOSER_REASONS = {
   declined: 'Not allowed, so it was not used for this question.',

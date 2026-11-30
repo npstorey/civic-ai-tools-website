@@ -153,6 +153,8 @@ services:
       # readable in image history.
       args:
         # Inlined into bundles at build; a run-time value cannot change them.
+        # (The analytics dashboard's address, ANALYTICS_DASHBOARD_URL, is a
+        # run-time value: it is in `environment` below.)
         NEXT_PUBLIC_ANALYTICS_SERVICE:
         NEXT_PUBLIC_ANALYTICS_ID:
         NEXT_PUBLIC_GA_MEASUREMENT_ID:
@@ -437,6 +439,10 @@ services:
       # operator's own statement about the model endpoint (each a fork's own).
       SITE_DEPLOYMENT_GUIDE_URL:
       SITE_OPERATOR_STATES_NO_TRAINING:
+      # The analytics service's public dashboard for this site, linked from the
+      # privacy page while analytics (the build args above) is configured. Read
+      # at run time: the privacy page is rendered per request.
+      ANALYTICS_DASHBOARD_URL:
       # The hosting platform's environment name: a hosted source's sandbox name,
       # and the usage table's environment column. VERCEL_TARGET_ENV, a custom
       # environment's own name, is read first. Both unset off the platform.

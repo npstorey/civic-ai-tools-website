@@ -543,8 +543,22 @@ test('A8 (red): the pause\'s off-class turns Off the class\'s members not set on
   const now = held(reader, ids);
   assert.equal(now['nyc-record'].state, 'off');
   assert.equal(now.socrata.state, 'on', 'off-class turned Off a source set On on its own');
-  assert.equal(decision.runDecisionOf('off-class'), 'off');
-  assert.equal(decision.runDecisionOf('allow-class'), 'allow');
+  // Moved by S4 W2b (criterion B3): a class answer reaches the run as itself, which declines or loads the asking source
+  // as `off` and `allow` do and answers a later member's load the same way (`consent-pause-class.test.ts`).
+  assert.equal(decision.runDecisionOf('off-class'), 'off-class');
+  assert.equal(decision.runDecisionOf('allow-class'), 'allow-class');
+});
+
+test('S4 W2b (B3): the gate names the sources set on their own, in both stores, so a class answer in the run leaves them as they are', async () => {
+  for (const store of ['cookie', 'row'] as const) {
+    const { hash, ids } = await current();
+    const reader = await consented(store, Object.fromEntries(ids.map((id) => [id, 'ask-first'])));
+    const flagged = await put(reader, { change: { scope: 'source', sourceId: 'nyc-record', state: 'on' }, flowsVersion: hash });
+    assert.equal(flagged.status, 200, store);
+    const g = await gate(reader);
+    assert.equal(g.ok, true, store);
+    assert.deepEqual(g.own, ['nyc-record'], `${store}: the gate's own`);
+  }
 });
 
 // =====================================================================================================================
@@ -563,11 +577,18 @@ function rng(seed: number): () => number {
 async function explainedOnly(store: Store, steps: number, seed: number, withClasses: boolean): Promise<void> {
   const { hash, ids } = await current();
   const reader: Reader = { store };
-  const defaults = ((await (await get(reader)).json()) as Json).defaults as Record<string, string>;
-  assert.ok(Object.values(defaults).every((s) => s === 'ask-first'), 'premise: on a site that can ask every source starts Ask first');
+  // Read as this PR's client reads it, marked `?firstAllow=named` (S4 W2c fix round 1): C7 C's defaults go only to that
+  // read, and an unmarked read is served every source Ask first (`consent-first-allow-marker-driven.test.ts`).
+  const defaults = ((await (await call(reader, 'GET', consentRoute, '/api/sources/consent?firstAllow=named')).json()) as Json).defaults as Record<string, string>;
+  // S4 W2c (C7 C, hub #335 comment 7226362407): on a site that can ask the first Allow also enables Socrata and CKAN,
+  // by source id, and every other source starts Ask first. A9 stays a pin because the card's words say so: S138 names
+  // each source Allow enables (`consent-card-first-allow.test.ts` reads the list off the card and the store after the
+  // click). So the sources the defaults enable are explained by that answer, and nothing else is.
+  const FIRST_ALLOW = ['socrata', 'ckan-server'];
+  assert.deepEqual(defaults, Object.fromEntries(ids.map((id) => [id, FIRST_ALLOW.includes(id) ? 'on' : 'ask-first'])), 'premise: on a site that can ask, the defaults enable the first Allow\'s list alone');
   const response = await put(reader, { states: defaults, flowsVersion: hash });
   assert.equal(response.status, 200);
-  const explained = new Set<string>();
+  const explained = new Set<string>(ids.filter((id) => defaults[id] === 'on'));
   const manifest = typeof flows.flowsManifest === 'function' ? flows.flowsManifest() : [];
   const membersOf = (id: string) => {
     const base = manifest.find((e: Json) => e.sourceId === id)?.base ?? id;

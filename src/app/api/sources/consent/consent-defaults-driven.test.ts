@@ -112,11 +112,15 @@ const { CIVIC_MANIFEST } = (await import('@typedstandards/civic-typed-router')) 
 
 const STORE = { KV_REST_API_URL: 'https://kv.fixture.example', KV_REST_API_TOKEN: 'fixture-kv-token' };
 
-/** The GET's `defaults` under `env`, the environment put back after. */
-async function defaultsUnder(env: Record<string, string>): Promise<Record<string, string>> {
+/**
+ * The GET's `defaults` under `env`, the environment put back after. `marked` reads as this PR's client does,
+ * `?firstAllow=named` (S4 W2c fix round 1): C7 C's defaults go only to that read; the unmarked read is
+ * `consent-first-allow-marker-driven.test.ts`'s.
+ */
+async function defaultsUnder(env: Record<string, string>, marked = false): Promise<Record<string, string>> {
   Object.assign(process.env, env);
   try {
-    const response = await route.GET(new Request('https://site.fixture.example/api/sources/consent'));
+    const response = await route.GET(new Request(`https://site.fixture.example/api/sources/consent${marked ? '?firstAllow=named' : ''}`));
     assert.equal(response.status, 200);
     return ((await response.json()) as { defaults: Record<string, string> }).defaults;
   } finally {
@@ -135,10 +139,21 @@ test('premise: six sources are configured, five On in the manifest and one Ask f
   assert.equal(Object.values(manifest).filter((s) => s === 'ask-first').length, 1);
 });
 
-test('UX-2 P4b criterion 4: in-loop with the decision store set, every configured source\'s default is ask-first', async () => {
-  const defaults = await defaultsUnder({ SOURCE_ROUTING: 'in-loop', ...STORE });
+// S4 W2c (npstorey/civic-ai-tools#335; C7 C, hub #335 comment 7226362407): where the instance can ask, the first Allow
+// also enables Socrata and CKAN, by source id: NYC City Record, a pack in Socrata's class, stays not answered yet. CKAN
+// is not configured here, so Socrata alone is On; `consent-card-first-allow.test.ts` drives both. Both read marked (S4 W2c
+// fix round 1): an unmarked read there serves every source ask-first.
+test('UX-2 P4b criterion 4, as C7 C moves it: in-loop with the decision store set, Socrata\'s default is On and every other configured source\'s is ask-first', async () => {
+  const defaults = await defaultsUnder({ SOURCE_ROUTING: 'in-loop', ...STORE }, true);
   assert.ok(Object.keys(defaults).length === 6, 'premise: six configured sources');
-  assert.deepEqual(defaults, Object.fromEntries(Object.keys(defaults).map((id) => [id, 'ask-first'])), `the defaults where the instance can ask: ${JSON.stringify(defaults)}`);
+  assert.deepEqual(defaults, Object.fromEntries(Object.keys(defaults).map((id) => [id, id === 'socrata' ? 'on' : 'ask-first'])), `the defaults where the instance can ask: ${JSON.stringify(defaults)}`);
+});
+
+test('C7 C: in-loop with the decision store set and CKAN configured, Socrata and CKAN are On, NYC City Record and every other source ask-first', async () => {
+  const defaults = await defaultsUnder({ SOURCE_ROUTING: 'in-loop', ...STORE, CKAN_MCP_URL: 'https://ckan.fixture.example/mcp' }, true);
+  assert.equal(defaults['ckan-server'], 'on', `premise and claim: CKAN is configured and On: ${JSON.stringify(defaults)}`);
+  assert.deepEqual(Object.entries(defaults).filter(([, s]) => s === 'on').map(([id]) => id), ['socrata', 'ckan-server']);
+  assert.equal(defaults['nyc-record'], 'ask-first', 'the list is keyed by class: a pack in Socrata\'s class is On');
 });
 
 for (const [name, env] of [

@@ -1,0 +1,86 @@
+/**
+ * Where the analytics notice sits (S4 W2d, npstorey/civic-ai-tools#335; ND-2 A's five conditions), as rules over
+ * measured boxes, so a test can drive them with numbers and the browser measurement reads the same rules.
+ *
+ *   1. Fixed at the lower left only where it is clear of the question box: its height at most the window's height, less
+ *      its foot gap, less the bottom of the composer's bar, harness trigger included (the seat's P2, hub #335 comment
+ *      7255884183), or of the where-line under it, whichever is lower (D1 = B, the owner's ruling on the notice
+ *      placement memo; `clearOf`). Otherwise it sits in the flow, above `<main>`. A page with no question box: fixed.
+ *   2. A focused control is never under it: while fixed, the page keeps a foot margin and a scroll padding as tall as the
+ *      notice, and a focus under it is scrolled clear (`AnalyticsNotice`).
+ *   3. Not over the first-consent card: it steps aside while the card is in the page (NB-2 C).
+ *   4. It steps aside while a pause prompt asks (the prompt is in the page only while its hold is open and unanswered),
+ *      and returns after it only if still unanswered, as after the card (D2 = B).
+ *   5. While the question box is docked, its foot sits its gap above the docked bar's top.
+ * The gap is 24 px from 640 px wide, 16 px below; so are the side gutters (the pictures' geometry).
+ */
+
+/** What the notice steps aside for: the first-consent card (NB-2 C) and an asking pause prompt (condition 4). */
+export const STEP_ASIDE_SELECTOR = '[data-consent-card], [data-part="consent-pause-prompt"]';
+
+/**
+ * The first-consent card alone (NB-2 C): after it the notice returns only if still unanswered, so an answer's
+ * confirmation shown when the card appears ends there (W2d fix round 1).
+ */
+export const CONSENT_CARD_SELECTOR = '[data-consent-card]';
+
+/** The docked composer's bar (sticky at the window's foot from the send that starts a run). */
+export const DOCKED_BAR_SELECTOR = '.composer--docked > .composer-bar';
+
+/** The question box before it docks: the composer's bar, harness trigger included. */
+export const QUESTION_BOX_SELECTOR = '[data-part="composer"]:not(.composer--docked) > [data-part="composer-bar"]';
+
+/** The where-line under the question box before it docks ("Where your question goes…"). */
+export const WHERE_LINE_SELECTOR = '[data-part="composer"]:not(.composer--docked) [data-part="where-this-question-goes"]';
+
+/**
+ * What a fixed notice clears (D1 = B): the foot of the last line it must leave clear, the question box's bar or the
+ * where-line under it, whichever is lower; `null` with no question box (or docked). A page that shows no where-line
+ * clears the bar alone.
+ */
+export function clearOf(page: Pick<Document, 'querySelector'>): number | null {
+  const box = page.querySelector(QUESTION_BOX_SELECTOR);
+  if (!box) return null;
+  const boxBottom = box.getBoundingClientRect().bottom;
+  const where = page.querySelector(WHERE_LINE_SELECTOR);
+  return where ? Math.max(boxBottom, where.getBoundingClientRect().bottom) : boxBottom;
+}
+
+export const WIDE_FROM = 640;
+
+export function footGap(windowWidth: number): number {
+  return windowWidth >= WIDE_FROM ? 24 : 16;
+}
+
+export interface PlaceInput {
+  windowWidth: number;
+  windowHeight: number;
+  /** The notice's height, measured fixed and out of the flow. */
+  noticeHeight: number;
+  /**
+   * The foot, in the window, of the last line under the question box a fixed notice must clear (`clearOf`: the bar or
+   * the where-line, whichever is lower), or `null` with no question box (or docked).
+   */
+  boxBottom: number | null;
+  /** The docked bar's top in the window, or `null` when not docked. */
+  barTop: number | null;
+}
+
+export type Place = { place: 'fixed'; bottom: number } | { place: 'flow' };
+
+export function decidePlace({ windowWidth, windowHeight, noticeHeight, boxBottom, barTop }: PlaceInput): Place {
+  const gap = footGap(windowWidth);
+  if (barTop !== null) return { place: 'fixed', bottom: Math.max(gap, windowHeight - barTop + gap) };
+  if (boxBottom === null) return { place: 'fixed', bottom: gap };
+  return noticeHeight <= windowHeight - gap - boxBottom ? { place: 'fixed', bottom: gap } : { place: 'flow' };
+}
+
+/** How far a focused box must move up to clear the notice's box (0 when they do not meet). */
+export function focusOverlap(
+  focused: { top: number; bottom: number; left: number; right: number },
+  notice: { top: number; bottom: number; left: number; right: number },
+): number {
+  if (focused.right <= notice.left || focused.left >= notice.right) return 0;
+  if (focused.bottom <= notice.top || focused.top >= notice.bottom) return 0;
+  return focused.bottom - notice.top;
+}

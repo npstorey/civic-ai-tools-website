@@ -30,6 +30,7 @@ import { errorLogFacts } from '@/lib/streaming';
 import { canAsk } from '@/lib/sources/consent-gate';
 import { sourceRoutingMode } from '@/lib/mcp/source-routing-mode';
 import { decisionStoreFromEnv } from '@/lib/sources/decision';
+import { FIRST_ALLOW_ENABLES } from '@/lib/sources/first-allow';
 
 /**
  * /api/sources/consent — the reader's consent to send a question onward
@@ -43,15 +44,19 @@ import { decisionStoreFromEnv } from '@/lib/sources/decision';
  *           a row, the current statement's for a cookie in force. `accounts`
  *           says whether this instance keeps consents on accounts (a
  *           database), so a surface says "on your account" only where true. `defaults` are the
- *           states a first consent gives (`defaultStates`, below). For a row, `notices` are the changes since
+ *           states a first consent gives (`defaultStates`, below), which read
+ *           `?firstAllow=named` (S4 W2c fix round 1). For a row, `notices` are the changes since
  *           the statement it holds that ask nothing (D2 = A). Sets no cookie.
  *           `keptFromCookie: true` on the one read that kept a consent given
  *           signed out on the account (below); absent on every other read.
- *   PUT     `{ states: { <source id>: 'on' | 'ask-first' | 'off' }, flowsVersion, own? }`
+ *   PUT     `{ states: { <source id>: 'on' | 'ask-first' | 'off' }, flowsVersion, own?, ownComplete? }`
  *           stores the states for the sources this instance configures,
  *           against the flows statement the surface was shown (the first
- *           consent's Allow; `own` names the sources the reader set before
- *           it, which are set on their own). Every stored state it does not
+ *           consent's Allow). `own` names the sources set on their own. With
+ *           `ownComplete: true` (S4 W2a fix rounds 1 and 2; only the client
+ *           since then sends it) `own` is the whole set, and each other
+ *           source the body names is written not set on its own; without it
+ *           (every client before) the flags read as before. Every stored state it does not
  *           name is kept. 400 names any
  *           id this instance does not configure (flag 3: the only boundary
  *           that accepts source ids); 409 when `flowsVersion` is not the
@@ -107,24 +112,40 @@ const accounts = () => Boolean(process.env.DATABASE_URL);
 /**
  * The states a first consent gives (D6; UX-2 P4b, Part E, D8 = A in relay
  * 14's variant). Where this instance can ask the reader at a pause (in-loop
- * routing and the decision store set: the consent gate's own `canAsk`), every
- * configured source starts Ask first. Anywhere else a run could not ask, so
- * each source starts at its manifest `consentDefault`, Ask first where the
+ * routing and the decision store set: the consent gate's own `canAsk`), a
+ * read marked `firstAllow=named` (below) is served the sources the site's
+ * first Allow enables On (`FIRST_ALLOW_ENABLES`, Socrata and CKAN by source
+ * id; S4 W2c, C7 C) and every other configured source Ask first; an unmarked
+ * read is served every configured source Ask first (S4 W2c fix round 1). A
+ * source so started On is not set on its own (the card's Allow does not mark
+ * it, premise 7). Anywhere else a run could not ask, marked or not,
+ * so each source starts at its manifest `consentDefault`, Ask first where the
  * manifest names none. The route passes no `ask` to the gate, so it reads the
  * routing mode and the store itself. A reader with stored states is not asked
  * again by a change here: the flows statement does not carry the defaults.
  */
-function defaultStates(configured: readonly string[]): Record<string, SourceState> {
+function defaultStates(configured: readonly string[], named: boolean): Record<string, SourceState> {
   const asks = canAsk({ routing: sourceRoutingMode(), store: decisionStoreFromEnv() !== null });
+  const onAsk = (id: string): SourceState => (named && FIRST_ALLOW_ENABLES.includes(id) ? 'on' : 'ask-first');
   return Object.fromEntries(
-    configured.map((id) => [id, (asks ? 'ask-first' : (flowsManifest().find((e) => e.sourceId === id)?.consentDefault ?? 'ask-first')) as SourceState]),
+    configured.map((id) => [id, (asks ? onAsk(id) : (flowsManifest().find((e) => e.sourceId === id)?.consentDefault ?? 'ask-first')) as SourceState]),
   );
 }
 
-async function current(): Promise<{ statement: FlowsStatement; hash: string; configured: string[]; defaults: Record<string, SourceState> }> {
+/**
+ * The read's marker (S4 W2c fix round 1): `GET /api/sources/consent?firstAllow=named` comes from a client whose card
+ * names what the first Allow enables (S138; `useSourceConsent.ts` sends it). No client before S4 W2 sends a parameter
+ * on this read, so an unmarked read is a page that cannot name the list, and where the site can ask it is served every
+ * source Ask first, the defaults that page's card was written for: its Allow writes them, and turns no source On that
+ * its card did not name. Both answers are `no-store` (`json`, above), so nothing between the browser and this route
+ * keeps either one. Not exported: a route module exports its handlers only.
+ */
+const firstAllowNamed = (request: Request): boolean => new URL(request.url).searchParams.get('firstAllow') === 'named';
+
+async function current(firstAllow = false): Promise<{ statement: FlowsStatement; hash: string; configured: string[]; defaults: Record<string, SourceState> }> {
   const statement = await buildFlowsStatement();
   const configured = statement.sources.map((s) => s.sourceId);
-  return { statement, hash: statementHash(statement), configured, defaults: defaultStates(configured) };
+  return { statement, hash: statementHash(statement), configured, defaults: defaultStates(configured, firstAllow) };
 }
 
 async function sessionOf(): Promise<Session | null> {
@@ -133,7 +154,7 @@ async function sessionOf(): Promise<Session | null> {
 
 export async function GET(request: Request): Promise<Response> {
   const session = await sessionOf();
-  const { statement, hash, defaults, configured } = await current();
+  const { statement, hash, defaults, configured } = await current(firstAllowNamed(request));
   const dbId = session?.user?.dbId;
   if (dbId) {
     let row = await readConsentRow(dbId);
@@ -243,7 +264,7 @@ export async function PUT(request: Request): Promise<Response> {
   } catch {
     return json({ error: 'The consent could not be read: send JSON with the states and the flows version shown.', code: 'invalid_consent' }, 400);
   }
-  const { states, flowsVersion, own, change } = (body ?? {}) as { states?: unknown; flowsVersion?: unknown; own?: unknown; change?: unknown };
+  const { states, flowsVersion, own, change, ownComplete } = (body ?? {}) as { states?: unknown; flowsVersion?: unknown; own?: unknown; change?: unknown; ownComplete?: unknown };
   if (change !== undefined) return putChange(request, change, flowsVersion);
   if (!states || typeof states !== 'object' || Array.isArray(states) || typeof flowsVersion !== 'string') {
     return json({ error: 'The consent needs a state for each source and the flows version it was shown.', code: 'invalid_consent' }, 400);
@@ -271,18 +292,20 @@ export async function PUT(request: Request): Promise<Response> {
   const today = consentDate();
   const given = entries as Array<[string, SourceState]>;
   const ownSet = new Set((own as string[] | undefined) ?? []);
+  // S4 W2a fix round 2: only a write marked `ownComplete: true` names every source set on its own (`applyGivenStates`).
+  const complete = ownComplete === true;
 
   if (dbId) {
     // Every stored state it does not name is kept (A12); a named state the reader did not change keeps its date.
     const prior = (await readConsentRow(dbId))?.states ?? {};
-    const stored = applyGivenStates(prior, given, ownSet, today, rowEntry);
+    const stored = applyGivenStates(prior, given, ownSet, today, rowEntry, complete);
     await writeConsentRow(dbId, { states: stored, flowsHash: hash, flowsStatement: statement });
     return json({ inForce: true, store: 'row', flowsVersion: hash, states: stored }, 200);
   }
 
   const prior = readConsentCookie(request, configured);
   const version = (id: string) => statement.sources.find((s) => s.sourceId === id)!.version;
-  const cookieStates = applyGivenStates(prior?.states ?? {}, given, ownSet, today, (id, next): StoredSourceState => ({ ...next, version: version(id) }));
+  const cookieStates = applyGivenStates(prior?.states ?? {}, given, ownSet, today, (id, next): StoredSourceState => ({ ...next, version: version(id) }), complete);
   const value = encodeConsentCookie({ v: 2, flows: statement.version, states: cookieStates, ...(prior?.unmatched ? { unmatched: prior.unmatched } : {}) });
   if (!cookieFits(value)) return cookieFull(hash);
   const states2 = Object.fromEntries(given.map(([id]) => [id, { state: cookieStates[id].state, since: cookieStates[id].since }]));
