@@ -1555,11 +1555,13 @@ footer a:visited {
 /* The bar: held at the viewport's bottom while the reader scrolls the answer,
    in its own place below the answer's last line at the end. Its z-index stays
    under the header's 50, a stacking context that holds the drawer, and under
-   every dialog (#728 line 3). */
+   every dialog (#728 line 3). It sits above the analytics notice's 45: the bar
+   is a stacking context that holds what opens from it (the harness menu opens
+   upward), so a notice lifted above the bar lies under that menu (S4 W2F). */
 .composer--docked > .composer-bar {
   position: sticky;
   bottom: 0;
-  z-index: 40;
+  z-index: 46;
   padding-top: 12px;
   padding-bottom: 12px;
   background-color: var(--background);
@@ -1873,8 +1875,9 @@ ul[data-target-source] li[data-landing-target] {
 /* The analytics notice (S4 W2d, `src/components/analytics-notice/AnalyticsNotice.tsx`; ND-2 A). Its place is written
    by the component: `measure` (fixed and hidden, to read its height out of the flow), `fixed` at the lower left (its
    `bottom` set inline: the foot gap, or above the docked bar), or `flow`, above <main>. Fixed: 360 px wide, 24 px from
-   the left, from 640 px wide; below, the window's width less 16 px gutters. Its z-index sits above the docked bar's 40
-   and below the header's 50 and every dialog, so a dialog's backdrop covers it. No backdrop of its own. */
+   the left, from 640 px wide; below, the window's width less 16 px gutters. Its z-index sits below the docked bar's 46,
+   so the menu that opens upward from the bar lies over it (S4 W2F), and below the header's 50 and every dialog, so a
+   dialog's backdrop covers it. No backdrop of its own. */
 .analytics-notice {
   box-sizing: border-box;
   padding: 16px 20px;
