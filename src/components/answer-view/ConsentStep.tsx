@@ -209,12 +209,13 @@ export const CONSENT_STEP_TEXT = {
    * "Enable all data sources", whose move threw; and "Enable all data sources" refused at the cookie's bound. A class
    * answer refused at the bound reads S27 or S28. No pointer follows any of them.
    * Moved by S4 W2 fix round 2 (words check WC-10, WC-12, WC-13): the run goes on as answered for this question, so
-   * the Enable forms say what did not move, "for later questions", as S113 and S29 do.
+   * the Enable forms say what did not move, "for later questions", as S113 and S29 do. The owner's gate (OA-1379,
+   * G06 B) gave the Don't-enable form the same scope.
    */
   classAllowedNotMoved: (n: number, phrase: string) =>
     `You chose Enable all ${countInWords(n)} ${phrase}, but they could not be enabled for later questions. You can enable them in Data source settings.`,
   classDeclinedNotMoved: (n: number) =>
-    `You chose Don't enable any of the ${countInWords(n)}, but they could not be disabled. You can disable them in Data source settings.`,
+    `You chose Don't enable any of the ${countInWords(n)}, but they could not be disabled for later questions. You can disable them in Data source settings.`,
   allowedAllNotMoved: 'You chose Enable all data sources, but they could not be enabled for later questions. You can enable them in Data source settings.',
   allowedAllFull: `You chose Enable all data sources, but they could not be enabled for later questions, ${COOKIE_IS_FULL}`,
   /** Item 13: the one pointer, added to an outcome once `change` no longer renders. */
@@ -234,8 +235,11 @@ export const CONSENT_STEP_TEXT = {
   allowedAfterFull: `You chose Enable, but it could not be enabled, ${COOKIE_IS_FULL}`,
   /** S157; the pointer follows it only when the setting moved (POINTER (b)). */
   declinedAfter: "You chose Don't enable. It is disabled for later questions.",
-  /** S158[1] and S158[2]: Don't enable did not move the setting (the move threw, or the cookie is full); no pointer. */
-  declinedNotMoved: "You chose Don't enable, but it could not be disabled. You can disable it in Data source settings.",
+  /**
+   * S158[1] and S158[2]: Don't enable did not move the setting (the move threw, or the cookie is full); no pointer.
+   * S158[1] says "for later questions" (the owner's gate, OA-1379, G06 B); S158[2] does not change.
+   */
+  declinedNotMoved: "You chose Don't enable, but it could not be disabled for later questions. You can disable it in Data source settings.",
   declinedNotMovedFull: `You chose Don't enable, but it could not be disabled, ${COOKIE_IS_FULL}`,
 } as const;
 

@@ -229,7 +229,8 @@ export default function AnalyticsNotice() {
 
   let body;
   if (answered !== null) {
-    const done = answered === 'off' ? T.offDone(site.holder) : answered === 'allow' ? T.allowDone(site.holder) : T.dontAllowDone(site.name);
+    // S56 names the service, as S50 does (the owner's gate, OA-1379, G18 B); S60 keeps the holder.
+    const done = answered === 'off' ? T.offDone(site.holder) : answered === 'allow' ? T.allowDone(site.name) : T.dontAllowDone(site.name);
     body = (
       <>
         <p data-part="analytics-notice-done">{done}</p>
@@ -264,7 +265,7 @@ export default function AnalyticsNotice() {
   } else {
     body = (
       <>
-        <p>{T.asks(site.holder)}</p>
+        <p>{T.asks(site.name)}</p>
         <p>
           <WithSettingsLink sentence={T.change} />
         </p>

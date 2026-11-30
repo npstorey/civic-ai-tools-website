@@ -78,11 +78,14 @@ import {
   PRIVACY_CONSENT_SECTIONS,
   PRIVACY_ENDPOINT_HEADING,
   PRIVACY_ENDPOINT_SENTENCES,
+  PRIVACY_FIRST_ALLOW,
   PRIVACY_SOURCE_TABLE,
+  possessive,
   SETTINGS_ANALYTICS_HREF,
   WITHDRAW_WITH_ACCOUNTS,
   WITHDRAW_WITHOUT_ACCOUNTS,
 } from './sources/copy.ts';
+import { FIRST_ALLOW_ENABLES } from './sources/first-allow.ts';
 import { readerBlocks } from './sources/reader-groups.ts';
 import { ANALYTICS_NOTICE_KEY, type AnalyticsNoticeForm } from './analytics-notice.ts';
 import { readHostRoutingConfig } from './host-routing.ts';
@@ -1372,8 +1375,8 @@ function recipients(analytics: AnalyticsConfig | null): Statement[] {
       out.push(
         statement(
           'recipient-analytics-dashboard',
-          [`${service.name}${ANALYTICS_DASHBOARD_SENTENCE.before}`, { link: dashboard, text: dashboardLabel(dashboard) }, ANALYTICS_DASHBOARD_SENTENCE.end],
-          ['env:ANALYTICS_DASHBOARD_URL', 'env:NEXT_PUBLIC_ANALYTICS_SERVICE', 'env:NEXT_PUBLIC_ANALYTICS_ID', c('ANALYTICS_RECIPIENTS'), c('ANALYTICS_DASHBOARD_SENTENCE')],
+          [`${possessive(service.name)}${ANALYTICS_DASHBOARD_SENTENCE.before}`, { link: dashboard, text: dashboardLabel(dashboard) }, ANALYTICS_DASHBOARD_SENTENCE.end],
+          ['env:ANALYTICS_DASHBOARD_URL', 'env:NEXT_PUBLIC_ANALYTICS_SERVICE', 'env:NEXT_PUBLIC_ANALYTICS_ID', c('ANALYTICS_RECIPIENTS'), c('ANALYTICS_DASHBOARD_SENTENCE'), k('possessive')],
         ),
       );
     }
@@ -1410,9 +1413,10 @@ function recipients(analytics: AnalyticsConfig | null): Statement[] {
  * analytics configured and `ANALYTICS_DASHBOARD_URL` set, the page says the service's counts for this site are public
  * and links them. The shape typedstandards shipped ("Plausible's counts for this site are public", its
  * `PrivacyStatement.tsx`), the service named from the configuration. Drafted for the words check; the owner rules it
- * at W2's gate.
+ * at W2's gate, which kept its words (OA-1379, G13 A) and gave it G19 A's possessive (`possessive`): "Plausible's",
+ * "Google Analytics'".
  */
-export const ANALYTICS_DASHBOARD_SENTENCE = { before: "'s counts for this site are public: anyone can see them at ", end: '.' } as const;
+export const ANALYTICS_DASHBOARD_SENTENCE = { before: ' counts for this site are public: anyone can see them at ', end: '.' } as const;
 
 /**
  * The analytics statement's words for the notice (S4 W2d, NA-2 B; NE-2 A's link target, as drawn): S77's condition,
@@ -1422,7 +1426,8 @@ export const ANALYTICS_DASHBOARD_SENTENCE = { before: "'s counts for this site a
  */
 export const ANALYTICS_STATEMENT_WORDS = {
   ifAllowed: 'If you allow analytics, ',
-  settings: { asks: 'You can also change your answer in ', tells: 'You can also turn it off in ' } as Record<AnalyticsNoticeForm, string>,
+  // S78 (telling) names what it turns off (the owner's gate, OA-1379, G21 B): the nearest "it" was the browser flag.
+  settings: { asks: 'You can also change your answer in ', tells: 'You can also turn analytics off in ' } as Record<AnalyticsNoticeForm, string>,
   settingsLink: 'Data source settings',
 } as const;
 
@@ -1622,15 +1627,32 @@ export function sourceTable(flowsStatement: Pick<FlowsStatement, 'sources'>): Pr
   return { heads: row('source-table-heads', heads, [k('PRIVACY_SOURCE_TABLE')]), rows };
 }
 
-function consentSections(analytics: AnalyticsConfig | null): PrivacySection[] {
+function consentSections(analytics: AnalyticsConfig | null, canAsk: boolean): PrivacySection[] {
   const accounts = Boolean(process.env.DATABASE_URL);
   const guide = deploymentGuideUrl();
   const repo = getBrandRepoUrl();
   const [how, again, keep, each, changes] = PRIVACY_CONSENT_SECTIONS;
+  const flows = buildFlowsStatementFor(analytics);
+  // G14 C (the owner's gate, OA-1379): on a site that can ask (`canAsk`, read by the caller), what the first Allow
+  // enables, after the Allow paragraph, naming the sources in `FIRST_ALLOW_ENABLES` this site configures.
+  const firstAllow = canAsk
+    ? PRIVACY_FIRST_ALLOW.sentence(
+        FIRST_ALLOW_ENABLES.map((id) => flows.sources.find((source) => source.sourceId === id))
+          .filter((source): source is NonNullable<typeof source> => source !== undefined)
+          .map(readerSourceName),
+      )
+    : '';
+  const sentencesOf = (section: typeof how): readonly string[] => {
+    const at = section.sentences.indexOf(PRIVACY_FIRST_ALLOW.after);
+    return section === how && firstAllow !== '' && at >= 0 ? [...section.sentences.slice(0, at + 1), firstAllow, ...section.sentences.slice(at + 1)] : section.sentences;
+  };
+  const firstAllowTraces: Trace[] = ['env:SOURCE_ROUTING', 'env:KV_REST_API_URL', 'env:KV_REST_API_TOKEN', 'const:src/lib/sources/first-allow.ts#FIRST_ALLOW_ENABLES', k('PRIVACY_FIRST_ALLOW')];
   const sections = PRIVACY_CONSENT_SECTIONS.map((section, i): PrivacySection => ({
     id: `consent-${i + 1}`,
     heading: section.heading,
-    statements: [statement(`consent-${i + 1}`, [section.sentences.join(' ')], [k('PRIVACY_CONSENT_SECTIONS')])],
+    statements: [
+      statement(`consent-${i + 1}`, [sentencesOf(section).join(' ')], [k('PRIVACY_CONSENT_SECTIONS'), ...(section === how && firstAllow !== '' ? firstAllowTraces : [])]),
+    ],
   }));
   const at = (section: typeof how) => sections[PRIVACY_CONSENT_SECTIONS.indexOf(section)].statements;
 
@@ -1649,7 +1671,7 @@ function consentSections(analytics: AnalyticsConfig | null): PrivacySection[] {
   );
   // S4 W2c (C5 = A, B5): the class table, then its key (S39, S40). Its statements sit in the section's list in reading
   // order too, so every reader of the text reads them.
-  const table = sourceTable(buildFlowsStatementFor(analytics));
+  const table = sourceTable(flows);
   at(each).push(table.heads, ...table.rows.flatMap((r) => [r.row, r.more, ...r.lines]));
   at(each).push(statement('source-table-key', [PRIVACY_SOURCE_TABLE.key.join(' ')], [k('PRIVACY_SOURCE_TABLE'), k('NOT_STATED_DEFINED'), k('NOT_READ_DEFINED')]));
   sections[PRIVACY_CONSENT_SECTIONS.indexOf(each)].table = table;
@@ -1672,13 +1694,18 @@ function consentSections(analytics: AnalyticsConfig | null): PrivacySection[] {
  * Every section of the page, for this instance as configured now. `analytics`
  * is passed in rather than read: it is a build-time value the caller reads by
  * literal name, as the root layout does, so the page and the tag agree.
+ * `canAsk` (S4 W2 final words round, G14 C) is whether this site can ask at the
+ * pause, which the page reads at render as the consent route does (`canAsk` over
+ * the routing mode and `decisionStoreFromEnv`); absent, the page is a site that
+ * cannot ask. This module reads the mode only inside the store's entry
+ * (`consent-pause-privacy-text.test.ts`, criterion 6 (B)).
  */
-export function buildPrivacySections(analytics: AnalyticsConfig | null): PrivacySection[] {
+export function buildPrivacySections(analytics: AnalyticsConfig | null, options: { canAsk?: boolean } = {}): PrivacySection[] {
   const sections: PrivacySection[] = [
     { id: 'basis', heading: 'How this page is written', statements: [statement('basis', [PAGE_BASIS], [c('PAGE_BASIS')])] },
     { id: 'who', heading: 'Who runs this site', statements: whoRunsThis() },
     { id: 'use', heading: 'Using the site', statements: signInAndLimits() },
-    ...consentSections(analytics),
+    ...consentSections(analytics, options.canAsk === true),
     { id: 'links', heading: 'What connects your activity to you', statements: whatLinksActivity() },
     { id: 'stored', heading: 'What the site keeps', statements: [...whatIsStored(), ...analyticsMemory(analytics)] },
     { id: 'recipients', heading: 'Who receives what', statements: recipients(analytics) },

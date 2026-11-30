@@ -2,6 +2,9 @@ import { prose, sectionHeading, sectionSpacing } from '@/styles/page-styles';
 import { pageTitle } from '@/lib/brand-config';
 import { resolveAnalytics } from '@/lib/analytics';
 import { buildPrivacySections, type PrivacySection, type PrivacyTable, type Segment, type Statement } from '@/lib/privacy-facts';
+import { sourceRoutingMode } from '@/lib/mcp/source-routing-mode';
+import { canAsk } from '@/lib/sources/consent-gate';
+import { decisionStoreFromEnv } from '@/lib/sources/decision';
 import { Page } from '@/components/ui/Page';
 import { PageToc } from '@/components/ui/PageToc';
 
@@ -182,7 +185,10 @@ export default function PrivacyPage() {
     NEXT_PUBLIC_ANALYTICS_ID: process.env.NEXT_PUBLIC_ANALYTICS_ID,
     NEXT_PUBLIC_GA_MEASUREMENT_ID: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID,
   });
-  const sections = inReadingOrder(buildPrivacySections(analytics));
+  // Whether this site can ask at the pause, read at render as the consent route reads it (S4 W2 final words round,
+  // G14 C: "How consent works" then says what the first Allow enables).
+  const asks = canAsk({ routing: sourceRoutingMode(), store: decisionStoreFromEnv() !== null });
+  const sections = inReadingOrder(buildPrivacySections(analytics, { canAsk: asks }));
 
   return (
     <Page width="reading" title="Privacy">

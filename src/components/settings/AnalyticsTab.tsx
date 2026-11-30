@@ -60,15 +60,19 @@ export default function AnalyticsTab() {
     if (changed.answer === 'off') status = T.offDone(site.holder);
     else if (changed.answer === 'on') status = T.onDone;
     else if (changed.answer === 'allow') status = T.allowDone;
-    else status = changed.hadAllowed ? T.dontAllowDoneAfterAllow(site.name) : T.dontAllowDone(site.name);
+    // G20 A (the owner's gate, OA-1379): after an earlier Allow, on the service whose cookies "Don't allow" expires (R6,
+    // `writeAnalyticsMemory`), say they were removed.
+    else if (changed.hadAllowed) status = site.service === 'google-analytics' ? `${T.dontAllowDoneAfterAllow(site.name)} ${T.cookiesRemoved(site.name)}` : T.dontAllowDoneAfterAllow(site.name);
+    else status = T.dontAllowDone(site.name);
   }
   const unanswered = !tells && pressed === null && memory !== undefined;
   return (
     <div data-part="analytics-tab" style={{ fontSize: '14px', lineHeight: 1.6, color: 'var(--text-primary)' }}>
       <h3 style={{ fontSize: '15px', fontWeight: 600, margin: '0 0 8px' }}>{T.heading}</h3>
-      <p style={PARA}>{tells ? ANALYTICS_NOTICE_TEXT.tells(site.holder) : T.asks(site.holder)}</p>
+      {/* S68 and S140 name the service (the owner's gate, OA-1379, G18 B); S49 keeps the holder. */}
+      <p style={PARA}>{tells ? ANALYTICS_NOTICE_TEXT.tells(site.holder) : T.asks(site.name)}</p>
       <p style={PARA}>{ANALYTICS_SERVICE_SAYS[site.service]}</p>
-      <p style={PARA}>{T.title(site.form, site.holder)}</p>
+      <p style={PARA}>{T.title(site.form, site.name)}</p>
       <div role="group" aria-label={tells ? T.tellsName : T.asksName} data-part="analytics-control" style={{ display: 'flex', gap: '8px', margin: '0 0 10px' }}>
         {buttons.map(([value, word]) => (
           <button
@@ -96,7 +100,7 @@ export default function AnalyticsTab() {
         </p>
       )}
       <p style={PARA}>
-        <WithPrivacyLink sentence={tells ? T.tellsPrivacy : T.asksPrivacy(site.name)} />
+        <WithPrivacyLink sentence={tells ? T.tellsPrivacy(site.name) : T.asksPrivacy(site.name)} />
       </p>
     </div>
   );

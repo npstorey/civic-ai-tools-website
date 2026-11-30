@@ -57,10 +57,11 @@ export const ASK_FIRST_MEANS_WITH_PAUSE = 'Not answered yet: the site asks befor
 /**
  * The panel's heading, and its lead sentence ("About these settings", first). The lead is drafted in S4 W2a fix round
  * 1 by the ruled pairs (On to enabled, Off to disabled; "not answered yet" is a condition, not a setting, DR-8 A), for
- * the words check; it was "Set each data source to On, Ask first or Off. …".
+ * the words check; it was "Set each data source to On, Ask first or Off. …". The owner's gate (OA-1379, G01 B) gave it
+ * the button verbs, Enable and Disable.
  */
 export const PANEL_HEADING = 'Data sources';
-export const PANEL_LEAD = 'Set each data source to enabled or disabled. Your choice applies from your next question.';
+export const PANEL_LEAD = 'Enable or disable each data source. Your choice applies from your next question.';
 
 /**
  * The panel's lead before a consent is given (R9 P2, #661): the states Allow
@@ -230,7 +231,7 @@ export interface GroupCounts {
  * `groupName` (S42, `source-name.ts`):
  *   - `count` (S1), after the group's name;
  *   - `sets` (S2), under the group's control; a group of two reads "both", and its first sentence names the
- *     exception only when one of the two is set on its own;
+ *     exception only when one of the two is set on its own, and says it sets neither when both are;
  *   - `controlName` (S3), the control's accessible name;
  *   - `statesLine` (S4), under the control when it shows neither button pressed: the lead's order with no clause
  *     while the group's rows show, and on a closed group (above twelve) the sources not answered yet last, with
@@ -241,10 +242,10 @@ export interface GroupCounts {
 export const GROUP_TEXT = {
   count: (n: number) => `${countInWords(n)} sources`,
   sets: (n: number, own: number) => {
-    // A group of two with both set on their own: drafted in S4 W2a fix round 1 (item 4), built as S2[1] and S2[2] are,
-    // for the owner at W2's gate; no ruled form.
+    // A group of two with both set on their own: the control sets neither, and says so (the owner's gate, OA-1379,
+    // G04 B). The one-set form and the larger groups' form are S2's.
     const first = n === 2
-      ? (own === 1 ? 'Sets both, except one set on its own.' : own === 2 ? 'Sets both, except any set on its own.' : 'Sets both.')
+      ? (own === 1 ? 'Sets both, except one set on its own.' : own === 2 ? 'Both are set on their own, so this sets neither.' : 'Sets both.')
       : `Sets all ${countInWords(n)}, except any set on its own.`;
     return `${first} A source set on its own keeps its own setting.`;
   },
@@ -288,7 +289,16 @@ export const SETTINGS_ANALYTICS_HREF = '/settings?tab=analytics';
 // `holder` is the holder the statement in force names for its analytics recipient ("Plausible", "Google"); `service`
 // is the service's name as the privacy page gives it ("Plausible", "Google Analytics"). Neither is a fixed string here
 // (criterion N3): each row printed with "{holder}" takes the holder, each printed with the service's own name takes
-// `service`.
+// `service`. The owner's gate (OA-1379, G18 B) moved S50, S56, S68 and S140 to the service, so one recipient has one
+// name on the notice and on the tab; on a Plausible site the two names are one.
+
+/**
+ * The possessive of a name (the owner's gate, OA-1379, G19 A): an apostrophe alone after a name ending in "s"
+ * ("Google Analytics'"), otherwise "'s" ("Plausible's"). G13's dashboard sentence and G20's sentence both take it.
+ */
+export function possessive(name: string): string {
+  return name.endsWith('s') ? `${name}'` : `${name}'s`;
+}
 
 /** The notice (NE-2 A; NA-2 B: the telling form for a service that sets no cookie, the asking form for one that does). */
 export const ANALYTICS_NOTICE_TEXT = {
@@ -296,8 +306,8 @@ export const ANALYTICS_NOTICE_TEXT = {
   heading: 'Site analytics',
   /** S49 (telling). */
   tells: (holder: string) => `Your browser sends the address of each page you visit on this site to ${holder}, an analytics service.`,
-  /** S50 (asking). */
-  asks: (holder: string) => `May your browser send the address of each page you visit on this site to ${holder}, an analytics service that counts visits?`,
+  /** S50 (asking); the service (G18 B). */
+  asks: (service: string) => `May your browser send the address of each page you visit on this site to ${service}, an analytics service that counts visits?`,
   /** S81 (asking, before the buttons); `link` is the link. */
   change: 'You can change your answer about analytics in Data source settings.',
   /** S54, S55 (asking). */
@@ -313,10 +323,10 @@ export const ANALYTICS_NOTICE_TEXT = {
   link: 'Data source settings',
   /** S52, in the owner's words. */
   privacy: 'Full privacy page',
-  /** S60 (telling, after S59). */
-  offDone: (holder: string) => `Analytics is off in this browser. Nothing is sent to ${holder} from the next page you open.`,
-  /** S56 (asking, after S54). */
-  allowDone: (holder: string) => `You chose Allow analytics. Your browser will send the address of each page you visit on this site to ${holder}.`,
+  /** S60 (telling, after S59); "at this address" (G23 B): each of a site's two addresses keeps its own answer. */
+  offDone: (holder: string) => `Analytics is off at this address in this browser. Nothing is sent to ${holder} from the next page you open.`,
+  /** S56 (asking, after S54); the service (G18 B). */
+  allowDone: (service: string) => `You chose Allow analytics. Your browser will send the address of each page you visit on this site to ${service}.`,
   /** S150[2] (asking, after S55). */
   dontAllowDone: (service: string) => `You chose Don't allow analytics. Nothing is sent to ${service}.`,
   /** S58 (both, after an answer). */
@@ -333,11 +343,11 @@ export const ANALYTICS_SERVICE_SAYS: Readonly<Record<'plausible' | 'google-analy
 export const ANALYTICS_TAB_TEXT = {
   /** S66: the block's heading. */
   heading: 'Site analytics',
-  /** S68 (asking): the block's first sentence; the telling block takes S49 (`ANALYTICS_NOTICE_TEXT.tells`). */
-  asks: (holder: string) => `If you allow analytics, your browser sends the address of each page you visit on this site to ${holder}, an analytics service.`,
-  /** S140: form 2 (telling) and the "if you allow analytics" branch (asking). */
-  title: (form: 'tells' | 'asks', holder: string) =>
-    `A published record's address includes its title, so ${form === 'tells' ? 'while analytics is on' : 'if you allow analytics'}, the title of any record you open reaches ${holder} too.`,
+  /** S68 (asking): the block's first sentence, naming the service (G18 B); the telling block takes S49 (`ANALYTICS_NOTICE_TEXT.tells`). */
+  asks: (service: string) => `If you allow analytics, your browser sends the address of each page you visit on this site to ${service}, an analytics service.`,
+  /** S140: form 2 (telling) and the "if you allow analytics" branch (asking), naming the service (G18 B). */
+  title: (form: 'tells' | 'asks', service: string) =>
+    `A published record's address includes its title, so ${form === 'tells' ? 'while analytics is on' : 'if you allow analytics'}, the title of any record you open reaches ${service} too.`,
   /** S143[2] and S153 (telling). */
   on: 'On',
   off: 'Off',
@@ -355,8 +365,13 @@ export const ANALYTICS_TAB_TEXT = {
   allowDone: 'Analytics is now allowed.',
   dontAllowDoneAfterAllow: (service: string) => `Analytics is now not allowed. Nothing is sent to ${service} from the next page you open.`,
   dontAllowDone: (service: string) => `Analytics is now not allowed. Nothing is sent to ${service}.`,
-  /** S67 (telling) and S144 (asking): the block's last sentence; `privacyLink` is the link inside each. */
-  tellsPrivacy: 'The privacy page gives what it says it keeps, and how to object.',
+  /**
+   * G20 A (the owner's gate, OA-1379), after S151[3], on a site whose service sets cookies (Google Analytics): its
+   * cookies were expired by that "Don't allow" (R6). The possessive is G19 A's.
+   */
+  cookiesRemoved: (service: string) => `${possessive(service)} cookies in this browser for this site were removed.`,
+  /** S67 (telling) and S144 (asking): the block's last sentence; `privacyLink` is the link inside each. S67 names the service (G22 B). */
+  tellsPrivacy: (service: string) => `The privacy page gives what ${service} says it keeps, and how to object.`,
   asksPrivacy: (service: string) => `The privacy page names ${service} and reports what it says.`,
   privacyLink: 'privacy page',
 } as const;
@@ -404,9 +419,25 @@ const CARD_CHANGE_LINE = 'Choose which data sources to enable, or withdraw conse
  * 37's words, byte for byte (items 38/49). Its own literal since the card's
  * words were ruled apart from it (UX-2 P4b): the privacy page does not move.
  * Moved by S4 W2 fix round 2 (7263794041): the second sentence, drafted, for the owner at W2's gate; it named a
- * setting Settings no longer offers. The privacy page is its only reader.
+ * setting Settings no longer offers. The owner's gate (OA-1379, G16 B) gave it the pause's button, "Enable", which
+ * also covers a choice that could not be saved. The privacy page is its only reader.
  */
-const ALLOW_EFFECT = "Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you enable it when asked. Don't allow: nothing is sent. You are asked again when you send a question.";
+const ALLOW_EFFECT = "Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you choose Enable when asked. Don't allow: nothing is sent. You are asked again when you send a question.";
+
+/**
+ * The privacy page's sentence on what the first Allow enables (the owner's gate, OA-1379, G14 C), in "How consent
+ * works" right after `ALLOW_EFFECT` (`after`), only on a site that can ask, with the names of the sources in
+ * `FIRST_ALLOW_ENABLES` this site configures. No such source: no sentence. It is the page's own text, outside the
+ * versioned flows statement.
+ */
+export const PRIVACY_FIRST_ALLOW = {
+  after: ALLOW_EFFECT,
+  sentence: (names: readonly string[]): string => {
+    if (names.length === 0) return '';
+    const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    return `On this site, your first Allow also enables ${countInWords(names.length)} data ${names.length === 1 ? 'source' : 'sources'}, ${list}.`;
+  },
+} as const;
 
 /**
  * Item 9: the pause's third button at twelve or fewer configured sources (never on the card, S3). S4 W2b: S96 (C3 = A,
@@ -733,9 +764,10 @@ export const WHERE_IT_WENT_REASONS = {
   /**
    * Drafted in S4 W2b fix round 1 (the seat's ruling 7239440759), for the words check: a source not enabled at the
    * start that loaded with no question put about it, on an answer about another source (a class answer, or "Enable
-   * all data sources"); the record says so in `tool.load_asked: false`.
+   * all data sources"); the record says so in `tool.load_asked: false`. "For this question" leads (the owner's gate,
+   * OA-1379, G09 B): true whether or not that answer could be saved for later questions.
    */
-  allowedByAnother: 'Enabled by an answer about another source, but not used for this question.',
+  allowedByAnother: 'Enabled for this question by an answer about another source, but not used.',
   declined: 'Declined when asked, so not used for this question.',
   noAnswer: 'Not enabled: it could not be asked about, or no answer arrived in time.',
   unavailable: 'Unavailable. This site could not load it for this question.',
