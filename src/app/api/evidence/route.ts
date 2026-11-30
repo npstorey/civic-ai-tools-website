@@ -23,6 +23,14 @@ import {
   resolveRequestedVisibility,
 } from '@/lib/evidence/seal-only';
 import { isSealOnly } from '@/lib/site-config';
+import { offeredOutputFormats, outputFormatRefusalPayload } from '@/lib/output-format/registry';
+import {
+  outputFormatOfTrace,
+  OutputFormatAttributeError,
+  OutputFormatMapError,
+  OUTPUT_FORMAT_MAP_INVALID_CODE,
+  OUTPUT_FORMAT_RESULT_INVALID_CODE,
+} from '@/lib/output-format/record';
 import {
   toDbValue,
   ACCEPTED_VISIBILITY_INPUTS,
@@ -141,6 +149,28 @@ const RECEIVED_VALUE_MAX = 120;
 function receivedValue(value: unknown): string {
   if (value === undefined || value === null) return 'absent';
   return `"${String(value).replace(/[\u0000-\u001f\u007f-\u009f]/g, '').slice(0, RECEIVED_VALUE_MAX)}"`;
+}
+
+/** The reader text of the `output_format_map_invalid` refusal. */
+const OUTPUT_FORMAT_MAP_INVALID_ERROR = 'The map in this analysis does not match the map format\'s schema, so it was not published.';
+/** The reader text of the `output_format_result_invalid` refusal. */
+const OUTPUT_FORMAT_RESULT_INVALID_ERROR = 'The output format in this analysis, or its result, is not well formed, so it was not published.';
+
+/**
+ * The 400 for a record whose output-format attributes the record's reader
+ * refuses (website #810, OF3-FX5): `output_format_map_invalid` when the
+ * presented map fails the packager's map check (`plainMapProblem`), and
+ * `output_format_result_invalid` for any other attribute the reader refuses.
+ * Fixed reader text, never the thrown message. Null for any other error.
+ */
+function outputFormatRefusal(error: unknown): NextResponse | null {
+  if (error instanceof OutputFormatMapError) {
+    return NextResponse.json({ error: OUTPUT_FORMAT_MAP_INVALID_ERROR, code: OUTPUT_FORMAT_MAP_INVALID_CODE }, { status: 400 });
+  }
+  if (error instanceof OutputFormatAttributeError) {
+    return NextResponse.json({ error: OUTPUT_FORMAT_RESULT_INVALID_ERROR, code: OUTPUT_FORMAT_RESULT_INVALID_CODE }, { status: 400 });
+  }
+  return null;
 }
 
 const VALID_CONTENT_PROFILES: readonly ContentProfile[] = [
@@ -385,6 +415,27 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // A RECORD CARRIES AN OUTPUT FORMAT ONLY IF THIS INSTANCE OFFERS IT
+    // (website #810, OF3-FX5), by the rule the query routes apply
+    // (`outputFormatFromBody`): `SITE_OUTPUT_FORMAT` on, and the format one
+    // it offers. The format is the one the trace's root span states, which is
+    // the one the packager writes into the record (`withOutputFormatExtension`).
+    // A request that states none ("Auto") is not affected. Refused with the
+    // query routes' own code and reader text, before the package is built,
+    // stored or signed. A format attribute the reader refuses is refused as
+    // `output_format_result_invalid` (`outputFormatRefusal`).
+    let statedFormat: ReturnType<typeof outputFormatOfTrace>;
+    try {
+      statedFormat = outputFormatOfTrace(body.trace);
+    } catch (error) {
+      const refusal = outputFormatRefusal(error);
+      if (refusal) return refusal;
+      throw error;
+    }
+    if (statedFormat && !(offeredOutputFormats() ?? []).some((f) => f.id === statedFormat.id && f.version === statedFormat.version)) {
+      return NextResponse.json(outputFormatRefusalPayload(), { status: 400 });
+    }
+
     // website#30 P3: `body.model` is a catalog id when this app's own client
     // publishes, and an external publisher's own model string otherwise. An id
     // the catalog describes becomes the identity the operator DECLARED for it —
@@ -462,7 +513,19 @@ export async function POST(request: NextRequest) {
       extensions,
     };
 
-    const { pkg, hash: packageHash } = buildEvidencePackage(packageInput);
+    // The packager checks the record's output-format attributes, its map
+    // against the map spec's schema included (`withOutputFormatExtension`),
+    // before anything below stores or signs the package; a refusal there is a
+    // 400 with a reason (`outputFormatRefusal`).
+    let built: ReturnType<typeof buildEvidencePackage>;
+    try {
+      built = buildEvidencePackage(packageInput);
+    } catch (error) {
+      const refusal = outputFormatRefusal(error);
+      if (refusal) return refusal;
+      throw error;
+    }
+    const { pkg, hash: packageHash } = built;
 
     // Store package in Vercel Blob. Sealed packages use a random,
     // non-hash-derivable key (Phase 2 hard requirement: the hash is public in

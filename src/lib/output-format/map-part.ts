@@ -125,13 +125,28 @@ function nameText(value: unknown): string | undefined {
   return undefined;
 }
 
-/** The points of a map, read field by field: id, coordinates and name only. */
+/** A coordinate the map part draws: a finite number in [min, max]. */
+const inRange = (value: unknown, min: number, max: number): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+
+/**
+ * The points of a map, read field by field: id, coordinates and name only. OF3-FX5 (requirement 3): a point is drawn
+ * only from two finite numbers, longitude in [-180, 180] and latitude in [-90, 90], the builder's point condition
+ * (`plain-map.ts`); any other feature is left out, so a record's map never throws here, on either surface.
+ */
 export function pointsOfMap(map: Pick<PlainMapSpec, 'features'>): MapPoint[] {
-  return map.features.map((f) => {
-    const [longitude, latitude] = f.geometry.coordinates;
-    const name = nameText((f.properties as Record<string, unknown> | undefined)?.name);
-    return { id: String(f.id), longitude, latitude, ...(name !== undefined ? { name } : {}) };
-  });
+  const features: unknown = map?.features;
+  if (!Array.isArray(features)) return [];
+  const points: MapPoint[] = [];
+  for (const f of features as Array<{ id?: unknown; geometry?: { coordinates?: unknown } | null; properties?: unknown } | null>) {
+    const coordinates = f?.geometry?.coordinates;
+    if (!Array.isArray(coordinates)) continue;
+    const [longitude, latitude] = coordinates as unknown[];
+    if (!inRange(longitude, -180, 180) || !inRange(latitude, -90, 90)) continue;
+    const name = nameText((f!.properties as Record<string, unknown> | null | undefined)?.name);
+    points.push({ id: String(f!.id), longitude, latitude, ...(name !== undefined ? { name } : {}) });
+  }
+  return points;
 }
 
 /**
