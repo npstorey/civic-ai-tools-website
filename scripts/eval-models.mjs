@@ -37,6 +37,19 @@
  *                   rule's outcome (#740 D9; the seat's rulings).
  *   --check-slugs   Checks the roster against OpenRouter's live model list. A
  *                   public read; needs no key and calls no model.
+ *   --cv0-part1 <plan file>, --cv0-part2 <plan file>
+ *                   CV0's two parts, read from a plan file in schema
+ *                   `cv0-plan/1` (scripts/cv0/plan-file.mjs), which is refused,
+ *                   naming the field, when it does not fit. Part 1 runs every
+ *                   question on the plan's roster, a map question with the
+ *                   site's map step; part 2 runs every question without a map
+ *                   format in each way of naming a row, with the plan's citing
+ *                   step as the run's present step (scripts/cv0/). Every row
+ *                   keeps each whole result its source returned, written
+ *                   beside the results file and read back by hash; a row that
+ *                   lacks one is listed and not counted. With --dry-run, each
+ *                   prints its rows, each row's first request and both bounds
+ *                   with no network call.
  *   --cap <usd>     Required for any form that calls a model. The run stops
  *                   before a row whose worst case could carry the spend past it,
  *                   writes what it has, and exits 2.
@@ -175,7 +188,7 @@
 
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
@@ -193,6 +206,9 @@ import {
   modelRequestSettings,
 } from '../src/lib/model-catalog.ts';
 import { citationCheck, pauseCheck } from './eval-checks.mjs';
+import { readPlanFile } from './cv0/plan-file.mjs';
+import { cv0RowOptions, cv0Rows } from './cv0/rows.mjs';
+import { keepRowWholeResults } from './cv0/whole-results.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -540,9 +556,11 @@ export function scriptedPause(decision, askedSources) {
  * The routing one row runs under: `createInLoopRouting` at the row's
  * directory and scripted pause, as `src/app/api/compare-stream/route.ts`
  * creates it, with the run's clock. `callTool` is for a caller that must not
- * reach a source (the dry run); a run passes none.
+ * reach a source (the dry run); a run passes none. `format`, CV0 part 1's map
+ * question only, is the format and present step the routing composes in, as a
+ * route passes a question's map format; every other row passes none.
  */
-export async function routingFor(spec, query, configured, now, askedSources, callTool) {
+export async function routingFor(spec, query, configured, now, askedSources, callTool, format) {
   const directory = directorySet(configured, consentStates(spec.consent));
   if (!entersInLoop('in-loop', directory)) {
     throw new Error('the directory set is empty at this configuration, so no row can run in loop');
@@ -560,6 +578,7 @@ export async function routingFor(spec, query, configured, now, askedSources, cal
     now,
     pause: scriptedPause(spec.consent.decision, askedSources),
     ...(callTool ? { callTool } : {}),
+    ...(format ? { outputFormat: format.outputFormat, presentStep: format.presentStep } : {}),
   });
 }
 
@@ -600,8 +619,11 @@ export function recordedLoadStep(routing, askedSources, loads) {
  * What a row hands the shared loop, as `queryWithMcpStreaming` hands it under
  * in-loop routing: the routing's first prompt and tools, its load step,
  * transport and dispatch target, the query's portal, and the app's limits.
+ * A CV0 row adds its present step (a map question's, or part 2's citing step)
+ * and the event reader that names each call's position for its whole-result
+ * keeper; any other row adds neither.
  */
-export function loopOptions({ model, query, routing, loadStep, executeToolCall }) {
+export function loopOptions({ model, query, routing, loadStep, executeToolCall, presentStep, onEvent }) {
   return {
     endpointModel: model.id,
     // A control's settings come from its catalog entry and an open-weight
@@ -629,6 +651,8 @@ export function loopOptions({ model, query, routing, loadStep, executeToolCall }
     maxToolResultChars: APP_LIMITS.maxToolResultChars,
     finalTurn: APP_LIMITS.finalTurn,
     logContext: `eval-models ${model.id}`,
+    ...(presentStep ? { presentStep } : {}),
+    ...(onEvent ? { onEvent } : {}),
   };
 }
 
@@ -651,6 +675,11 @@ export function parseArgs(argv) {
       if (!file) throw new Error('--calibrate takes the probe\'s results file');
       setMode('calibrate');
       options.calibratePath = resolve(file);
+    } else if (arg === '--cv0-part1' || arg === '--cv0-part2') {
+      const file = argv[++i];
+      if (!file) throw new Error(`${arg} takes the plan file`);
+      setMode(arg.slice(2));
+      options.planPath = resolve(file);
     } else if (arg === '--dry-run') options.dryRun = true;
     else if (arg === '--cap') {
       const value = Number(argv[++i]);
@@ -1307,25 +1336,39 @@ function priceRequests(requests, listed, reservation) {
 
 const sha256Text = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
 
-/** One row: the routing at its configuration, the shared loop, and what it recorded. */
-export async function runRow(client, row, spec, model, query, configured, now) {
+/**
+ * One row: the routing at its configuration, the shared loop, and what it recorded.
+ *
+ * `cv0` is a CV0 row's own (`cv0RowOptions`, scripts/cv0/rows.mjs), absent on
+ * every other form's row: its transport (a test's stand-in), a map question's
+ * format, part 2's citing routing (`offer`), the whole-result keeper the
+ * transport is wrapped in, and `recordOf`, the row's own facts. A part-1 row
+ * with no map format hands the loop the same options and sends the same
+ * requests as a row without `cv0`; it only keeps what the transport returned.
+ */
+export async function runRow(client, row, spec, model, query, configured, now, cv0) {
   const askedSources = new Set();
   const loads = [];
-  const routing = await routingFor(spec, query, configured, now, askedSources);
+  const routing = await routingFor(spec, query, configured, now, askedSources, cv0?.transport, cv0?.format);
+  // What the AI is offered: the routing, or under part 2 the routing with the citing step on top of it.
+  const offered = cv0?.offer ? cv0.offer(routing) : routing;
+  const send = (name, args) => {
+    if (row.closed) throw new Error(`Row ${row.label} was closed after its timeout; tool call not sent`);
+    return routing.executeToolCall(name, args);
+  };
   const result = await runToolLoop({
     client,
     ...loopOptions({
       model,
       query,
-      routing,
-      loadStep: recordedLoadStep(routing, askedSources, loads),
-      executeToolCall: (name, args) => {
-        if (row.closed) throw new Error(`Row ${row.label} was closed after its timeout; tool call not sent`);
-        return routing.executeToolCall(name, args);
-      },
+      routing: offered,
+      loadStep: recordedLoadStep(offered, askedSources, loads),
+      executeToolCall: cv0 ? cv0.keeper.wrap(send, cv0.transform) : send,
+      presentStep: offered.presentStep,
+      onEvent: cv0?.keeper.onEvent,
     }),
   });
-  const components = routing.components();
+  const components = offered.components();
   return {
     key: spec.key,
     queryId: query.id,
@@ -1344,17 +1387,17 @@ export async function runRow(client, row, spec, model, query, configured, now) {
     toolsCalled: result.toolCalls,
     toolCallCount: result.toolCalls.length,
     loads,
-    directory: routing.directory,
-    loaded: routing.loaded(),
+    directory: offered.directory,
+    loaded: offered.loaded(),
     components,
     guidanceFallback: components.some((c) => c.guidanceOrigin === 'fallback'),
     firstRequest: {
-      systemPromptSha256: sha256Text(routing.firstSystemPrompt),
-      systemPromptChars: routing.firstSystemPrompt.length,
-      tools: routing.firstTools.map((t) => t.function.name),
+      systemPromptSha256: sha256Text(offered.firstSystemPrompt),
+      systemPromptChars: offered.firstSystemPrompt.length,
+      tools: offered.firstTools.map((t) => t.function.name),
     },
-    finalSystemPromptSha256: sha256Text(routing.systemPrompt()),
-    assertedDate: routing.assertedDate,
+    finalSystemPromptSha256: sha256Text(offered.systemPrompt()),
+    assertedDate: offered.assertedDate,
     iterations: result.iterations,
     answeringTurnTaken: result.answeringTurnTaken,
     inputTokens: result.usage.promptTokens,
@@ -1363,6 +1406,7 @@ export async function runRow(client, row, spec, model, query, configured, now) {
     durationMs: result.durationMs,
     budgetExceeded: result.tokenLimitExceeded,
     timestamp: new Date().toISOString(),
+    ...(cv0 ? cv0.recordOf(result) : {}),
   };
 }
 
@@ -1544,13 +1588,7 @@ async function dryRun(options) {
   const plan = planFor(options.mode, process.env);
   const snapshot = loadJson(OPENROUTER_SNAPSHOT);
   console.log(`=== Dry run (${options.mode}): no network call is made ===\n`);
-  // The harness is never portal-locked (`LOCKED_PORTAL`): it states its own lock on the configuration it reads,
-  // so an operator's SITE_PORTAL_LOCKED cannot remove a source its questions use (S3-B W2, F1 and A3).
-  let configured = { ...readMcpEnvFromProcess(), lockedPortal: LOCKED_PORTAL };
-  if (!configured.socrataUrl) {
-    console.log('SOCRATA_MCP_URL is unset: the first requests below are composed as if it were set. A run refuses to start without it.\n');
-    configured = { ...configured, socrataUrl: 'https://socrata-mcp.invalid' };
-  }
+  const configured = dryRunConfiguration();
   printSources(configured);
   const sandbox = sandboxProblem(configured);
   if (sandbox) fail(sandbox);
@@ -1570,17 +1608,231 @@ async function dryRun(options) {
     const model = plan.models.find((m) => m.id === spec.modelId);
     const query = TEST_QUERIES.find((q) => q.id === spec.queryId);
     const routing = await routingFor(spec, query, configured, now, new Set(), refuseCall);
-    const params = modelRequestParameters(model.requestSettings, APP_LIMITS.maxTokens);
-    const limitField = Object.hasOwn(params, 'max_completion_tokens') ? 'max_completion_tokens' : 'max_tokens';
-    console.log(
-      `  [${index + 1}] ${spec.key}: model ${model.id}; system sha256 ${sha256Text(routing.firstSystemPrompt).slice(0, 12)} ` +
-        `(${routing.firstSystemPrompt.length} chars); tools [${routing.firstTools.map((t) => t.function.name).join(', ')}]; ` +
-        `${limitField} ${params[limitField]}; reasoning ${params.reasoning_effort ?? 'none'}; ` +
-        `provider ${model.provider ? JSON.stringify(model.provider) : 'none'}`,
-    );
+    console.log(firstRequestLine(index, spec, model, routing));
   }
   console.log(`\nRows: ${plan.rows.length}`);
   if (options.capUsd !== undefined) console.log(`Cap: ${usd(options.capUsd)}`);
+}
+
+/**
+ * The configuration a dry run composes from, read once: unlocked, and with a
+ * stand-in Socrata address, said so, when none is set.
+ */
+function dryRunConfiguration() {
+  // The harness is never portal-locked (`LOCKED_PORTAL`): it states its own lock on the configuration it reads,
+  // so an operator's SITE_PORTAL_LOCKED cannot remove a source its questions use (S3-B W2, F1 and A3).
+  let configured = { ...readMcpEnvFromProcess(), lockedPortal: LOCKED_PORTAL };
+  if (!configured.socrataUrl) {
+    console.log('SOCRATA_MCP_URL is unset: the first requests below are composed as if it were set. A run refuses to start without it.\n');
+    configured = { ...configured, socrataUrl: 'https://socrata-mcp.invalid' };
+  }
+  return configured;
+}
+
+/** One row's first request as a dry run prints it: model, system prompt sha256 and length, tools, limit, reasoning, provider. */
+function firstRequestLine(index, spec, model, routing) {
+  const params = modelRequestParameters(model.requestSettings, APP_LIMITS.maxTokens);
+  const limitField = Object.hasOwn(params, 'max_completion_tokens') ? 'max_completion_tokens' : 'max_tokens';
+  return (
+    `  [${index + 1}] ${spec.key}: model ${model.id}; system sha256 ${sha256Text(routing.firstSystemPrompt).slice(0, 12)} ` +
+    `(${routing.firstSystemPrompt.length} chars); tools [${routing.firstTools.map((t) => t.function.name).join(', ')}]; ` +
+    `${limitField} ${params[limitField]}; reasoning ${params.reasoning_effort ?? 'none'}; ` +
+    `provider ${model.provider ? JSON.stringify(model.provider) : 'none'}`
+  );
+}
+
+// --- CV0 (scripts/cv0/) ---
+
+const CV0_MODES = ['cv0-part1', 'cv0-part2'];
+
+/** A CV0 form's plan: the plan file read and checked, the part, and its rows. Stops naming the field that failed. */
+function cv0Plan(options) {
+  let file;
+  try {
+    file = readPlanFile(options.planPath, { modelIds: ALL_MODELS.map((m) => m.id) });
+  } catch (error) {
+    fail(error.message);
+  }
+  const part = options.mode === 'cv0-part1' ? 1 : 2;
+  return { file, part, ...cv0Rows(file.plan, part, ALL_MODELS, EVERY_SOURCE_ON) };
+}
+
+/** A CV0 row's routing as its first request is composed: the map format, or the citing step, or neither. */
+async function cv0FirstRouting(plan, spec, configured, now) {
+  const question = plan.queries.find((q) => q.id === spec.queryId);
+  const cv0 = cv0RowOptions({ plan: plan.file.plan, spec, question, transport: refuseCall });
+  const routing = await routingFor(spec, question, configured, now, new Set(), refuseCall, cv0.format);
+  return cv0.offer ? cv0.offer(routing) : routing;
+}
+
+/**
+ * A CV0 part's dry run: no network call. The plan file and its sha256, the
+ * sources, the roster with its prices, the rows and both bounds from the
+ * recorded OpenRouter list, the questions part 2 does not run, and each row's
+ * first request as the app's code composes it (the map tool, or the citing
+ * tool, included).
+ */
+async function cv0DryRun(options) {
+  const plan = cv0Plan(options);
+  const snapshot = loadJson(OPENROUTER_SNAPSHOT);
+  console.log(`=== Dry run (${options.mode}): no network call is made ===\n`);
+  console.log(`Plan file: ${plan.file.path}`);
+  console.log(`Plan file sha256: ${plan.file.sha256}\n`);
+  const configured = dryRunConfiguration();
+  printSources(configured);
+  const sandbox = sandboxProblem(configured);
+  if (sandbox) fail(sandbox);
+  console.log('');
+  printPlan(plan, snapshot, `the recorded copy read ${snapshot.fetchedAt} (${OPENROUTER_SNAPSHOT})`);
+  for (const skipped of plan.notRun) console.log(`Not run: ${skipped.queryId}, ${skipped.reason}`);
+  const problems = checkRoster(plan.models, snapshot);
+  if (problems.length) {
+    console.error(`\nRoster check against the recorded list FAILED (${problems.length}):`);
+    printRosterProblems(problems);
+    process.exit(1);
+  }
+  console.log('\nRoster check against the recorded list: OK.');
+  console.log('\nEach row\'s first request:');
+  const now = new Date();
+  for (const [index, spec] of plan.rows.entries()) {
+    const model = plan.models.find((m) => m.id === spec.modelId);
+    console.log(firstRequestLine(index, spec, model, await cv0FirstRouting(plan, spec, configured, now)));
+  }
+  console.log(`\nRows: ${plan.rows.length}`);
+  if (options.capUsd !== undefined) console.log(`Cap: ${usd(options.capUsd)}`);
+}
+
+/**
+ * A CV0 results file: the metadata (the plan file's path and sha256 among it),
+ * the counted rows, the rows not counted with their reasons, and the errors.
+ * `rowsWritten` (all three) equal to `rowsExpected` is a complete part.
+ */
+export function buildCv0Output({ meta, plan, results, notCounted, errors }) {
+  const rowsWritten = results.length + notCounted.length + errors.length;
+  return {
+    metadata: {
+      ...meta,
+      routing: 'in-loop',
+      limits: { ...APP_LIMITS, queryTimeoutMs: QUERY_TIMEOUT_MS },
+      openWeightProvider: OPEN_WEIGHT_PROVIDER,
+      modelsEvaluated: plan.models.map((m) => m.id),
+      queriesRun: plan.queries.map((q) => q.id),
+      notRun: plan.notRun,
+      rowsExpected: plan.rows.length,
+      rowsWritten,
+      rowsCounted: results.length,
+      complete: rowsWritten === plan.rows.length,
+      totalNotCounted: notCounted.length,
+      totalErrors: errors.length,
+      totalTimeouts: count(errors, (e) => e.isTimeout),
+    },
+    results,
+    notCounted,
+    errors,
+  };
+}
+
+/** A CV0 part's run: the checks before spending, then every row, each written as it ends. */
+async function cv0Run(options) {
+  const plan = cv0Plan(options);
+  const problem = runEnvProblem(process.env, options);
+  if (problem) fail(problem);
+  const apiKey = process.env.OPENROUTER_API_KEY;
+
+  console.log(`=== Model Evaluation Harness (${options.mode}) ===\n`);
+  console.log(`Plan file: ${plan.file.path} (sha256 ${plan.file.sha256})\n`);
+  const startedAt = new Date();
+  const { configured, list } = await checksBeforeSpending(plan.models, apiKey, startedAt);
+  console.log('');
+  const bounds = printPlan(plan, list, 'the live list above');
+  for (const skipped of plan.notRun) console.log(`Not run: ${skipped.queryId}, ${skipped.reason}`);
+  console.log(`Cap: ${usd(options.capUsd)}${bounds.highUsd > options.capUsd ? ' (below the high-priced ceiling: the run can stop early)' : ''}`);
+
+  const prices = new Map(plan.models.map((m) => [m.id, { listed: listedPricing(list, m.id), reservation: reservationPricing(m, list) }]));
+  const stamp = startedAt.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+  const outputPath = resolve(options.outDir, `eval-results-${options.mode}-${stamp}.json`);
+  const wholeDir = resolve(options.outDir, `eval-results-${options.mode}-${stamp}.whole`);
+  const meta = {
+    mode: options.mode,
+    part: plan.part,
+    planFile: { path: plan.file.path, sha256: plan.file.sha256 },
+    wholeResultsDir: basename(wholeDir),
+    date: startedAt.toISOString().split('T')[0],
+    startedAt: startedAt.toISOString(),
+    harness: { sha256: sha256Of(__filename), gitHead: gitHead() },
+    node: process.version,
+    mcpServer: process.env.SOCRATA_MCP_URL,
+    sources: sourceHostings(configured),
+    openRouterList: {
+      fetchedAt: list.fetchedAt,
+      models: Object.fromEntries(plan.models.map((m) => [m.id, { pricingPerMTok: prices.get(m.id).listed, reservationPerMTok: prices.get(m.id).reservation }])),
+    },
+    spend: { capUsd: options.capUsd, chargedUsd: 0, stoppedAtCap: false },
+  };
+  const results = [];
+  const notCounted = [];
+  const errors = [];
+  const charged = () => [...results, ...notCounted, ...errors].reduce((s, r) => s + r.costUsd, 0);
+  const gapMs = process.env.EVAL_ROW_GAP_MS !== undefined ? Number(process.env.EVAL_ROW_GAP_MS) : 1000;
+  const save = () => {
+    meta.spend.chargedUsd = round4(charged());
+    meta.finishedAt = new Date().toISOString();
+    writeFileSync(outputPath, JSON.stringify(buildCv0Output({ meta, plan, results, notCounted, errors }), null, 2));
+  };
+
+  for (const [index, spec] of plan.rows.entries()) {
+    const model = plan.models.find((m) => m.id === spec.modelId);
+    const question = plan.queries.find((q) => q.id === spec.queryId);
+    const { listed, reservation } = prices.get(model.id);
+    if (charged() + rowCeilingUsd(reservation) > options.capUsd) {
+      meta.spend.stoppedAtCap = true;
+      console.log(`\nStopped before ${spec.key}: its worst case, at the reservation price, could carry the spend past the cap.`);
+      break;
+    }
+    console.log(`[${index + 1}/${plan.rows.length}] ${spec.key}`);
+    const row = newRow(spec.key, model.provider);
+    const cv0 = cv0RowOptions({ plan: plan.file.plan, spec, question });
+    try {
+      const result = await withTimeout(runRow(clientFor(row, apiKey), row, spec, model, question, configured, startedAt, cv0), QUERY_TIMEOUT_MS);
+      result.requests = row.requests;
+      result.costUsd = priceRequests(row.requests, listed, reservation);
+      result.checks = rowChecks(question, result, row.requests);
+      const reasons = keepRowWholeResults(result, cv0.keeper, wholeDir, `row-${index + 1}-`);
+      if (reasons.length > 0) {
+        notCounted.push({ ...result, notCountedReasons: reasons });
+        console.log(`  → not counted: ${reasons.join('; ')}`);
+      } else {
+        results.push(result);
+        console.log(`  → ${result.toolCallCount} tool calls, ${result.wholeResults.length} whole results kept, ${usd(result.costUsd)}`);
+      }
+    } catch (error) {
+      row.closed = true;
+      const isTimeout = error.message.includes('Timed out');
+      console.error(`  ✗ ${isTimeout ? 'TIMEOUT' : 'Error'}: ${error.message}`);
+      errors.push({
+        key: spec.key,
+        queryId: question.id,
+        modelId: model.id,
+        repeat: spec.repeat,
+        ...(spec.way ? { way: spec.way } : {}),
+        error: error.message,
+        isTimeout,
+        requests: row.requests,
+        costUsd: priceRequests(row.requests, listed, reservation) + (isTimeout ? worstRequestUsd(reservation) : 0),
+        timestamp: new Date().toISOString(),
+      });
+    }
+    save();
+    if (gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+  }
+  save();
+  const m = buildCv0Output({ meta, plan, results, notCounted, errors }).metadata;
+  console.log(`\n=== Results saved to ${outputPath} ===`);
+  console.log(
+    `Rows written ${m.rowsWritten} of ${m.rowsExpected}${m.complete ? '' : ' — INCOMPLETE'}; counted ${m.rowsCounted}; not counted ${m.totalNotCounted}; ` +
+      `errors ${m.totalErrors} (timeouts ${m.totalTimeouts}); charged ${usd(meta.spend.chargedUsd)} of the ${usd(options.capUsd)} cap${meta.spend.stoppedAtCap ? ' — STOPPED AT CAP' : ''}.`,
+  );
+  if (meta.spend.stoppedAtCap) process.exitCode = 2;
 }
 
 async function checkKey(apiKey) {
@@ -1818,6 +2070,14 @@ async function main(argv = process.argv.slice(2)) {
     fail(error.message);
   }
 
+  if (CV0_MODES.includes(options.mode)) {
+    if (!options.dryRun) return cv0Run(options);
+    try {
+      return await cv0DryRun(options);
+    } catch (error) {
+      fail(error.message);
+    }
+  }
   if (options.mode === 'check-slugs') return checkSlugsLive();
   if (options.mode === 'calibrate') return calibrate(options);
   if (options.dryRun) {
