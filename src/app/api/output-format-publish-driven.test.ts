@@ -547,6 +547,47 @@ test('requirement 3 (pin): a record the builder made reads and renders as before
   assert.deepEqual({ record: digest(recordHtml), run: digest(runHtml) }, BUILDER_RENDER_DIGESTS);
 });
 
+// --- Criterion 6: where the check runs, and what a map that fails it renders ----------------------------------------
+//
+// The check runs where the packager writes the record (`withOutputFormatExtension`, called by `buildEvidencePackage`,
+// which the publish route calls), and nowhere a surface reads one: the record page reads the stored extension
+// (`mapPartFromRecord`), and the run's view reads its trace through `outputFormatResultOfTrace`, which does not run it.
+// So a stored record, or a run's trace, whose map fails the check is read by the same code as a builder map's, and the
+// map part draws each point that meets the point condition.
+
+/** Maps the check refuses whose every point meets the point condition. */
+const FAILING_MAPS: Array<[string, Json]> = [
+  ['a member outside the schema', { ...THREE_RESULT, map: { ...(THREE_RESULT.map as Json), anything: 'a member outside the schema' } }],
+  ['a basemap', { ...THREE_RESULT, map: { ...(THREE_RESULT.map as Json), basemap: { type: 'SQUIDMAPS', style: 'light' } } }],
+];
+
+test('criterion 6 (pin): the check refuses each failing map, and the publish route refuses it', async () => {
+  const { plainMapProblem } = await import('../../lib/output-format/record.ts');
+  for (const [name, result] of FAILING_MAPS) {
+    assert.notEqual(plainMapProblem(result.map), null, `${name}: premise: the check accepts it`);
+    assertRefused(await publish(formatBody(PLAIN_MAP, result), 'on'), 400, MAP_INVALID.code, MAP_INVALID.error, name);
+  }
+});
+
+for (const [name, result] of FAILING_MAPS) {
+  test(`criterion 6 (pin): the record page of a stored record whose map has ${name} shows "Output format: Map" and its outcome, every point drawn`, async () => {
+    const pkg = await storedWithResult(result);
+    const part = mapPart.mapPartFromRecord(pkg) as { formatLine?: string; outcome?: { kind?: string } } | null;
+    assert.equal(part?.formatLine, 'Output format: Map', name);
+    assert.equal(part?.outcome?.kind, 'drawn', name);
+    const html = render(recordView(pkg));
+    assert.ok(html.includes('>Output format: Map<') && html.includes('>3 of 3 rows mapped.<'), `${name}: the format line or the count line is missing`);
+    assert.deepEqual(drawn(html), { circles: 3, rows: ['1', '2', '3'], nan: false }, name);
+    assert.ok(!html.includes('a member outside the schema'), `${name}: a member the part does not read reached the page`);
+  });
+
+  test(`criterion 6 (pin): the run's view of a trace whose map has ${name} reads as a builder map's, every point drawn`, () => {
+    const model = runView(result);
+    assert.equal((model.map as { outcome?: { kind?: string } } | undefined)?.outcome?.kind, 'drawn', name);
+    assert.deepEqual(drawn(render(model)), { circles: 3, rows: ['1', '2', '3'], nan: false }, name);
+  });
+}
+
 test('instrument: no network address was requested', () => {
   assert.deepEqual(FETCHES, []);
 });
