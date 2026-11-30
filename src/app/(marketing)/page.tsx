@@ -17,39 +17,45 @@ import { watchFirstScreenTop } from '@/components/home/first-screen-top';
  *
  * Centred is the block itself: the surface's 48 px above the headline (its framing padding, cancelled by the framing's
  * -48 px) and the form's 48 px below the sign-in line (cancelled by the inner wrapper's -48 px) are taken out of the
- * centring, so the block centres wherever it fits, down to a first screen its own height.
+ * centring, so the block centres wherever it fits with the link's layer under it (48 px at least: the link and 16 px
+ * either side), and moves up from the centre only within the last 96 px of room.
  */
 const FIRST_SCREEN: CSSProperties = {
   position: 'relative',
   display: 'flex',
   flexDirection: 'column',
-  justifyContent: 'center',
   minHeight: 'calc(100svh - var(--home-first-screen-top, var(--header-height, 72px)))',
 };
 const BLOCK: CSSProperties = { marginBottom: '-48px' };
 
 /**
- * The link's layer: the whole first screen, with the link at its foot (16 px up). The link's holder is sticky, so
- * where the first screen is taller than the window (a short window, or a tall block) the link stays 16 px above the
- * window's foot until the first screen's own foot comes into view: the owner's "anchor" (P3-1 step 1).
+ * The centring: a spacer above the block and the link's layer under it take equal shares of the first screen's free
+ * space (both grow from nothing), so the block sits centred as it did when it was centred alone, while the layer's own
+ * content (the link and 16 px either side of it) is its least height.
+ */
+const ABOVE: CSSProperties = { flex: '1 1 0px' };
+
+/**
+ * The link's layer: the space under the block, with the link at its foot (16 px up) and at least 16 px clear of the
+ * block's last line (S4 W2 fix round 2, hub #335 7263794041: the link overlaps no line of the first screen). Where the
+ * first screen has room, that foot is the window's foot, as before. The holder is sticky, the owner's "anchor" (P3-1
+ * step 1), but a sticky box moves only inside its layer, never over the block: where the block runs past the window's
+ * foot (the analytics notice in the flow above `<main>`, or a short window) the link follows the block instead of
+ * sitting over its lines at the window's foot, as it did while the layer was laid over the whole first screen.
  */
 const LINK_LAYER: CSSProperties = {
-  position: 'absolute',
-  inset: 0,
+  flex: '1 1 0px',
   display: 'flex',
   flexDirection: 'column',
   justifyContent: 'flex-end',
-  paddingBottom: '16px',
-  pointerEvents: 'none',
 };
 const LINK_HOLDER: CSSProperties = {
   position: 'sticky',
   bottom: '16px',
-  margin: 0,
+  margin: '16px 0',
   textAlign: 'center',
   fontSize: '13px',
   lineHeight: '16px',
-  pointerEvents: 'auto',
 };
 
 /** From the first send the wrappers take no part in the layout: the page after a question is the run layout. */
@@ -73,6 +79,7 @@ export default function Home() {
       {/* "Ask with this source" lands here signed out, with `?source=` (UX-2 P6 + P10, item 7). */}
       <SourceLanding />
       <div ref={screenRef} style={asked ? OUT_OF_LAYOUT : FIRST_SCREEN}>
+        {!asked && <div aria-hidden="true" style={ABOVE} />}
         <div style={asked ? OUT_OF_LAYOUT : BLOCK}>
           {/* Signed out, the harness menu gives way to what signing in adds (UX pass row 7; UX-2 P3b-2, 2C). The box
               reads `q` from the address, for /learn's cards (UX-2 P3b-2, 2H). */}
@@ -99,7 +106,7 @@ export default function Home() {
           </QuerySurface>
         </div>
         {/* The link down to the band, at the first screen's foot and anchored inside the window (UX-2-FIX P3, H1 = A,
-            fix round 1; its words H3 = B). */}
+            fix round 1; its words H3 = B), in its own layer under the block (S4 W2 fix round 2). */}
         {!asked && (
           <div style={LINK_LAYER}>
             <p style={LINK_HOLDER}>

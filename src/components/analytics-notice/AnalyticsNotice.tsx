@@ -108,11 +108,12 @@ export default function AnalyticsNotice() {
   const ref = useRef<HTMLElement | null>(null);
   const headingId = useId();
 
-  // NB-2 C: after the first-consent card the notice returns only if it is still unanswered. An answer given on this
-  // page is stored, so when the card shows, its confirmation ends: from then on the memory decides, and it holds the
-  // answer (W2d fix round 1; measured coming back in headless Chrome, both forms). A pause prompt is not the card: the
-  // notice returns after it as it was (condition 4).
-  if (aside === 'card' && answered !== null) setAnswered(null);
+  // NB-2 C and D2 = B: after the first-consent card, and after a pause prompt, the notice returns only if it is still
+  // unanswered. An answer given on this page is stored, so when the card or a prompt shows, its confirmation ends: from
+  // then on the memory decides, and it holds the answer (W2d fix round 1 for the card; fix round 2 for the prompt, the
+  // owner's D2 = B; each measured coming back in headless Chrome, both forms). An unanswered notice steps aside for
+  // either and returns after it (condition 4).
+  if (aside !== null && answered !== null) setAnswered(null);
 
   const known = site !== null && memory !== undefined;
   const shows = known && (answered !== null ? memory?.hidden !== true : noticeShowsFor(memory ?? null));

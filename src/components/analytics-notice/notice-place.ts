@@ -4,11 +4,13 @@
  *
  *   1. Fixed at the lower left only where it is clear of the question box: its height at most the window's height, less
  *      its foot gap, less the bottom of the composer's bar, harness trigger included (the seat's P2, hub #335 comment
- *      7255884183). Otherwise it sits in the flow, above `<main>`. A page with no question box: fixed.
+ *      7255884183), or of the where-line under it, whichever is lower (D1 = B, the owner's ruling on the notice
+ *      placement memo; `clearOf`). Otherwise it sits in the flow, above `<main>`. A page with no question box: fixed.
  *   2. A focused control is never under it: while fixed, the page keeps a foot margin and a scroll padding as tall as the
  *      notice, and a focus under it is scrolled clear (`AnalyticsNotice`).
  *   3. Not over the first-consent card: it steps aside while the card is in the page (NB-2 C).
- *   4. It steps aside while a pause prompt asks (the prompt is in the page only while its hold is open and unanswered).
+ *   4. It steps aside while a pause prompt asks (the prompt is in the page only while its hold is open and unanswered),
+ *      and returns after it only if still unanswered, as after the card (D2 = B).
  *   5. While the question box is docked, its foot sits its gap above the docked bar's top.
  * The gap is 24 px from 640 px wide, 16 px below; so are the side gutters (the pictures' geometry).
  */
@@ -31,10 +33,17 @@ export const QUESTION_BOX_SELECTOR = '[data-part="composer"]:not(.composer--dock
 /** The where-line under the question box before it docks ("Where your question goes…"). */
 export const WHERE_LINE_SELECTOR = '[data-part="composer"]:not(.composer--docked) [data-part="where-this-question-goes"]';
 
-/** What a fixed notice clears: the question box's foot, or `null` with no question box (or docked). */
+/**
+ * What a fixed notice clears (D1 = B): the foot of the last line it must leave clear, the question box's bar or the
+ * where-line under it, whichever is lower; `null` with no question box (or docked). A page that shows no where-line
+ * clears the bar alone.
+ */
 export function clearOf(page: Pick<Document, 'querySelector'>): number | null {
   const box = page.querySelector(QUESTION_BOX_SELECTOR);
-  return box ? box.getBoundingClientRect().bottom : null;
+  if (!box) return null;
+  const boxBottom = box.getBoundingClientRect().bottom;
+  const where = page.querySelector(WHERE_LINE_SELECTOR);
+  return where ? Math.max(boxBottom, where.getBoundingClientRect().bottom) : boxBottom;
 }
 
 export const WIDE_FROM = 640;
@@ -48,7 +57,10 @@ export interface PlaceInput {
   windowHeight: number;
   /** The notice's height, measured fixed and out of the flow. */
   noticeHeight: number;
-  /** The question box's bottom in the window, or `null` with none (or docked). */
+  /**
+   * The foot, in the window, of the last line under the question box a fixed notice must clear (`clearOf`: the bar or
+   * the where-line, whichever is lower), or `null` with no question box (or docked).
+   */
   boxBottom: number | null;
   /** The docked bar's top in the window, or `null` when not docked. */
   barTop: number | null;
