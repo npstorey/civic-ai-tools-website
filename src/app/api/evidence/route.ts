@@ -152,9 +152,9 @@ function receivedValue(value: unknown): string {
 }
 
 /** The reader text of the `output_format_map_invalid` refusal. */
-const OUTPUT_FORMAT_MAP_INVALID_ERROR = 'The record\'s map does not match the map format\'s schema.';
+const OUTPUT_FORMAT_MAP_INVALID_ERROR = 'The map in this analysis does not match the map format\'s schema, so it was not published.';
 /** The reader text of the `output_format_result_invalid` refusal. */
-const OUTPUT_FORMAT_RESULT_INVALID_ERROR = 'The record\'s output format result is not well formed.';
+const OUTPUT_FORMAT_RESULT_INVALID_ERROR = 'The output format in this analysis, or its result, is not well formed, so it was not published.';
 
 /**
  * The 400 for a record whose output-format attributes the record's reader

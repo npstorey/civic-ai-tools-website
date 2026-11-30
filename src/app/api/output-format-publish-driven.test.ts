@@ -365,8 +365,8 @@ test('requirement 2 (pin): an "Auto" request publishes with the setting unset, o
 // signing. With the setting on, each request below differs from the builder-made one that publishes (pinned above) in
 // its map or its result only.
 
-const MAP_INVALID = { code: 'output_format_map_invalid', error: 'The record\'s map does not match the map format\'s schema.' } as const;
-const RESULT_INVALID = { code: 'output_format_result_invalid', error: 'The record\'s output format result is not well formed.' } as const;
+const MAP_INVALID = { code: 'output_format_map_invalid', error: 'The map in this analysis does not match the map format\'s schema, so it was not published.' } as const;
+const RESULT_INVALID = { code: 'output_format_result_invalid', error: 'The output format in this analysis, or its result, is not well formed, so it was not published.' } as const;
 
 const BUILDER_MAP = BUILDER_RESULT.map as Json;
 const withMap = (map: Json): Json => ({ ...BUILDER_RESULT, map });
