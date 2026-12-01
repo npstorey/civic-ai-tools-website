@@ -47,7 +47,7 @@ export const AUTHOR = {
   questionAsked: (): string => 'Question, written by the person who asked',
   /** The answer, and F. */
   answer: (modelName: string | null): string =>
-    modelName ? `Answer, written by the model ${modelName}` : 'Answer, written by the model',
+    modelName ? `Answer, written by the AI (${modelName})` : 'Answer, written by the AI',
   /** The answer's outputs that a cell computed in the sandbox. */
   computedOutputs: (): string => 'Tables and figures, computed in the sandbox from the data returned',
   /** The citation. */
@@ -58,7 +58,7 @@ export const AUTHOR = {
   instructions: (instance: string | null): string | null =>
     instance ? `Instructions, written by ${instance} and the data source's skill` : null,
   /** G, when the model wrote it. */
-  summaryByModel: (): string => 'Summary, written by the model',
+  summaryByModel: (): string => 'Summary, written by the AI',
   /** G, when it is the first-sentence fallback. */
   summaryDerived: (instance: string | null): string | null => (instance ? `Summary, derived by ${instance} from the answer` : null),
   /** The timing bar. */

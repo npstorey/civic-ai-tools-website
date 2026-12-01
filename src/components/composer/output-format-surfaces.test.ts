@@ -238,9 +238,13 @@ const QUESTION = 'How many sidewalk repair permits were issued in 2025?';
 
 // --- The pins, measured at the base (`407b68c`) by this file ------------------------------------------------------
 
-/** The open menu's markup, setting off: `/ask` signed in (`full`), the home page signed out (`signed-out`). */
+/**
+ * The open menu's markup, setting off: `/ask` signed in (`full`), the home page signed out (`signed-out`). OF-W
+ * (website #810) moved `ask` from `8a21c66e…`: the Compare item's description reads "Runs one extra call to the AI per
+ * question." (OA-1414; it read "…one extra model call…"), measured by reverting that line alone.
+ */
 const BASE_MENU_SHA = {
-  ask: '8a21c66e7d3455a092345bf510fe043eded0161f0c0f99dbf2d09a933333be5a',
+  ask: '6f964ab5b0c74cb4e61ff221d3cd983242d4168b857bb7eea2e1e71c82fc7718',
   home: 'b10e932435a82effae685dbfaa285c986a8c1786a3e8968b2fb784757c2615b0',
 } as const;
 /** Each send's bytes: `/ask` in Sandbox (its default) and in Standard (answer-first, one arm), the home page (Standard). */

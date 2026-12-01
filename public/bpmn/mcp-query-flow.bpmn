@@ -10,7 +10,7 @@
 
   <bpmn:collaboration id="Collaboration_1">
     <bpmn:participant id="Participant_Browser" name="Your Browser" processRef="Process_Browser" />
-    <bpmn:participant id="Participant_AI" name="AI Model" processRef="Process_AI" />
+    <bpmn:participant id="Participant_AI" name="The AI" processRef="Process_AI" />
     <bpmn:participant id="Participant_MCP" name="MCP Infrastructure" processRef="Process_MCP" />
     <bpmn:participant id="Participant_Socrata" name="NYC Open Data (Socrata)" processRef="Process_Socrata" />
     <bpmn:participant id="Participant_Narration" name="Narration Layer" processRef="Process_Narration" />

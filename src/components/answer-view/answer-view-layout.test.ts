@@ -162,11 +162,11 @@ const DISCLOSURE_LABEL = 'Learn more about how this analysis was produced';
 // author line is checked against. A line the view writes differently fails.
 const SECTION_6 = {
   question: 'Question, written by you',
-  answer: `Answer, written by the model ${formatModelName(MODEL)}`,
+  answer: `Answer, written by the AI (${formatModelName(MODEL)})`,
   computed: 'Tables and figures, computed in the sandbox from the data returned',
-  steps: `Steps, written by ${INSTANCE} from the model's calls`,
+  steps: `Steps, written by ${INSTANCE} from the AI's calls`,
   sources: `Rows returned by ${PORTAL}`,
-  summaryByModel: 'Summary, written by the model',
+  summaryByModel: 'Summary, written by the AI',
   summaryDerived: `Summary, derived by ${INSTANCE} from the answer`,
   citation: `Citation, assembled by ${INSTANCE}`,
   instructions: `Instructions, written by ${INSTANCE} and the data source's skill`,
@@ -968,7 +968,7 @@ test('W3 fix (4) the run’s none, a cell with no outputs, and a cell whose only
     const answers = occurrences(html, '<div data-part="answer"').map((s) => html.slice(s, elementEnd(html, s, 'div')));
     assert.equal(answers.length, 2, `${name}: the answer part is placed first and as F`);
     for (const a of answers) assert.ok(plainText(a).includes(fallback), `${name}: the answer part renders "${fallback}"`);
-    assert.doesNotMatch(html, /Answer, written by the model/, `${name}: no line names the model as the answer’s author`);
+    assert.doesNotMatch(html, /Answer, written by the (?:model|AI)\b/, `${name}: no line names the model as the answer’s author`);
     assert.deepEqual(authorLines(html).filter((l) => l.key === 'answer' || l.key === 'computed'), [], `${name}: no answer author line`);
     assert.ok(authorLines(html).some((l) => l.key === 'question'), `${name}: premise: the other author lines stay`);
   }

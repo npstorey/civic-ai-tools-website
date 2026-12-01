@@ -98,7 +98,7 @@ const store = await load('components/composer/picks/store.ts').catch(() => null)
 const W = {
   ds: 'Data sources',
   pick: 'Only the ones I pick',
-  S1: 'You search for data sources and pick the ones this question can use. The model uses no others.',
+  S1: 'You search for data sources and pick the ones this question can use. The AI uses no others.',
   S2: 'Search data sources',
   S3: 'No data source matches.',
   S4: 'Pick for this question',
@@ -649,7 +649,7 @@ test('W1-6 (D3 = A, D6 = A): with picks, S7 names them and "Change" opens the pa
   await settle(page);
   assert.deepEqual(lineText(page, 'picks-line'), [`${W.S7(`${NAME[IDS[0]]} and ${NAME[IDS[2]]}`)} ${W.S8}`]);
   const where = lineText(page, 'where-this-question-goes');
-  assert.deepEqual(where, ['Where your question goes: the model service, the notebook runner and 2 data sources · Select sources']);
+  assert.deepEqual(where, ['Where your question goes: the AI provider, the notebook runner and 2 data sources · Select sources']);
   assert.notDeepEqual(where, autoLine, 'premise: the where-line over every source differs');
   // Both links under the box: "Change" (the picker) and "Select sources" (Settings).
   assert.ok(page.elements().some((el) => el.type === 'a' && textOf(el) === W.settingsLink));

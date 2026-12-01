@@ -407,7 +407,7 @@ const FRIENDLY_STREAM_COPY: Record<StreamErrorKind, string> = {
   // had not hit. No retry time is promised — nothing here knows one, and
   // inventing a number would be false precision (design-principles P3).
   model_rate_limited:
-    'The AI model service is limiting how many requests this server can make right now, so this query couldn’t run. This is not your own daily limit — please try again shortly.',
+    'The AI provider is limiting how many requests this server can make right now, so this query couldn’t run. This is not your own daily limit — please try again shortly.',
   // The two credential kinds are deliberately operator-actionable (they name
   // the env var): they only appear on self-hosted instances with a broken
   // configuration, where the reader is the person who can fix it (#178).
@@ -416,9 +416,9 @@ const FRIENDLY_STREAM_COPY: Record<StreamErrorKind, string> = {
   // already exists — telling an operator whose key lives under the prior-era
   // name to check a variable they never set would send them the wrong way.
   model_not_configured:
-    'This server has no AI model API key configured, so queries can’t run. If you operate this instance, set MODEL_API_KEY in the server environment and restart.',
+    'This server has no API key configured for the AI provider, so queries can’t run. If you operate this instance, set MODEL_API_KEY in the server environment and restart.',
   model_auth_rejected:
-    'The AI model service rejected this server’s API key, so the query couldn’t run. If you operate this instance, check that the key in MODEL_API_KEY — or in its still-accepted prior-era name OPENROUTER_API_KEY — is valid for the endpoint this instance is configured to call.',
+    'The AI provider rejected this server’s API key, so the query couldn’t run. If you operate this instance, check that the key in MODEL_API_KEY — or in its still-accepted prior-era name OPENROUTER_API_KEY — is valid for the endpoint this instance is configured to call.',
   // Same operator-actionable register as the two credential kinds: this only
   // appears on an instance with no data-source endpoint configured, where the
   // reader is the person who can fix it. There is deliberately no fallback
@@ -1644,7 +1644,7 @@ export function generateQueryIntentLabel(
     const groupCols = humanizeColumns(group);
     label = aggregation ? `${aggregation} by ${groupCols}` : `Counting by ${groupCols}`;
   } else if (aggregation) {
-    label = `${aggregation} ${datasetName} records`;
+    label = `${aggregation} ${datasetName} rows`;
   } else if (select && select !== '*') {
     const cols = select.split(',').map(c => c.trim());
     if (cols.length <= 3) {
@@ -1695,7 +1695,7 @@ export function formatToolResult(
     }
     case 'query':
       return resultSummary
-        ? `Retrieved ${resultSummary.rows} record${resultSummary.rows !== 1 ? 's' : ''} from ${datasetName}`
+        ? `Retrieved ${resultSummary.rows} row${resultSummary.rows !== 1 ? 's' : ''} from ${datasetName}`
         : `Query to ${datasetName} complete`;
     case 'metadata':
       return `Loaded metadata for ${datasetName}`;
@@ -1746,7 +1746,7 @@ export function formatToolResult(
       if (isTool(name, 'fetch')) {
         const what = id ?? 'one item';
         return resultSummary
-          ? `Retrieved ${resultSummary.rows} record${resultSummary.rows !== 1 ? 's' : ''} for ${what}`
+          ? `Retrieved ${resultSummary.rows} row${resultSummary.rows !== 1 ? 's' : ''} for ${what}`
           : `Looked up ${what}`;
       }
       return null;
@@ -1779,7 +1779,7 @@ export function generateToolReason(args: Record<string, unknown>, name?: string)
       return `to understand ${datasetName} structure`;
     case 'query':
       if (group) return `to aggregate ${datasetName} by ${group}`;
-      if (where) return `to filter ${datasetName} records`;
+      if (where) return `to filter ${datasetName} rows`;
       if (select) return `to retrieve specific fields from ${datasetName}`;
       return `to query ${datasetName}`;
     case 'metrics':
@@ -1874,7 +1874,7 @@ export function generatePlainEnglishQuery(args: Record<string, unknown>): string
     const fields = select.split(',').map(s => s.trim());
     const hasAgg = fields.some(f => /count|sum|avg|min|max/i.test(f));
     if (hasAgg) {
-      parts.push('count or aggregate records');
+      parts.push('count or aggregate rows');
     } else {
       parts.push(`look at ${fields.join(', ')}`);
     }
@@ -1948,7 +1948,7 @@ export function getEducationalAnnotation(phase: string, operationType?: string, 
         return 'Reading the data dictionary — the list of columns and what each one contains.';
       case 'query': {
         if (queryStepIndex === undefined || queryStepIndex === 0) {
-          return 'Running a structured query against the dataset — filtering and aggregating records to answer the question.';
+          return 'Running a structured query against the dataset — filtering and aggregating rows to answer the question.';
         }
         if (queryStepIndex === 1) {
           return 'Each query builds on the last — the AI is narrowing its focus based on what it found.';
@@ -1956,7 +1956,7 @@ export function getEducationalAnnotation(phase: string, operationType?: string, 
         return null;
       }
       case 'metrics':
-        return 'Checking dataset statistics — how many records exist and how often the data is updated.';
+        return 'Checking dataset statistics — how many rows exist and how often the data is updated.';
       case 'load_source':
         return "The AI is loading a data source it chose from this site's list, so it can use that source's tools next.";
       default:
@@ -2018,7 +2018,7 @@ export function buildBreadcrumbLabel(
         return `${verb} by ${truncate(humanizeColumns(group), 18)}`;
       }
       if (aggregation) {
-        return `${shortVerb(aggregation)} records`;
+        return `${shortVerb(aggregation)} rows`;
       }
 
       const filterDesc = where ? extractFilterDescription(where) : null;
@@ -2106,11 +2106,11 @@ function describeToolNarrative(
 
       if (aggregation) {
         const filterDesc = where ? extractFilterDescription(where) : null;
-        return filterDesc ? `${pastTense(aggregation)} records ${filterDesc}` : `${pastTense(aggregation)} records`;
+        return filterDesc ? `${pastTense(aggregation)} rows ${filterDesc}` : `${pastTense(aggregation)} rows`;
       }
 
       const filterDesc = where ? extractFilterDescription(where) : null;
-      return filterDesc ? `queried records ${filterDesc}` : 'queried the data';
+      return filterDesc ? `queried rows ${filterDesc}` : 'queried the data';
     }
     case 'metrics':
       return 'checked dataset statistics';
@@ -2331,7 +2331,7 @@ export function buildStatsSummary(
 
   const totalRows = sumQueryRows(toolsCalled);
   if (totalRows > 0) {
-    statParts.push(`${totalRows.toLocaleString()} records analyzed`);
+    statParts.push(`${totalRows.toLocaleString()} rows analyzed`);
   }
 
   const queryCount = toolsCalled.filter(isQueryCall).length;

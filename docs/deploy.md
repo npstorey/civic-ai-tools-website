@@ -586,7 +586,7 @@ you nothing about the other two.
 | `/explore` | An unnamed host takes the `app` role, and that role withholds the marketing route group (`resolveHostRole`, `src/lib/host-routing.ts:394`; withheld by `decidePathAction`, `:503`) | `SERVE_MARKETING` | `404` |
 | `/` | Same host-role gate; the `app` role redirects root to `/ask` instead of serving the marketing home page (`decidePathAction`, `src/lib/host-routing.ts:501`, returning `APP_ROOT_ACTION`, defined at `:200`) | `SERVE_MARKETING` | `307` redirect to `/ask` |
 | `/ask` and the executed-notebook path behind it | No session, and no OAuth provider configured to start one (`src/app/(app)/ask/AskSignInPanel.tsx:112-116`) | An auth provider — the GitHub pair or the OIDC triple (see [Sign-in configuration](#sign-in-configuration)) | *"This instance has no sign-in provider configured, so there is no way to sign in here yet."* |
-| Any query | No model credential (`src/lib/streaming.ts:244`) | `MODEL_API_KEY` | *"This server has no AI model API key configured, so queries can't run…"* |
+| Any query | No model credential (`src/lib/streaming.ts:244`) | `MODEL_API_KEY` | *"This server has no API key configured for the AI provider, so queries can't run…"* |
 
 The two query surfaces are gated by different mechanisms — `/explore` by
 routing, `/ask` by a session — which is the fact worth internalizing: an
@@ -1030,19 +1030,19 @@ errors** — there is no silent hang to diagnose. Recognize them:
   > server; whichever endpoint MODEL_API_BASE_URL names reads its key from
   > it.
 
-  and the page shows: *"This server has no AI model API key configured,
-  so queries can't run. If you operate this instance, set MODEL_API_KEY
+  and the page shows: *"This server has no API key configured for the AI
+  provider, so queries can't run. If you operate this instance, set MODEL_API_KEY
   in the server environment and restart."*
 
 - Key present but refused upstream (HTTP 401/403 from the endpoint) —
-  the page shows: *"The AI model service rejected this server's API key,
+  the page shows: *"The AI provider rejected this server's API key,
   so the query couldn't run. If you operate this instance, check that the
   key in MODEL_API_KEY — or in its still-accepted prior-era name
   OPENROUTER_API_KEY — is valid for the endpoint this instance is
   configured to call."*
 
 - Endpoint rate-limiting this server (HTTP 429 from the endpoint) — the
-  page shows: *"The AI model service is limiting how many requests this
+  page shows: *"The AI provider is limiting how many requests this
   server can make right now, so this query couldn't run. This is not your
   own daily limit — please try again shortly."* **This is not the app's
   own per-day request limiter**, which also answers 429 but is about one

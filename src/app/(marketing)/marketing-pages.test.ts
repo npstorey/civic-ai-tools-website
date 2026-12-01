@@ -568,10 +568,13 @@ const KEPT: { where: string; surface: () => Surface; lines: string[] }[] = [
     where: '/learn (:40, :115, :122, :129)',
     surface: () => PAGES['/learn'],
     lines: [
-      'cryptographically signed, timestamped, and independently verifiable records of the question, tool calls, data sources, and model output.',
-      'Cites specific datasets and records',
+      // OF-W (website #810): the owner's ruled text, OA-1414 (it read "…data sources, and model output.").
+      "cryptographically signed, timestamped, and independently verifiable records of the question, tool calls, data sources, and the AI's answer.",
+      // OF-W (website #810, W4 = A): data items are "rows"; this line read "…datasets and records".
+      'Cites specific datasets and rows',
       'When asked about current government records',
-      'it can query actual records',
+      // OF-W (website #810): OA-1414 (it read "it can query actual records — running the same kind of…").
+      'it can query actual rows of data. It runs the same kind of',
     ],
   },
   {

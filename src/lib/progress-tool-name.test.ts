@@ -230,11 +230,12 @@ test('the wire: record.reason for a search names what was searched for, never th
 
 test('guard (green at base): the get_data reason is unchanged — P4 reads this text next', () => {
   // Pinned so this phase cannot move the `get_data` output the executed and
-  // skeleton notebooks read; P4 follows and owns any change there.
+  // skeleton notebooks read; P4 follows and owns any change there. OF-W (website #810, W4 = A) moved its last word
+  // from "records" to "rows"; both notebooks carry it (`notebook.ts:495`, `tool-to-cell.ts:693`).
   const datasetName = getDatasetName('erm2-nwe9');
   assert.equal(
     generateToolReason({ type: 'query', dataset_id: 'erm2-nwe9', where: "borough = 'BROOKLYN'" }),
-    `to filter ${datasetName} records`,
+    `to filter ${datasetName} rows`,
   );
   assert.equal(
     generateToolReason({ type: 'catalog', query: SEARCH_QUERY }),

@@ -810,7 +810,7 @@ function renderOpenContextQueryCell(
   const md = [
     `### Step ${ctx.dataFrameIndex}: Query Boston CKAN resource`,
     '',
-    `We fetch records from CKAN resource \`${resourceId}\`.`,
+    `We fetch rows from CKAN resource \`${resourceId}\`.`,
     call.resultSummary
       ? `Original execution returned ${call.resultSummary.rows} rows.`
       : '',
@@ -877,7 +877,7 @@ function renderCkanDatastoreCell(call: PhaseAToolCall, ctx: ToolCellContext): To
   const md = [
     `### Step ${ctx.dataFrameIndex}: Query a CKAN resource on ${host}`,
     '',
-    `We fetch records from CKAN resource \`${resourceId}\`.`,
+    `We fetch rows from CKAN resource \`${resourceId}\`.`,
     call.resultSummary ? `Original execution returned ${call.resultSummary.rows} rows.` : '',
   ].filter(Boolean).join('\n');
   const codeLines = [`${dfVar} = fetch_ckan(`, `    ${JSON.stringify(serverUrl)},`, `    resource_id=${JSON.stringify(resourceId)},`];
@@ -1043,8 +1043,8 @@ export function describeAttempt(recorded: PhaseAToolCall, ctx: ToolCellContext):
       ? call.args.resource_id
       : null;
     return resourceId
-      ? `fetch records from Boston open-data resource \`${resourceId}\``
-      : 'fetch records from the Boston open-data store';
+      ? `fetch rows from Boston open-data resource \`${resourceId}\``
+      : 'fetch rows from the Boston open-data store';
   }
   return `run the \`${call.name}\` request`;
 }
@@ -1179,7 +1179,7 @@ function renderNotRerunnableStepCell(call: PhaseAToolCall): ToolCellOutput {
     : call.name === 'fetch'
     ? [
       'The original analysis called `fetch`. This notebook does not re-run it. ' +
-        '`fetch` answers either with a dataset\'s description or with a single record, and ' +
+        '`fetch` answers either with a dataset\'s description or with a single row, and ' +
         'which of the two it did is decided inside the data source by the shape of the ' +
         'identifier it was given — not by anything this document can read. So no cell here ' +
         'repeats the request, and nothing here states what it returned.',

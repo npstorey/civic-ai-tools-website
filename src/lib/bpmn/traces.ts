@@ -114,7 +114,7 @@ const simple311: PreRecordedTrace = {
     {
       relativeMs: 5830,
       phase: 'tool_result',
-      message: 'Retrieved 10 records from 311 Service Requests',
+      message: 'Retrieved 10 rows from 311 Service Requests',
       iteration: 2,
       toolName: 'get_data',
       operationType: 'query',
@@ -240,7 +240,7 @@ const multiStepRestaurant: PreRecordedTrace = {
     {
       relativeMs: 8430,
       phase: 'tool_result',
-      message: 'Retrieved 15 records from Restaurant Inspections',
+      message: 'Retrieved 15 rows from Restaurant Inspections',
       iteration: 3,
       toolName: 'get_data',
       operationType: 'query',
@@ -282,7 +282,7 @@ const multiStepRestaurant: PreRecordedTrace = {
     {
       relativeMs: 12340,
       phase: 'tool_result',
-      message: 'Retrieved 5 records from Restaurant Inspections',
+      message: 'Retrieved 5 rows from Restaurant Inspections',
       iteration: 4,
       toolName: 'get_data',
       operationType: 'query',
@@ -324,7 +324,7 @@ const multiStepRestaurant: PreRecordedTrace = {
     {
       relativeMs: 16010,
       phase: 'tool_result',
-      message: 'Retrieved 15 records from Restaurant Inspections',
+      message: 'Retrieved 15 rows from Restaurant Inspections',
       iteration: 5,
       toolName: 'get_data',
       operationType: 'query',
@@ -418,7 +418,7 @@ const filteredNoise: PreRecordedTrace = {
     {
       relativeMs: 6110,
       phase: 'tool_result',
-      message: 'Retrieved 8 records from 311 Service Requests',
+      message: 'Retrieved 8 rows from 311 Service Requests',
       iteration: 2,
       toolName: 'get_data',
       operationType: 'query',
@@ -460,7 +460,7 @@ const filteredNoise: PreRecordedTrace = {
     {
       relativeMs: 9020,
       phase: 'tool_result',
-      message: 'Retrieved 12 records from 311 Service Requests',
+      message: 'Retrieved 12 rows from 311 Service Requests',
       iteration: 3,
       toolName: 'get_data',
       operationType: 'query',
@@ -584,7 +584,7 @@ const retryIteration: PreRecordedTrace = {
     {
       relativeMs: 8420,
       phase: 'tool_result',
-      message: 'Retrieved 1 record from Housing Violations',
+      message: 'Retrieved 1 row from Housing Violations',
       iteration: 3,
       toolName: 'get_data',
       operationType: 'query',
@@ -599,7 +599,7 @@ const retryIteration: PreRecordedTrace = {
     {
       relativeMs: 9350,
       phase: 'tool_start',
-      message: 'Counting records in MANHATTAN',
+      message: 'Counting rows in MANHATTAN',
       iteration: 4,
       toolName: 'get_data',
       operationType: 'query',
@@ -615,7 +615,7 @@ const retryIteration: PreRecordedTrace = {
     {
       relativeMs: 11773,
       phase: 'tool_complete',
-      message: 'Counting records in MANHATTAN',
+      message: 'Counting rows in MANHATTAN',
       iteration: 4,
       toolName: 'get_data',
       operationType: 'query',
@@ -624,7 +624,7 @@ const retryIteration: PreRecordedTrace = {
     {
       relativeMs: 11940,
       phase: 'tool_result',
-      message: 'Retrieved 1 record from Housing Violations',
+      message: 'Retrieved 1 row from Housing Violations',
       iteration: 4,
       toolName: 'get_data',
       operationType: 'query',
@@ -666,7 +666,7 @@ const retryIteration: PreRecordedTrace = {
     {
       relativeMs: 15740,
       phase: 'tool_result',
-      message: 'Retrieved 4 records from Housing Violations',
+      message: 'Retrieved 4 rows from Housing Violations',
       iteration: 5,
       toolName: 'get_data',
       operationType: 'query',
@@ -708,7 +708,7 @@ const retryIteration: PreRecordedTrace = {
     {
       relativeMs: 19520,
       phase: 'tool_result',
-      message: 'Retrieved 4 records from Housing Violations',
+      message: 'Retrieved 4 rows from Housing Violations',
       iteration: 6,
       toolName: 'get_data',
       operationType: 'query',
@@ -750,7 +750,7 @@ const retryIteration: PreRecordedTrace = {
     {
       relativeMs: 23320,
       phase: 'tool_result',
-      message: 'Retrieved 24 records from Housing Violations',
+      message: 'Retrieved 24 rows from Housing Violations',
       iteration: 7,
       toolName: 'get_data',
       operationType: 'query',
