@@ -19,6 +19,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { registerSurfaceHooks, SRC } from '../components/sources/surface-test-harness.ts';
@@ -152,6 +153,84 @@ test('ND-2 A condition 2: a focused box that meets the notice is moved up by the
   assert.equal(place.focusOverlap?.({ top: 760, bottom: 780, left: 100, right: 200 }, notice), 280);
   assert.equal(place.focusOverlap?.({ top: 760, bottom: 780, left: 600, right: 700 }, notice), 0, 'beside it');
   assert.equal(place.focusOverlap?.({ top: 400, bottom: 480, left: 100, right: 200 }, notice), 0, 'above it');
+});
+
+// S4 W2F, F1 (npstorey/civic-ai-tools#335): on a first visit the notice decided its place before the consent and routing
+// reads answered, so before the where-line entered the page, and nothing decided it again: production served it fixed
+// over the where-line (1,280 by 800) and over the link as well (390 by 844). The earlier gates answered the consent read
+// inside the page, so the where-line was always there first. The page is modelled by the boxes read on `1237fc8` with
+// the banner hidden and the reads held 400 ms (the first placement: no where-line), then with the where-line. WHAT MAKES
+// IT ABLE TO FAIL: a component that never decides again keeps the first decision, fixed, at all three windows; and one
+// that decides again whenever a line moves fails the decoys (a scroll, the box growing as the reader types, the lines
+// moving under a notice in the flow), where a notice moving into the flow would move the box under the reader's hands.
+test('F1 (S4 W2F): a line the notice clears that enters the page after its first placement gives a second decision; a line that only moves does not', () => {
+  const boxOf = (top: number, bottom: number) => ({ getBoundingClientRect: () => ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top }) });
+  const pageWith = (bar: [number, number] | null, where: [number, number] | null) => ({
+    querySelector: (selector: string) => (selector === place.QUESTION_BOX_SELECTOR && bar ? boxOf(...bar)
+      : selector === place.WHERE_LINE_SELECTOR && where ? boxOf(...where) : null),
+  });
+  const decideOn = (w: number, h: number, noticeHeight: number, page: ReturnType<typeof pageWith>) => place.decidePlace?.({
+    windowWidth: w, windowHeight: h, noticeHeight, boxBottom: place.clearOf?.(page), barTop: null,
+  });
+  const rows: [string, number, number, number, [number, number], [number, number], unknown][] = [
+    ['1,280 by 800', 1280, 800, 235.5, [403.1, 456.1], [522.9, 542.4], { place: 'flow' }],
+    ['390 by 844', 390, 844, 236.3, [417, 535.5], [599.1, 638.1], { place: 'flow' }],
+    ['1,280 by 901', 1280, 901, 235.5, [453.6, 506.6], [573.4, 592.9], { place: 'fixed', bottom: 24 }],
+  ];
+  for (const [name, w, h, noticeHeight, bar, where, second] of rows) {
+    const first = pageWith(bar, null);
+    assert.equal(decideOn(w, h, noticeHeight, first)?.place, 'fixed', `premise, ${name}: with no where-line yet, the first decision is fixed`);
+    const arrived = pageWith(bar, where);
+    assert.equal(place.placeIsStale?.(place.pageLines?.(first), place.pageLines?.(arrived)), true, `${name}: the where-line entered after the first placement, and the place is not decided again`);
+    assert.deepEqual(decideOn(w, h, noticeHeight, arrived), second, `${name}: the second decision`);
+  }
+  const at840 = pageWith([423.1, 476.1], [542.9, 562.4]);
+  const stale = (a: ReturnType<typeof pageWith>, b: ReturnType<typeof pageWith>) => place.placeIsStale?.(place.pageLines?.(a), place.pageLines?.(b));
+  assert.equal(stale(at840, at840), false, 'an unchanged page reads as a change');
+  assert.equal(stale(at840, pageWith([123.1, 176.1], [242.9, 262.4])), false, 'a scroll of 300 px reads as a change');
+  assert.equal(stale(at840, pageWith([389.6, 509.6], [576.4, 595.9])), false, 'the box growing as the reader types (1,280 by 840) reads as a change');
+  assert.equal(stale(at840, pageWith([599.5, 652.5], [719.3, 738.8])), false, 'the lines moving under a notice in the flow read as a change');
+  assert.equal(stale(at840, pageWith([423.1, 476.1], null)), true, 'the where-line leaving is not a change');
+  assert.equal(stale(at840, pageWith(null, [542.9, 562.4])), true, 'the question box leaving (docked) is not a change');
+});
+
+// S4 W2F, F2: after a pause's hold ends, the unanswered notice returns (D2 = B) fixed above the docked bar. At 390 by 844
+// it landed on the pause's step card in the steps, whose after-hold buttons were under it. The boxes are the ones read on
+// `1237fc8` (banner hidden, W3-PRE's state (b)). The window scrolls the card clear above the notice, never past the
+// header; the notice itself does not move. WHAT MAKES IT ABLE TO FAIL: no scroll leaves the card under the notice; a
+// scroll of every card, or of one beside or above the notice, fails the decoys.
+test('F2 (S4 W2F): a notice returning above the docked bar scrolls the pause\'s step card it lands on clear above it; a card beside or above it, not at all', () => {
+  const r1 = (x: number | undefined) => (x === undefined ? x : Math.round(x * 10) / 10);
+  const notice390 = { top: 473.1, bottom: 709.4, left: 16, right: 374 };
+  assert.equal(place.STEP_CARD_SELECTOR, '[data-part="consent-step"][data-consent-place="steps"]');
+  assert.equal(r1(place.returnScroll?.([{ top: 456.8, bottom: 742.8, left: 50, right: 340 }], notice390, 71.4)), 281.7, '390 by 844: the card the returned notice lands on is not scrolled clear above it');
+  assert.equal(place.returnScroll?.([{ top: 418.7, bottom: 646.2, left: 678, right: 1166 }], { top: 462.5, bottom: 698, left: 24, right: 384 }, 71.8), 0, '1,280 by 800: a card beside the notice is scrolled');
+  assert.equal(place.returnScroll?.([{ top: 120, bottom: 400, left: 50, right: 340 }], notice390, 71.4), 0, 'a card above the notice is scrolled');
+  assert.equal(r1(place.returnScroll?.([{ top: 200, bottom: 760, left: 50, right: 340 }], notice390, 71.4)), 116.6, 'a card taller than the room above the notice is scrolled past the header');
+});
+
+// S4 W2F, F2: the harness menu opens upward from the docked bar, inside the bar's stacking context, so nothing in it
+// can rise above a notice stacked over the bar: a press aimed at "Only the ones I pick" landed on the notice's "Full
+// privacy page". The docked bar now stacks above the notice and stays below the header's 50 (composer-dock.test.ts).
+test('F2 (S4 W2F): the docked bar, and the menu that opens from it, stack above the fixed notice and below the header', () => {
+  const css = fs.readFileSync(path.join(SRC, 'app', 'globals.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  /** The z-index of the rule whose selector list holds `selector` exactly (whitespace collapsed). */
+  const zOf = (selector: string): number | null => {
+    for (const chunk of css.split('}')) {
+      const at = chunk.lastIndexOf('{');
+      if (at < 0) continue;
+      const head = chunk.slice(0, at);
+      const selectors = head.slice(head.lastIndexOf('{') + 1).split(',').map((s) => s.replace(/\s+/g, ' ').trim());
+      const z = /z-index\s*:\s*(-?\d+)/.exec(chunk.slice(at + 1));
+      if (selectors.includes(selector) && z) return Number(z[1]);
+    }
+    return null;
+  };
+  const notice = zOf(".analytics-notice[data-place='fixed']");
+  const bar = zOf('.composer--docked > .composer-bar');
+  assert.ok(notice !== null && bar !== null, `premise: both rules declare a z-index (notice ${notice}, docked bar ${bar})`);
+  assert.ok(bar! > notice!, `the docked bar's z-index ${bar} is not above the notice's ${notice}: the menu that opens from the bar lies under the notice`);
+  assert.ok(bar! < 50, `the docked bar's z-index ${bar} is not below the header's 50`);
 });
 
 test('ND-2 A conditions 3 and 4: the notice steps aside for the first-consent card and an asking pause prompt', () => {
