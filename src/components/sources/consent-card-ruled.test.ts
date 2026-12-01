@@ -23,7 +23,8 @@
 //     the words check);
 //   - the effect sentence, S85;
 //   - the change line, S107 (C7-S = C), between S139 and the privacy link;
-//   - S138[2] and S139[2], added after S85 (C7 C);
+//   - S138[2] and S139[2], added after S85 (C7 C), and removed again by S4 W4-K3 (K3 option A): the first Allow
+//     enables no source, so a card on which the reader changed nothing names none and counts no portals;
 //   - the analytics line, S65, dropped (NB-2 C).
 //
 // WHAT IS DRIVEN. The real card on the surface harness, with the real flows,
@@ -100,8 +101,9 @@ const HEADING = 'Allow this site to send your question to an AI provider?';
 const LOADING = 'Reading where a question can go…';
 // S85 (C7-S = C; moved by W3 = A).
 const EFFECT = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.';
-// S138[2] and S139[2] (C7 C, on a site that can ask; S139 (a)).
-const S138 = ['Allow also enables these two data sources:', 'Socrata', 'CKAN'];
+// S138[2] and S139[2] (C7 C, on a site that can ask; S139 (a)). Removed by S4 W4-K3 (K3 option A): the first Allow
+// enables no source, so the card names none and counts no portals (`REMOVED`, below).
+const S138_LEAD = 'Allow also enables these two data sources:';
 const S139 = "This site's directory lists 364 Socrata portals and 1,947 CKAN portals.";
 // S107 (C7-S = C).
 const CHANGE = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';
@@ -110,10 +112,13 @@ const FULL_STATEMENT = 'The privacy page has the full statement.';
 // S65, dropped by NB-2 C.
 const ANALYTICS = 'An analytics service counts page visits. The privacy page names it and says how to object.';
 const COOKIE = 'We keep your answer for this browser session in a cookie.';
-const RULED = [HEADING, 'Allow', "Don't allow", EFFECT, ...S138, S139, CHANGE, FULL_STATEMENT, COOKIE];
+const RULED = [HEADING, 'Allow', "Don't allow", EFFECT, CHANGE, FULL_STATEMENT, COOKIE];
 
 // What the rulings remove from the card.
 const REMOVED = [
+  // S4 W4-K3 (K3 option A): S138[2] and S139[2].
+  S138_LEAD,
+  S139,
   // NB-2 C (S4 W2c): the analytics line.
   ANALYTICS,
   // The words S4 W2c moves: the heading, the effect and the change line as UX-2 P4b ruled them.

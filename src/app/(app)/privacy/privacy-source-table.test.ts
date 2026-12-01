@@ -372,6 +372,10 @@ test('G19 A: the dashboard sentence on a Google Analytics site reads "Google Ana
 // the names of the sources in `FIRST_ALLOW_ENABLES` this site configures. WHAT MAKES IT ABLE TO FAIL: the sentence is
 // read in place between its two neighbours, in its two-source and both one-source forms, and its absence is read on a
 // site that can ask but configures neither source and on two that cannot ask (no store; routing all-sources).
+//
+// MOVED BY S4 W4-K3 (K3 option A): the first Allow enables no source (`FIRST_ALLOW_ENABLES` is empty), so the sentence
+// renders on no site: on a site that can ask, in the three configurations that rendered its three forms at
+// `362518b`, the Allow paragraph is followed by X2b, and no form of the sentence shows.
 const CAN_ASK = { SOURCE_ROUTING: 'in-loop', KV_REST_API_URL: 'https://kv.fixture.example', KV_REST_API_TOKEN: 'fixture' };
 const BEFORE_G14 = "Don't allow: nothing is sent. You are asked again when you send a question.";
 const AFTER_G14 = 'You can enable or disable each data source in Data source settings at any time.';
@@ -388,13 +392,14 @@ for (const [form, config] of [
   ['socrata', { ...without(SEVEN, 'CKAN_MCP_URL'), ...CAN_ASK }],
   ['ckan', { ...without(SEVEN, 'SOCRATA_MCP_URL'), ...CAN_ASK }],
 ] as Array<[keyof typeof G14, Record<string, string>]>) {
-  test(`G14 C (${form}): on a site that can ask, "How consent works" says what the first Allow enables, after the Allow paragraph`, async () => {
+  test(`G14 C as K3 moves it (${form}'s configuration): on a site that can ask, "How consent works" says nothing about what the first Allow enables`, async () => {
     const s = await page(config);
     const how = statementEl(s, 'consent-1');
     assert.ok(how, 'premise: "How consent works" renders');
     const text = readText(how!);
-    assert.ok(text.includes(`${BEFORE_G14} ${G14[form]} ${AFTER_G14}`), `the first-Allow sentence is not between the Allow paragraph and X2b: ${text}`);
-    assert.equal(text.split('your first Allow').length - 1, 1, 'the sentence appears more than once');
+    assert.ok(!text.includes(G14[form]), `the first-Allow sentence (${form}) shows: ${text}`);
+    assert.ok(!text.includes('your first Allow'), `a first-Allow sentence shows: ${text}`);
+    assert.ok(text.includes(`${BEFORE_G14} ${AFTER_G14}`), `the Allow paragraph is not followed by X2b: ${text}`);
     s.unmount();
   });
 }

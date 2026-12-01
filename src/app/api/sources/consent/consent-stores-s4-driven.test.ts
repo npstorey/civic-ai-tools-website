@@ -580,12 +580,10 @@ async function explainedOnly(store: Store, steps: number, seed: number, withClas
   // Read as this PR's client reads it, marked `?firstAllow=named` (S4 W2c fix round 1): C7 C's defaults go only to that
   // read, and an unmarked read is served every source Ask first (`consent-first-allow-marker-driven.test.ts`).
   const defaults = ((await (await call(reader, 'GET', consentRoute, '/api/sources/consent?firstAllow=named')).json()) as Json).defaults as Record<string, string>;
-  // S4 W2c (C7 C, hub #335 comment 7226362407): on a site that can ask the first Allow also enables Socrata and CKAN,
-  // by source id, and every other source starts Ask first. A9 stays a pin because the card's words say so: S138 names
-  // each source Allow enables (`consent-card-first-allow.test.ts` reads the list off the card and the store after the
-  // click). So the sources the defaults enable are explained by that answer, and nothing else is.
-  const FIRST_ALLOW = ['socrata', 'ckan-server'];
-  assert.deepEqual(defaults, Object.fromEntries(ids.map((id) => [id, FIRST_ALLOW.includes(id) ? 'on' : 'ask-first'])), 'premise: on a site that can ask, the defaults enable the first Allow\'s list alone');
+  // S4 W4-K3 (K3 option A, reversing S4 W2c's C7 C): on a site that can ask the first Allow enables no source, and
+  // every configured source starts Ask first (DR-2 A). So no source the defaults write is On, and every On below is
+  // explained by an act of the reader's. At `362518b` the defaults enabled Socrata and CKAN.
+  assert.deepEqual(defaults, Object.fromEntries(ids.map((id) => [id, 'ask-first'])), 'premise: on a site that can ask, the defaults enable no source');
   const response = await put(reader, { states: defaults, flowsVersion: hash });
   assert.equal(response.status, 200);
   const explained = new Set<string>(ids.filter((id) => defaults[id] === 'on'));

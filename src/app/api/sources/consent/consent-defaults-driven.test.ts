@@ -113,9 +113,9 @@ const { CIVIC_MANIFEST } = (await import('@typedstandards/civic-typed-router')) 
 const STORE = { KV_REST_API_URL: 'https://kv.fixture.example', KV_REST_API_TOKEN: 'fixture-kv-token' };
 
 /**
- * The GET's `defaults` under `env`, the environment put back after. `marked` reads as this PR's client does,
- * `?firstAllow=named` (S4 W2c fix round 1): C7 C's defaults go only to that read; the unmarked read is
- * `consent-first-allow-marker-driven.test.ts`'s.
+ * The GET's `defaults` under `env`, the environment put back after. `marked` reads as the page's client does,
+ * `?firstAllow=named` (S4 W2c fix round 1): the first Allow's list goes only to that read, and is empty since S4
+ * W4-K3; the unmarked read is `consent-first-allow-marker-driven.test.ts`'s.
  */
 async function defaultsUnder(env: Record<string, string>, marked = false): Promise<Record<string, string>> {
   Object.assign(process.env, env);
@@ -139,21 +139,22 @@ test('premise: six sources are configured, five On in the manifest and one Ask f
   assert.equal(Object.values(manifest).filter((s) => s === 'ask-first').length, 1);
 });
 
-// S4 W2c (npstorey/civic-ai-tools#335; C7 C, hub #335 comment 7226362407): where the instance can ask, the first Allow
-// also enables Socrata and CKAN, by source id: NYC City Record, a pack in Socrata's class, stays not answered yet. CKAN
-// is not configured here, so Socrata alone is On; `consent-card-first-allow.test.ts` drives both. Both read marked (S4 W2c
-// fix round 1): an unmarked read there serves every source ask-first.
-test('UX-2 P4b criterion 4, as C7 C moves it: in-loop with the decision store set, Socrata\'s default is On and every other configured source\'s is ask-first', async () => {
+// S4 W4-K3 (npstorey/civic-ai-tools#335; K3 option A, reversing S4 W2c's C7 C): where the instance can ask, the first
+// Allow enables no source, so every configured source's default is ask-first, read marked (as the page's client reads
+// it, S4 W2c fix round 1) and unmarked alike. The second case configures CKAN too, so both sources C7 C enabled are
+// read; at `362518b` both are On there.
+test('UX-2 P4b criterion 4, as K3 moves it: in-loop with the decision store set, every configured source\'s default is ask-first, read marked', async () => {
   const defaults = await defaultsUnder({ SOURCE_ROUTING: 'in-loop', ...STORE }, true);
   assert.ok(Object.keys(defaults).length === 6, 'premise: six configured sources');
-  assert.deepEqual(defaults, Object.fromEntries(Object.keys(defaults).map((id) => [id, id === 'socrata' ? 'on' : 'ask-first'])), `the defaults where the instance can ask: ${JSON.stringify(defaults)}`);
+  assert.ok(Object.hasOwn(defaults, 'socrata'), 'premise: Socrata is configured');
+  assert.deepEqual(defaults, Object.fromEntries(Object.keys(defaults).map((id) => [id, 'ask-first'])), `the defaults where the instance can ask: ${JSON.stringify(defaults)}`);
 });
 
-test('C7 C: in-loop with the decision store set and CKAN configured, Socrata and CKAN are On, NYC City Record and every other source ask-first', async () => {
+test('K3: in-loop with the decision store set and CKAN configured, Socrata, CKAN and every other source are ask-first, read marked', async () => {
   const defaults = await defaultsUnder({ SOURCE_ROUTING: 'in-loop', ...STORE, CKAN_MCP_URL: 'https://ckan.fixture.example/mcp' }, true);
-  assert.equal(defaults['ckan-server'], 'on', `premise and claim: CKAN is configured and On: ${JSON.stringify(defaults)}`);
-  assert.deepEqual(Object.entries(defaults).filter(([, s]) => s === 'on').map(([id]) => id), ['socrata', 'ckan-server']);
-  assert.equal(defaults['nyc-record'], 'ask-first', 'the list is keyed by class: a pack in Socrata\'s class is On');
+  assert.ok(Object.hasOwn(defaults, 'ckan-server') && Object.hasOwn(defaults, 'socrata'), `premise: Socrata and CKAN are configured: ${JSON.stringify(defaults)}`);
+  assert.deepEqual(Object.entries(defaults).filter(([, s]) => s === 'on').map(([id]) => id), [], `the first Allow's defaults enable a source: ${JSON.stringify(defaults)}`);
+  assert.deepEqual(Object.values(defaults).filter((s) => s !== 'ask-first'), [], `a default is not ask-first: ${JSON.stringify(defaults)}`);
 });
 
 for (const [name, env] of [

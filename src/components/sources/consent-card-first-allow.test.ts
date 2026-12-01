@@ -19,6 +19,13 @@
 // RED AT THE BASE (7ef41d4): every source starts not answered yet where the site can ask, the card names no source and
 // counts none, and on a site that cannot ask it has no added line.
 //
+// MOVED BY S4 W4-K3 (K3 option A, reversing C7 C; DR-2 A): on a site that can ask the first Allow enables no source
+// (`FIRST_ALLOW_ENABLES` is empty), so a first consent's defaults are every source not answered yet, and a card on which
+// the reader changed nothing names no source and counts no portals. The machinery stays: the list and the counts are
+// read from the states Allow writes, so they still render for a source the reader enabled in Settings before Allow, and
+// for the stored states on a consent asked again; both are driven below. On a site that cannot ask nothing moves (S44).
+// At `362518b` the moved tests read Socrata and CKAN enabled, S138[2] and S139[2].
+//
 // Run with: npm test
 
 import { test, beforeEach } from 'node:test';
@@ -85,6 +92,7 @@ const fixture = JSON.parse(fs.readFileSync(path.join(SRC, 'lib', 'sources', 'fix
 // Taken (planning's W2 words lists, byte for byte).
 const S85 = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.';
 const S107 = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';
+// S138[2] and S139[2], C7 C's lines: S4 W4-K3 (K3 option A) removes them from a card on which nothing was changed.
 const S138_2 = { lead: 'Allow also enables these two data sources:', names: ['Socrata', 'CKAN'] };
 const S139_2 = "This site's directory lists 364 Socrata portals and 1,947 CKAN portals.";
 const S44 = {
@@ -94,7 +102,8 @@ const S44 = {
   none: 'Allow enables none of this site\'s eight data sources.',
 };
 // Drafted by S4 W2c for the words check and the owner's gate (no ruled form): S138 for one source, and S139 for the
-// list a reader who disabled CKAN first is left with (S139[1]'s words, option B's form).
+// list a reader who disabled CKAN first is left with (S139[1]'s words, option B's form). Since S4 W4-K3 the card reads
+// them for a reader who enabled Socrata alone in Settings before Allow.
 const S138_ONE = { lead: 'Allow also enables this data source:', names: ['Socrata'] };
 const S139_SOCRATA = "This site's directory lists 364 Socrata portals.";
 // Kept.
@@ -103,7 +112,6 @@ const FULL_STATEMENT = 'The privacy page has the full statement.';
 const S65 = 'An analytics service counts page visits. The privacy page names it and says how to object.';
 
 const SEVEN = ['socrata', 'data-commons', 'nyc-charter', 'nyc-checkbook', 'nyc-record', 'nys-legislation', 'ckan-server'];
-const NAMES: Record<string, string> = { socrata: 'Socrata', 'ckan-server': 'CKAN' };
 
 // --- Driving -------------------------------------------------------------------------------------------------------------
 
@@ -125,7 +133,16 @@ function at200(): void {
   groups.setGroupManifestForTests(fixture.entries);
 }
 
+/**
+ * Every card mounted in this file (S4 W4-K3). A test that fails before its own `unmount()` leaves its card subscribed
+ * to the page's one consent store, and the store keeps its snapshot, `pending` included, while any surface is
+ * subscribed: so one red test made the next ones read another test's choices (measured: on the red tree, "B6b at 200"
+ * failed and "A9 (pin, seven)" passed for that reason alone). Each test now starts with none mounted.
+ */
+const mounted: Surface[] = [];
+
 beforeEach(() => {
+  for (const s of mounted.splice(0)) s.unmount();
   flows.setFlowsSourceInputsForTests(null);
   groups.setGroupManifestForTests(null);
   sessions.server = null;
@@ -147,6 +164,7 @@ function answers(): ReturnType<typeof installFetch> {
 
 async function card(): Promise<Surface> {
   const s = await mount(h(Card, { onAllow: () => undefined, onNotNow: () => undefined }));
+  mounted.push(s);
   await s.settle();
   return s;
 }
@@ -195,11 +213,11 @@ test('premise: the directory lists 364 Socrata portals and 1,947 CKAN portals, t
   assert.equal(portalList('ckan').length, 1947);
 });
 
-test('C7 C: on a site that can ask, a first consent\'s defaults are Socrata and CKAN enabled, every other source not answered yet', async () => {
+test('K3 (moved from C7 C): on a site that can ask, a first consent\'s defaults are every source not answered yet, Socrata and CKAN included', async () => {
   answers();
   const { defaults } = await stored();
   assert.deepEqual(Object.keys(defaults), SEVEN, 'premise: production\'s seven are configured');
-  assert.deepEqual(defaults, Object.fromEntries(SEVEN.map((id) => [id, id === 'socrata' || id === 'ckan-server' ? 'on' : 'ask-first'])), `the defaults: ${JSON.stringify(defaults)}`);
+  assert.deepEqual(defaults, Object.fromEntries(SEVEN.map((id) => [id, 'ask-first'])), `the defaults: ${JSON.stringify(defaults)}`);
 });
 
 test('C7 C: on a site that cannot ask, the defaults are the manifest\'s, as before', async () => {
@@ -212,44 +230,46 @@ test('C7 C: on a site that cannot ask, the defaults are the manifest\'s, as befo
 
 // --- B6, N7, C7 C: the card on a site that can ask -------------------------------------------------------------------------
 
-test('N7, C7 C: on a site that can ask, the card says after its effect sentence which sources Allow also enables (S138[2]) and the directory\'s counts (S139[2]); S107 follows', async () => {
+test('N7, K3 (moved from C7 C): on a site that can ask, a card on which the reader changed nothing names no source Allow enables (no S138) and counts no portals (no S139); S107 follows S85', async () => {
   answers();
   const shown = await card();
   const text = textOf(sectionOf(shown));
-  const expected = [S85, S138_2.lead, ...S138_2.names, S139_2, S107].join(' ');
-  assert.ok(text.includes(expected), `the card does not read S85, S138[2], S139[2] and S107 in order: ${text}`);
-  assert.deepEqual(listOf(shown), S138_2, 'the list is not S138[2], one name to a line');
+  assert.equal(listOf(shown), null, `the card lists sources Allow enables: ${text}`);
+  assert.ok(!text.includes(S138_2.lead), `the card reads S138[2]: ${text}`);
+  assert.ok(!text.includes(S139_2), `the card reads S139[2]: ${text}`);
+  assert.ok(!text.includes("This site's directory lists"), `the card counts portals: ${text}`);
+  assert.ok(text.includes(`${S85} ${S107}`), `S107 does not follow S85: ${text}`);
   shown.unmount();
 });
 
-test('C7 C, A9: a first Allow with nothing changed writes exactly the sources S138 names enabled, every other not answered yet, and marks none set on its own', async () => {
+test('K3, A9 (moved from C7 C): a first Allow with nothing changed writes no source enabled, every source not answered yet, and marks none set on its own', async () => {
   answers();
   const shown = await card();
-  const listed = listOf(shown);
-  assert.ok(listed, `premise: the card lists the sources Allow enables: ${shown.text()}`);
+  assert.equal(listOf(shown), null, `premise: the card lists no source Allow enables: ${shown.text()}`);
   await shown.click(shown.button('Allow'));
   const after = await stored();
   assert.equal(after.inForce, true, 'premise: Allow stored a consent');
-  assert.deepEqual(onOf(after.states).map((id) => NAMES[id] ?? id), listed!.names, 'the sources written enabled are not the ones S138 names');
-  assert.deepEqual(after.states, Object.fromEntries(SEVEN.map((id) => [id, id === 'socrata' || id === 'ckan-server' ? 'on' : 'ask-first'])));
-  assert.deepEqual(after.own, [], 'premise 7: a source the first Allow enables is marked set on its own');
+  assert.deepEqual(onOf(after.states), [], `the first Allow wrote sources enabled the card did not name: ${JSON.stringify(after.states)}`);
+  assert.deepEqual(after.states, Object.fromEntries(SEVEN.map((id) => [id, 'ask-first'])));
+  assert.deepEqual(after.own, [], 'premise 7: the first Allow marked a source set on its own');
   shown.unmount();
 });
 
-test('C7 C: a reader who disabled CKAN in Settings first is not shown CKAN in the list; Allow writes CKAN as the reader set it, and only Socrata enabled', async () => {
+test('K3 (moved from C7 C\'s disabled-CKAN case): a reader who enabled Socrata in Settings first is shown Socrata in the list and its count; Allow writes Socrata as the reader set it, and only Socrata enabled', async () => {
   answers();
   const shown = await card();
-  await consentStore.setSourceState('ckan-server', 'off');
+  assert.equal(listOf(shown), null, 'premise: before the reader\'s change, the card lists no source');
+  await consentStore.setSourceState('socrata', 'on');
   await shown.settle();
   const text = textOf(sectionOf(shown));
   assert.deepEqual(listOf(shown), S138_ONE, `the list is not the one-source form naming Socrata: ${text}`);
   assert.ok(text.includes([S85, S138_ONE.lead, ...S138_ONE.names, S139_SOCRATA, S107].join(' ')), `the card does not read S85, the one-source list, the Socrata count and S107: ${text}`);
-  assert.ok(!text.includes('CKAN'), 'the card names CKAN, which the reader disabled');
+  assert.ok(!text.includes('CKAN'), 'the card names CKAN, which no one enabled');
   await shown.click(shown.button('Allow'));
   const after = await stored();
   assert.deepEqual(onOf(after.states), ['socrata'], `the sources written enabled: ${JSON.stringify(after.states)}`);
-  assert.equal(after.states['ckan-server'], 'off', 'CKAN is not written as the reader set it');
-  assert.deepEqual(after.own, ['ckan-server'], 'premise 7: only the source the reader set by its own control is set on its own');
+  assert.equal(after.states['ckan-server'], 'ask-first', 'CKAN is not written not answered yet');
+  assert.deepEqual(after.own, ['socrata'], 'premise 7: only the source the reader set by its own control is set on its own');
   shown.unmount();
 });
 
@@ -341,18 +361,24 @@ test('B6b: at the 200-source fixture on a site that cannot ask, the card\'s adde
 
 // --- A9 (pin, a site that can ask), over both fixtures ----------------------------------------------------------------------
 
+// Moved by S4 W4-K3 (K3 option A): the card on which the reader changed nothing names no source, so the pin reads that
+// a first Allow enables none (at `362518b` the card named Socrata and CKAN and Allow enabled both).
 for (const size of ['seven', '200'] as const) {
-  test(`A9 (pin, ${size}): on a site that can ask, no source is enabled by a first Allow unless S138 named it`, async () => {
+  test(`A9 (pin, ${size}): on a site that can ask, no source is enabled by a first Allow unless S138 named it; K3: it names none and enables none`, async () => {
     if (size === '200') at200();
     answers();
     const shown = await card();
     const listed = listOf(shown);
-    assert.ok(listed, `premise: the card lists what Allow enables: ${textOf(sectionOf(shown)).slice(0, 600)}`);
-    const names = new Map((await flows.buildFlowsStatement()).sources.map((s: Mod) => [s.sourceId as string, s]));
+    const statement = await flows.buildFlowsStatement();
+    assert.ok(statement.sources.length >= 7, 'premise: the sources are configured');
+    const names = new Map(statement.sources.map((s: Mod) => [s.sourceId as string, s]));
     const { readerSourceName } = await load('lib/sources/source-name.ts');
     await shown.click(shown.button('Allow'));
-    const enabled = onOf((await stored()).states).map((id) => readerSourceName(names.get(id)));
-    assert.deepEqual(enabled, listed!.names, `${size}: the sources enabled are not the ones the card named`);
+    const after = await stored();
+    assert.equal(after.inForce, true, 'premise: Allow stored a consent');
+    const enabled = onOf(after.states).map((id) => readerSourceName(names.get(id)));
+    assert.deepEqual(enabled, listed?.names ?? [], `${size}: the sources enabled are not the ones the card named`);
+    assert.equal(listed, null, `${size}: the card names sources the first Allow enables: ${JSON.stringify(listed)}`);
     shown.unmount();
   });
 }

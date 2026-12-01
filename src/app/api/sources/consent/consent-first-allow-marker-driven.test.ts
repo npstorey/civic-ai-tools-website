@@ -21,6 +21,10 @@
 // WHAT MAKES IT ABLE TO FAIL. At `b95a78c` the route ignores the marker and serves Socrata and CKAN On to every read
 // where the site can ask, so criteria 1 and 2 read two sources On, and the client sends no marker.
 //
+// MOVED BY S4 W4-K3 (K3 option A): the first Allow's list is empty, so criterion 3's marked read is served every
+// source Ask first, as the unmarked read is; at `362518b` it reads Socrata and CKAN On. The marker stays (the machinery
+// is kept), and criterion 3 still reads that the client sends it.
+//
 // Run with: npm test
 
 import { test, beforeEach } from 'node:test';
@@ -188,7 +192,9 @@ const read = async (reader: Reader, url: string): Promise<Json> => {
 };
 
 const allAskFirst = (ids: readonly string[]) => Object.fromEntries(ids.map((id) => [id, 'ask-first']));
-const firstAllow = (ids: readonly string[]) => Object.fromEntries(ids.map((id) => [id, id === 'socrata' || id === 'ckan-server' ? 'on' : 'ask-first']));
+// The first Allow's defaults on a site that can ask. S4 W4-K3 (K3 option A) empties C7 C's list (Socrata and CKAN On),
+// so the marked read is served what the unmarked one is: every configured source ask-first.
+const firstAllow = (ids: readonly string[]) => allAskFirst(ids);
 const manifestOf = (ids: readonly string[]) => Object.fromEntries(ids.map((id) => [id, CIVIC_MANIFEST.find((e) => e.sourceId === id)?.consentDefault ?? 'ask-first']));
 const flat = (states: Record<string, { state: string }> | undefined) => Object.fromEntries(Object.entries(states ?? {}).map(([id, s]) => [id, s.state]));
 
@@ -232,14 +238,14 @@ for (const store of STORES) {
 // --- Criterion 3: a marked read, and the client that sends it -----------------------------------------------------------
 
 for (const store of STORES) {
-  test(`W2c fix round 1, criterion 3 (${store}, no consent stored): a marked read on a site that can ask serves Socrata and CKAN On and every other source Ask first`, async () => {
+  test(`W2c fix round 1, criterion 3 as K3 moves it (${store}, no consent stored): a marked read on a site that can ask serves every source Ask first, Socrata and CKAN included`, async () => {
     const body = await read({ store }, MARKED);
     assert.equal(body.inForce, false, 'premise: no consent is stored');
     assert.deepEqual(body.defaults, firstAllow(SEVEN), `the marked read's defaults: ${JSON.stringify(body.defaults)}`);
   });
 }
 
-test('W2c fix round 1, criterion 3: this client\'s read of the consent carries the marker, and it is served the first Allow\'s list', async () => {
+test('W2c fix round 1, criterion 3 as K3 moves it: this client\'s read of the consent carries the marker, and it is served the first Allow\'s list, now every source Ask first', async () => {
   const client = await load('components/sources/useSourceConsent.ts');
   const real = globalThis.fetch;
   const reads: string[] = [];
