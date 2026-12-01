@@ -258,7 +258,12 @@ function withoutW2dAnalytics(lines: string[]): string[] {
   const trace = ' const:src/lib/privacy-facts.ts#ANALYTICS_STATEMENT_WORDS';
   assert.equal(out.filter((line) => line.includes(s78)).length, 1, 'premise: S78 (telling) on one line');
   assert.equal(out.filter((line) => line.includes(trace)).length, 1, 'premise: S78\'s trace on one line');
-  return out.map((line) => line.replace(s78, '').replace(trace, ''));
+  // S4 W4 A2: the prior-era analytics variable is no longer read, so the Plausible statement's trace lost its name.
+  // Put back here, on that one line, so the rest compares with H2's base as before.
+  const pairOnly = 'env:NEXT_PUBLIC_ANALYTICS_ID const:src/lib/privacy-facts.ts#ANALYTICS_RECIPIENTS';
+  const withPriorEra = 'env:NEXT_PUBLIC_ANALYTICS_ID env:NEXT_PUBLIC_GA_MEASUREMENT_ID const:src/lib/privacy-facts.ts#ANALYTICS_RECIPIENTS';
+  assert.equal(out.filter((line) => line.includes(pairOnly)).length, 1, 'premise: the Plausible statement\'s trace, without the prior-era name, on one line');
+  return out.map((line) => line.replace(s78, '').replace(trace, '').replace(pairOnly, withPriorEra));
 }
 
 test('criterion 3 (H2): the privacy golden moves on exactly H2\'s five lines and S4 W2c\'s S119; :15 and :248 equal the base', () => {
