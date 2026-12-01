@@ -213,7 +213,9 @@ test('CV0-H 2 and 5: a whole run of each part records the plan file\'s sha256 an
       } else {
         assert.deepEqual(m.notRun, [{ queryId: 'S2', reason: 'a question with a map format runs in part 1 only' }]);
         for (const row of out.results) {
-          assert.deepEqual(row.citing.accepted, [{ n: 1, call: 2, row: 2, column: 'name', valueAsReturned: 'beta' }], `${row.key}`);
+          // Schema v3: a by-value citation records its `where` as the call sent it.
+          const where = row.way === 'by-value' ? { where: { column: 'unique_key', value: '2' } } : {};
+          assert.deepEqual(row.citing.accepted, [{ n: 1, call: 2, row: 2, column: 'name', valueAsReturned: 'beta', ...where }], `${row.key}`);
           assert.deepEqual(row.citing.refused, []);
         }
         assert.deepEqual([...new Set(out.results.map((r) => r.way))].sort(), ['by-number', 'by-value']);

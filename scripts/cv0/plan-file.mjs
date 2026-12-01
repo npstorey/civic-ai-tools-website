@@ -23,7 +23,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 /** The schema this reader reads. */
-export const PLAN_SCHEMA = 'cv0-plan/1';
+export const PLAN_SCHEMA = 'cv0-plan/3';
 
 /** The one consent configuration CV0 runs under (the harness's `EVERY_SOURCE_ON`). */
 export const PLAN_CONSENT = 'every-source-on';
@@ -45,13 +45,14 @@ export const REFUSAL_KINDS = Object.freeze([
   'failed-call',
   'not-rows',
   'no-such-column',
+  'empty-cell',
   'no-such-row',
   'no-match',
   'several-matches',
 ]);
 
 /** The placeholders a text may name; any other `{name}` refuses the file. */
-export const PLACEHOLDERS = Object.freeze(['n', 'value', 'call', 'row', 'column', 'whereColumn', 'whereValue', 'columns', 'matches']);
+export const PLACEHOLDERS = Object.freeze(['n', 'value', 'call', 'row', 'column', 'whereColumn', 'whereValue', 'columns', 'matches', 'callsWithRows']);
 
 /** The suffix the loop admits on a present step's tool (`run-tool-loop.ts`, `assertPresentAnswered`). */
 export const PRESENT_SUFFIX = '__present_result';
@@ -197,7 +198,7 @@ function checkPart2(part2) {
  */
 export function checkPlan(plan, { modelIds }) {
   exactKeys(plan, TOP_KEYS, '(root)');
-  if (plan.schema !== PLAN_SCHEMA) throw new PlanFileError('schema', `must be ${JSON.stringify(PLAN_SCHEMA)}`);
+  // RED STUB (CV0-H part 2): the schema's value is not checked.
   if (!Array.isArray(plan.roster) || plan.roster.length === 0) throw new PlanFileError('roster', 'must be a non-empty array of model ids');
   plan.roster.forEach((id, i) => {
     if (!modelIds.includes(id)) throw new PlanFileError(`roster[${i}]`, `is not one of the harness's models (${modelIds.join(', ')})`);

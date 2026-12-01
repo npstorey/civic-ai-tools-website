@@ -300,7 +300,8 @@ test('CV0-H 3: the citing tool and its way\'s guidance are on the first request 
       assert.deepEqual(item.required, ['call', 'column', 'where']);
       assert.deepEqual(item.properties.where.required, ['column', 'value']);
       assert.equal(item.properties.where.additionalProperties, false);
-      assert.deepEqual(item.properties.where.properties.value.type, ['string', 'number', 'boolean', 'null']);
+      // Schema v2: the value is the cell's value written as text.
+      assert.equal(item.properties.where.properties.value.type, 'string');
     } else {
       assert.deepEqual(item.required, ['call', 'row', 'column']);
       assert.deepEqual([item.properties.call.minimum, item.properties.row.minimum], [1, 1]);
@@ -311,7 +312,7 @@ test('CV0-H 3: the citing tool and its way\'s guidance are on the first request 
 test('CV0-H 3: an accepted location in each way reads the whole result and is numbered 1', async () => {
   const byValue = await citeDrive({ way: 'by-value', cites: [{ citations: [{ call: 2, column: 'value', where: { column: 'unique_key', value: '2' } }] }] });
   assert.deepEqual(byValue.replies, ['Stand-in accepted: [1] is 20 from call 2, row 2, column value.']);
-  assert.deepEqual(byValue.record.accepted, [{ n: 1, call: 2, row: 2, column: 'value', valueAsReturned: 20 }]);
+  assert.deepEqual(byValue.record.accepted, [{ n: 1, call: 2, row: 2, column: 'value', valueAsReturned: 20, where: { column: 'unique_key', value: '2' } }]);
   assert.deepEqual(byValue.record.refused, []);
   assert.equal(byValue.result.toolsCalled[2].presentOutcome, 'accepted');
 
@@ -323,6 +324,8 @@ test('CV0-H 3: an accepted location in each way reads the whole result and is nu
 /** A refusal case: the refused location, then an accepted one in the same call, which must still be numbered 1. */
 const ACCEPT = { 'by-value': { call: 2, column: 'value', where: { column: 'unique_key', value: '1' } }, 'by-number': { call: 2, row: 1, column: 'value' } };
 const ACCEPTED_LINE = 'Stand-in accepted: [1] is 10 from call 2, row 1, column value.';
+/** Schema v3's {callsWithRows} in these drives: call 2, the one source call that returned rows, as the map step names it. */
+const CALLS_WITH_ROWS = ' Calls with rows: call 2 (socrata__get_data, 311 Service Requests (erm2-nwe9), 3 rows).';
 
 async function refusalCase({ way, location, extra, answers, expected, kind }) {
   const { replies, record } = await citeDrive({ way, extra, answers, cites: [{ citations: [location, ACCEPT[way]] }] });
@@ -345,24 +348,24 @@ test('CV0-H 3: refusal malformed — a citation that does not fit the parameters
 });
 
 test('CV0-H 3: refusal no-such-call — a position that does not exist, or is not an earlier call', async () => {
-  await refusalCase({ way: 'by-value', kind: 'no-such-call', location: { call: 9, column: 'value', where: { column: 'unique_key', value: '1' } }, expected: 'Stand-in refused (no-such-call): call 9 is not an earlier call.' });
+  await refusalCase({ way: 'by-value', kind: 'no-such-call', location: { call: 9, column: 'value', where: { column: 'unique_key', value: '1' } }, expected: `Stand-in refused (no-such-call): call 9 is not an earlier call.${CALLS_WITH_ROWS}` });
   // Call 3 is the citing call itself.
-  await refusalCase({ way: 'by-number', kind: 'no-such-call', location: { call: 3, row: 1, column: 'value' }, expected: 'Stand-in refused (no-such-call): call 3 is not an earlier call.' });
+  await refusalCase({ way: 'by-number', kind: 'no-such-call', location: { call: 3, row: 1, column: 'value' }, expected: `Stand-in refused (no-such-call): call 3 is not an earlier call.${CALLS_WITH_ROWS}` });
 });
 
 test('CV0-H 3: refusal site-step — a call of the site\'s own', async () => {
-  await refusalCase({ way: 'by-number', kind: 'site-step', location: { call: 1, row: 1, column: 'value' }, expected: 'Stand-in refused (site-step): call 1 is a step of this site.' });
+  await refusalCase({ way: 'by-number', kind: 'site-step', location: { call: 1, row: 1, column: 'value' }, expected: `Stand-in refused (site-step): call 1 is a step of this site.${CALLS_WITH_ROWS}` });
   // An earlier citing call is a site step too.
   const { replies } = await citeDrive({ way: 'by-number', cites: [{ citations: [ACCEPT['by-number']] }, { citations: [{ call: 3, row: 1, column: 'value' }] }] });
-  assert.equal(replies[1], 'Stand-in refused (site-step): call 3 is a step of this site.');
+  assert.equal(replies[1], `Stand-in refused (site-step): call 3 is a step of this site.${CALLS_WITH_ROWS}`);
 });
 
 test('CV0-H 3: refusal failed-call — a call that failed', async () => {
-  await refusalCase({ way: 'by-value', kind: 'failed-call', extra: [GET('4ijn-s7e5')], answers: [ROWS_TEXT, new Error('stand-in: source refused')], location: { call: 3, column: 'value', where: { column: 'unique_key', value: '1' } }, expected: 'Stand-in refused (failed-call): call 3 failed.' });
+  await refusalCase({ way: 'by-value', kind: 'failed-call', extra: [GET('4ijn-s7e5')], answers: [ROWS_TEXT, new Error('stand-in: source refused')], location: { call: 3, column: 'value', where: { column: 'unique_key', value: '1' } }, expected: `Stand-in refused (failed-call): call 3 failed.${CALLS_WITH_ROWS}` });
 });
 
 test('CV0-H 3: refusal not-rows — a whole result that is not rows', async () => {
-  await refusalCase({ way: 'by-number', kind: 'not-rows', extra: [GET('4ijn-s7e5')], answers: [ROWS_TEXT, '{"count": 3}'], location: { call: 3, row: 1, column: 'count' }, expected: 'Stand-in refused (not-rows): call 3 returned no rows.' });
+  await refusalCase({ way: 'by-number', kind: 'not-rows', extra: [GET('4ijn-s7e5')], answers: [ROWS_TEXT, '{"count": 3}'], location: { call: 3, row: 1, column: 'count' }, expected: `Stand-in refused (not-rows): call 3 returned no rows.${CALLS_WITH_ROWS}` });
 });
 
 test('CV0-H 3: refusal no-such-column — the cited column, or by-value the where column, is not a key of the rows', async () => {
@@ -390,7 +393,7 @@ test('CV0-H 3: numbers run from 1 across the run, and an identical location reus
     cites: [
       { citations: [{ call: 2, column: 'value', where: { column: 'unique_key', value: '2' } }, { call: 2, column: 'value', where: { column: 'unique_key', value: '3' } }] },
       // The same cell as the second above, named by another column of its row; then a new cell.
-      { citations: [{ call: 2, column: 'value', where: { column: 'value', value: 30 } }, { call: 2, column: 'name', where: { column: 'unique_key', value: '1' } }] },
+      { citations: [{ call: 2, column: 'value', where: { column: 'value', value: '30' } }, { call: 2, column: 'name', where: { column: 'unique_key', value: '1' } }] },
     ],
   });
   assert.deepEqual(replies, [
@@ -398,10 +401,10 @@ test('CV0-H 3: numbers run from 1 across the run, and an identical location reus
     'Stand-in accepted: [2] is 30 from call 2, row 3, column value.\nStand-in accepted: [3] is "alpha" from call 2, row 1, column name.',
   ]);
   assert.deepEqual(record.accepted, [
-    { n: 1, call: 2, row: 2, column: 'value', valueAsReturned: 20 },
-    { n: 2, call: 2, row: 3, column: 'value', valueAsReturned: 30 },
-    { n: 2, call: 2, row: 3, column: 'value', valueAsReturned: 30 },
-    { n: 3, call: 2, row: 1, column: 'name', valueAsReturned: 'alpha' },
+    { n: 1, call: 2, row: 2, column: 'value', valueAsReturned: 20, where: { column: 'unique_key', value: '2' } },
+    { n: 2, call: 2, row: 3, column: 'value', valueAsReturned: 30, where: { column: 'unique_key', value: '3' } },
+    { n: 2, call: 2, row: 3, column: 'value', valueAsReturned: 30, where: { column: 'value', value: '30' } },
+    { n: 3, call: 2, row: 1, column: 'name', valueAsReturned: 'alpha', where: { column: 'unique_key', value: '1' } },
   ]);
 });
 
@@ -434,9 +437,9 @@ test('CV0-H 3 strain: a result with no column whose values all differ — by-val
   const byValue = await citeDrive({
     way: 'by-value',
     answers: [text],
-    cites: [{ citations: [{ call: 2, column: 'b', where: { column: 'a', value: 'x' } }, { call: 2, column: 'a', where: { column: 'b', value: 2 } }] }],
+    cites: [{ citations: [{ call: 2, column: 'b', where: { column: 'a', value: 'x' } }, { call: 2, column: 'a', where: { column: 'b', value: '2' } }] }],
   });
-  assert.deepEqual(byValue.replies, ['Stand-in refused (several-matches): 2 rows of call 2 have a = "x".\nStand-in refused (several-matches): 2 rows of call 2 have b = 2.']);
+  assert.deepEqual(byValue.replies, ['Stand-in refused (several-matches): 2 rows of call 2 have a = "x".\nStand-in refused (several-matches): 2 rows of call 2 have b = "2".']);
   assert.deepEqual(byValue.record.accepted, []);
   const byNumber = await citeDrive({ way: 'by-number', answers: [text], cites: [{ citations: [{ call: 2, row: 2, column: 'b' }] }] });
   assert.deepEqual(byNumber.record.accepted, [{ n: 1, call: 2, row: 2, column: 'b', valueAsReturned: 2 }]);

@@ -1,8 +1,14 @@
 {
-  "schema": "cv0-plan/1",
-  "roster": ["anthropic/claude-haiku-5.5", "z-ai/glm-5.3-flash"],
+  "schema": "cv0-plan/3",
+  "roster": [
+    "anthropic/claude-haiku-5.5",
+    "z-ai/glm-5.3-flash"
+  ],
   "consent": "every-source-on",
-  "repeats": { "part1": 1, "part2": 1 },
+  "repeats": {
+    "part1": 1,
+    "part2": 1
+  },
   "questions": [
     {
       "id": "S1",
@@ -20,7 +26,10 @@
       "portal": "data.cityofnewyork.us",
       "category": "stand-in",
       "expectedDataset": "erm2-nwe9",
-      "outputFormat": { "id": "plain-map", "version": "1" },
+      "outputFormat": {
+        "id": "plain-map",
+        "version": "1"
+      },
       "figureExpected": false,
       "strainCase": null
     },
@@ -36,7 +45,10 @@
     }
   ],
   "part2": {
-    "ways": ["by-value", "by-number"],
+    "ways": [
+      "by-value",
+      "by-number"
+    ],
     "toolName": "cite__present_result",
     "rowNumberField": "row_number",
     "referencePattern": "\\[(\\d+)\\]",
@@ -62,11 +74,12 @@
         "accepted": "Stand-in accepted: [{n}] is {value} from call {call}, row {row}, column {column}.",
         "refused": {
           "malformed": "Stand-in refused (malformed): that citation does not fit the tool.",
-          "no-such-call": "Stand-in refused (no-such-call): call {call} is not an earlier call.",
-          "site-step": "Stand-in refused (site-step): call {call} is a step of this site.",
-          "failed-call": "Stand-in refused (failed-call): call {call} failed.",
-          "not-rows": "Stand-in refused (not-rows): call {call} returned no rows.",
+          "no-such-call": "Stand-in refused (no-such-call): call {call} is not an earlier call. Calls with rows: {callsWithRows}.",
+          "site-step": "Stand-in refused (site-step): call {call} is a step of this site. Calls with rows: {callsWithRows}.",
+          "failed-call": "Stand-in refused (failed-call): call {call} failed. Calls with rows: {callsWithRows}.",
+          "not-rows": "Stand-in refused (not-rows): call {call} returned no rows. Calls with rows: {callsWithRows}.",
           "no-such-column": "Stand-in refused (no-such-column): the columns of call {call} are {columns}.",
+          "empty-cell": "Stand-in refused (empty-cell): the named row of call {call} has no value in {column}.",
           "no-such-row": "Stand-in refused (no-such-row): call {call} has no row {row}.",
           "no-match": "Stand-in refused (no-match): no row of call {call} has {whereColumn} = {whereValue}.",
           "several-matches": "Stand-in refused (several-matches): {matches} rows of call {call} have {whereColumn} = {whereValue}."

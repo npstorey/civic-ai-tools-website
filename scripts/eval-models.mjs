@@ -2258,3 +2258,8 @@ if (invokedDirectly) {
     process.exit(1);
   });
 }
+
+// RED STUB (CV0-H part 2): the CV0 row checks, returning the wrong answer (the pause check kept).
+export function cv0RowChecks(question, result, requests) {
+  return rowChecks(question, result, requests);
+}

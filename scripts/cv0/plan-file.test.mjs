@@ -1,4 +1,4 @@
-// CV0's plan file (schema `cv0-plan/1`): read by path and refused, naming the field, when it does not fit.
+// CV0's plan file (schema `cv0-plan/3`): read by path and refused, naming the field, when it does not fit.
 // Criterion 5, the reader's half; the forms that read it are `cli.test.mjs`'s.
 //
 // Each refusal below is one field of the stand-in plan file changed, so each shows the reader failing on exactly the
@@ -41,7 +41,7 @@ test('CV0-H 5: the stand-in plan file reads clean, by path, with the sha256 of i
   const read = readPlanFile(PLAN_PATH, { modelIds: MODEL_IDS });
   assert.equal(read.sha256, createHash('sha256').update(readFileSync(PLAN_PATH)).digest('hex'));
   assert.equal(read.path, PLAN_PATH);
-  assert.equal(read.plan.schema, 'cv0-plan/1');
+  assert.equal(read.plan.schema, 'cv0-plan/3');
   assert.equal(refusedField(() => {}), null);
 });
 
@@ -120,9 +120,10 @@ test('CV0-H 5: each part\'s rows from the plan — part 1 every question, part 2
   assert.deepEqual(part2.notRun, [{ queryId: 'S2', reason: MAP_QUESTION_NOT_RUN }]);
   assert.equal(part2.rows.length, 2 * 2 * 2);
   assert.deepEqual(part2.rows.slice(0, 4).map((r) => r.key), [
+    // Schema v3: each model's two ways one after the other.
     'anthropic/claude-haiku-5.5 S1 r1 every-source-on by-value',
-    'z-ai/glm-5.3-flash S1 r1 every-source-on by-value',
     'anthropic/claude-haiku-5.5 S1 r1 every-source-on by-number',
+    'z-ai/glm-5.3-flash S1 r1 every-source-on by-value',
     'z-ai/glm-5.3-flash S1 r1 every-source-on by-number',
   ]);
   assert.ok(part2.rows.every((r) => r.part === 2 && ['by-value', 'by-number'].includes(r.way) && r.consent === EVERY_SOURCE_ON));

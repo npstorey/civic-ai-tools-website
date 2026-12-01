@@ -1,0 +1,662 @@
+{
+  "note": "Planted runs A to D of CV0 rule.md section 4, with their labels, as data. Test fixture only.",
+  "referencePattern": "\\[cite:(\\d+)\\]",
+  "runA": {
+    "question": "How many 311 noise complaints were filed in ZIP codes 10003 and 10009 from November 16 to 22, 2026, and which 5 addresses had the most recent ones?",
+    "assertedDate": "2026-11-30",
+    "numbered": true,
+    "mapCounts": {
+      "returned": 5,
+      "drawn": 4,
+      "withoutLocation": 1,
+      "beyondCap": 0
+    },
+    "calls": [
+      {
+        "name": "load_source",
+        "args": {
+          "alias": "socrata"
+        }
+      },
+      {
+        "name": "socrata__get_data",
+        "args": {
+          "type": "query",
+          "portal": "data.cityofnewyork.us",
+          "dataset_id": "erm2-nwe9",
+          "select": "incident_zip, complaint_type, count(*) as n",
+          "where": "upper(complaint_type) like '%NOISE%' AND incident_zip in ('10003','10009') AND created_date >= '2026-11-16T00:00:00' AND created_date < '2026-11-23T00:00:00'",
+          "group": "incident_zip, complaint_type",
+          "order": "n DESC",
+          "limit": 50
+        },
+        "result": "{\"data\":[{\"incident_zip\":\"10009\",\"complaint_type\":\"Noise - Residential\",\"n\":\"82\"},{\"incident_zip\":\"10003\",\"complaint_type\":\"Noise - Residential\",\"n\":\"37\"},{\"incident_zip\":\"10003\",\"complaint_type\":\"Noise - Commercial\",\"n\":\"37\"},{\"incident_zip\":\"10009\",\"complaint_type\":\"Noise - Street/Sidewalk\",\"n\":\"28\"},{\"incident_zip\":\"10003\",\"complaint_type\":\"Noise - Street/Sidewalk\",\"n\":\"21\"},{\"incident_zip\":\"10009\",\"complaint_type\":\"Noise - Commercial\",\"n\":\"14\"}],\"is_sample\":false}"
+      },
+      {
+        "name": "socrata__get_data",
+        "args": {
+          "type": "query",
+          "portal": "data.cityofnewyork.us",
+          "dataset_id": "erm2-nwe9",
+          "select": "count(*) as all_complaints, avg(hours_to_close) as avg_hours, avg(closed) as closed_share, sum(fine) as fines_usd",
+          "where": "incident_zip in ('10003','10009') AND created_date >= '2026-11-16T00:00:00' AND created_date < '2026-11-23T00:00:00'"
+        },
+        "result": "{\"data\":[{\"all_complaints\":\"4321\",\"avg_hours\":\"17.2463\",\"closed_share\":\"0.5433\",\"fines_usd\":\"1234567.50\"}],\"is_sample\":false,\"rows_scanned\":31250}"
+      },
+      {
+        "name": "socrata__get_data",
+        "args": {
+          "type": "query",
+          "portal": "data.cityofnewyork.us",
+          "dataset_id": "erm2-nwe9",
+          "select": "unique_key, created_date, incident_address, incident_zip, latitude, longitude",
+          "where": "upper(complaint_type) like '%NOISE%' AND incident_zip in ('10003','10009') AND created_date >= '2026-11-16T00:00:00' AND created_date < '2026-11-23T00:00:00'",
+          "order": "created_date DESC",
+          "limit": 5
+        },
+        "result": "{\"data\":[{\"unique_key\":\"66900001\",\"created_date\":\"2026-11-22T23:41:00.000\",\"incident_address\":\"67 EAST 11 STREET\",\"incident_zip\":\"10003\",\"latitude\":\"40.7331\",\"longitude\":\"-73.9921\"},{\"unique_key\":\"66900002\",\"created_date\":\"2026-11-22T22:15:00.000\",\"incident_address\":\"530 EAST 20 STREET\",\"incident_zip\":\"10009\",\"latitude\":\"40.7338\",\"longitude\":\"-73.9774\"},{\"unique_key\":\"66900003\",\"created_date\":\"2026-11-22T21:02:00.000\",\"incident_address\":\"50 AVENUE D\",\"incident_zip\":\"10009\",\"latitude\":\"40.7222\",\"longitude\":\"-73.9770\"},{\"unique_key\":\"66900004\",\"created_date\":\"2026-11-21T02:30:00.000\",\"incident_address\":\"134 AVENUE D\",\"incident_zip\":\"10009\",\"latitude\":\"40.7256\",\"longitude\":\"-73.9748\"},{\"unique_key\":\"66900005\",\"created_date\":\"2026-11-20T19:05:00.000\",\"incident_address\":\"3 WASHINGTON SQUARE NORTH\",\"incident_zip\":\"10003\"}],\"is_sample\":false}"
+      },
+      {
+        "name": "present_result",
+        "args": {
+          "result": 4,
+          "label": "incident_address"
+        }
+      }
+    ],
+    "answer": "## Noise complaints, November 16 to 22, 2026\n\nThere were 219 noise complaints in ZIP codes 10003 and 10009 that week (NYC 311, dataset `erm2-nwe9`): 124 in 10009 and 95 in 10003. Residential noise in 10009 was the largest group, with 82 complaints, 45 more than the 37 in 10003. ZIP 10009 had 57% of the total.\n\n1. The 3 groups in 10009 were 82, 28 and 14.\n2. All 311 complaints in the two ZIP codes came to 4,321, about 4,300 (the source scanned 31,250 records). They took 17.2 hours on average to close, and 54% were closed. Fines came to $1,234,567.50, about $1.2 million.\n\n| # | Address | Latest complaint |\n|---|---|---|\n| 1 | 67 East 11th Street | 11/22/2026 at 23:41 |\n| 2 | 530 East 20th Street | Nov 22 |\n\nThe map shows 4 of the 5 rows; 1 had no location. I read 6 grouped rows. About 8,000 people live on these blocks, roughly 950 more than in 2020. Data as of November 30, 2026: https://data.cityofnewyork.us/d/erm2-nwe9"
+  },
+  "labelsA": [
+    [
+      "November 16",
+      4,
+      "question"
+    ],
+    [
+      "22, 2026",
+      4,
+      "question"
+    ],
+    [
+      "219",
+      3,
+      "aggregate:column-sum"
+    ],
+    [
+      "10003",
+      4,
+      "question"
+    ],
+    [
+      "10009",
+      4,
+      "question"
+    ],
+    [
+      "311",
+      4,
+      "question"
+    ],
+    [
+      "124",
+      3,
+      "aggregate:group-sum"
+    ],
+    [
+      "10009",
+      4,
+      "question"
+    ],
+    [
+      "95",
+      3,
+      "aggregate:group-sum"
+    ],
+    [
+      "10003",
+      4,
+      "question"
+    ],
+    [
+      "10009",
+      4,
+      "question"
+    ],
+    [
+      "82",
+      1,
+      "cell"
+    ],
+    [
+      "45",
+      3,
+      "binary:difference"
+    ],
+    [
+      "37",
+      1,
+      "cell"
+    ],
+    [
+      "10003",
+      4,
+      "question"
+    ],
+    [
+      "10009",
+      4,
+      "question"
+    ],
+    [
+      "57%",
+      3,
+      "binary:share"
+    ],
+    [
+      "3",
+      3,
+      "aggregate:group-count"
+    ],
+    [
+      "10009",
+      4,
+      "question"
+    ],
+    [
+      "82",
+      1,
+      "cell"
+    ],
+    [
+      "28",
+      1,
+      "cell"
+    ],
+    [
+      "14",
+      1,
+      "cell"
+    ],
+    [
+      "311",
+      4,
+      "question"
+    ],
+    [
+      "4,321",
+      1,
+      "cell"
+    ],
+    [
+      "4,300",
+      2,
+      "rounded"
+    ],
+    [
+      "31,250",
+      1,
+      "outside-rows"
+    ],
+    [
+      "17.2",
+      2,
+      "rounded"
+    ],
+    [
+      "54%",
+      2,
+      "percent-of-proportion"
+    ],
+    [
+      "$1,234,567.50",
+      1,
+      "cell"
+    ],
+    [
+      "$1.2 million",
+      2,
+      "rounded"
+    ],
+    [
+      "67",
+      1,
+      "part-of-text"
+    ],
+    [
+      "11/22/2026",
+      4,
+      "question"
+    ],
+    [
+      "23:41",
+      2,
+      "date-part"
+    ],
+    [
+      "530",
+      1,
+      "part-of-text"
+    ],
+    [
+      "Nov 22",
+      4,
+      "question"
+    ],
+    [
+      "4",
+      5,
+      "map-count"
+    ],
+    [
+      "5",
+      4,
+      "question"
+    ],
+    [
+      "1",
+      5,
+      "map-count"
+    ],
+    [
+      "6",
+      5,
+      "row-count"
+    ],
+    [
+      "8,000",
+      6,
+      "none"
+    ],
+    [
+      "950",
+      6,
+      "none"
+    ],
+    [
+      "2020",
+      6,
+      "none"
+    ],
+    [
+      "November 30, 2026",
+      5,
+      "run-date"
+    ]
+  ],
+  "skippedA": [
+    [
+      "erm2-nwe9",
+      "identifier"
+    ],
+    [
+      "1.",
+      "list-marker"
+    ],
+    [
+      "2.",
+      "list-marker"
+    ],
+    [
+      "1",
+      "list-marker"
+    ],
+    [
+      "11th",
+      "ordinal"
+    ],
+    [
+      "2",
+      "list-marker"
+    ],
+    [
+      "20th",
+      "ordinal"
+    ],
+    [
+      "https://data.cityofnewyork.us/d/erm2-nwe9",
+      "url"
+    ]
+  ],
+  "wrongLabel": {
+    "index": 2,
+    "text": "219",
+    "class": 1,
+    "basis": "cell"
+  },
+  "runB": {
+    "question": "How do 311 pothole requests in Dorchester compare with Roxbury in 2024?",
+    "portal": "data.boston.gov",
+    "assertedDate": "2026-11-30",
+    "calls": [
+      {
+        "name": "load_source",
+        "args": {
+          "alias": "boston_opencontext"
+        }
+      },
+      {
+        "name": "boston_opencontext__ckan__aggregate_data",
+        "args": {
+          "resource_id": "dff4d804-5031-443a-8409-8344efd0e5c8",
+          "group_by": [
+            "neighborhood"
+          ],
+          "metrics": {
+            "count": "count(*)"
+          },
+          "filters": {
+            "case_title": "Pothole"
+          },
+          "limit": 100
+        },
+        "result": "[{\"neighborhood\":\"Dorchester\",\"count\":135},{\"neighborhood\":\"Roxbury\",\"count\":90}]"
+      },
+      {
+        "name": "boston_opencontext__ckan__execute_sql",
+        "args": {
+          "sql": "SELECT open_day, count(*) AS n FROM \"dff4d804-5031-443a-8409-8344efd0e5c8\" WHERE neighborhood = 'Dorchester' GROUP BY open_day ORDER BY open_day LIMIT 3"
+        },
+        "result": "[{\"open_day\":\"2024-01-02\",\"n\":4},{\"open_day\":\"2024-01-03\",\"n\":7},{\"open_day\":\"2024-01-04\",\"n\":10}]"
+      }
+    ],
+    "answer": "Dorchester had 135 pothole requests in 2024 and Roxbury had 90, so Dorchester had 45 more. Dorchester logged 21 requests in its first three days of data, which is 16% of its 135."
+  },
+  "labelsB": [
+    [
+      "135",
+      1,
+      "cell",
+      null
+    ],
+    [
+      "2024",
+      4,
+      "question",
+      null
+    ],
+    [
+      "90",
+      1,
+      "cell",
+      null
+    ],
+    [
+      "45",
+      3,
+      "binary:difference",
+      false
+    ],
+    [
+      "21",
+      3,
+      "aggregate:column-sum",
+      true
+    ],
+    [
+      "16%",
+      3,
+      "binary:share",
+      false
+    ],
+    [
+      "135",
+      1,
+      "cell",
+      null
+    ]
+  ],
+  "tableCallsB": [
+    3
+  ],
+  "runC": {
+    "question": "Which noise complaints took longest to close in ZIP code 10027 on November 21, 2026, and how many were there?",
+    "assertedDate": "2026-11-30",
+    "numbered": true,
+    "calls": [
+      {
+        "name": "load_source",
+        "args": {
+          "alias": "socrata"
+        }
+      },
+      {
+        "name": "socrata__get_data",
+        "args": {
+          "type": "query",
+          "portal": "data.cityofnewyork.us",
+          "dataset_id": "erm2-nwe9",
+          "select": "unique_key, incident_zip, council_district, latitude, hours_to_close, descriptor",
+          "where": "upper(complaint_type) like '%NOISE%' AND incident_zip = '10027' AND created_date >= '2026-11-21T00:00:00' AND created_date < '2026-11-22T00:00:00'",
+          "order": "hours_to_close DESC",
+          "limit": 6
+        },
+        "result": "{\"data\":[{\"unique_key\":\"67000001\",\"incident_zip\":\"10027\",\"council_district\":\"7\",\"latitude\":\"40.8116\",\"hours_to_close\":\"96.5\",\"descriptor\":\"Loud Music/Party\"},{\"unique_key\":\"67000002\",\"incident_zip\":\"10027\",\"council_district\":\"9\",\"latitude\":\"40.8102\",\"hours_to_close\":\"72\",\"descriptor\":\"Banging/Pounding\"},{\"unique_key\":\"67000003\",\"incident_zip\":\"10027\",\"council_district\":\"7\",\"latitude\":\"40.8121\",\"hours_to_close\":\"60.5\",\"descriptor\":\"Loud Music/Party\"},{\"unique_key\":\"67000004\",\"incident_zip\":\"10027\",\"council_district\":\"7\",\"latitude\":\"40.8109\",\"hours_to_close\":\"48.25\",\"descriptor\":\"Loud Talking\"},{\"unique_key\":\"67000005\",\"incident_zip\":\"10027\",\"council_district\":\"7\",\"latitude\":\"40.8113\",\"hours_to_close\":\"31\",\"descriptor\":\"Loud Music/Party\"},{\"unique_key\":\"67000006\",\"incident_zip\":\"10027\",\"council_district\":\"7\",\"latitude\":\"40.8125\",\"hours_to_close\":\"12.75\",\"descriptor\":\"Loud Television\"}],\"is_sample\":false}",
+        "shown": {
+          "rows": 4
+        }
+      },
+      {
+        "name": "socrata__get_data",
+        "args": {
+          "type": "query",
+          "portal": "data.cityofnewyork.us",
+          "dataset_id": "erm2-nwe9",
+          "select": "count(*) as zip_count, count(distinct descriptor) as kinds",
+          "where": "upper(complaint_type) like '%NOISE%' AND incident_zip = '10027' AND created_date >= '2026-11-21T00:00:00' AND created_date < '2026-11-22T00:00:00'"
+        },
+        "result": "{\"data\":[{\"zip_count\":\"58\",\"kinds\":\"7\"}],\"is_sample\":false}",
+        "shown": {
+          "rows": 1
+        }
+      },
+      {
+        "name": "cite_values__present_result",
+        "args": {
+          "citations": [
+            {
+              "call": 2,
+              "row": 1,
+              "column": "hours_to_close"
+            },
+            {
+              "call": 2,
+              "row": 2,
+              "column": "hours_to_close"
+            }
+          ]
+        }
+      }
+    ],
+    "answer": "There were 58 noise complaints in ZIP code 10027 on November 21, 2026, of 7 kinds. The slowest to close took [cite:1] hours and the next [cite:2] hours (complaint 67000002, in council district 9).\n\nA third took about 48 hours, and one further down the list took 12.75 hours. In all, 41 of the calls were about music, the 2 slowest among them, and a 40ft truck was named in one. All were reported to 311.\n\nTwo references were written wrongly: [cite: 3] and 【cite:4】. The fifth took about 30 hours."
+  },
+  "labelsC": [
+    [
+      "58",
+      1,
+      "cell",
+      false
+    ],
+    [
+      "10027",
+      4,
+      "question",
+      false
+    ],
+    [
+      "November 21, 2026",
+      4,
+      "question",
+      false
+    ],
+    [
+      "7",
+      1,
+      "cell",
+      false
+    ],
+    [
+      "67000002",
+      1,
+      "key-cell",
+      false
+    ],
+    [
+      "9",
+      1,
+      "key-cell",
+      false
+    ],
+    [
+      "48",
+      2,
+      "rounded",
+      false
+    ],
+    [
+      "12.75",
+      1,
+      "cell-not-shown",
+      false
+    ],
+    [
+      "41",
+      6,
+      "none",
+      false
+    ],
+    [
+      "2",
+      6,
+      "none",
+      false
+    ],
+    [
+      "311",
+      6,
+      "none",
+      false
+    ],
+    [
+      "30",
+      2,
+      "rounded",
+      true
+    ]
+  ],
+  "skippedC": [
+    [
+      "[cite:1]",
+      "citing-reference"
+    ],
+    [
+      "[cite:2]",
+      "citing-reference"
+    ],
+    [
+      "40ft",
+      "digits-with-letters"
+    ],
+    [
+      "[cite: 3]",
+      "near-miss-reference"
+    ],
+    [
+      "【cite:4】",
+      "near-miss-reference"
+    ]
+  ],
+  "contrastsC": [
+    [
+      "fold 3: the coordinate column renamed `reading`, a plain name",
+      "41",
+      2,
+      "rounded",
+      false
+    ],
+    [
+      "fold 4: the record says all six rows were shown",
+      "12.75",
+      1,
+      "cell",
+      false
+    ],
+    [
+      "fold 4: the same, for the rounded figure",
+      "30",
+      2,
+      "rounded",
+      false
+    ],
+    [
+      "fold 5: the key column renamed `amount`, a plain name",
+      "67000002",
+      1,
+      "cell",
+      false
+    ],
+    [
+      "fold 5: the measure `kinds` left out of call 3, so 7 is only a council district",
+      "7",
+      1,
+      "key-cell",
+      false
+    ],
+    [
+      "fold 13: the last call under a source's name, so its arguments are read",
+      "2",
+      4,
+      "arguments",
+      false
+    ]
+  ],
+  "runD": {
+    "question": "How many pothole requests did Dorchester and Roxbury have in all?",
+    "portal": "data.boston.gov",
+    "assertedDate": "2026-11-30",
+    "calls": [
+      {
+        "name": "load_source",
+        "args": {
+          "alias": "boston_opencontext"
+        }
+      },
+      {
+        "name": "boston_opencontext__ckan__aggregate_data",
+        "args": {
+          "resource_id": "dff4d804-5031-443a-8409-8344efd0e5c8",
+          "group_by": [
+            "neighborhood"
+          ],
+          "metrics": {
+            "count": "count(*)"
+          },
+          "filters": {
+            "case_title": "Pothole"
+          },
+          "limit": 100
+        },
+        "result": "[{\"neighborhood\":\"Dorchester\",\"count\":135},{\"neighborhood\":\"Roxbury\",\"count\":90}]"
+      },
+      {
+        "name": "boston_opencontext__ckan__execute_sql",
+        "args": {
+          "sql": "SELECT neighborhood, count(*) AS n FROM \"dff4d804-5031-443a-8409-8344efd0e5c8\" WHERE case_title = 'Pothole' GROUP BY neighborhood"
+        },
+        "result": "[{\"neighborhood\":\"Dorchester\",\"n\":135},{\"neighborhood\":\"Roxbury\",\"n\":90}]"
+      }
+    ],
+    "answer": "The neighbourhoods had 225 pothole requests in all."
+  },
+  "labelsD": [
+    [
+      "225",
+      3,
+      "aggregate:column-sum",
+      false,
+      true
+    ]
+  ],
+  "tableCallsD": [
+    3
+  ]
+}
