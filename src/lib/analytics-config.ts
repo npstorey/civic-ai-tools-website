@@ -15,7 +15,6 @@ export type AnalyticsService = (typeof ANALYTICS_SERVICES)[number];
 export interface AnalyticsEnv {
   NEXT_PUBLIC_ANALYTICS_SERVICE?: string;
   NEXT_PUBLIC_ANALYTICS_ID?: string;
-  NEXT_PUBLIC_GA_MEASUREMENT_ID?: string;
 }
 
 export interface AnalyticsConfig {
@@ -34,13 +33,10 @@ function isService(value: string): value is AnalyticsService {
   return (ANALYTICS_SERVICES as readonly string[]).includes(value);
 }
 
+/** The pair alone decides (S4 W4 A2: the prior-era variable's fallback is gone). */
 export function resolveAnalytics(env: AnalyticsEnv): AnalyticsConfig | null {
   const service = present(env.NEXT_PUBLIC_ANALYTICS_SERVICE);
   const id = present(env.NEXT_PUBLIC_ANALYTICS_ID);
-  if (service !== null || id !== null) {
-    if (service === null || id === null || !isService(service)) return null;
-    return { service, id };
-  }
-  const priorEraId = present(env.NEXT_PUBLIC_GA_MEASUREMENT_ID);
-  return priorEraId === null ? null : { service: 'google-analytics', id: priorEraId };
+  if (service === null || id === null || !isService(service)) return null;
+  return { service, id };
 }

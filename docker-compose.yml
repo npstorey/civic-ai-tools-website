@@ -157,7 +157,6 @@ services:
         # run-time value: it is in `environment` below.)
         NEXT_PUBLIC_ANALYTICS_SERVICE:
         NEXT_PUBLIC_ANALYTICS_ID:
-        NEXT_PUBLIC_GA_MEASUREMENT_ID:
         NEXT_PUBLIC_CAPTURE_TRACES:
         # Read at BOTH times: prerendered pages bake these at build, dynamic
         # pages read the container's environment. Passed in both places so

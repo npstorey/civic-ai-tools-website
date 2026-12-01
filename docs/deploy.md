@@ -1525,9 +1525,8 @@ the three egress-proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`,
 by the path it always did; see [Outbound traffic through an egress
 proxy](#outbound-traffic-through-an-egress-proxy) for which outbound
 kinds honour them, which do not, and why loopback is always exempt),
-and page analytics (`NEXT_PUBLIC_ANALYTICS_SERVICE`,
-`NEXT_PUBLIC_ANALYTICS_ID`, and the prior-era
-`NEXT_PUBLIC_GA_MEASUREMENT_ID` — unset, no tag; see
+and page analytics (`NEXT_PUBLIC_ANALYTICS_SERVICE` and
+`NEXT_PUBLIC_ANALYTICS_ID` — unset, no tag; see
 [Analytics](#analytics-optional)).
 
 **Retired:** `PUBLISHER_TRUST_REGISTRY_URL` (prior era:
@@ -1698,16 +1697,11 @@ lower-cased, then a short hash of its package
 the words of every published record's title that a reader opens reach the
 analytics service with that page view.
 
-**The prior-era variable.** `NEXT_PUBLIC_GA_MEASUREMENT_ID` was the one
-analytics variable before these two, and it is still read, as its own
-variable and not as an alias. When both new names are empty, a non-empty
-`NEXT_PUBLIC_GA_MEASUREMENT_ID` means `google-analytics` with that id, so
-an instance that set it keeps its tag with nothing to change. When either
-new name is set, the new pair alone decides, and the prior-era id is not
-read. To move to the pair, set `NEXT_PUBLIC_ANALYTICS_SERVICE` to
+**The prior-era variable.** `NEXT_PUBLIC_GA_MEASUREMENT_ID` is no longer
+read: to keep a tag it set, set `NEXT_PUBLIC_ANALYTICS_SERVICE` to
 `google-analytics` and `NEXT_PUBLIC_ANALYTICS_ID` to the same id.
 
-**A change needs a rebuild.** All three are inlined at `next build`, so a
+**A change needs a rebuild.** Both are inlined at `next build`, so a
 run-time value changes nothing. On the compose path they are `build.args`,
 delivered by `docker compose --env-file … up -d --build`; on a hosted
 platform, set them in the build environment and redeploy.
@@ -1719,7 +1713,7 @@ counts on a public dashboard, set its address:
 | --- | --- | --- |
 | `ANALYTICS_DASHBOARD_URL` | The dashboard's absolute `https:` address, such as `https://plausible.io/<your-site>`. While analytics is configured (the two variables above), the privacy page's "Who receives what" says, after the analytics statement, that the service's counts for this site are public, and links the address. | No link. The link is also left out while analytics is not configured, and for a value that is not an absolute `https:` address. |
 
-Unlike the three above, it is read at run time: the privacy page is rendered
+Unlike the two above, it is read at run time: the privacy page is rendered
 per request, so a change applies on the next page load with no rebuild. On
 the compose path it is in the app service's `environment`.
 

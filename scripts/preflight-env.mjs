@@ -752,13 +752,10 @@ export const ENV_SPEC = [
   // Page analytics (#516 P2): two variables, both read at build by the root
   // layout through src/lib/analytics.tsx. Neither set: no tag. An unknown
   // service fails the run by name (`allowedValues`, the value never printed);
-  // half of the pair is the "Page analytics" group below. The prior-era id is
-  // its own row, not a `priorEraName` (G0-2): `resolveEnvName` lets a defined
-  // but empty canonical name win, and here an empty new name must fall through
-  // to it. It is read only when both new names are empty.
+  // half of the pair is the "Page analytics" group below. The prior-era single
+  // variable is no longer read (S4 W4 A2), so it has no row.
   { name: 'NEXT_PUBLIC_ANALYTICS_SERVICE', readBy: 'build', tier: 'optional', purpose: "Page analytics service: 'google-analytics' or 'plausible'; unset, no tag. Any other value is refused", allowedValues: ['google-analytics', 'plausible'] },
   { name: 'NEXT_PUBLIC_ANALYTICS_ID', readBy: 'build', tier: 'optional', purpose: "Page analytics id for that service: the GA4 measurement id, or the Plausible site's script key (pa-…); unset, no tag" },
-  { name: 'NEXT_PUBLIC_GA_MEASUREMENT_ID', readBy: 'build', tier: 'optional', purpose: 'Google Analytics 4 id, prior-era: read only when both NEXT_PUBLIC_ANALYTICS_* are empty, as google-analytics with this id' },
   // S4 W2c (npstorey/civic-ai-tools#335; the public dashboard link): read at run time by the privacy page, which is
   // rendered per request, so it needs no build argument. It links only while analytics is configured (the two build
   // variables above); set alone, it renders nothing. An address that is not absolute `https:` is ignored.
@@ -871,9 +868,8 @@ export const ENV_GROUPS = [
     name: 'Page analytics',
     members: ['NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID'],
     // src/lib/analytics.tsx renders a tag only for the complete pair. Half of
-    // it renders nothing, and the prior-era id is not read beside it: either
-    // new name set means the new pair alone decides (#516 G0-2).
-    feature: 'no analytics tag renders, and NEXT_PUBLIC_GA_MEASUREMENT_ID is not read',
+    // it renders nothing.
+    feature: 'no analytics tag renders',
   },
 ];
 

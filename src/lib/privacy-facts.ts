@@ -1363,7 +1363,6 @@ function recipients(analytics: AnalyticsConfig | null): Statement[] {
         [
           'env:NEXT_PUBLIC_ANALYTICS_SERVICE',
           'env:NEXT_PUBLIC_ANALYTICS_ID',
-          'env:NEXT_PUBLIC_GA_MEASUREMENT_ID',
           c('ANALYTICS_RECIPIENTS'),
           c('READER_INPUT_ADDRESSES'),
           c('ANALYTICS_STATEMENT_WORDS'),
@@ -1464,7 +1463,6 @@ function analyticsMemory(analytics: AnalyticsConfig | null): Statement[] {
       [
         'env:NEXT_PUBLIC_ANALYTICS_SERVICE',
         'env:NEXT_PUBLIC_ANALYTICS_ID',
-        'env:NEXT_PUBLIC_GA_MEASUREMENT_ID',
         'env:APP_HOST',
         'env:MARKETING_HOST',
         'env:APP_ONLY',

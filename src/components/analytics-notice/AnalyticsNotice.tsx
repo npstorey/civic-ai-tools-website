@@ -13,7 +13,8 @@
  *
  * WHEN IT SHOWS. Rendered by the root layout on every page of a site with analytics configured, after hydration, while
  * this browser's memory (`analytics-memory-store`) holds neither a hide nor an answer. Only S53 and an answer remove it:
- * no click elsewhere, no Escape, no timer (ND-X-2 A). An answer's confirmation stays on this page until S53 or a load.
+ * no click elsewhere, no Escape, no timer (ND-X-2 A). An answer's confirmation stays on this page until S53 or a load;
+ * on the asking form it confirms the stored answer, so a later change in Settings' Analytics tab shows here (S4 W4 A3).
  *
  * WHERE. `notice-place.ts`'s rules, applied here by its own observers with style writes, not React state: a measuring
  * pass (fixed and hidden), then fixed at the lower left or in the flow above `<main>`, decided again when a line it
@@ -313,8 +314,13 @@ export default function AnalyticsNotice() {
 
   let body;
   if (answered !== null) {
+    // S4 W4 A3: on the asking form the confirmation follows the stored answer, so a later answer given in Settings'
+    // Analytics tab (which writes only the stored answer) is the one confirmed here: S56 after Allow, S150 after Don't
+    // allow. Whether the notice shows, and where, is unchanged (D1 = B, D2 = B): `answered` still decides that.
+    const stored = memory?.answer;
+    const confirmed = site.form === 'asks' && (stored === 'allow' || stored === 'deny') ? stored : answered;
     // S56 names the service, as S50 does (the owner's gate, OA-1379, G18 B); S60 keeps the holder.
-    const done = answered === 'off' ? T.offDone(site.holder) : answered === 'allow' ? T.allowDone(site.name) : T.dontAllowDone(site.name);
+    const done = confirmed === 'off' ? T.offDone(site.holder) : confirmed === 'allow' ? T.allowDone(site.name) : T.dontAllowDone(site.name);
     body = (
       <>
         <p data-part="analytics-notice-done">{done}</p>

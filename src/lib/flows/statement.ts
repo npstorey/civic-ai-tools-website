@@ -436,7 +436,6 @@ async function analyticsInForce(): Promise<AnalyticsConfig | null> {
   const env = {
     NEXT_PUBLIC_ANALYTICS_SERVICE: process.env.NEXT_PUBLIC_ANALYTICS_SERVICE,
     NEXT_PUBLIC_ANALYTICS_ID: process.env.NEXT_PUBLIC_ANALYTICS_ID,
-    NEXT_PUBLIC_GA_MEASUREMENT_ID: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID,
   };
   if (!Object.values(env).some((value) => typeof value === 'string' && value.trim() !== '')) return null;
   const { resolveAnalytics } = await import('../analytics.tsx');

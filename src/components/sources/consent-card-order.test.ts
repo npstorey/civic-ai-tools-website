@@ -50,7 +50,7 @@ registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS, 'next/script': 'export default 
 
 for (const name of [
   'NYC_CHARTER_HOSTING', 'DATA_COMMONS_API_KEY', 'MODEL_API_BASE_URL', 'VERCEL_ENV', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET',
-  'OIDC_ISSUER', 'NEXT_PUBLIC_GA_MEASUREMENT_ID', 'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL', 'DATABASE_URL',
+  'OIDC_ISSUER', 'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL', 'DATABASE_URL',
 ]) delete process.env[name];
 process.env.SOCRATA_MCP_URL = 'https://socrata.fixture.example';
 process.env.DATA_COMMONS_MCP_URL = 'https://dc.fixture.example/mcp';

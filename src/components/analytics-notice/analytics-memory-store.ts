@@ -163,8 +163,16 @@ function memoryNow(raw: string | null, service: AnalyticsService): AnalyticsMemo
 interface AnalyticsWindow {
   __civicaitoolsAnalyticsOff?: () => boolean;
   plausible?: ((...args: unknown[]) => void) & { q?: unknown[] };
+  fetch?: (input: unknown, init?: { method?: string }) => Promise<Response>;
   [gaDisable: `ga-disable-${string}`]: boolean | undefined;
 }
+
+/**
+ * The vendor's event endpoint: the script this site loads (`https://plausible.io/js/<id>.js`, `src/lib/analytics.tsx`)
+ * POSTs every event here through the global `fetch` (`o.endpoint`, which the initializer there does not set; measured
+ * on the v37 script for this site saved at S4 W2d's G0, and the same constant typedstandards' copy of v37 carries).
+ */
+export const PLAUSIBLE_EVENT_ENDPOINT = 'https://plausible.io/api/event';
 
 /**
  * Plausible's `transformRequest` (the snippet in `src/lib/analytics.tsx`) asks this before every event: while the
@@ -178,15 +186,34 @@ if (typeof window !== 'undefined') {
 /**
  * After an off on a page whose Plausible script already loaded: one pageview asked of the vendor's script, which the
  * transform drops. The script then marks the page ignored and sends no later `engagement` event, so nothing reaches
- * plausible.io from the next page (measured at W2d's G0: without it, the first client-side navigation sent one). The
- * one `engagement` the script sends at this call describes the page the reader is on.
+ * plausible.io from the next page (measured at W2d's G0: without it, the first client-side navigation sent one).
+ *
+ * THE STOP (S4 W4 A1, G24 A; ported from typedstandards `60b941a`). Asked for that pageview, the script first sends the
+ * page's `engagement` so far, within the same call, through the global `fetch`, and not through `transformRequest`, so
+ * the transform cannot drop it (measured in headless Chrome: one POST at each off, from the notice and from Settings).
+ * While this one call runs, `fetch` answers a POST to `PLAUSIBLE_EVENT_ENDPOINT` with a 202 here, without sending it, and
+ * hands every other request to the page's own `fetch`, which is put back when the call returns or throws. No other
+ * script runs during the call, so no other request is answered here. Before the vendor's script has loaded,
+ * `plausible` is the vendor's queue: the pageview waits there and the transform drops it when the script loads.
  */
 export function flushPlausibleAfterOff(): void {
   const w = typeof window === 'undefined' ? null : (window as unknown as AnalyticsWindow);
+  const plausible = w?.plausible;
+  if (w === null || typeof plausible !== 'function') return;
+  const pageFetch = w.fetch;
+  if (typeof pageFetch === 'function') {
+    w.fetch = function stopVendorEvent(this: unknown, ...args: [unknown, { method?: string }?]) {
+      const [input, init] = args;
+      if (input === PLAUSIBLE_EVENT_ENDPOINT && init?.method === 'POST') return Promise.resolve(new Response(null, { status: 202 }));
+      return pageFetch.apply(this, args);
+    };
+  }
   try {
-    w?.plausible?.('pageview');
+    plausible.call(w, 'pageview');
   } catch {
-    /* the vendor's script is not there: nothing to flush */
+    /* the vendor's script threw: nothing more to flush */
+  } finally {
+    if (typeof pageFetch === 'function') w.fetch = pageFetch;
   }
 }
 

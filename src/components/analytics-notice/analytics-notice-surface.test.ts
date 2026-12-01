@@ -298,7 +298,7 @@ test('NA-2 B (telling): the off confirms (S60, S58, S53), asks the loaded script
 // WHAT MAKES IT ABLE TO FAIL: the page's own `fetch` records every call it is handed, so an off that lets the endpoint
 // POST through it fails; the unrelated request must still reach it, so a stop that answers everything fails; the
 // `fetch` after the click must be the page's own, so a wrapper left in place fails; and a stand-in that throws must
-// still leave the page's own `fetch`, so a restore that runs only on a return fails.
+// still leave the page's own `fetch` and a stored off, so a throw that skips the restore, or escapes the click, fails.
 const PLAUSIBLE_ENDPOINT = 'https://plausible.io/api/event';
 for (const { where, throws } of [
   { where: 'the notice', throws: false },
