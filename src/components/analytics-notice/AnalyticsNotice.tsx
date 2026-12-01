@@ -16,10 +16,12 @@
  * no click elsewhere, no Escape, no timer (ND-X-2 A). An answer's confirmation stays on this page until S53 or a load.
  *
  * WHERE. `notice-place.ts`'s rules, applied here by its own observers with style writes, not React state: a measuring
- * pass (fixed and hidden), then fixed at the lower left or in the flow above `<main>`; hidden while the first-consent
- * card or an asking pause prompt is in the page; lifted above the docked bar. While fixed the page keeps a foot margin and
- * a scroll padding as tall as the notice, and a focus that lands under it is scrolled clear. It takes no focus when it
- * appears, has no backdrop, and sits under any dialog's backdrop.
+ * pass (fixed and hidden), then fixed at the lower left or in the flow above `<main>`, decided again when a line it
+ * clears enters or leaves the page; hidden while the first-consent card or an asking pause prompt is in the
+ * page; lifted above the docked bar, and stacked under it and what opens from it. While fixed the page keeps a foot
+ * margin and a scroll padding as tall as the notice, and a focus that lands under it is scrolled clear; returning above
+ * the docked bar over a pause's step card, the page scrolls the card clear (S4 W2F). It takes no focus when it appears,
+ * has no backdrop, and sits under any dialog's backdrop.
  */
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
@@ -33,13 +35,19 @@ import {
 } from './analytics-memory-store';
 import { useAnalyticsSite } from './AnalyticsSiteProvider';
 import {
+  cardsUnder,
   clearOf,
   CONSENT_CARD_SELECTOR,
   decidePlace,
   DOCKED_BAR_SELECTOR,
   focusOverlap,
   footGap,
+  pageLines,
+  placeIsStale,
+  returnScroll,
   STEP_ASIDE_SELECTOR,
+  STEP_CARD_SELECTOR,
+  type PageLines,
 } from './notice-place';
 
 type Answered = 'off' | 'allow' | 'deny' | null;
@@ -106,6 +114,8 @@ export default function AnalyticsNotice() {
   const aside = useStepAside();
   const [answered, setAnswered] = useState<Answered>(null);
   const ref = useRef<HTMLElement | null>(null);
+  /** The notice stepped aside since it was last placed: its next placement is a return (condition 4). */
+  const steppedAside = useRef(false);
   const headingId = useId();
 
   // NB-2 C and D2 = B: after the first-consent card, and after a pause prompt, the notice returns only if it is still
@@ -119,7 +129,8 @@ export default function AnalyticsNotice() {
   const shows = known && (answered !== null ? memory?.hidden !== true : noticeShowsFor(memory ?? null));
   const visible = shows && aside === null;
 
-  // Placement (ND-2 A): written to the element, re-read on resize, scroll, a docked bar's coming and going, and focus.
+  // Placement (ND-2 A): written to the element, re-read on resize, scroll, a docked bar's coming and going, a line it
+  // clears entering or leaving the page (S4 W2F, F1), and focus.
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof window === 'undefined') return;
@@ -127,7 +138,10 @@ export default function AnalyticsNotice() {
     const body = document.body;
     const prior = { scroll: root.style.scrollPaddingBottom, pad: body.style.paddingBottom };
     let frame = 0;
+    let recheck = 0;
     let placed: 'fixed' | 'flow' | 'measure' = 'measure';
+    /** The lines the last decision read, as the page then stood (`pageLines`). */
+    let decidedLines: PageLines | null = null;
     const clearPage = () => {
       root.style.scrollPaddingBottom = prior.scroll;
       body.style.paddingBottom = prior.pad;
@@ -146,6 +160,53 @@ export default function AnalyticsNotice() {
       // and the notice goes with it: a margin there is blank space under the page that clears nothing (fix round 1, (b)).
       body.style.paddingBottom = barTop() === null ? `${Math.ceil(height + footGap(window.innerWidth))}px` : prior.pad;
     };
+    // While docked the bar can move (sticky, at the page's end): only the lift is re-read on a scroll.
+    const onScroll = () => {
+      if (placed !== 'fixed') return;
+      const top = barTop();
+      if (top === null) return;
+      el.style.bottom = `${Math.max(footGap(window.innerWidth), window.innerHeight - top + footGap(window.innerWidth))}px`;
+      keepClear();
+    };
+    // S4 W2F, F2: returning above the docked bar over a pause's step card (its after-hold buttons), the page is scrolled
+    // so the card sits clear above the notice; the notice keeps its place. A scroll that frees the sticky bar moves the
+    // notice with it, so the cards are measured again after each step. The card can still change after the return (the
+    // run's end draws its after-hold buttons), so until the notice next steps aside, a card that moves or grows in the
+    // page is kept clear again; a scroll of the reader's own moves no card in the page and scrolls nothing.
+    let watchCards = false;
+    let cardsAt: number | null = null;
+    const cardsFoot = () => {
+      const feet = Array.from(document.querySelectorAll(STEP_CARD_SELECTOR), (card) => card.getBoundingClientRect().bottom + window.scrollY);
+      return feet.length ? Math.max(...feet) : null;
+    };
+    const cardBoxes = () => Array.from(document.querySelectorAll(STEP_CARD_SELECTOR), (card) => card.getBoundingClientRect());
+    const keepCardsClear = () => {
+      const header = document.querySelector('header')?.getBoundingClientRect();
+      const top = header && header.bottom > 0 ? header.bottom : 0;
+      const start = window.scrollY;
+      for (let i = 0; i < 3; i += 1) {
+        const by = returnScroll(cardBoxes(), el.getBoundingClientRect(), top);
+        if (by <= 0.5) break;
+        const y = window.scrollY;
+        window.scrollBy({ top: by, behavior: 'instant' as ScrollBehavior });
+        if (window.scrollY === y) break;
+        onScroll();
+      }
+      // A card still under the notice (no room under the header, or the bar left the window's foot and took the notice
+      // with it): the page goes back to where it was, rather than move for nothing.
+      if (window.scrollY !== start && cardsUnder(cardBoxes(), el.getBoundingClientRect()).length > 0) {
+        window.scrollTo({ top: start, behavior: 'instant' as ScrollBehavior });
+        onScroll();
+      }
+    };
+    const watchedCards = () => {
+      if (!watchCards || placed !== 'fixed' || barTop() === null) return;
+      const at = cardsFoot();
+      if (at === cardsAt || (at !== null && cardsAt !== null && Math.abs(at - cardsAt) <= 0.5)) return;
+      cardsAt = at;
+      keepCardsClear();
+    };
+    let returning = false;
     const settle = () => {
       const decided = decidePlace({
         windowWidth: window.innerWidth,
@@ -158,6 +219,15 @@ export default function AnalyticsNotice() {
       el.dataset.place = decided.place;
       el.style.bottom = decided.place === 'fixed' ? `${decided.bottom}px` : '';
       keepClear();
+      decidedLines = pageLines(document);
+      if (returning) {
+        returning = false;
+        if (decided.place === 'fixed' && barTop() !== null) {
+          keepCardsClear();
+          watchCards = true;
+          cardsAt = cardsFoot();
+        }
+      }
     };
     // Measured fixed and out of the flow, after the page has laid itself out without it (two frames: the page re-reads
     // its first screen's top in the frame after the change).
@@ -171,19 +241,14 @@ export default function AnalyticsNotice() {
         frame = requestAnimationFrame(settle);
       });
     };
-    // While docked the bar can move (sticky, at the page's end): only the lift is re-read on a scroll.
-    const onScroll = () => {
-      if (placed !== 'fixed') return;
-      const top = barTop();
-      if (top === null) return;
-      el.style.bottom = `${Math.max(footGap(window.innerWidth), window.innerHeight - top + footGap(window.innerWidth))}px`;
-      keepClear();
-    };
     // Condition 2: a focus that lands under the fixed notice is scrolled clear (the sticky foot link moves only with a scroll).
+    // The docked bar and what opens from it stack above the notice (S4 W2F), so a focus there is never under it: scrolling
+    // for it moved the bar, its menu and the notice together, and a press on a menu item landed on whatever followed.
     const onFocus = (event: FocusEvent) => {
       if (placed !== 'fixed') return;
       const target = event.target as Element | null;
       if (!target || typeof target.getBoundingClientRect !== 'function' || el.contains(target)) return;
+      if (typeof target.closest === 'function' && target.closest(DOCKED_BAR_SELECTOR) !== null) return;
       for (let i = 0; i < 3; i += 1) {
         const overlap = focusOverlap(target.getBoundingClientRect(), el.getBoundingClientRect());
         if (overlap <= 0) return;
@@ -196,12 +261,30 @@ export default function AnalyticsNotice() {
       if (now !== docked) {
         docked = now;
         measure();
+        return;
       }
+      // S4 W2F, F1: the page changed. Once a frame, if a line the notice clears entered or left the page since the last
+      // decision, the place is decided again: at once while fixed (already out of the flow, so nothing to measure
+      // without it, and no frame hidden), and by the same path as a resize from the flow.
+      if (recheck !== 0) return;
+      recheck = requestAnimationFrame(() => {
+        recheck = 0;
+        if (placed === 'measure' || decidedLines === null) return;
+        if (placeIsStale(decidedLines, pageLines(document))) {
+          if (placed === 'fixed') settle();
+          else measure();
+          return;
+        }
+        watchedCards();
+      });
     });
     if (!visible) {
+      if (aside !== null) steppedAside.current = true;
       clearPage();
       return;
     }
+    returning = steppedAside.current;
+    steppedAside.current = false;
     measure();
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
     window.addEventListener('resize', measure);
@@ -209,13 +292,14 @@ export default function AnalyticsNotice() {
     document.addEventListener('focusin', onFocus);
     return () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(recheck);
       observer.disconnect();
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', onScroll);
       document.removeEventListener('focusin', onFocus);
       clearPage();
     };
-  }, [visible, answered, memory?.hidden]);
+  }, [visible, answered, memory?.hidden, aside]);
 
   if (!known || !shows || site === null) return null;
   const T = ANALYTICS_NOTICE_TEXT;
