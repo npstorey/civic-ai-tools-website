@@ -114,8 +114,8 @@ const accounts = () => Boolean(process.env.DATABASE_URL);
  * 14's variant). Where this instance can ask the reader at a pause (in-loop
  * routing and the decision store set: the consent gate's own `canAsk`), a
  * read marked `firstAllow=named` (below) is served the sources the site's
- * first Allow enables On (`FIRST_ALLOW_ENABLES`, Socrata and CKAN by source
- * id; S4 W2c, C7 C) and every other configured source Ask first; an unmarked
+ * first Allow enables On (`FIRST_ALLOW_ENABLES`, by source id; S4 W2c, C7 C;
+ * empty since S4 W4-K3, so none) and every other configured source Ask first; an unmarked
  * read is served every configured source Ask first (S4 W2c fix round 1). A
  * source so started On is not set on its own (the card's Allow does not mark
  * it, premise 7). Anywhere else a run could not ask, marked or not,

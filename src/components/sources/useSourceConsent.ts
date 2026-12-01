@@ -422,7 +422,8 @@ function configured(): string[] {
  * on): with nothing stored, the defaults a first consent gives (each
  * configured source's default as the consent route serves it, D6: where the
  * instance can ask, On for the sources the site's first Allow enables and Ask
- * first for the rest (S4 W2c, C7 C), else the manifest's `consentDefault`); otherwise each
+ * first for the rest (S4 W2c, C7 C; the list is empty since S4 W4-K3, so every
+ * source Ask first), else the manifest's `consentDefault`); otherwise each
  * source's stored state, and Ask first for a configured source with none,
  * whether the consent is in force or asked again.
  */
@@ -483,7 +484,8 @@ async function write(method: 'PUT' | 'PATCH' | 'DELETE', body?: unknown, target?
  * Allow: the states the panel shows (`panelStates`, R9 P2): each state the
  * reader set before the consent, and elsewhere what `currentStates` gives —
  * a first consent each configured source's default (D6, the manifest's
- * `consentDefault`, or where the instance can ask the site's first-Allow list On and the rest Ask first, S4 W2c),
+ * `consentDefault`, or where the instance can ask the site's first-Allow list On and the rest Ask first, S4 W2c; the
+ * list is empty since S4 W4-K3),
  * a consent asked again the reader's stored states, and
  * Ask first for a source with none. On a 409 the statement is read again,
  * the reader's states stay pending, and the answer is false, so the card
