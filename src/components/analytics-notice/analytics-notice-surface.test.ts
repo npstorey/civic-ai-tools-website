@@ -290,6 +290,83 @@ test('NA-2 B (telling): the off confirms (S60, S58, S53), asks the loaded script
   assert.deepEqual(scripts(later), [], 'a Plausible tag on the page after the off');
 });
 
+// S4 W4 A1 (G24 A): the off sends nothing at the click. The vendor's script (v37, the one this site loads from
+// `https://plausible.io/js/<id>.js`) sends the page's `engagement` event when asked for the pageview the transform drops,
+// within that same call, through the global `fetch`, to its event endpoint, without passing it through
+// `transformRequest` (measured in headless Chrome on W4-A's base: one POST at each off). The stand-in below does what that
+// script does at the call: a POST to the endpoint, and an unrelated request beside it.
+// WHAT MAKES IT ABLE TO FAIL: the page's own `fetch` records every call it is handed, so an off that lets the endpoint
+// POST through it fails; the unrelated request must still reach it, so a stop that answers everything fails; the
+// `fetch` after the click must be the page's own, so a wrapper left in place fails; and a stand-in that throws must
+// still leave the page's own `fetch`, so a restore that runs only on a return fails.
+const PLAUSIBLE_ENDPOINT = 'https://plausible.io/api/event';
+for (const { where, throws } of [
+  { where: 'the notice', throws: false },
+  { where: "Settings' tab", throws: false },
+  { where: 'the notice', throws: true },
+]) {
+  test(`A1, G24 A (${where}${throws ? ', the vendor throws' : ''}): the off answers the vendor's event POST in the page; nothing reaches the page's own fetch but other requests, and the page's fetch is back after`, async () => {
+    const reached: string[] = [];
+    const answered: number[] = [];
+    const pageFetch = async (input: unknown, init?: { method?: string }) => {
+      reached.push(`${init?.method ?? 'GET'} ${String(input)}`);
+      return new Response(null, { status: 200 });
+    };
+    const vendorPlausible = (...args: unknown[]) => {
+      plausibleCalls.push(args);
+      const f = fakeWindow.fetch as (input: string, init?: { method?: string; body?: string }) => Promise<Response>;
+      void f(PLAUSIBLE_ENDPOINT, { method: 'POST', body: '{"n":"engagement"}' }).then((r) => answered.push(r.status));
+      void f('https://site.fixture.example/fixture-other', { method: 'GET' });
+      if (throws) throw new Error('fixture: the vendor threw');
+    };
+    const priorPlausible = fakeWindow.plausible;
+    fakeWindow.fetch = pageFetch;
+    fakeWindow.plausible = vendorPlausible;
+    try {
+      const s = where === 'the notice' ? await page(PLAUSIBLE) : await page(PLAUSIBLE, h(SettingsOverlay, { mount: 'page', initialTab: 'analytics' }));
+      if (where === 'the notice') {
+        shown(s);
+        await s.click(s.button(S59));
+      } else {
+        assert.ok(s.elements().some((el) => el.props['data-part'] === 'analytics-control'), `no Analytics tab control: ${s.text().slice(0, 200)}`);
+        await s.click(s.buttons('Off').find((b) => b.props.className === 'source-toggle')!);
+      }
+      await s.settle();
+      assert.equal(memory()?.answer, 'off', 'premise: the off was stored');
+      assert.deepEqual(plausibleCalls, [['pageview']], 'premise: the vendor was asked for one pageview');
+      assert.deepEqual(reached, ['GET https://site.fixture.example/fixture-other'], "the vendor's event POST reached the page's own fetch, or another request did not");
+      assert.deepEqual(answered, [202], "the vendor's event POST was not answered 202 in the page");
+      assert.equal(fakeWindow.fetch, pageFetch, "the page's own fetch is not back after the call");
+    } finally {
+      fakeWindow.plausible = priorPlausible;
+      delete fakeWindow.fetch;
+    }
+  });
+}
+
+// S4 W4 A3: on a Google Analytics site (the asking form), the reader answers in the notice, then gives the other answer
+// in Settings' Analytics tab, with the notice's confirmation still on the page. The confirmation follows the stored
+// answer, in the ruled words only: S56 after Allow, S150 after Don't allow. Where the notice sits, when it hides and when
+// it returns do not change (D1 = B, D2 = B): it is still the one notice, still showing, with S58 and S53.
+// WHAT MAKES IT ABLE TO FAIL: both directions are read, each on a notice that showed the first answer's line before the
+// change (the premise), so a notice that keeps its own first answer fails, and one fixed to either line fails the other
+// direction.
+for (const { first, firstLine, then, thenLine } of [
+  { first: S54, firstLine: S56_GOOGLE, then: "Don't allow", thenLine: S150 },
+  { first: S55, firstLine: S150, then: 'Allow', thenLine: S56_GOOGLE },
+]) {
+  test(`A3: answered "${first}" in the notice, then "${then}" in Settings' tab, the notice's confirmation follows the stored answer`, async () => {
+    const s = await page(GA, h(SettingsOverlay, { mount: 'page', initialTab: 'analytics' }));
+    shown(s);
+    await s.click(s.button(first));
+    assert.equal(noticeText(s), `${S145} ${firstLine} ${S58} ${S53}`, 'premise: the first confirmation shows');
+    await s.click(s.buttons(then).find((b) => b.props.className === 'source-toggle')!);
+    await s.settle();
+    assert.equal(memory()?.answer, then === 'Allow' ? 'allow' : 'deny', 'premise: Settings stored the other answer');
+    assert.equal(noticeText(s), `${S145} ${thenLine} ${S58} ${S53}`, 'the notice still confirms the first answer');
+  });
+}
+
 test('N3: with no analytics configured there is no notice and no tag', async () => {
   const s = await page(null);
   assert.equal(notice(s), undefined);
