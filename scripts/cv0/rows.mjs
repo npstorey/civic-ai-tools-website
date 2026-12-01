@@ -10,13 +10,20 @@
  * times. A map question is listed as not run, with its reason. The citing step is the run's present step
  * (`citing-step.mjs`); by-number numbers the rows the transport hands the loop (`whole-results.mjs`).
  *
- * THE ORDER: repeat by repeat; within one, question by question; within a question, way by way (part 2); every model
- * on one before the next. A cap stop starts no row after it.
+ * THE ORDER (schema v3): all of part 1, then part 2. Repeat by repeat; within one, question by question in the plan's
+ * order; within a question, model by model in the roster's order; in part 2, each model's ways one after the other in
+ * the plan's order. A model's two ways then meet the same live data as nearly as the run allows, and a cap stop, which
+ * starts no row after it, loses the last questions on every model and both ways alike.
  *
- * Every row of either part keeps each whole result its transport returned (`createWholeResultKeeper`).
+ * THE SITTING (`--cv0`, `cv0Rows(plan, 'both', …)`) is part 1's rows then part 2's, one run under one cap and one start
+ * time, so every row is told the same date.
+ *
+ * Every row of either part keeps each whole result its transport returned (`createWholeResultKeeper`), and records,
+ * for each source call, what the AI was shown (`shown-record.mjs`).
  */
 import { createPresentStep } from '../../src/lib/output-format/present-step.ts';
 import { createCitingStep, withCitingStep } from './citing-step.mjs';
+import { shownRecord } from './shown-record.mjs';
 import { createWholeResultKeeper, numberRows, wholeResultsOf } from './whole-results.mjs';
 
 /** Why a part-2 row is not run for a map question. */
@@ -24,8 +31,16 @@ export const MAP_QUESTION_NOT_RUN = 'a question with a map format runs in part 1
 
 const CONSENT_LABEL = 'every-source-on';
 
-/** The rows of one part: `{ models, queries, rows, notRun }`. `models` is the harness's, in the roster's order. */
+/**
+ * The rows of one part (`part` 1 or 2), or of the sitting (`'both'`: part 1's, then part 2's): `{ models, queries,
+ * rows, notRun, parts }`. `models` is the harness's, in the roster's order; `queries` every question a row asks.
+ */
 export function cv0Rows(plan, part, allModels, consent) {
+  if (part === 'both') {
+    const one = cv0Rows(plan, 1, allModels, consent);
+    const two = cv0Rows(plan, 2, allModels, consent);
+    return { models: one.models, queries: one.queries, rows: [...one.rows, ...two.rows], notRun: two.notRun, parts: { part1: one.rows.length, part2: two.rows.length } };
+  }
   const models = plan.roster.map((id) => allModels.find((m) => m.id === id));
   const spec = (model, question, repeat, way) => ({
     key: `${model.id} ${question.id} r${repeat} ${CONSENT_LABEL}${way ? ` ${way}` : ''}`,
@@ -41,16 +56,16 @@ export function cv0Rows(plan, part, allModels, consent) {
     for (let repeat = 1; repeat <= plan.repeats.part1; repeat++) {
       for (const question of plan.questions) for (const model of models) rows.push(spec(model, question, repeat));
     }
-    return { models, queries: plan.questions, rows, notRun: [] };
+    return { models, queries: plan.questions, rows, notRun: [], parts: { part1: rows.length, part2: 0 } };
   }
   const runnable = plan.questions.filter((q) => q.outputFormat === null);
   const notRun = plan.questions.filter((q) => q.outputFormat !== null).map((q) => ({ queryId: q.id, reason: MAP_QUESTION_NOT_RUN }));
   for (let repeat = 1; repeat <= plan.repeats.part2; repeat++) {
     for (const question of runnable) {
-      for (const way of plan.part2.ways) for (const model of models) rows.push(spec(model, question, repeat, way));
+      for (const model of models) for (const way of plan.part2.ways) rows.push(spec(model, question, repeat, way));
     }
   }
-  return { models, queries: runnable, rows, notRun };
+  return { models, queries: runnable, rows, notRun, parts: { part1: 0, part2: rows.length } };
 }
 
 /**
@@ -67,12 +82,13 @@ export function cv0RowOptions({ plan, spec, question, transport }) {
     return {
       ...base,
       ...(step ? { format: { outputFormat: { ...question.outputFormat }, presentStep: step } } : {}),
-      recordOf(result) {
+      recordOf(result, row) {
         return {
           part: 1,
           outputFormat: question.outputFormat,
           ...(step ? { presentation: step.presentation() } : {}),
           wholeResults: wholeResultsOf(result.toolCalls, keeper),
+          shown: shownRecord(result.toolCalls, row?.sentMessages ?? null),
         };
       },
     };
@@ -91,13 +107,14 @@ export function cv0RowOptions({ plan, spec, question, transport }) {
     ...base,
     transform,
     offer: (routing) => withCitingStep(routing, step),
-    recordOf(result) {
+    recordOf(result, row) {
       return {
         part: 2,
         way: spec.way,
         citing: { toolName: step.toolName, ...step.record() },
         rowNumberCollisions: collisions.map((c) => ({ ...c })),
         wholeResults: wholeResultsOf(result.toolCalls, keeper),
+        shown: shownRecord(result.toolCalls, row?.sentMessages ?? null),
       };
     },
   };

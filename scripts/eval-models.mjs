@@ -37,9 +37,14 @@
  *                   rule's outcome (#740 D9; the seat's rulings).
  *   --check-slugs   Checks the roster against OpenRouter's live model list. A
  *                   public read; needs no key and calls no model.
+ *   --cv0 <plan file>
+ *                   CV0's sitting: part 1, then part 2, as one run under one
+ *                   --cap and one start time, so every row of both parts is
+ *                   told the same date. The two forms below stay for dry runs
+ *                   and tests; the sitting uses this one.
  *   --cv0-part1 <plan file>, --cv0-part2 <plan file>
  *                   CV0's two parts, read from a plan file in schema
- *                   `cv0-plan/1` (scripts/cv0/plan-file.mjs), which is refused,
+ *                   `cv0-plan/3` (scripts/cv0/plan-file.mjs), which is refused,
  *                   naming the field, when it does not fit. Part 1 runs every
  *                   question on the plan's roster, a map question with the
  *                   site's map step; part 2 runs every question without a map
@@ -675,7 +680,7 @@ export function parseArgs(argv) {
       if (!file) throw new Error('--calibrate takes the probe\'s results file');
       setMode('calibrate');
       options.calibratePath = resolve(file);
-    } else if (arg === '--cv0-part1' || arg === '--cv0-part2') {
+    } else if (arg === '--cv0' || arg === '--cv0-part1' || arg === '--cv0-part2') {
       const file = argv[++i];
       if (!file) throw new Error(`${arg} takes the plan file`);
       setMode(arg.slice(2));
@@ -1059,6 +1064,11 @@ export function sentFacts(body) {
  * request parameters alone and has no field for extra body properties. It
  * records what was sent and what came back, a streamed body included, and
  * refuses to send anything once the row is closed.
+ *
+ * A CV0 row (one whose `row` carries `sentMessages`) also keeps the messages of
+ * the last request it sent, as sent: every tool message the AI received is in
+ * them, and CV0's per-call record is read from them (scripts/cv0/shown-record.mjs).
+ * Nothing sent changes.
  */
 export function recordingFetch(row, baseFetch = globalThis.fetch) {
   return async (url, init) => {
@@ -1067,6 +1077,14 @@ export function recordingFetch(row, baseFetch = globalThis.fetch) {
     if (row.provider && typeof init?.body === 'string') {
       const body = JSON.parse(init.body);
       sendInit = { ...init, body: JSON.stringify({ ...body, provider: row.provider }) };
+    }
+    if (Object.hasOwn(row, 'sentMessages') && typeof sendInit?.body === 'string') {
+      try {
+        const sent = JSON.parse(sendInit.body).messages;
+        if (Array.isArray(sent)) row.sentMessages = sent;
+      } catch {
+        // not a JSON body: nothing to keep
+      }
     }
     const startedAt = Date.now();
     const res = await baseFetch(url, sendInit);
@@ -1406,7 +1424,7 @@ export async function runRow(client, row, spec, model, query, configured, now, c
     durationMs: result.durationMs,
     budgetExceeded: result.tokenLimitExceeded,
     timestamp: new Date().toISOString(),
-    ...(cv0 ? cv0.recordOf(result) : {}),
+    ...(cv0 ? cv0.recordOf(result, row) : {}),
   };
 }
 
@@ -1643,9 +1661,12 @@ function firstRequestLine(index, spec, model, routing) {
 
 // --- CV0 (scripts/cv0/) ---
 
-const CV0_MODES = ['cv0-part1', 'cv0-part2'];
+const CV0_MODES = ['cv0', 'cv0-part1', 'cv0-part2'];
 
-/** A CV0 form's plan: the plan file read and checked, the part, and its rows. Stops naming the field that failed. */
+/**
+ * A CV0 form's plan: the plan file read and checked, the part (`'both'` for the
+ * sitting, `--cv0`), and its rows. Stops naming the field that failed.
+ */
 function cv0Plan(options) {
   let file;
   try {
@@ -1653,8 +1674,21 @@ function cv0Plan(options) {
   } catch (error) {
     fail(error.message);
   }
-  const part = options.mode === 'cv0-part1' ? 1 : 2;
+  const part = options.mode === 'cv0' ? 'both' : options.mode === 'cv0-part1' ? 1 : 2;
   return { file, part, ...cv0Rows(file.plan, part, ALL_MODELS, EVERY_SOURCE_ON) };
+}
+
+/**
+ * A CV0 row's checks: the harness's own, less the pause check. That check
+ * counts a call whose name no load named as a call before a load
+ * (`eval-checks.mjs`, `noCallBeforeLoad`), and a present step's name is such a
+ * name, so it would fail every map row and every part 2 row that uses the
+ * step. CV0 reads no verdict of it, and its rows neither print nor record it.
+ */
+export function cv0RowChecks(question, result, requests) {
+  const checks = rowChecks(question, result, requests);
+  delete checks.pause;
+  return checks;
 }
 
 /** A CV0 row's routing as its first request is composed: the map format, or the citing step, or neither. */
@@ -1684,7 +1718,8 @@ async function cv0DryRun(options) {
   if (sandbox) fail(sandbox);
   console.log('');
   printPlan(plan, snapshot, `the recorded copy read ${snapshot.fetchedAt} (${OPENROUTER_SNAPSHOT})`);
-  for (const skipped of plan.notRun) console.log(`Not run: ${skipped.queryId}, ${skipped.reason}`);
+  if (plan.part === 'both') console.log(`Part 1: ${plan.parts.part1} rows; part 2: ${plan.parts.part2} rows`);
+  for (const skipped of plan.notRun) console.log(`Not run${plan.part === 'both' ? ' in part 2' : ''}: ${skipped.queryId}, ${skipped.reason}`);
   const problems = checkRoster(plan.models, snapshot);
   if (problems.length) {
     console.error(`\nRoster check against the recorded list FAILED (${problems.length}):`);
@@ -1745,7 +1780,8 @@ async function cv0Run(options) {
   const { configured, list } = await checksBeforeSpending(plan.models, apiKey, startedAt);
   console.log('');
   const bounds = printPlan(plan, list, 'the live list above');
-  for (const skipped of plan.notRun) console.log(`Not run: ${skipped.queryId}, ${skipped.reason}`);
+  if (plan.part === 'both') console.log(`Part 1: ${plan.parts.part1} rows; part 2: ${plan.parts.part2} rows`);
+  for (const skipped of plan.notRun) console.log(`Not run${plan.part === 'both' ? ' in part 2' : ''}: ${skipped.queryId}, ${skipped.reason}`);
   console.log(`Cap: ${usd(options.capUsd)}${bounds.highUsd > options.capUsd ? ' (below the high-priced ceiling: the run can stop early)' : ''}`);
 
   const prices = new Map(plan.models.map((m) => [m.id, { listed: listedPricing(list, m.id), reservation: reservationPricing(m, list) }]));
@@ -1755,6 +1791,7 @@ async function cv0Run(options) {
   const meta = {
     mode: options.mode,
     part: plan.part,
+    rowsByPart: plan.parts,
     planFile: { path: plan.file.path, sha256: plan.file.sha256 },
     wholeResultsDir: basename(wholeDir),
     date: startedAt.toISOString().split('T')[0],
@@ -1790,13 +1827,14 @@ async function cv0Run(options) {
       break;
     }
     console.log(`[${index + 1}/${plan.rows.length}] ${spec.key}`);
-    const row = newRow(spec.key, model.provider);
+    // A CV0 row keeps its last request's messages, for the per-call record of what the AI was shown.
+    const row = { ...newRow(spec.key, model.provider), sentMessages: null };
     const cv0 = cv0RowOptions({ plan: plan.file.plan, spec, question });
     try {
       const result = await withTimeout(runRow(clientFor(row, apiKey), row, spec, model, question, configured, startedAt, cv0), QUERY_TIMEOUT_MS);
       result.requests = row.requests;
       result.costUsd = priceRequests(row.requests, listed, reservation);
-      result.checks = rowChecks(question, result, row.requests);
+      result.checks = cv0RowChecks(question, result, row.requests);
       const reasons = keepRowWholeResults(result, cv0.keeper, wholeDir, `row-${index + 1}-`);
       if (reasons.length > 0) {
         notCounted.push({ ...result, notCountedReasons: reasons });
@@ -1814,7 +1852,10 @@ async function cv0Run(options) {
         queryId: question.id,
         modelId: model.id,
         repeat: spec.repeat,
+        part: spec.part,
         ...(spec.way ? { way: spec.way } : {}),
+        // The date the row's routing tells the AI: the run's start date, as every row of the run.
+        assertedDate: startedAt.toISOString().split('T')[0],
         error: error.message,
         isTimeout,
         requests: row.requests,
@@ -2257,9 +2298,4 @@ if (invokedDirectly) {
     console.error('Fatal error:', err);
     process.exit(1);
   });
-}
-
-// RED STUB (CV0-H part 2): the CV0 row checks, returning the wrong answer (the pause check kept).
-export function cv0RowChecks(question, result, requests) {
-  return rowChecks(question, result, requests);
 }

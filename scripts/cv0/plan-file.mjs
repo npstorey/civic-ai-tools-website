@@ -1,5 +1,6 @@
 /**
- * CV0's plan file, schema `cv0-plan/1`: read by path, checked whole, refused naming the field.
+ * CV0's plan file, schema `cv0-plan/3`: read by path, checked whole, refused naming the field. A file of an earlier
+ * schema (`cv0-plan/1`, `cv0-plan/2`) is refused naming `schema`.
  *
  * The plan file is the one interface between the agent that writes CV0's questions, roster and model-facing texts and
  * this harness, which reads them. Its shape is fixed by the schema; this module is that schema's reader. Nothing in it
@@ -37,7 +38,7 @@ export const WAYS = Object.freeze(['by-value', 'by-number']);
 /** The strain shapes a question may be marked with. */
 export const STRAIN_CASES = Object.freeze(['no-unique-column', 'value-after-cut', 'near-bound']);
 
-/** The nine refusal kinds, in the schema's order. */
+/** The ten refusal kinds, in the schema's order (v2 added `empty-cell`). */
 export const REFUSAL_KINDS = Object.freeze([
   'malformed',
   'no-such-call',
@@ -197,8 +198,11 @@ function checkPart2(part2) {
  * `PlanFileError` naming the first field that fails; returns the plan unchanged.
  */
 export function checkPlan(plan, { modelIds }) {
+  // The schema first: a file of an earlier schema is refused for that, whatever else it holds.
+  if (isObject(plan) && Object.hasOwn(plan, 'schema') && plan.schema !== PLAN_SCHEMA) {
+    throw new PlanFileError('schema', `must be ${JSON.stringify(PLAN_SCHEMA)} (it is ${JSON.stringify(plan.schema)}; an earlier schema's file is refused)`);
+  }
   exactKeys(plan, TOP_KEYS, '(root)');
-  // RED STUB (CV0-H part 2): the schema's value is not checked.
   if (!Array.isArray(plan.roster) || plan.roster.length === 0) throw new PlanFileError('roster', 'must be a non-empty array of model ids');
   plan.roster.forEach((id, i) => {
     if (!modelIds.includes(id)) throw new PlanFileError(`roster[${i}]`, `is not one of the harness's models (${modelIds.join(', ')})`);

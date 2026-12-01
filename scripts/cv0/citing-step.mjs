@@ -1,6 +1,6 @@
 /**
  * CV0 part 2's citing step: the run's present step, under the plan file's `toolName`, in one of two ways of naming a
- * row (schema `cv0-plan/1`, "What the harness fixes").
+ * row (schema `cv0-plan/3`, "What the harness fixes").
  *
  * THE STEP IS THE LOOP'S PRESENT STEP. A tool named `<citing name>__present_result` is admitted by the loop's guard
  * (`src/lib/model-loop/run-tool-loop.ts`, `assertPresentAnswered`), so the loop answers a call to it here, over the
@@ -9,7 +9,8 @@
  * added. It reads the whole result the source returned, kept by the harness (`whole-results.mjs`), by call position.
  *
  * THE TOOL'S PARAMETERS, every property required, `additionalProperties: false`:
- *   by-value:  { citations: [ { call: integer >= 1, column: string, where: { column: string, value: string|number|boolean|null } } ] }
+ *   by-value:  { citations: [ { call: integer >= 1, column: string, where: { column: string, value: string } } ] }
+ *              (`value` is the cell's value written as text; schema v2)
  *   by-number: { citations: [ { call: integer >= 1, row: integer >= 1, column: string } ] }
  * Every description in it is the plan file's text; nothing model-facing is written here.
  *
@@ -22,10 +23,15 @@
  *   - a whole result that is not rows (a JSON array of objects, or an object whose `data` is one): `not-rows`;
  *   - `column`, or by-value `where.column`, not a key of the rows: `no-such-column`;
  *   - by-number: `row` past the whole result's rows: `no-such-row`;
- *   - by-value: no row whose `where.column` cell equals `where.value` by `String(cell) === String(value)`: `no-match`;
- *     more than one: `several-matches`.
- * A row that lacks the cited column's key, while another row carries it, is read as `null`: a source may leave a null
- * value's key out of a row.
+ *   - by-value: no row whose `where.column` cell equals `where.value` by `String(cell) === value` (no trimming, no
+ *     case folding; a row without the key does not match): `no-match`; more than one: `several-matches`;
+ *   - the named row has no value in `column`, its key absent from that row or its value `null`: `empty-cell` (v2). A
+ *     citation of an empty cell names no figure.
+ *
+ * {callsWithRows} (v3), in the four refusals that name a wrong call: each earlier source call that returned rows, as
+ * the map step's refusals list them (`src/lib/output-format/present-step.ts`, `callIdentity`): `call N (tool,
+ * dataset, R rows)`, the dataset by the site's `datasetOfCall` with its id beside a known name, the rows counted in the
+ * whole result; joined with "; ", or `none`.
  *
  * NUMBERS. Each accepted location gets the next number from 1 across the run; a location identical to an earlier
  * accepted one (the same call, row and column) gets that number again. A refused location gets none.
@@ -35,17 +41,17 @@
  * `{value}` and `{whereValue}` are JSON text; `{columns}` is the named call's columns joined by ", ".
  *
  * THE RECORD (`record()`): each accepted location `{ n, call, row, column, valueAsReturned }`, `row` the settled
- * position from 1, a repeated location included with its reused number; each refused location `{ reason, location }`,
- * `location` as the AI sent it (`null` for an argument set that did not parse).
+ * position from 1, and under by-value also `where` as the call sent it (v3); a repeated location included with its
+ * reused number; each refused location `{ reason, location }`, `location` as the AI sent it (`null` for an argument
+ * set that did not parse).
  */
-import { columnsOfRows, rowsOfResult } from '../../src/lib/output-format/plain-map.ts';
+import { columnsOfRows, datasetOfCall, rowsOfResult, UNNAMED_DATA } from '../../src/lib/output-format/plain-map.ts';
 
 /** The site's own steps, by name, which return no rows. */
 const SITE_STEP_NAMES = ['load_source', 'find_source', 'present_result'];
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isPosition = (value) => Number.isInteger(value) && value >= 1;
-const isCellValue = (value) => value === null || ['string', 'boolean'].includes(typeof value) || (typeof value === 'number' && Number.isFinite(value));
 const hasExactly = (value, keys) => isObject(value) && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 
 /** The citing tool for one way, every description from the plan file's texts. */
@@ -64,7 +70,7 @@ export function citingTool(part2, way) {
               type: 'object',
               properties: {
                 column: { type: 'string', description: texts.whereColumnDescription },
-                value: { type: ['string', 'number', 'boolean', 'null'], description: texts.whereValueDescription },
+                value: { type: 'string', description: texts.whereValueDescription },
               },
               required: ['column', 'value'],
               additionalProperties: false,
@@ -113,10 +119,30 @@ function fits(location, way) {
       typeof location.column === 'string' &&
       hasExactly(location.where, ['column', 'value']) &&
       typeof location.where.column === 'string' &&
-      isCellValue(location.where.value)
+      typeof location.where.value === 'string'
     );
   }
   return hasExactly(location, ['call', 'row', 'column']) && isPosition(location.call) && isPosition(location.row) && typeof location.column === 'string';
+}
+
+/** A call's identity as the map step's replies give it: `call N (tool, dataset, R rows)`. */
+export function callIdentity(n, call, rows) {
+  const id = call.args?.dataset_id ?? call.args?.resource_id;
+  const named = datasetOfCall(call);
+  const dataset = typeof id === 'string' && id.length > 0 && named !== `dataset ${id}` && named !== UNNAMED_DATA ? `${named} (${id})` : named;
+  return `call ${n} (${call.name}, ${dataset}, ${rows} ${rows === 1 ? 'row' : 'rows'})`;
+}
+
+/** {callsWithRows}: every earlier source call whose whole result is rows, identified, joined with "; "; or `none`. */
+export function callsWithRows(calls, wholeResult, siteSteps) {
+  const usable = [];
+  calls.forEach((call, i) => {
+    if (call.failed || siteSteps.includes(call.name) || SITE_STEP_NAMES.includes(call.operationType ?? '')) return;
+    const whole = wholeResult(i + 1);
+    const rows = typeof whole === 'string' ? rowsOfResult(whole) : undefined;
+    if (rows !== undefined) usable.push(callIdentity(i + 1, call, rows.length));
+  });
+  return usable.length === 0 ? 'none' : usable.join('; ');
 }
 
 /**
@@ -128,26 +154,29 @@ export function createCitingStep({ part2, way, wholeResult }) {
   const accepted = [];
   const refused = [];
   const numbers = new Map();
+  const siteSteps = [...SITE_STEP_NAMES, part2.toolName];
   let next = 1;
 
   /** Read one fitting location against the calls before the step. */
   function read(location, calls) {
     const fill = { call: location.call, column: location.column, ...(way === 'by-number' ? { row: location.row } : {}) };
     if (way === 'by-value') Object.assign(fill, { whereColumn: location.where.column, whereValue: JSON.stringify(location.where.value) });
-    if (location.call > calls.length) return { reason: 'no-such-call', fill };
+    // The four refusals that name a wrong call list the calls the AI can use instead.
+    const wrongCall = (reason) => ({ reason, fill: { ...fill, callsWithRows: callsWithRows(calls, wholeResult, siteSteps) } });
+    if (location.call > calls.length) return wrongCall('no-such-call');
     const call = calls[location.call - 1];
-    if ([...SITE_STEP_NAMES, part2.toolName].includes(call.name) || SITE_STEP_NAMES.includes(call.operationType ?? '')) return { reason: 'site-step', fill };
-    if (call.failed) return { reason: 'failed-call', fill };
+    if (siteSteps.includes(call.name) || SITE_STEP_NAMES.includes(call.operationType ?? '')) return wrongCall('site-step');
+    if (call.failed) return wrongCall('failed-call');
     const whole = wholeResult(location.call);
     const rows = typeof whole === 'string' ? rowsOfResult(whole) : undefined;
-    if (!rows) return { reason: 'not-rows', fill };
+    if (!rows) return wrongCall('not-rows');
     const columns = columnsOfRows(rows);
     fill.columns = columns.join(', ');
     if (!columns.includes(location.column)) return { reason: 'no-such-column', fill };
     let row;
     if (way === 'by-value') {
       if (!columns.includes(location.where.column)) return { reason: 'no-such-column', fill };
-      const wanted = String(location.where.value);
+      const wanted = location.where.value;
       const matches = [];
       rows.forEach((candidate, index) => {
         if (Object.hasOwn(candidate, location.where.column) && String(candidate[location.where.column]) === wanted) matches.push(index + 1);
@@ -162,8 +191,9 @@ export function createCitingStep({ part2, way, wholeResult }) {
       row = location.row;
     }
     const cells = rows[row - 1];
-    const valueAsReturned = Object.hasOwn(cells, location.column) ? cells[location.column] : null;
-    return { row, valueAsReturned, fill };
+    // The key absent from the named row, or its value null: no figure there (v2).
+    if (!Object.hasOwn(cells, location.column) || cells[location.column] === null) return { reason: 'empty-cell', fill };
+    return { row, valueAsReturned: cells[location.column], fill };
   }
 
   function refuse(reason, location, fill = {}) {
@@ -178,7 +208,14 @@ export function createCitingStep({ part2, way, wholeResult }) {
       n = next++;
       numbers.set(key, n);
     }
-    accepted.push({ n, call: location.call, row: outcome.row, column: location.column, valueAsReturned: outcome.valueAsReturned });
+    accepted.push({
+      n,
+      call: location.call,
+      row: outcome.row,
+      column: location.column,
+      valueAsReturned: outcome.valueAsReturned,
+      ...(way === 'by-value' ? { where: { column: location.where.column, value: location.where.value } } : {}),
+    });
     return fillText(answers.accepted, { ...outcome.fill, n, value: JSON.stringify(outcome.valueAsReturned) });
   }
 
