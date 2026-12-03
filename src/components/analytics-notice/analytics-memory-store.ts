@@ -20,6 +20,7 @@ import {
   readAnalyticsMemory,
   type AnalyticsAnswer,
   type AnalyticsMemory,
+  type AnalyticsNoticeForm,
 } from '@/lib/analytics-notice';
 
 const listeners = new Set<() => void>();
@@ -63,17 +64,18 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** The memory as `service` reads it now. */
-export function currentAnalyticsMemory(service: AnalyticsService): AnalyticsMemory | null {
-  return readAnalyticsMemory(readAnalyticsRaw(), service, Date.now());
+/** The memory as `service` reads it now, under the site's `form` (S4 W4-B, M-B); without `form`, whatever form it was written under. */
+export function currentAnalyticsMemory(service: AnalyticsService, form?: AnalyticsNoticeForm): AnalyticsMemory | null {
+  return readAnalyticsMemory(readAnalyticsRaw(), service, Date.now(), form);
 }
 
 /**
- * Store a change (hidden, or an answer), keeping what was there, stamped now. A Don't allow for Google Analytics, from
- * the notice or from Settings, also expires that service's own cookies here (R6), so both callers get it once.
+ * Store a change (hidden, or an answer), keeping what was there under the site's `form`, stamped now, the form recorded
+ * (M-B). A Don't allow for Google Analytics, from the notice or from Settings, also expires that service's own cookies
+ * here (R6), so both callers get it once.
  */
-export function writeAnalyticsMemory(service: AnalyticsService, change: { hidden?: true; answer?: AnalyticsAnswer }): void {
-  const next = nextAnalyticsMemory(currentAnalyticsMemory(service), service, Date.now(), change);
+export function writeAnalyticsMemory(service: AnalyticsService, form: AnalyticsNoticeForm, change: { hidden?: true; answer?: AnalyticsAnswer }): void {
+  const next = nextAnalyticsMemory(currentAnalyticsMemory(service, form), service, Date.now(), change, form);
   try {
     storage()?.setItem(ANALYTICS_NOTICE_KEY, JSON.stringify(next));
   } catch {
@@ -143,19 +145,19 @@ const serverSnapshot = () => UNKNOWN;
 const clientSnapshot = () => readAnalyticsRaw() ?? '';
 
 /**
- * The memory for `service`, read after hydration: `undefined` while it cannot be known (the server's render and the
- * hydrating one, so neither the notice nor a tag renders before the browser's storage is read), else the memory or
- * `null` for none.
+ * The memory for the site's service, read after hydration under the site's form (M-B): `undefined` while it cannot be
+ * known (the server's render and the hydrating one, so neither the notice nor a tag renders before the browser's
+ * storage is read), else the memory or `null` for none.
  */
-export function useAnalyticsMemory(service: AnalyticsService | null): AnalyticsMemory | null | undefined {
+export function useAnalyticsMemory(site: { service: AnalyticsService; form: AnalyticsNoticeForm } | null): AnalyticsMemory | null | undefined {
   const raw = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
-  if (raw === UNKNOWN || service === null) return undefined;
-  return memoryNow(raw === '' ? null : raw, service);
+  if (raw === UNKNOWN || site === null) return undefined;
+  return memoryNow(raw === '' ? null : raw, site.service, site.form);
 }
 
-/** The stored text read as `service` reads it at this moment (six months counted to now). */
-function memoryNow(raw: string | null, service: AnalyticsService): AnalyticsMemory | null {
-  return readAnalyticsMemory(raw, service, Date.now());
+/** The stored text read as `service` reads it under `form` at this moment (six months counted to now). */
+function memoryNow(raw: string | null, service: AnalyticsService, form: AnalyticsNoticeForm): AnalyticsMemory | null {
+  return readAnalyticsMemory(raw, service, Date.now(), form);
 }
 
 // --- What the vendors' own scripts read (NA-2 B) ---------------------------------------------------------------------
@@ -176,15 +178,27 @@ export const PLAUSIBLE_EVENT_ENDPOINT = 'https://plausible.io/api/event';
 
 /**
  * Plausible's `transformRequest` (the snippet in `src/lib/analytics.tsx`) asks this before every event: while the
- * reader's answer is "off", the vendor's script sends nothing (`!(L=o.transformRequest(L))` drops the event). Set as
- * this module loads, before any tag's init runs.
+ * reader's answer is "off" (the telling form) or "Don't allow" (the asking form; S4 W4-B, the deny fix inside K1 = B),
+ * the vendor's script sends nothing (`!(L=o.transformRequest(L))` drops the event). It reads the stored answer under
+ * any form: a refusal stored under either drops. Set as this module loads, before any tag's init runs.
  */
 if (typeof window !== 'undefined') {
-  (window as unknown as AnalyticsWindow).__civicaitoolsAnalyticsOff = () => currentAnalyticsMemory('plausible')?.answer === 'off';
+  (window as unknown as AnalyticsWindow).__civicaitoolsAnalyticsOff = () => {
+    const answer = currentAnalyticsMemory('plausible')?.answer;
+    return answer === 'off' || answer === 'deny';
+  };
 }
 
 /**
- * After an off on a page whose Plausible script already loaded: one pageview asked of the vendor's script, which the
+ * Whether an answer stops Plausible's loaded script: an off (telling), or a Don't allow on Plausible (asking; S4 W4-B).
+ * Google Analytics' Don't allow keeps its own path (`setGoogleAnalyticsDisabled`, R6), unchanged.
+ */
+export function stopsPlausible(service: AnalyticsService, answer: AnalyticsAnswer): boolean {
+  return answer === 'off' || (answer === 'deny' && service === 'plausible');
+}
+
+/**
+ * After an off or a Don't allow on a page whose Plausible script already loaded: one pageview asked of the vendor's script, which the
  * transform drops. The script then marks the page ignored and sends no later `engagement` event, so nothing reaches
  * plausible.io from the next page (measured at W2d's G0: without it, the first client-side navigation sent one).
  *

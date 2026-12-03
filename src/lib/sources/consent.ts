@@ -125,7 +125,8 @@ export interface StoredEntry {
  *   - `source`, one source by its own control or the pause's Allow or Don't allow: the state, and the flag set;
  *   - `class`, a class control or a class answer: each id not set on its own takes the state and no flag; an id set
  *     on its own is left as it is, unless its state already is `state`, when its flag is cleared;
- *   - `all`, "Enable all data sources": every id takes the state, and every flag is cleared.
+ *   - `all`, "Enable all data sources" or "Disable all data sources" (S4 W4-B, K2 = A): every id takes the state, and
+ *     every flag is cleared.
  */
 export interface ConsentMove {
   ids: readonly string[];
@@ -560,7 +561,7 @@ export interface ConsentNotice {
 }
 
 const ROLE_WORDS: Readonly<Record<string, string>> = {
-  'model-endpoint': 'The model endpoint',
+  'model-endpoint': 'The AI provider',
   'function-logs': "This site's hosting logs",
   'sign-in': 'The sign-in provider',
   analytics: 'The analytics service',

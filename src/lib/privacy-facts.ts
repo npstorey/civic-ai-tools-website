@@ -187,7 +187,7 @@ export const PAGE_BASIS =
 
 /** Why questions are limited per day (design §4.7 item 2). */
 export const LIMIT_REASON =
-  'Each question is answered by an AI model working with live data sources, and every answer costs money. ' +
+  'Each question is answered by an AI working with live data sources, and every answer costs money. ' +
   'That is why the number of questions per day is limited.';
 
 /** Design §4.7 item 11. */
@@ -208,7 +208,7 @@ export const OPERATOR_STATES = "This site cannot read the following, so they are
 /** The items under `OPERATOR_STATES`. */
 export const OPERATOR_STATES_ITEMS: readonly string[] = [
   'how long the operator and each service named on this page keep what they receive',
-  "the operator's account settings with the AI model service, including whether that service may keep or learn from what it receives",
+  "the operator's account settings with the AI provider, including whether that provider may keep or learn from what it receives",
   // R6 W3: what the hosting and sandbox platforms hold is stated above, each
   // in its holder's own words with its page (`PLATFORM_HELD_RECIPIENTS`); the
   // one fact about it the site still cannot read is the plan.
@@ -478,8 +478,9 @@ export const ANALYTICS_RECIPIENTS: Readonly<Record<AnalyticsService, AnalyticsRe
   },
   plausible: {
     name: 'Plausible',
-    // It says it sets no cookie (its `says`, below), so the notice tells, with a one-click off (NA-2 B).
-    notice: 'tells',
+    // It says it sets no cookie (its `says`, below). The notice asks on it too (S4 W4, K1 = B; it told, with a one-click
+    // off, under NA-2 B): nothing reaches Plausible before Allow.
+    notice: 'asks',
     host: 'plausible.io',
     reaches: 'Plausible',
     says: [
@@ -589,7 +590,7 @@ function notebookTraces(): Trace[] {
 
 /** What a notebook run is, for the executor statements. */
 export const NOTEBOOK_PURPOSE =
-  'In notebook mode, the AI model writes a notebook (a short program) to answer your question, and the site runs it. ' +
+  'In notebook mode, the AI writes a notebook (a short program) to answer your question, and the site runs it. ' +
   'The notebook requests its data from the public data portals it names.';
 
 /**
@@ -659,7 +660,7 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
     statement(
       'recipient-model',
       [
-        'Your question, and the data the sources return for it, are sent to the AI model service at ',
+        'Your question, and the data the sources return for it, are sent to the AI provider at ',
         { code: hostOf(getModelApiBaseUrl()) },
         '.',
       ],
@@ -678,7 +679,7 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
           [
             `The data source ${readerSourceName(entry)}, at `,
             { code: hostOf(address) },
-            ', receives the searches and queries the AI model writes to answer your question. These can include words from your question. ',
+            ', receives the searches and queries the AI writes to answer your question. These can include words from your question. ',
             `How current its data is: ${entry.freshness}`,
           ],
           MCP_TRACES,
@@ -892,7 +893,7 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
       statement(
         `recipient-hosted-exchange-${server.sourceId}`,
         [
-          `The searches and queries the AI model writes for ${readerSourceName(server)}, which can include words from your question, reach it inside that sandbox.`,
+          `The searches and queries the AI writes for ${readerSourceName(server)}, which can include words from your question, reach it inside that sandbox.`,
         ],
         [`env:${CIVIC_MANIFEST.find((entry) => entry.sourceId === server.sourceId)?.configuration.addressVariable}`, 'const:@typedstandards/civic-typed-router#CIVIC_MANIFEST'],
       ),
@@ -1379,6 +1380,17 @@ function recipients(analytics: AnalyticsConfig | null): Statement[] {
         ),
       );
     }
+    // S4 W4-B (K7 = A, K7-D = B, K7-S = A; G0-3 as ruled): civicaitools.org's own history, only where its operator sets
+    // it and the service is Plausible, which the first sentence names.
+    if (operatorStatesAnalyticsHistory() && analytics.service === 'plausible') {
+      out.push(
+        statement(
+          'recipient-analytics-history',
+          [ANALYTICS_HISTORY_SENTENCES.join(' ')],
+          ['env:SITE_OPERATOR_STATES_ANALYTICS_HISTORY', 'env:NEXT_PUBLIC_ANALYTICS_SERVICE', c('ANALYTICS_HISTORY_SENTENCES')],
+        ),
+      );
+    }
   }
   if (isOutboundProxyConfigured()) {
     const exceptions = Object.entries(PROXY_EXCEPTIONS)
@@ -1487,6 +1499,27 @@ export function analyticsDashboardUrl(): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * The analytics history (S4 W4-B; K7 = A with `K7.start` "March 2026", K7-D = B): when this site used Google Analytics
+ * and when Plausible, then the operator's statement that Google Analytics still holds what it collected. It is
+ * civicaitools.org's own history (K7-S = A), so it renders only where the operator sets
+ * `SITE_OPERATOR_STATES_ANALYTICS_HISTORY`, and only on a site whose analytics service is Plausible.
+ */
+export const ANALYTICS_HISTORY_SENTENCES: readonly string[] = [
+  'From March 2026 to October 2026, this site used Google Analytics. Since October 2026 it has used Plausible, and it sends nothing to Google Analytics.',
+  "This site's operator states that Google Analytics still holds the data it collected from this site.",
+];
+
+/**
+ * Whether this operator states the analytics history (G0-3 as ruled): `1` or `true`, trimmed and in any case, as
+ * `SITE_OPERATOR_STATES_NO_TRAINING` is read; anything else is unset. Read here only, never in `statement.ts`, so the
+ * flows statement cannot carry it. Read per request (the page is rendered per request).
+ */
+export function operatorStatesAnalyticsHistory(): boolean {
+  const raw = process.env.SITE_OPERATOR_STATES_ANALYTICS_HISTORY?.trim().toLowerCase();
+  return raw === '1' || raw === 'true';
 }
 
 /** A dashboard address as a reader reads it: host and path, no scheme, query or trailing slash. */

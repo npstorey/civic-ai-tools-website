@@ -589,6 +589,18 @@ export async function enableAllSources(): Promise<boolean> {
   return write('PUT', { change: { scope: 'all', state: 'on' }, flowsVersion: status.flowsVersion }, 'all');
 }
 
+/**
+ * Settings' "Disable all data sources" (S4 W4-B, K2 = A): every configured source Off, every flag cleared, in one write,
+ * `{ change: { scope: 'all', state: 'off' } }`; the consent stays in force, and the send guard then answers `none-on`.
+ * Settings shows it only while a consent is in force, so with none it writes nothing and answers false. A refusal
+ * because the cookie is full sets `cookieFull` to `all`, as "Enable all data sources" does.
+ */
+export async function disableAllSources(): Promise<boolean> {
+  const status = snapshot.status;
+  if (!status?.inForce) return false;
+  return write('PUT', { change: { scope: 'all', state: 'off' }, flowsVersion: status.flowsVersion }, 'all');
+}
+
 export function revokeConsent(): Promise<boolean> {
   return write('DELETE');
 }
@@ -658,6 +670,7 @@ export function useSourceConsent(options: { load?: boolean } = {}): ConsentSnaps
   setState: (sourceId: string, state: SourceStateValue) => Promise<boolean>;
   setClassState: (classId: string, members: readonly string[], state: SourceStateValue) => Promise<boolean>;
   enableAll: () => Promise<boolean>;
+  disableAll: () => Promise<boolean>;
   revoke: () => Promise<boolean>;
   dismiss: () => Promise<boolean>;
   guard: (run: () => void, ask: () => void) => Promise<GuardResult>;
@@ -676,6 +689,7 @@ export function useSourceConsent(options: { load?: boolean } = {}): ConsentSnaps
     setState: setSourceState,
     setClassState,
     enableAll: enableAllSources,
+    disableAll: disableAllSources,
     revoke: revokeConsent,
     dismiss: dismissNotices,
     guard: guardQuestion,

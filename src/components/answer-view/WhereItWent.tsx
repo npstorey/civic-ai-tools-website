@@ -5,9 +5,10 @@
  * (design P1: it discloses, it does not validate).
  *
  * STAGE C (the owner's G8 review; ruling (b) = (i)). A disclosure, closed by
- * default, as the view's other disclosure is: its summary, "Where this question
- * went: the model and N data source(s)." (Stage D: "the model, the notebook
- * runner and N …" when there is a runner), is the only text shown closed, and
+ * default, as the view's other disclosure is: its summary (S4 W4-B, K9 = B:
+ * `whereItWentSummary`, "Where this question went: the AI provider; the AI's
+ * searches went to N data source(s).", with the notebook runner named when
+ * there is one), is the only text shown closed, and
  * counts the sources reached without naming one. Open, two levels: each
  * reached row, then its recipients, in the words the site already uses:
  *   - the model row: "The model service (<host>)", then "The model: <name>"
@@ -63,7 +64,17 @@ const SERVICE_READER_NAME: Readonly<Record<string, string>> = { openrouter: 'Ope
 const NOT_RECORDED_PLACE = 'not recorded';
 
 const toolCalls = (n: number) => (n === 1 ? '1 tool call' : `${n} tool calls`);
-const dataSources = (n: number) => (n === 0 ? 'no data source' : n === 1 ? '1 data source' : `${n} data sources`);
+
+/**
+ * The summary line (S4 W4-B, K9 = B: the question box's form, in the past). The AI provider, and the notebook runner
+ * when there is one; then where the AI's searches went: "{n} data source(s)", or, with none reached, "no search went to
+ * a data source".
+ */
+function whereItWentSummary(sources: number, runner: boolean): string {
+  const to = runner ? 'the AI provider and the notebook runner' : 'the AI provider';
+  const searches = sources === 0 ? 'no search went to a data source' : `the AI's searches went to ${sources === 1 ? '1 data source' : `${sources} data sources`}`;
+  return `Where this question went: ${to}; ${searches}.`;
+}
 
 /**
  * Shown on a record whose statement this site does not serve, once, under the rows (Stage D, the seat's
@@ -199,7 +210,7 @@ export default function WhereItWent({ model }: { model: WhereItWentModel }) {
       fontSize: '13px', color: 'var(--text-secondary)', borderRadius: '0 4px 4px 0',
     }}>
       <summary style={{ cursor: 'pointer', fontWeight: 600, color: 'var(--text-primary)' }}>
-        {`Where this question went: the AI provider${runner ? ', the notebook runner and' : ' and'} ${dataSources(sources)}.`}
+        {whereItWentSummary(sources, runner)}
       </summary>
       {model.chooser !== undefined && <ChooserLine chooser={model.chooser} />}
       <ul style={ROWS}>

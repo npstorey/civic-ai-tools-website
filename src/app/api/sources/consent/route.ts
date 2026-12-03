@@ -69,7 +69,10 @@ import { FIRST_ALLOW_ENABLES } from '@/lib/sources/first-allow';
  *           every configured source then in the class that is not set on its
  *           own; or `{ scope: 'all', state: 'on' }`, "Enable all data
  *           sources": every configured source On and every flag cleared
- *           (premise 7). The row keeps the statement it holds and the cookie
+ *           (premise 7); or `{ scope: 'all', state: 'off' }`, "Disable all
+ *           data sources" (S4 W4-B, K2 = A): every configured source Off and
+ *           every flag cleared, the consent still in force, so a question is
+ *           refused `no_sources_on`. The row keeps the statement it holds and the cookie
  *           its base version. 409 `consent_required` when no consent is in
  *           force. Either body answers 422 `consent_cookie_full` and sets no
  *           cookie when the cookie it would set passes 4,096 bytes (A2).
@@ -80,9 +83,11 @@ import { FIRST_ALLOW_ENABLES } from '@/lib/sources/first-allow';
  *   DELETE  revokes: the next question is asked for consent again.
  *
  * THE STORE is chosen by the session's `dbId` (D12 = A): with one, the row in
- * `source_consents`; without one, signed in or not, the session cookie. Only
- * PUT and DELETE without a `dbId` set the cookie, and nothing else in this
- * codebase does. The cookie is `Secure` when the request reached the site
+ * `source_consents`; without one, signed in or not, the session cookie. Here,
+ * PUT and DELETE without a `dbId` set the cookie, and a DELETE with one clears
+ * a consent cookie the request carries (A5); outside this route only the
+ * decision route sets it (`src/lib/sources/decision.ts`, a pause's answer).
+ * The cookie is `Secure` when the request reached the site
  * over https (`isSecureRequest`), on the write and the revoke alike.
  *
  * WHY A READ WRITES (R9 P4, #662; D5 = A of the UX pass). A reader who
@@ -231,14 +236,15 @@ async function keepCookieConsent(request: Request, dbId: string, statement: Flow
 }
 
 /** A `change` body's move, before the configured sources are known; null for a body that is not one. */
-type ChangeBody = { scope: 'source'; sourceId: string; state: SourceState } | { scope: 'class'; classId: string; state: SourceState } | { scope: 'all'; state: 'on' };
+type ChangeBody = { scope: 'source'; sourceId: string; state: SourceState } | { scope: 'class'; classId: string; state: SourceState } | { scope: 'all'; state: 'on' | 'off' };
 
 function readChange(value: unknown): ChangeBody | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const change = value as Record<string, unknown>;
   if (change.scope === 'source' && typeof change.sourceId === 'string' && isSourceState(change.state)) return { scope: 'source', sourceId: change.sourceId, state: change.state };
   if (change.scope === 'class' && typeof change.classId === 'string' && isSourceState(change.state)) return { scope: 'class', classId: change.classId, state: change.state };
-  if (change.scope === 'all' && change.state === 'on') return { scope: 'all', state: 'on' };
+  // S4 W4-B (K2 = A, G0-4): "Disable all data sources" beside "Enable all data sources".
+  if (change.scope === 'all' && (change.state === 'on' || change.state === 'off')) return { scope: 'all', state: change.state };
   return null;
 }
 

@@ -49,11 +49,13 @@ import { ownSources, panelStates, useSourceConsent, type SourceStateValue } from
 import type { FlowsSource } from '@/lib/flows/statement';
 import {
   ABOUT_SET_ON_ITS_OWN,
+  DISABLE_ALL_SOURCES,
   ENABLE_ALL_SOURCES,
   PANEL_KEPT_ON_ACCOUNT,
   PANEL_LEAD,
   PANEL_PRIVACY_LINK,
   SETTINGS_TEXT,
+  disableAllDoneLine,
   enableAllDoneLine,
   panelLeadBeforeConsent,
   sourcesShownLine,
@@ -228,7 +230,28 @@ function DataSources() {
         >
           {ENABLE_ALL_SOURCES}
         </button>
-        {allConfirmed && <div role="status" data-part="enable-all-done">{'refused' in allConfirmed ? refusedLine(allConfirmed.accounts) : allConfirmed.line}</div>}
+        {/* S4 W4-B (K2 = A): "Disable all data sources" beside it, only while a consent is in force; "Withdraw consent"
+            stays below. Its status line is the same one, under both. */}
+        {inForce && (
+          <>
+            {' '}
+            <button
+              type="button"
+              className="source-enable-all"
+              data-part="disable-all"
+              disabled={consent.writing || ids.length === 0}
+              onClick={() => {
+                setConfirmed(null);
+                void consent.disableAll().then((ok) => {
+                  setConfirmed(groupOutcome(ok, 'all', disableAllDoneLine(ids.length)));
+                });
+              }}
+            >
+              {DISABLE_ALL_SOURCES}
+            </button>
+          </>
+        )}
+        {allConfirmed &&<div role="status" data-part="enable-all-done">{'refused' in allConfirmed ? refusedLine(allConfirmed.accounts) : allConfirmed.line}</div>}
       </div>
       <input
         type="search"

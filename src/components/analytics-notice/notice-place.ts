@@ -105,6 +105,13 @@ export function placeIsStale(decided: PageLines, now: PageLines): boolean {
 /** The pause's step card in the run's steps (`ConsentStep`, place "steps"): what a returning notice keeps clear (F2). */
 export const STEP_CARD_SELECTOR = '[data-part="consent-step"][data-consent-place="steps"]';
 
+/**
+ * That card while it waits for its answer after the hold, its buttons showing (S4 W4-B, K8 = A): `ConsentStep` sets
+ * `data-awaits-answer` on its root then. Below `WIDE_FROM` an unanswered notice steps aside for it, and returns once the
+ * card is answered or stops waiting.
+ */
+export const STEP_CARD_WAITING_SELECTOR = `${STEP_CARD_SELECTOR}[data-awaits-answer]`;
+
 /** A box in the window. */
 export interface Box {
   top: number;

@@ -616,8 +616,12 @@ export default function ConsentStep({ pause, runMovedOn = false, place = 'steps'
   const scope = pauseScope(consent.statement?.sources, source.sourceId);
   const key = pause.key;
 
+  // S4 W4-B (K8 = A): the card says when it waits for its answer with its buttons showing, so a phone-width analytics
+  // notice stays aside until it is answered (`STEP_CARD_WAITING_SELECTOR`). Nothing reads it here.
+  const awaitsAnswer = place === 'steps' && waiting && key !== undefined && !promptHolds;
+
   return (
-    <div data-part="consent-step" data-consent-source={source.sourceId} data-consent-place={place} role="group" aria-label={CONSENT_STEP_TEXT.heading(name, headingWaits)} style={promptHolds ? STEP_FRAME : CARD}>
+    <div data-part="consent-step" data-consent-source={source.sourceId} data-consent-place={place} data-awaits-answer={awaitsAnswer ? '' : undefined} role="group" aria-label={CONSENT_STEP_TEXT.heading(name, headingWaits)} style={promptHolds ? STEP_FRAME : CARD}>
       <Heading name={name} waiting={headingWaits} style={{ margin: '0 0 4px', color: 'var(--text-primary)' }} />
       {!pause.holds && <p style={{ margin: '0 0 6px' }}>{CONSENT_STEP_TEXT.cannotAsk}</p>}
       {pause.holds && holdEnded && !answeredInHold && <p data-part="consent-hold-ended" style={{ margin: '0 0 6px' }}>{CONSENT_STEP_TEXT.ended}</p>}

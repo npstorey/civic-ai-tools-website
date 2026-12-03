@@ -5,10 +5,11 @@
  * criteria N1 to N6, the second sitting's NA-2 B, NE-2 A, ND-2 A, ND-X-2 A, ND-M-2 B, ND-H-2 A and NB-2 C).
  *
  * WHAT IT SAYS. About analytics only (NE-2 A), naming the service the statement in force names (N3; `AnalyticsSite`).
- *   - Telling, for a service that sets no cookie (Plausible): S145, S49, the equal pair S53 "Hide this message" and S59
+ *   - Asking, for every service since S4 W4 (K1 = B; Google Analytics and Plausible): S145, S50, S81, the equal pair S54
+ *     and S55, then S53 drawn lighter with S132 beside it, and S52. After Allow: S56, S58, S53; after Don't allow: S150,
+ *     S58, S53. On Plausible, Don't allow also stops its loaded script (`stopsPlausible`).
+ *   - Telling (kept, taken by no service since K1 = B): S145, S49, the equal pair S53 "Hide this message" and S59
  *     "Turn analytics off", then the links S51 and S52. After the off: S60, S58, S53.
- *   - Asking, for a service that sets a cookie (Google Analytics): S145, S50, S81, the equal pair S54 and S55, then S53
- *     drawn lighter with S132 beside it, and S52. After Allow: S56, S58, S53; after Don't allow: S150, S58, S53.
  * "Data source settings" opens Settings on its Analytics tab (NE-2's link target, as drawn).
  *
  * WHEN IT SHOWS. Rendered by the root layout on every page of a site with analytics configured, after hydration, while
@@ -31,6 +32,7 @@ import { ANALYTICS_NOTICE_TEXT, SETTINGS_ANALYTICS_HREF } from '@/lib/sources/co
 import {
   flushPlausibleAfterOff,
   setGoogleAnalyticsDisabled,
+  stopsPlausible,
   useAnalyticsMemory,
   writeAnalyticsMemory,
 } from './analytics-memory-store';
@@ -48,6 +50,8 @@ import {
   returnScroll,
   STEP_ASIDE_SELECTOR,
   STEP_CARD_SELECTOR,
+  STEP_CARD_WAITING_SELECTOR,
+  WIDE_FROM,
   type PageLines,
 } from './notice-place';
 
@@ -61,29 +65,46 @@ let asideObserver: MutationObserver | null = null;
 /** What the notice steps aside for now: the first-consent card, an asking pause prompt, or nothing. */
 type Aside = 'card' | 'prompt' | null;
 
+/** The window's width, or `null` where there is none to read. */
+function windowWidth(): number | null {
+  const width = typeof window === 'undefined' ? undefined : window.innerWidth;
+  return typeof width === 'number' && Number.isFinite(width) ? width : null;
+}
+
 function readAside(): Aside {
   if (typeof document === 'undefined') return null;
   try {
     if (document.querySelector(CONSENT_CARD_SELECTOR) !== null) return 'card';
-    return document.querySelector(STEP_ASIDE_SELECTOR) !== null ? 'prompt' : null;
+    if (document.querySelector(STEP_ASIDE_SELECTOR) !== null) return 'prompt';
+    // S4 W4-B, K8 = A: below the notice's phone breakpoint, a pause's step card still waiting for its answer after the
+    // hold counts as the prompt, so an unanswered notice comes back once the card is answered, not over its buttons.
+    // At WIDE_FROM and above nothing changes (D2 = B), and the notice's place is not decided here (D1 = B).
+    const width = windowWidth();
+    return width !== null && width < WIDE_FROM && document.querySelector(STEP_CARD_WAITING_SELECTOR) !== null ? 'prompt' : null;
   } catch {
     return null;
   }
 }
 
+function notifyAside(): void {
+  for (const l of asideListeners) l();
+}
+
 function subscribeAside(listener: () => void): () => void {
   asideListeners.add(listener);
   if (asideObserver === null && typeof MutationObserver !== 'undefined' && typeof document !== 'undefined' && document.body) {
-    asideObserver = new MutationObserver(() => {
-      for (const l of asideListeners) l();
-    });
-    asideObserver.observe(document.body, { childList: true, subtree: true });
+    asideObserver = new MutationObserver(notifyAside);
+    // K8 = A: the waiting card's attribute comes and goes on an element already in the page.
+    asideObserver.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-awaits-answer'] });
+    // K8 = A: crossing WIDE_FROM reads again.
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('resize', notifyAside);
   }
   return () => {
     asideListeners.delete(listener);
     if (asideListeners.size === 0 && asideObserver !== null) {
       asideObserver.disconnect();
       asideObserver = null;
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') window.removeEventListener('resize', notifyAside);
     }
   };
 }
@@ -111,7 +132,7 @@ function WithSettingsLink({ sentence }: { sentence: string }) {
 
 export default function AnalyticsNotice() {
   const site = useAnalyticsSite();
-  const memory = useAnalyticsMemory(site?.service ?? null);
+  const memory = useAnalyticsMemory(site);
   const aside = useStepAside();
   const [answered, setAnswered] = useState<Answered>(null);
   const ref = useRef<HTMLElement | null>(null);
@@ -304,10 +325,11 @@ export default function AnalyticsNotice() {
 
   if (!known || !shows || site === null) return null;
   const T = ANALYTICS_NOTICE_TEXT;
-  const hide = () => writeAnalyticsMemory(site.service, { hidden: true });
+  const hide = () => writeAnalyticsMemory(site.service, site.form, { hidden: true });
   const answer = (value: 'off' | 'allow' | 'deny') => {
-    writeAnalyticsMemory(site.service, { answer: value });
-    if (value === 'off') flushPlausibleAfterOff();
+    writeAnalyticsMemory(site.service, site.form, { answer: value });
+    // S4 W4-B (the deny fix inside K1 = B): Plausible's Don't allow stops its loaded script as the off does.
+    if (stopsPlausible(site.service, value)) flushPlausibleAfterOff();
     if (site.service === 'google-analytics') setGoogleAnalyticsDisabled(site.id, value !== 'allow');
     setAnswered(value);
   };

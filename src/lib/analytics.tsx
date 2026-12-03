@@ -56,7 +56,8 @@ export type { AnalyticsService, AnalyticsEnv, AnalyticsConfig } from './analytic
 /**
  * The vendor's two-line initializer, with one option (S4 W2d, NA-2 B): `transformRequest`, which the vendor's script
  * calls before every event and drops the event when it returns `null`. It returns `null` while the reader has turned
- * analytics off in this browser (`__civicaitoolsAnalyticsOff`, set by the notice's memory store), so from that moment
+ * analytics off, or chosen Don't allow (S4 W4-B), in this browser (`__civicaitoolsAnalyticsOff`, set by the notice's
+ * memory store), so from that moment
  * the script sends nothing more; the tag gate then renders no tag on later pages.
  */
 const PLAUSIBLE_INIT =

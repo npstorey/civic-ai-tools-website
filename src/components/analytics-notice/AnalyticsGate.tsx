@@ -5,10 +5,10 @@
  *
  * Rendered by the root layout on every page in place of the tag it rendered before. It renders `AnalyticsTags` only
  * after hydration, once this browser's memory is read (`useAnalyticsMemory`), and only when `tagRendersFor` says so:
- *   - telling (Plausible, which sets no cookie): on every page, as before, until the reader turns analytics off; from
- *     then no tag on a page that loads, and the already-loaded script sends nothing (its `transformRequest`);
- *   - asking (Google Analytics, which sets a cookie): only once the reader has allowed it, so a page loaded before that
- *     contacts none of Google's hosts.
+ *   - asking (every service since S4 W4, K1 = B): only once the reader has allowed it, so a page loaded before that
+ *     contacts none of the service's hosts; after a Don't allow, no tag on a page that loads, and Plausible's
+ *     already-loaded script sends nothing (its `transformRequest`);
+ *   - telling (kept, taken by no service): on every page until the reader turns analytics off.
  * The site's Content-Security-Policy sets no `script-src` or `connect-src`, so a tag added after hydration runs under it
  * as built (measured at W2d's G0, `security-headers.ts`).
  */
@@ -19,7 +19,7 @@ import { useAnalyticsSite } from './AnalyticsSiteProvider';
 
 export default function AnalyticsGate() {
   const site = useAnalyticsSite();
-  const memory = useAnalyticsMemory(site?.service ?? null);
+  const memory = useAnalyticsMemory(site);
   if (site === null || memory === undefined) return null;
   if (!tagRendersFor(site.form, memory)) return null;
   return <AnalyticsTags config={{ service: site.service, id: site.id }} />;

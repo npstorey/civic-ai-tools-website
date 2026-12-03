@@ -760,6 +760,9 @@ export const ENV_SPEC = [
   // rendered per request, so it needs no build argument. It links only while analytics is configured (the two build
   // variables above); set alone, it renders nothing. An address that is not absolute `https:` is ignored.
   { name: 'ANALYTICS_DASHBOARD_URL', tier: 'optional', purpose: "Address of the analytics service's public dashboard for this site (absolute https:); with analytics configured, the privacy page links it. Unset, no link" },
+  // S4 W4-B (K7-S = A, G0-3 as ruled): civicaitools.org's own analytics history, read at run time by the privacy page
+  // only (never by the flows statement), as SITE_OPERATOR_STATES_NO_TRAINING is read.
+  { name: 'SITE_OPERATOR_STATES_ANALYTICS_HISTORY', tier: 'optional', purpose: "'1' or 'true' states civicaitools.org's own analytics history on the privacy page, as its operator's statement: Google Analytics from March 2026 to October 2026, Plausible since, and that Google Analytics still holds the data it collected. It shows only while the analytics service is Plausible. A copy of the site leaves it unset (unset: nothing is said)", allowedValues: ['1', 'true'] },
 
   // --- Tuning knobs with coded defaults (previously unenumerated; the app
   //     reads them but runs on built-in defaults when absent) ---
