@@ -7,6 +7,7 @@ import {
   applyGivenStates,
   classifyFlowsChange,
   clearConsentCookieHeader,
+  CONSENT_COOKIE_NAME,
   consentCookieHeader,
   consentDate,
   cookieConsentInForce,
@@ -384,12 +385,18 @@ export async function PATCH(request: Request): Promise<Response> {
   return json({ inForce: true, store: 'row', flowsVersion: hash, states: row.states, notices: [] }, 200);
 }
 
+/** Whether the request carries a consent cookie, whatever its value or form. Not exported: a route module exports its handlers only. */
+const carriesConsentCookie = (request: Request): boolean =>
+  (request.headers.get('cookie') ?? '').split(';').some((part) => part.split('=')[0].trim() === CONSENT_COOKIE_NAME);
+
 export async function DELETE(request: Request): Promise<Response> {
   const session = await sessionOf();
   const dbId = session?.user?.dbId;
   if (dbId) {
     await deleteConsentRow(dbId);
-    return json({ inForce: false, store: 'row' }, 200);
+    // A5 (S4, npstorey/civic-ai-tools#335): a signed-in withdraw also ends the browser's consent. A consent cookie the
+    // request carries would otherwise be kept on the account again by the next GET (R9 P4, `keepCookieConsent`).
+    return json({ inForce: false, store: 'row' }, 200, carriesConsentCookie(request) ? clearConsentCookieHeader(isSecureRequest(request)) : undefined);
   }
   return json({ inForce: false, store: 'cookie' }, 200, clearConsentCookieHeader(isSecureRequest(request)));
 }
