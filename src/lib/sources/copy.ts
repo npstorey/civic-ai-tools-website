@@ -481,9 +481,11 @@ export const WITHDRAW_WITHOUT_ACCOUNTS = WITHDRAW_WITH_ACCOUNTS;
  * The card's line on what Allow enables, after its effect sentence (S4 W2c, npstorey/civic-ai-tools#335; the second
  * sitting's C7 C and G0-3 = A). The states it counts are the ones Allow writes (`panelStates`): the site's defaults,
  * the reader's changes in Settings before a consent, or the stored states on a consent asked again.
- *   - `lead` (S138), on a site that can ask: before the names of the sources Allow will enable, one to a line. S138[2]
- *     is the ruled form for two; the form for one source is drafted by S4 W2c for the words check and the owner's gate.
- *     None: no line.
+ *   - `lead` (S138), on a site that can ask: before the names of the sources Allow will enable, one to a line. With
+ *     `core` (S4 W4-B, K6 = A; fix round 1, F-1), only where the list is exactly the first-Allow sources this site
+ *     configures (`isFirstAllowSet`, `first-allow.ts`), the "core" forms. Any other list, as on a consent asked again,
+ *     after a change in Settings, or a subset of that set, takes S138's ruled form, as at main 587183a: S138[2] for two,
+ *     and the form for one source drafted by S4 W2c. None: no line.
  *   - `portals` (S139), after the list: the directory's counts of the portal lists for Socrata and CKAN, each only
  *     when Allow enables its source. S139[2] is the ruled form for both; the form for Socrata alone is S139[1]'s
  *     words, and the form for CKAN alone is drafted, each for the words check and the owner's gate. Neither: no line.
@@ -491,8 +493,11 @@ export const WITHDRAW_WITHOUT_ACCOUNTS = WITHDRAW_WITH_ACCOUNTS;
  *     forms; the forms for every source and for none are its note's (7227200022 item 2).
  */
 export const FIRST_ALLOW_TEXT = {
-  // S4 W4-B, K6 = A: "core" (the owner's word for the sources the first Allow enables).
-  lead: (k: number): string => (k === 1 ? 'Allow also enables this core data source:' : `Allow also enables these ${countInWords(k)} core data sources:`),
+  // S4 W4-B, K6 = A: "core" (the owner's word for the sources the first Allow enables), only over that set (F-1).
+  lead: (k: number, core: boolean): string =>
+    core
+      ? (k === 1 ? 'Allow also enables this core data source:' : `Allow also enables these ${countInWords(k)} core data sources:`)
+      : (k === 1 ? 'Allow also enables this data source:' : `Allow also enables these ${countInWords(k)} data sources:`),
   portals: (socrata: number | null, ckan: number | null): string => {
     const format = (n: number) => n.toLocaleString('en-US');
     if (socrata !== null && ckan !== null) return `This site's directory lists ${format(socrata)} Socrata portals and ${format(ckan)} CKAN portals.`;

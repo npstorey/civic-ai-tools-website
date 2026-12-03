@@ -26,7 +26,10 @@
  * first, or the stored states on a consent asked again. On a site that can
  * ask at the pause (`canPauseToAsk`), the sources Allow enables, one to a line
  * (S138), then the directory's portal counts for those of them that are
- * portal platforms (S139). On a site that cannot ask, how many of the
+ * portal platforms (S139). The lead says "core" only when the list is
+ * exactly the first-Allow sources this site configures (`isFirstAllowSet`;
+ * S4 W4 fix round 1, F-1); any other list, as the stored states or a change
+ * in Settings can give, takes S138's ruled form. On a site that cannot ask, how many of the
  * configured sources Allow enables (S44). Until the routing and the store are
  * read, neither: the card does not guess which site it is on.
  *
@@ -38,7 +41,7 @@
 import { useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { CARD_COOKIE_WITH_ACCOUNTS, CARD_COOKIE_WITHOUT_ACCOUNTS, CONSENT_CARD, FIRST_ALLOW_TEXT, SETTINGS_HREF } from '@/lib/sources/copy';
-import { DIRECTORY_PORTAL_COUNTS, PORTAL_PLATFORM_SOURCE } from '@/lib/sources/first-allow';
+import { DIRECTORY_PORTAL_COUNTS, PORTAL_PLATFORM_SOURCE, isFirstAllowSet } from '@/lib/sources/first-allow';
 import { readerSourceName } from '@/lib/sources/source-name';
 import { canPauseToAsk, panelStates, useSourceConsent } from './useSourceConsent';
 
@@ -76,6 +79,8 @@ export default function ConsentCard({ onAllow, onNotNow }: ConsentCardProps) {
   const asks = known && canPauseToAsk(consent);
   const cannotAsk = known && !asks;
   const enables = (id: string) => enabled.some((s) => s.sourceId === id);
+  // "Core" only over the site's first-Allow set, compared as a set (F-1).
+  const core = isFirstAllowSet(sources.map((s) => s.sourceId), enabled.map((s) => s.sourceId));
   const portals = FIRST_ALLOW_TEXT.portals(
     enables(PORTAL_PLATFORM_SOURCE.socrata) ? DIRECTORY_PORTAL_COUNTS.socrata : null,
     enables(PORTAL_PLATFORM_SOURCE.ckan) ? DIRECTORY_PORTAL_COUNTS.ckan : null,
@@ -124,7 +129,7 @@ export default function ConsentCard({ onAllow, onNotNow }: ConsentCardProps) {
       <p style={{ margin: '0 0 8px' }}>{CONSENT_CARD.effect}</p>
       {asks && enabled.length > 0 && (
         <>
-          <p style={{ margin: '0 0 2px' }}>{FIRST_ALLOW_TEXT.lead(enabled.length)}</p>
+          <p style={{ margin: '0 0 2px' }}>{FIRST_ALLOW_TEXT.lead(enabled.length, core)}</p>
           <ul data-first-allow="" style={{ margin: '0 0 8px', paddingLeft: '20px' }}>
             {enabled.map((source) => (
               <li key={source.sourceId}>{readerSourceName(source)}</li>

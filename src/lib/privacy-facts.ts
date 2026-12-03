@@ -375,9 +375,9 @@ export interface VendorRead {
 export interface AnalyticsRecipient {
   name: string;
   /**
-   * The notice's form for this service (S4 W2d, NA-2 B), stated here once: `tells` for a service that sets no cookie
-   * (its tag loads until the reader turns analytics off), `asks` for one that sets a cookie (its tag renders only after
-   * the reader allows it; criterion N6).
+   * The notice's form for this service (S4 W2d, NA-2 B), stated here once. `asks`: its tag renders only after the reader
+   * allows it (criterion N6); every service takes it since S4 W4 (K1 = B), whether or not it sets a cookie. `tells`: its
+   * tag loads until the reader turns analytics off; kept, and taken by no service.
    */
   notice: AnalyticsNoticeForm;
   /** The host `AnalyticsTags` loads the tag from. */

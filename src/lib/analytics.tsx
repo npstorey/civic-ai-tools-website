@@ -27,8 +27,10 @@
  *
  * WHO RENDERS IT (S4 W2d, npstorey/civic-ai-tools#335). Not the root layout's server tree any more: the tag gate
  * (`src/components/analytics-notice/AnalyticsGate.tsx`) renders `AnalyticsTags` after hydration, once it has read the
- * reader's answer in this browser. Plausible's tag renders unless the reader turned analytics off; Google Analytics'
- * only after the reader allowed it (NA-2 B; criterion N6).
+ * reader's answer in this browser. Every service's notice asks (S4 W4, K1 = B; `ANALYTICS_RECIPIENTS`' `notice` in
+ * `src/lib/privacy-facts.ts`), so each service's tag, Plausible's and Google Analytics', renders only after the reader
+ * allowed it (`tagRendersFor`; criterion N6). The telling form, a tag on every page until the reader turns analytics
+ * off (NA-2 B), is kept and taken by no service.
  *
  * WHAT EACH SERVICE RENDERS.
  *   - `google-analytics`: the two scripts the root layout carried before this
