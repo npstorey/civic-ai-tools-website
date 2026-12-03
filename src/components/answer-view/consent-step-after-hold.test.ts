@@ -291,6 +291,36 @@ test('criterion 2 (UX-2 P4b criterion 5): Don\'t enable after the hold says it i
   assert.equal(bostonState(page), 'off', 'Don\'t allow did not turn the source Off');
 });
 
+// S4 W4-B (K8 = A): the card in the steps says it waits for its answer (`data-awaits-answer` on its root) while its
+// buttons show after the hold, so a phone-width analytics notice stays aside until it is answered. WHAT MAKES IT ABLE TO
+// FAIL: the attribute is read during the hold (the short box asks then, so the card's buttons are not shown), after
+// the hold, after Enable and at the entry's end, so an attribute set always, or one that outlives the buttons, fails;
+// the row's card never carries it.
+const awaitsOn = (surface: Surface) => surface.elements()
+  .filter((el) => el.props['data-part'] === 'consent-step')
+  .map((el) => [el.props['data-consent-place'], el.props['data-awaits-answer'] !== undefined]);
+
+test('K8 = A (red): the steps card carries data-awaits-answer only while its buttons wait for an answer after the hold', async () => {
+  const { page, tick } = await pausedOnClock();
+  assert.ok(!awaitsOn(page).some(([place, waits]) => place === 'steps' && waits), `during the hold the steps card says it waits: ${JSON.stringify(awaitsOn(page))}`);
+  assert.ok(!awaitsOn(page).some(([place, waits]) => place === 'row' && waits), `the row's card says it waits: ${JSON.stringify(awaitsOn(page))}`);
+  await tick(60_000);
+  assert.deepEqual(labels(stepsCard(page)), AFTER_HOLD_BUTTONS, 'premise: the buttons show after the hold');
+  assert.ok(awaitsOn(page).some(([place, waits]) => place === 'steps' && waits), `after the hold the steps card does not say it waits: ${JSON.stringify(awaitsOn(page))}`);
+  await page.click(buttonOf(stepsCard(page), 'Enable'));
+  await page.settle();
+  assert.deepEqual(labels(stepsCard(page)), [], 'premise: the buttons go after Enable');
+  assert.deepEqual(awaitsOn(page).filter(([, waits]) => waits), [], 'a card still says it waits after it was answered');
+});
+
+test('K8 = A (red): at the entry\'s end the steps card stops saying it waits', async () => {
+  const { page, tick } = await pausedOnClock();
+  await tick(599_999);
+  assert.ok(awaitsOn(page).some(([place, waits]) => place === 'steps' && waits), 'premise: the card waits just before the entry\'s end');
+  await tick(1);
+  assert.deepEqual(awaitsOn(page).filter(([, waits]) => waits), [], 'a card still says it waits after its entry ended');
+});
+
 // --- The entry's end, a 404 and a 409 ----------------------------------------------------------
 
 test('criterion 2: the buttons stay until the entry\'s end, 600 s from the pause\'s start; then they go, the card says the question is no longer waiting, and the row\'s card goes', async () => {

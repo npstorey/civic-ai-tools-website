@@ -18,8 +18,10 @@
 //     "a single record", or a template part ending in "record" that the next substitution pluralizes).
 // The guard cannot tell a word's sense, so every other use sits in `EXCEPTIONS`, classed: an identity label, text only
 // the AI reads, an operator's configuration message, "record" as a published analysis, "result" as one whole returned
-// set, a part the S4 or OF2/OF3 phases own (by path), a `pending` wording the owner has yet to rule, or `other` with
-// its kind. A failure names each uncovered token's line.
+// set, a sentence of the versioned flows statement the owner kept (`flows-statement`, K10-S = A), a sentence that quotes
+// the hub's published producer profile word for word (`hub-quoted`, K10-H = A), a part the OF2/OF3 phases own (by
+// path), a `pending` wording the owner has yet to rule, or `other` with its kind. A failure names each uncovered token's
+// line. S4 W4-B (K10 = A) removed the five S4 path entries: every token left in S4's files has an exact entry.
 //
 // BIDIRECTIONAL. Each entry covers exactly `count` tokens: an entry whose words moved fails, and so does a second
 // copy of an excepted text. An entry names its text whole (`text`, whitespace collapsed and trimmed), or a `phrase`
@@ -81,7 +83,8 @@ type Kind =
   | 'published-record' // "record(s)": a published analysis
   | 'one-set' // "result(s)": one whole returned set, or an answer
   | 'pending' // a wording row the owner has yet to rule (OF-W Part 2): leaves when the ruled text lands
-  | 's4' // S4's consent surfaces (path entry; S4's next phase removes these)
+  | 'flows-statement' // a sentence inside the versioned flows statement, kept by K10-S = A (changing it re-asks)
+  | 'hub-quoted' // quotes the hub's published producer profile word for word; changes with the hub (K10-H = A)
   | 'of2-of3' // strings OF2 or OF3 own (path entry)
   | 'other';
 
@@ -173,7 +176,9 @@ const EXCEPTIONS: readonly Exception[] = [
   { path: "src/lib/evidence/trust-signal.ts", kind: 'other', other: 'stored entry', text: "Status was derived from pre-attestation lifecycle records.", count: 1, rows: ':449' },
   { path: "src/lib/evidence/trust-signal.ts", kind: 'other', other: 'verb', text: "The stated signer matches the identity our registry records for the signing key.", count: 1, rows: ':574' },
   { path: "src/lib/evidence/trust-signal.ts", kind: 'published-record', text: "Lifecycle from earlier-format records", count: 1, rows: ':448' },
-  { path: "src/lib/flows/statement.ts", kind: 's4', count: 3, rows: 'S4-owned: every token in the file; S4 next phase removes this entry' },
+  { path: "src/lib/flows/statement.ts", kind: 'flows-statement', text: "the searches and queries the AI model writes to answer your question, which can include words from your question", count: 1, rows: 'K10-1 (:289), kept by K10-S = A' },
+  { path: "src/lib/flows/statement.ts", kind: 'flows-statement', text: "the notebook the AI model writes for your question, which includes your question's text", count: 1, rows: 'K10-2 (:471), kept by K10-S = A' },
+  { path: "src/lib/flows/statement.ts", kind: 'other', other: 'code value', text: "Model endpoint", count: 1, rows: 'K10-3 (:519), the model recipient\'s key' },
   { path: "src/lib/model-catalog.ts", kind: 'operator', text: "\") is a deployment name — an operator's label for a resource — so it cannot stand in for the model identity that signed records will assert.", count: 2, rows: ':796' },
   { path: "src/lib/model-catalog.ts", kind: 'operator', text: "has an empty or non-string \"model\". Give it the model identity this instance will assert in signed records, or remove it, then restart the server.", count: 2, rows: ':788' },
   { path: "src/lib/model-client.ts", kind: 'operator', text: "No model API key is configured:", count: 1, rows: ':103' },
@@ -185,11 +190,34 @@ const EXCEPTIONS: readonly Exception[] = [
   { path: "src/lib/openrouter-streaming.ts", kind: 'one-set', text: "Analyzing results and deciding next step...", count: 1, rows: ':224' },
   { path: "src/lib/openrouter-streaming.ts", kind: 'operator', text: "[model endpoint dialect:", count: 1, rows: ':65' },
   { path: "src/lib/output-format/present-step.ts", kind: 'of2-of3', count: 1, rows: 'OF2/OF3-owned: every token in the file' },
-  { path: "src/lib/privacy-facts.ts", kind: 's4', count: 20, rows: 'S4-owned: every token in the file; S4 next phase removes this entry' },
+  { path: "src/lib/privacy-facts.ts", kind: 'one-set', text: "The site's own logs record which steps ran, how long they took, how large their results were, and the kind of any error.", count: 1, rows: 'K10-5 (:202)' },
+  { path: "src/lib/privacy-facts.ts", kind: 'published-record', text: "to anyone who opens it. The public list of records shows your name.", count: 1, rows: 'K10-7 (:245)' },
+  { path: "src/lib/privacy-facts.ts", kind: 'identity', text: "which AI model answered", count: 1, rows: 'K10-8 (:360)' },
+  { path: "src/lib/privacy-facts.ts", kind: 'other', other: 'code value', text: "Model endpoint", count: 1, rows: 'K10-10 (:658), the key equal to K10-3' },
+  { path: "src/lib/privacy-facts.ts", kind: 'published-record', text: "Published records, and the parts of a record uploaded while it is being prepared, are stored with Vercel Blob, a file storage service.", count: 1, rows: 'K10-13 (:694)' },
+  { path: "src/lib/privacy-facts.ts", kind: 'published-record', text: "Published records, and the parts of a record uploaded while it is being prepared, are stored in a file store the operator runs or rents.", count: 1, rows: 'K10-14 (:705)' },
+  { path: "src/lib/privacy-facts.ts", kind: 'published-record', text: "Accounts and records are kept in a Postgres database run by a managed database service (Neon).", count: 1, rows: 'K10-15 (:846)' },
+  { path: "src/lib/privacy-facts.ts", kind: 'published-record', text: "Accounts and records are kept in a Postgres database the operator runs or rents.", count: 1, rows: 'K10-16 (:857)' },
+  { path: "src/lib/privacy-facts.ts", kind: 'other', other: 'verb', text: "It records", count: 1, rows: 'K10-18 (:1160)' },
+  { path: "src/lib/privacy-facts.ts", kind: 'other', other: 'verb', text: "It also records", count: 1, rows: 'K10-19 (:1161)' },
+  { path: "src/lib/privacy-facts.ts", kind: 'published-record', text: "This site seals records only: a record you publish is stored and signed, but never listed or shown publicly,", count: 1, rows: 'K10-20 (:1294)' },
+  { path: "src/lib/privacy-facts.ts", kind: 'other', other: 'verb', text: ", which records the pages you visit on this site. A published record's address includes its title,", count: 1, rows: 'K10-21 (:1347)' },
   { path: "src/lib/publish-scope.ts", kind: 'other', other: 'code value', text: "records:publish", count: 1, rows: ':34' },
-  { path: "src/lib/sources/consent.ts", kind: 's4', count: 2, rows: 'S4-owned: every token in the file; S4 next phase removes this entry' },
-  { path: "src/lib/sources/copy.ts", kind: 's4', count: 38, rows: 'S4-owned: every token in the file; S4 next phase removes this entry' },
-  { path: "src/lib/sources/source-name.ts", kind: 's4', count: 1, rows: 'S4-owned: every token in the file; S4 next phase removes this entry' },
+  { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "The model chose which sources to load, from those this question could use.", count: 1, rows: 'K10-28 (:804), bundle :88' },
+  { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "Every source this question could use was given to the model from the start.", count: 1, rows: 'K10-29 (:814)' },
+  { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "The model was shown", count: 1, rows: 'K10-30 (:842), bundle :106' },
+  { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "The model was first shown", count: 1, rows: 'K10-31 (:855), bundle :106' },
+  { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "The model searched for sources, using the words: “", count: 1, rows: 'K10-32 (:866), bundle :205' },
+  { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "The model searched for sources with no search words.", count: 1, rows: 'K10-33 (:867), bundle :205' },
+  { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "The model asked for another search, using the words: “", count: 1, rows: 'K10-34 (:879), bundle :196' },
+  { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "The model asked for another search, with no search words.", count: 1, rows: 'K10-35 (:880), bundle :196' },
+  { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "The model was not offered a search for sources.", count: 1, rows: 'K10-36 (:889), bundle :115' },
+  { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "The model was offered a search for sources. The search method is recorded as", count: 1, rows: 'K10-37 (:891), bundle :115' },
+  { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "This record does not include the text of the system prompt (the instructions the model was given before the question).", count: 1, rows: 'K10-53 (:1010)' },
+  { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "This record does not include the text of the system prompt (the instructions the model was given before the question), or a hash of it.", count: 1, rows: 'K10-54 (:1012)' },
+  { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "The model was given", count: 1, rows: 'K10-55 (:1030), bundle :448' },
+  { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "The text of the system prompt the model was given, kept outside the signed record. It is shown only if it matches the hash this record states.", count: 1, rows: 'K10-56 (:1039)' },
+  { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "The text of the system prompt the model was given, as the signed record includes it.", count: 1, rows: 'K10-57 (:1041)' },
   { path: "src/lib/streaming.ts", kind: 'other', other: 'code value', text: "no model api key", count: 1, rows: ':370' },
   { path: "src/lib/streaming.ts", kind: 'other', other: 'domain noun', text: "Search legislative records", count: 1, rows: ':1232' },
   { path: "src/lib/streaming.ts", kind: 'other', other: 'domain noun', text: "bills, laws and other legislative records", count: 1, rows: ':1230' },
@@ -360,7 +388,7 @@ test('the guard: every EXCEPTIONS entry covers exactly its count of tokens, in a
     const named = e.text ?? e.phrase;
     if (e.text !== undefined && e.phrase !== undefined) problems.push(`${e.path} ${e.rows}: an entry names a text or a phrase, not both`);
     if (!FILES.includes(e.path)) problems.push(`${e.path} ${e.rows}: the guard does not read this file`);
-    if (named === undefined && e.kind !== 's4' && e.kind !== 'of2-of3') problems.push(`${e.path} ${e.rows}: only an s4 or of2-of3 entry may name a path alone`);
+    if (named === undefined && e.kind !== 'of2-of3') problems.push(`${e.path} ${e.rows}: only an of2-of3 entry may name a path alone`);
     if ((e.kind === 'other') !== (e.other !== undefined)) problems.push(`${e.path} ${e.rows}: an \`other\` entry, and only one, names its kind`);
     const n = READING.used.get(e) ?? 0;
     if (n !== e.count) problems.push(`${e.path} ${e.rows} (${e.kind}) ${JSON.stringify(named ?? '(path)')}: covers ${n} token(s), expected ${e.count}`);
@@ -370,9 +398,19 @@ test('the guard: every EXCEPTIONS entry covers exactly its count of tokens, in a
 
 const S4_PATHS = ['src/lib/sources/copy.ts', 'src/lib/sources/consent.ts', 'src/lib/sources/source-name.ts', 'src/lib/privacy-facts.ts', 'src/lib/flows/statement.ts'];
 
-test('the guard: S4 entries sit in S4\'s files only, and OF2/OF3 entries under src/lib/output-format/ only', () => {
+// S4 W4-B (K10 = A): S4's files hold no path entry; every token left in them is named whole. The kept counts by file
+// are the inventory's: the statement's 3 (K10-S's 2 and the key), privacy-facts' 12 kept, identity and key rows, and
+// copy.ts's 15 hub-quoted rows (K10-H); consent.ts and source-name.ts hold none.
+test('the guard (S4 W4-B, K10 = A): S4\'s files hold no path entry, and their exact entries are the 30 kept tokens', () => {
+  assert.deepEqual(EXCEPTIONS.filter((e) => S4_PATHS.includes(e.path) && e.text === undefined && e.phrase === undefined).map((e) => e.path), [], 'a path entry in S4\'s files');
+  const kept = Object.fromEntries(S4_PATHS.map((p) => [p, EXCEPTIONS.filter((e) => e.path === p).reduce((n, e) => n + e.count, 0)]));
+  assert.deepEqual(kept, { 'src/lib/sources/copy.ts': 15, 'src/lib/sources/consent.ts': 0, 'src/lib/sources/source-name.ts': 0, 'src/lib/privacy-facts.ts': 12, 'src/lib/flows/statement.ts': 3 });
+  assert.deepEqual(EXCEPTIONS.filter((e) => e.kind === 'flows-statement').map((e) => e.path), ['src/lib/flows/statement.ts', 'src/lib/flows/statement.ts'], 'K10-S: the statement\'s two sentences');
+  assert.equal(EXCEPTIONS.filter((e) => e.kind === 'hub-quoted').length, 15, 'K10-H: the fifteen hub-quoted sentences');
+});
+
+test('the guard: OF2/OF3 entries under src/lib/output-format/ only', () => {
   for (const e of EXCEPTIONS) {
-    if (e.kind === 's4') assert.ok(S4_PATHS.includes(e.path), `${e.path}: an s4 entry outside S4's files`);
     if (e.kind === 'of2-of3') assert.ok(e.path.startsWith('src/lib/output-format/'), `${e.path}: an of2-of3 entry outside output-format`);
   }
 });

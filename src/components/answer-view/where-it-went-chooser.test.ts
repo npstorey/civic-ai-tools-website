@@ -452,8 +452,10 @@ test('fix round 1 (9): the card names the router only by the record\'s own route
   composition.components = [{ id: 'socrata-mcp-server@https://github.com/npstorey/socrata-mcp-server' }];
   const noRouter = adaptRecord({ stored: pkg, resolution: null, row: RECORD_ROW, instance: null, servedStatement: null });
   assert.deepEqual(item(noRouter, CARD.label), { label: CARD.label, value: CARD.inLoop(null, ROUTER_VERSION) });
-  assert.equal(CARD.inLoop(null, ROUTER_VERSION), `the model, from a source list given by router version ${ROUTER_VERSION}`);
-  assert.equal(CARD.inLoop(ROUTER_ID, ROUTER_VERSION), `the model, from a source list given by ${ROUTER_ID} ${ROUTER_VERSION}`);
+  // Moved by S4 W4-B (K10-43 to K10-45): "the AI".
+  assert.equal(CARD.inLoop(null, ROUTER_VERSION), `the AI, from a source list given by router version ${ROUTER_VERSION}`);
+  assert.equal(CARD.inLoop(ROUTER_ID, ROUTER_VERSION), `the AI, from a source list given by ${ROUTER_ID} ${ROUTER_VERSION}`);
   const noVersion = record({ method: 'in-loop' } as unknown as Routing);
-  assert.deepEqual(item(noVersion, CARD.label), { label: CARD.label, value: 'the model' });
+  assert.deepEqual(item(noVersion, CARD.label), { label: CARD.label, value: 'the AI' });
+  assert.equal(CARD.allSources, 'no choice made: every source this question could use was given to the AI from the start', 'K10-46');
 });

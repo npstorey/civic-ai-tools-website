@@ -120,20 +120,24 @@ test('D1: the privacy page says withdrawing stops what is sent and cannot take b
 // --- D3 ---------------------------------------------------------------------------------------
 
 // UX-2 P4b (D6 B): the card no longer lists the recipients, the model endpoint's row among them, so the operator's
-// statement is the privacy page's alone, where "The model endpoint" carries it.
-test('D3 (UX-2 P4b D6 B): set, the card lists no endpoint row and states nothing of it; the privacy page has "The model endpoint" with the operator\'s statement', async () => {
+// statement is the privacy page's alone. Moved by S4 W4-B (K10-24 = A): the section is "The AI provider", and the page
+// states the fact in its own sentence, written out here; the shared sentence stays the record row's.
+const K10_24 = "This site's operator states that the AI provider is set to send questions only to companies that do not train on them. The site cannot read that setting.";
+test('D3 (UX-2 P4b D6 B), K10-24 = A: set, the card lists no endpoint row and states nothing of it; the privacy page has "The AI provider" with the operator\'s statement in its own sentence', async () => {
   await under({ SITE_OPERATOR_STATES_NO_TRAINING: '1' }, async () => {
     const statement = need('ENDPOINT_NO_TRAINING');
     assert.match(statement, /do not train/);
     assert.doesNotMatch(statement, /\bsends\b|retain|retention|keep/i, 'the statement says more than training');
+    assert.doesNotMatch(K10_24, /\bsends\b|retain|retention|keep/i, 'the privacy page\'s sentence says more than training');
     const shown = await card();
     assert.ok(shown.buttons('Allow').length === 1, 'premise: the card renders');
     assert.equal(shown.elements().filter((el) => el.props['data-recipient'] === 'model-endpoint').length, 0, 'the card still lists the model endpoint');
     assert.ok(!shown.text().includes(statement), 'the card states the operator\'s statement');
     shown.unmount();
     const page = privacyText();
-    assert.ok(page.headings.includes(need('PRIVACY_ENDPOINT_HEADING')), 'the privacy page has no "The model endpoint" section');
-    assert.ok(page.text.includes(statement), 'the privacy page does not state the operator\'s statement');
+    assert.ok(page.headings.includes('The AI provider'), 'the privacy page has no "The AI provider" section');
+    assert.ok(page.text.includes(K10_24), 'the privacy page does not state the operator\'s statement in its own sentence');
+    assert.ok(!page.text.includes(statement), 'the privacy page still states the shared sentence');
   });
 });
 

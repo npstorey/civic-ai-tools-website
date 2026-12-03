@@ -66,7 +66,8 @@ const CARD_EFFECT = 'Allow sends your question to the AI provider. It sends the 
 // The privacy page keeps item 37's words (items 38/49), apart from the card since that ruling.
 // Moved by S4 W2 fix round 2 (7263794041): the second sentence, drafted, for the owner at W2's gate.
 // Moved by S4 W2 final words round (OA-1379, G16 B): the second sentence names the pause's button, "Enable".
-const EFFECT = 'Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you choose Enable when asked. Don\'t allow: nothing is sent. You are asked again when you send a question.'; // 37/48, without the Allow-all half
+// Moved by S4 W4-B (K10-23): "the AI provider".
+const EFFECT = 'Allow: your question is sent to the AI provider. A data source is used only if it is enabled, or if you choose Enable when asked. Don\'t allow: nothing is sent. You are asked again when you send a question.'; // 37/48, without the Allow-all half
 const ITEM_11 = "Don't allow: nothing is sent. You are asked again when you send a question."; // 11
 const ASK1_LINE = 'Choose which data sources to enable, or withdraw consent, in Data source settings.'; // ASK1 = A's place; S107 (C7-S = C), moved by S4 W2c
 const DONT_ALLOW_LINE = "You chose Don't allow. Nothing was sent. Edit this question or write a new one, and you will be asked again before it is sent."; // 46
@@ -248,10 +249,21 @@ function withoutEachDataSource(lines: string[]): { lines: string[]; cut: number 
  * inserted after the cleanup statement, and S78 with its trace on the Plausible analytics statement. Each is found
  * exactly once, then removed, which restores those lines byte for byte.
  */
-function withoutW2dAnalytics(lines: string[]): string[] {
+function withoutW2dAnalytics(golden: string[]): string[] {
+  let lines = golden;
   const at = lines.findIndex((line) => line.trim() === '"id": "analytics-memory",');
   assert.ok(at > 1, 'premise: the golden carries S4 W2d\'s memory statement');
   assert.equal(lines.filter((line) => line.trim() === '"id": "analytics-memory",').length, 1, 'premise: one memory statement');
+  // S4 W4-B (K1 = B): Plausible's statement takes the asking form (S77's condition, S78's asking words); read back to the
+  // telling form it had, each found exactly once, so the lines below are read as before.
+  const toTelling: Array<[string, string]> = [
+    ['"text": "If you allow analytics, your browser loads Plausible from', '"text": "Your browser loads Plausible from'],
+    [jsonText(' You can also change your answer in Data source settings .'), jsonText(' You can also turn analytics off in Data source settings .')],
+  ];
+  for (const [now, before] of toTelling) {
+    assert.equal(lines.filter((line) => line.includes(now) && line.includes('Plausible')).length, 1, `premise: K1 = B's "${now}" on the Plausible statement`);
+    lines = lines.map((line) => (line.includes('Plausible') ? line.replace(now, before) : line));
+  }
   const out = [...lines.slice(0, at - 2), ...lines.slice(at + 3)];
   // Moved by S4 W2 final words round (OA-1379, G21 B): "turn analytics off".
   const s78 = ` ${jsonText('You can also turn analytics off in Data source settings .')}`;
@@ -264,6 +276,29 @@ function withoutW2dAnalytics(lines: string[]): string[] {
   const withPriorEra = 'env:NEXT_PUBLIC_ANALYTICS_ID env:NEXT_PUBLIC_GA_MEASUREMENT_ID const:src/lib/privacy-facts.ts#ANALYTICS_RECIPIENTS';
   assert.equal(out.filter((line) => line.includes(pairOnly)).length, 1, 'premise: the Plausible statement\'s trace, without the prior-era name, on one line');
   return out.map((line) => line.replace(s78, '').replace(trace, '').replace(pairOnly, withPriorEra));
+}
+
+/**
+ * S4 W4-B's ruled words (K10 = A, K10-4 A, K10-6 B; the inventory's golden lines) read back to the words before them,
+ * on the lines the cut keeps, each pair found exactly as many times as it moved, so a line W4-B did not rule still
+ * fails the hash below. K5 = B and K10-27 move only lines inside "Each data source", which is cut.
+ */
+function withoutW4bWords(lines: string[]): string[] {
+  const pairs: Array<[string, string, number]> = [
+    ['your question is sent to the AI provider. A data source', 'your question is sent to the model service. A data source', 2],
+    ['answered by an AI working with', 'answered by an AI model working with', 2],
+    ['are sent to the AI provider at', 'are sent to the AI model service at', 2],
+    ['queries the AI writes', 'queries the AI model writes', 5],
+    ['the AI writes a notebook', 'the AI model writes a notebook', 2],
+    ['settings with the AI provider, including whether that provider may', 'settings with the AI model service, including whether that service may', 2],
+  ];
+  let out = lines;
+  for (const [now, before, times] of pairs) {
+    const found = out.reduce((n, line) => n + line.split(now).length - 1, 0);
+    assert.equal(found, times, `premise: W4-B's "${now}" ${times} times in the golden`);
+    out = out.map((line) => line.split(now).join(before));
+  }
+  return out;
 }
 
 test('criterion 3 (H2): the privacy golden moves on exactly H2\'s five lines and S4 W2c\'s S119; :15 and :248 equal the base', () => {
@@ -283,7 +318,7 @@ test('criterion 3 (H2): the privacy golden moves on exactly H2\'s five lines and
   assert.equal(lines[14], BASE_15, ':15 moved');
   assert.equal(lines[231], BASE_248, ':248 (now :232) moved');
   const skip = new Set(MOVES);
-  const rest = lines.filter((_, i) => !skip.has(i + 1)).join('\n');
+  const rest = withoutW4bWords(lines).filter((_, i) => !skip.has(i + 1)).join('\n');
   assert.equal(crypto.createHash('sha256').update(rest).digest('hex'), BASE_REST_SHA256, 'a line other than the six moved');
   for (const n of [10, 227]) {
     assert.ok(lines[n - 1].includes(jsonText(EFFECT)), `:${n} does not carry item 38`);

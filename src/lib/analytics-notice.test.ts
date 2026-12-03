@@ -66,8 +66,29 @@ test('ND-X-2 A: the notice shows only while neither hidden nor answered; a chang
   assert.equal(memory.noticeShowsFor?.(null), true, 'a first visit shows no notice');
   for (const answer of ['off', 'on', 'allow', 'deny']) assert.equal(memory.noticeShowsFor?.({ v: 1, service: 'plausible', at: T0, answer }), false, `answered ${answer}: still shown`);
   assert.equal(memory.noticeShowsFor?.({ v: 1, service: 'plausible', at: T0, hidden: true }), false, 'hidden: still shown');
-  const next = memory.nextAnalyticsMemory?.({ v: 1, service: 'plausible', at: T0, answer: 'off' }, 'plausible', T0 + DAY, { hidden: true });
-  assert.deepEqual(next, { v: 1, service: 'plausible', at: T0 + DAY, hidden: true, answer: 'off' });
+  // Moved by S4 W4-B (M-B): each write records the form it was written under.
+  const next = memory.nextAnalyticsMemory?.({ v: 1, service: 'plausible', at: T0, answer: 'off' }, 'plausible', T0 + DAY, { hidden: true }, 'tells');
+  assert.deepEqual(next, { v: 1, service: 'plausible', at: T0 + DAY, form: 'tells', hidden: true, answer: 'off' });
+});
+
+// S4 W4-B, G0-2 = M-B (7388573885): a value records its form; one with no form reads as Plausible = telling and Google
+// Analytics = asking; a value written under another form than the site's reads as absent, and the next write keeps
+// nothing of it. WHAT MAKES IT ABLE TO FAIL: the same stored text is read under both forms, so a reader that ignores the
+// form, or reads every form-less value as absent, fails one side; and Google Analytics' form-less value must still read.
+test('M-B (red): a stored value is read under the form it was written in; a form-less one under its service\'s form before S4 W4', () => {
+  const legacyPlausible = stored({ service: 'plausible', answer: 'on', hidden: true });
+  assert.equal(memory.readAnalyticsMemory?.(legacyPlausible, 'plausible', T0 + DAY, 'asks'), null, 'a telling-era Plausible value read as an answer under the asking form');
+  assert.deepEqual(memory.readAnalyticsMemory?.(legacyPlausible, 'plausible', T0 + DAY, 'tells'), { v: 1, service: 'plausible', at: T0, hidden: true, answer: 'on' }, 'a telling-era value does not read under the telling form');
+  const legacyGoogle = stored({ service: 'google-analytics', answer: 'allow' });
+  assert.equal(memory.readAnalyticsMemory?.(legacyGoogle, 'google-analytics', T0 + DAY, 'asks')?.answer, 'allow', 'a Google Analytics answer stored before W4-B is lost');
+  const asked = stored({ service: 'plausible', form: 'asks', answer: 'deny' });
+  assert.equal(memory.readAnalyticsMemory?.(asked, 'plausible', T0 + DAY, 'asks')?.answer, 'deny', 'an asking-form answer does not read under the asking form');
+  assert.equal(memory.readAnalyticsMemory?.(asked, 'plausible', T0 + DAY, 'tells'), null, 'an asking-form answer read under the telling form');
+  assert.equal(memory.readAnalyticsMemory?.(stored({ service: 'plausible', form: 'other', answer: 'allow' }), 'plausible', T0 + DAY, 'asks'), null, 'an unknown form read as a value');
+  assert.equal(memory.readAnalyticsMemory?.(asked, 'plausible', T0 + DAY)?.answer, 'deny', 'without a form, the reader does not read the stored answer (the vendor\'s transform)');
+  assert.deepEqual(memory.FORM_BEFORE_S4_W4, { plausible: 'tells', 'google-analytics': 'asks' });
+  const fresh = memory.nextAnalyticsMemory?.(null, 'plausible', T0 + DAY, { answer: 'allow' }, 'asks');
+  assert.deepEqual(fresh, { v: 1, service: 'plausible', at: T0 + DAY, form: 'asks', answer: 'allow' }, 'a write after a value read as absent keeps something, or records no form');
 });
 
 test('NA-2 B, N6: the telling form renders its tag until the reader turns it off; the asking form only after Allow', () => {
@@ -85,16 +106,19 @@ test('NA-2 B, N6: the telling form renders its tag until the reader turns it off
   assert.equal(memory.tagRendersFor?.('asks', { v: 1, service: 'google-analytics', at: T0, hidden: true }), false, 'asking: a hide is not an Allow');
 });
 
-test('NA-2 B: the form each service takes is stated beside its entry in ANALYTICS_RECIPIENTS', () => {
-  assert.equal(facts.ANALYTICS_RECIPIENTS.plausible.notice, 'tells');
+// Moved by S4 W4-B (K1 = B; N6 as amended, 7387895856): the asking form is built for every analytics service.
+test('NA-2 B, K1 = B, N6 (amended, red): the form each service takes is stated beside its entry in ANALYTICS_RECIPIENTS, and every one asks', () => {
+  assert.equal(facts.ANALYTICS_RECIPIENTS.plausible.notice, 'asks');
   assert.equal(facts.ANALYTICS_RECIPIENTS['google-analytics'].notice, 'asks');
+  assert.deepEqual(Object.entries(facts.ANALYTICS_RECIPIENTS).filter(([, entry]) => (entry as Mod).notice !== 'asks').map(([service]) => service), [], 'a service the notice does not ask on');
 });
 
 // --- N3: the names come from the statement in force ---------------------------------------------------------------
 
 test('N3: the notice\'s names are the statement\'s, by service; none configured, no site', () => {
+  // Moved by S4 W4-B (K1 = B): Plausible's form is asking.
   assert.deepEqual(site.analyticsSiteFor?.({ service: 'plausible', id: 'pa-fixture' }), {
-    service: 'plausible', id: 'pa-fixture', form: 'tells', name: 'Plausible', holder: 'Plausible', host: 'plausible.io',
+    service: 'plausible', id: 'pa-fixture', form: 'asks', name: 'Plausible', holder: 'Plausible', host: 'plausible.io',
   });
   assert.deepEqual(site.analyticsSiteFor?.({ service: 'google-analytics', id: 'G-FIXTURE' }), {
     service: 'google-analytics', id: 'G-FIXTURE', form: 'asks', name: 'Google Analytics', holder: 'Google', host: 'www.googletagmanager.com',
@@ -239,7 +263,7 @@ test('ND-2 A conditions 3 and 4: the notice steps aside for the first-consent ca
 
 // --- The privacy page (N4, NA-2 B, ND-H-2 A) ---------------------------------------------------------------------------
 
-const CLEARED = [...ENV_SPEC.map((row) => row.name), 'http_proxy', 'https_proxy', 'no_proxy', 'ANALYTICS_DASHBOARD_URL'];
+const CLEARED = [...ENV_SPEC.map((row) => row.name), 'http_proxy', 'https_proxy', 'no_proxy', 'ANALYTICS_DASHBOARD_URL', 'SITE_OPERATOR_STATES_ANALYTICS_HISTORY'];
 
 function sectionsWith(config: Record<string, string>, analytics: { service: string; id: string } | null): Mod[] {
   const saved: Record<string, string | undefined> = {};
@@ -283,27 +307,89 @@ test('N4, S76: "What the site keeps" names the notice\'s key and its six months,
 test('ND-H-2 A, S83: on a site with two hosts only, in its form by service', () => {
   const ga = statementIn(sectionsWith({ ...GA, ...TWO_HOSTS }, { service: 'google-analytics', id: 'G-FIXTURE' }), 'stored', 'analytics-memory');
   assert.equal(textOfParts(ga?.parts ?? []), `${S76} ${S83.asks}`);
+  // Moved by S4 W4-B (K1 = B): Plausible asks, so its two-host sentence is the asking form's.
   const pl = statementIn(sectionsWith({ ...PLAUSIBLE, ...TWO_HOSTS }, { service: 'plausible', id: 'pa-fixture' }), 'stored', 'analytics-memory');
-  assert.equal(textOfParts(pl?.parts ?? []), `${S76} ${S83.tells}`);
+  assert.equal(textOfParts(pl?.parts ?? []), `${S76} ${S83.asks}`);
   const one = statementIn(sectionsWith({ ...PLAUSIBLE, APP_HOST: 'site.fixture.example' }, { service: 'plausible', id: 'pa-fixture' }), 'stored', 'analytics-memory');
   assert.equal(textOfParts(one?.parts ?? []), S76, 'S83 on a site with one host');
 });
 
-test('NA-2 B, S77 and S78: the analytics statement carries the asking condition for Google Analytics, and each form\'s way to Settings', () => {
+test('NA-2 B, K1 = B (red), S77 and S78: the analytics statement carries the asking condition for both services, and the asking way to Settings', () => {
   const ga = statementIn(sectionsWith(GA, { service: 'google-analytics', id: 'G-FIXTURE' }), 'recipients', 'recipient-analytics-google-analytics');
   const gaText = textOfParts(ga?.parts ?? []);
   assert.ok(gaText.startsWith('If you allow analytics, your browser loads Google Analytics from www.googletagmanager.com, which records the pages you visit on this site.'), `S77: ${gaText.slice(0, 160)}`);
   assert.ok(gaText.includes(' You can also change your answer in Data source settings.'), 'S78 (asking)');
+  // Moved by S4 W4-B (K1 = B): Plausible asks, so its statement takes S77's condition and S78's asking form.
   const pl = statementIn(sectionsWith(PLAUSIBLE, { service: 'plausible', id: 'pa-fixture' }), 'recipients', 'recipient-analytics-plausible');
   const plText = textOfParts(pl?.parts ?? []);
-  assert.ok(plText.startsWith('Your browser loads Plausible from plausible.io, which records the pages you visit on this site.'), 'the telling form keeps its first sentence');
-  // Moved by S4 W2 final words round (OA-1379, G21 B): "turn analytics off"; the old form is gone.
-  assert.ok(plText.includes(' You can also turn analytics off in Data source settings.'), 'S78 (telling)');
-  assert.ok(!plText.includes('turn it off'), 'S78 (telling) still reads "turn it off"');
+  assert.ok(plText.startsWith('If you allow analytics, your browser loads Plausible from plausible.io, which records the pages you visit on this site.'), `S77 (Plausible): ${plText.slice(0, 160)}`);
+  assert.ok(plText.includes(' You can also change your answer in Data source settings.'), 'S78 (asking, Plausible)');
+  assert.ok(!plText.includes('turn analytics off'), 'S78 (telling) still renders for Plausible');
   for (const st of [ga, pl]) {
     const links = (st?.parts ?? []).filter((p: Mod) => typeof p === 'object' && 'link' in p && p.text === 'Data source settings').map((p: Mod) => p.link);
     assert.deepEqual(links, ['/settings?tab=analytics'], 'S78\'s "Data source settings" does not open the Analytics tab');
   }
+});
+
+// S4 W4-B (K7 = A, K7-D = B, K7-S = A; G0-3 as ruled 7388573885): civicaitools.org's analytics history, in "Who receives
+// what" after the analytics statement (and the dashboard link), only where the operator sets
+// SITE_OPERATOR_STATES_ANALYTICS_HISTORY and the service is Plausible. WHAT MAKES IT ABLE TO FAIL: it is read set and
+// unset, set with each other configuration, and with values the precedent refuses, so a sentence shown always, shown on
+// Google Analytics, or read from any value fails; and the flows statement is read set and unset, so a setting that
+// reaches it fails.
+const K7 = 'From March 2026 to October 2026, this site used Google Analytics. Since October 2026 it has used Plausible, and it sends nothing to Google Analytics. ' +
+  "This site's operator states that Google Analytics still holds the data it collected from this site.";
+const historyIn = (sections: Mod[]): Mod | undefined => statementIn(sections, 'recipients', 'recipient-analytics-history');
+
+test('K7 = A (red): the analytics history renders with the setting and Plausible, after the analytics statement and the dashboard link', () => {
+  for (const value of ['1', 'true', ' TRUE ']) {
+    const sections = sectionsWith({ ...PLAUSIBLE, SITE_OPERATOR_STATES_ANALYTICS_HISTORY: value, ANALYTICS_DASHBOARD_URL: 'https://plausible.io/fixture.example' }, { service: 'plausible', id: 'pa-fixture' });
+    const st = historyIn(sections);
+    assert.ok(st, `"${value}": no history statement`);
+    assert.equal(textOfParts(st!.parts), K7);
+    const ids: string[] = (sections.find((s) => s.id === 'recipients')?.statements ?? []).map((x: Mod) => x.id);
+    assert.deepEqual(ids.slice(ids.indexOf('recipient-analytics-plausible'), ids.indexOf('recipient-analytics-plausible') + 3), ['recipient-analytics-plausible', 'recipient-analytics-dashboard', 'recipient-analytics-history'], `the history is not after the analytics statement: ${ids.join(', ')}`);
+    assert.ok(st!.traces.includes('env:SITE_OPERATOR_STATES_ANALYTICS_HISTORY'), 'the statement does not name the setting it reads');
+  }
+});
+
+test('K7 = A: absent unset, set to another value, set with Google Analytics, and set with no analytics', () => {
+  assert.equal(historyIn(sectionsWith(PLAUSIBLE, { service: 'plausible', id: 'pa-fixture' })), undefined, 'unset');
+  for (const value of ['0', 'yes', '']) assert.equal(historyIn(sectionsWith({ ...PLAUSIBLE, SITE_OPERATOR_STATES_ANALYTICS_HISTORY: value }, { service: 'plausible', id: 'pa-fixture' })), undefined, `set to "${value}"`);
+  assert.equal(historyIn(sectionsWith({ ...GA, SITE_OPERATOR_STATES_ANALYTICS_HISTORY: '1' }, { service: 'google-analytics', id: 'G-FIXTURE' })), undefined, 'set with Google Analytics');
+  assert.equal(historyIn(sectionsWith({ SITE_OPERATOR_STATES_ANALYTICS_HISTORY: '1' }, null)), undefined, 'set with no analytics');
+  const fullText = (sections: Mod[]) => JSON.stringify(sections);
+  assert.ok(!fullText(sectionsWith({ SITE_OPERATOR_STATES_ANALYTICS_HISTORY: '1' }, null)).includes('March 2026'), 'the history renders elsewhere with no analytics');
+});
+
+test('K7-S = A (red): the setting is read on the privacy page only; the flows statement is byte-equal set and unset, under each configuration', async () => {
+  const flows = await load('lib/flows/statement.ts');
+  const preflight = ENV_SPEC.find((row) => row.name === 'SITE_OPERATOR_STATES_ANALYTICS_HISTORY') as Mod | undefined;
+  assert.ok(preflight, 'the preflight has no row for the setting');
+  assert.deepEqual(preflight!.allowedValues, ['1', 'true']);
+  const statementText = fs.readFileSync(path.join(SRC, 'lib', 'flows', 'statement.ts'), 'utf8');
+  assert.ok(!statementText.includes('SITE_OPERATOR_STATES_ANALYTICS_HISTORY'), 'statement.ts reads the setting');
+  for (const analytics of [{ service: 'plausible', id: 'pa-fixture' }, { service: 'google-analytics', id: 'G-FIXTURE' }, null]) {
+    const read = (value: string | undefined) => {
+      const saved = process.env.SITE_OPERATOR_STATES_ANALYTICS_HISTORY;
+      if (value === undefined) delete process.env.SITE_OPERATOR_STATES_ANALYTICS_HISTORY;
+      else process.env.SITE_OPERATOR_STATES_ANALYTICS_HISTORY = value;
+      try {
+        const statement = flows.buildFlowsStatementFor(analytics);
+        return { json: JSON.stringify(statement), hash: flows.statementHash(statement) };
+      } finally {
+        if (saved === undefined) delete process.env.SITE_OPERATOR_STATES_ANALYTICS_HISTORY;
+        else process.env.SITE_OPERATOR_STATES_ANALYTICS_HISTORY = saved;
+      }
+    };
+    assert.deepEqual(read('1'), read(undefined), `${analytics?.service ?? 'no analytics'}: the flows statement moved with the setting`);
+  }
+});
+
+// S4 W4-B (K8 = A): the card's waiting attribute is read by its own selector, inside the step card's.
+test('K8 = A (red): a step card waiting for its answer is read by STEP_CARD_WAITING_SELECTOR; the phone breakpoint is 640', () => {
+  assert.equal(place.STEP_CARD_WAITING_SELECTOR, '[data-part="consent-step"][data-consent-place="steps"][data-awaits-answer]');
+  assert.equal(place.WIDE_FROM, 640);
 });
 
 // S4 W2 final words round (OA-1379, G19 A): one helper makes the possessive for G13's dashboard sentence and G20's

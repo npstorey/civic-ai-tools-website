@@ -85,7 +85,8 @@ const fixture = JSON.parse(fs.readFileSync(path.join(SRC, 'lib', 'sources', 'fix
 // Taken (planning's W2 words lists, byte for byte).
 const S85 = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.';
 const S107 = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';
-const S138_2 = { lead: 'Allow also enables these two data sources:', names: ['Socrata', 'CKAN'] };
+// Moved by S4 W4-B (K6 = A): "core".
+const S138_2 = { lead: 'Allow also enables these two core data sources:', names: ['Socrata', 'CKAN'] };
 const S139_2 = "This site's directory lists 364 Socrata portals and 1,947 CKAN portals.";
 const S44 = {
   1: 'Allow enables six of this site\'s eight data sources.',
@@ -95,7 +96,8 @@ const S44 = {
 };
 // Drafted by S4 W2c for the words check and the owner's gate (no ruled form): S138 for one source, and S139 for the
 // list a reader who disabled CKAN first is left with (S139[1]'s words, option B's form).
-const S138_ONE = { lead: 'Allow also enables this data source:', names: ['Socrata'] };
+// Moved by S4 W4-B (K6 = A): "this core data source:".
+const S138_ONE = { lead: 'Allow also enables this core data source:', names: ['Socrata'] };
 const S139_SOCRATA = "This site's directory lists 364 Socrata portals.";
 // Kept.
 const FULL_STATEMENT = 'The privacy page has the full statement.';
@@ -289,7 +291,8 @@ test('C7 C: a reader asked again keeps the stored states: the card lists only wh
   assert.equal(asked.inForce, false, 'premise: a source whose arrangement changed re-asks');
   const shown = await card();
   const listed = listOf(shown);
-  assert.deepEqual(listed, { lead: 'Allow also enables this data source:', names: ['NYC Charter, Laws and Rules'] }, `the card's list is not the stored enabled source: ${shown.text()}`);
+  // Moved by S4 W4-B (K6 = A), as built: the lead says "core" for any list it heads (flagged in W4-B's report).
+  assert.deepEqual(listed, { lead: 'Allow also enables this core data source:', names: ['NYC Charter, Laws and Rules'] }, `the card's list is not the stored enabled source: ${shown.text()}`);
   await shown.click(shown.button('Allow'));
   const after = await stored();
   assert.equal(after.inForce, true, 'premise: Allow stored the consent');

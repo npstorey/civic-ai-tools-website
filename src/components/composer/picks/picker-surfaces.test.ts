@@ -513,7 +513,7 @@ test('CKAN-2-WEB P2 criterion 1: the picker\'s not-set-up CKAN row prints the ru
   const lines = within(ckan).filter((el) => el.type === 'div').map((el) => textOf(el));
   assert.deepEqual(lines, [
     'CKAN',
-    'An open-source platform for open-data portals. Many governments publish their data on CKAN portals. Universities and other groups run CKAN portals too. The AI model chooses the portal for each request, and the record names each portal.',
+    'An open-source platform for open-data portals. Many governments publish their data on CKAN portals. Universities and other groups run CKAN portals too. The AI chooses the portal for each request, and the record names each portal.', // K10-26 (S4 W4-B)
     W.S6a,
   ]);
 });

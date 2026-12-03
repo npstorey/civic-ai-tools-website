@@ -23,7 +23,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SOURCE_DESCRIPTIONS } from './copy.ts';
 
-const RULED = 'an open-source platform for open-data portals. Many governments publish their data on CKAN portals. Universities and other groups run CKAN portals too. The AI model chooses the portal for each request, and the record names each portal.';
+const RULED = 'an open-source platform for open-data portals. Many governments publish their data on CKAN portals. Universities and other groups run CKAN portals too. The AI chooses the portal for each request, and the record names each portal.'; // K10-26 (S4 W4-B)
 
 test('the CKAN source\'s description line is the ruled four sentences, byte for byte (OA-1043, M1 = A and M3 = A)', () => {
   const what = SOURCE_DESCRIPTIONS['ckan-server']?.what;

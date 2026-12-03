@@ -101,7 +101,8 @@ const LOADING = 'Reading where a question can go…';
 // S85 (C7-S = C; moved by W3 = A).
 const EFFECT = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.';
 // S138[2] and S139[2] (C7 C, on a site that can ask; S139 (a)).
-const S138 = ['Allow also enables these two data sources:', 'Socrata', 'CKAN'];
+// Moved by S4 W4-B (K6 = A): "these two core data sources:".
+const S138 = ['Allow also enables these two core data sources:', 'Socrata', 'CKAN'];
 const S139 = "This site's directory lists 364 Socrata portals and 1,947 CKAN portals.";
 // S107 (C7-S = C).
 const CHANGE = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';

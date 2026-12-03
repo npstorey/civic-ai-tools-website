@@ -503,6 +503,46 @@ test('C3-ALL (red): at 200, "Enable all data sources" says S97[2]', async () => 
   s.unmount();
 });
 
+// S4 W4-B (K2 = A): "Disable all data sources" beside S96, only while a consent is in force, and the memo's drafted line
+// after it. "Withdraw consent" stays. WHAT MAKES IT ABLE TO FAIL: the write's body is read, and the states are read back
+// through the route's own GET, so a button that writes per source, or one that withdraws, fails; and before a consent
+// the button must be absent, so one shown always fails.
+const DISABLE_ALL = 'Disable all data sources';
+const DISABLED_SEVEN = 'All seven data sources are now disabled. A question cannot be sent until you enable one. This applies from your next question.';
+
+test('K2 = A: before a consent, Settings offers "Enable all data sources" and no "Disable all data sources"', async () => {
+  answers();
+  const s = await overlay();
+  assert.equal(s.buttons(S.S96).length, 1, 'premise: "Enable all data sources" is offered');
+  assert.equal(s.buttons(DISABLE_ALL).length, 0, '"Disable all data sources" is offered with no consent in force');
+  s.unmount();
+});
+
+test('K2 = A (red): with a consent in force, "Disable all data sources" sits beside S96; one write disables every source, the consent stays, and the drafted line follows', async () => {
+  const net = answers();
+  await consented({ socrata: 'on', 'nyc-record': 'off' }, ['nyc-record']);
+  const s = await overlay();
+  const buttons = s.buttons(DISABLE_ALL);
+  assert.equal(buttons.length, 1, `"Disable all data sources" is not offered while a consent is in force: ${s.text().slice(0, 400)}`);
+  const order = s.elements();
+  assert.ok(order.indexOf(s.button(S.S96)) < order.indexOf(buttons[0]) && order.indexOf(buttons[0]) < order.indexOf(rowOf(s, 'socrata')), 'the button is not beside S96, above the rows');
+  net.clear();
+  await s.click(buttons[0]);
+  await s.settle();
+  const puts = putsOf(net);
+  assert.equal(puts.length, 1, `one write expected, got ${puts.length}`);
+  assert.deepEqual(JSON.parse(puts[0].body).change, { scope: 'all', state: 'off' });
+  const after = await stored();
+  assert.deepEqual(SEVEN.filter((id) => after.states[id] !== 'off'), [], `a source is not disabled: ${JSON.stringify(after.states)}`);
+  assert.deepEqual(after.own, [], 'a flag survived');
+  assert.ok(s.text().includes(DISABLED_SEVEN), `the drafted line is not shown: ${s.text().slice(0, 600)}`);
+  for (const id of SEVEN) assert.deepEqual(pressedOf(rowOf(s, id)), ['Disable'], `${id} is not drawn disabled`);
+  assert.equal(s.buttons('Withdraw consent').length, 1, '"Withdraw consent" is gone');
+  const body = (await (await fetch('/api/sources/consent', { method: 'GET' })).json()) as Mod;
+  assert.equal(body.inForce, true, 'the consent is not in force after "Disable all data sources"');
+  s.unmount();
+});
+
 test('C2 = B (red): "About these settings" reads S11 after the tab\'s first sentence', async () => {
   answers();
   const s = await overlay({ initialTab: 'about' });
