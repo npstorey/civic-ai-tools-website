@@ -222,9 +222,15 @@ export function enableAllDoneLine(total: number): string {
 /** S4 W4-B (K2 = A): Settings' button beside "Enable all data sources", shown only while a consent is in force. */
 export const DISABLE_ALL_SOURCES = 'Disable all data sources';
 
-/** S4 W4-B (K2 = A, the memo's drafted line): the status line after "Disable all data sources", for the configured count. */
+/**
+ * S4 W4-B (K2 = A): the status line after "Disable all data sources", for the configured count, in the three forms S4 W4
+ * fix round 2 builds (K2-S = A, the seat's ruling 7396680953): one source, two, and three or more.
+ */
 export function disableAllDoneLine(total: number): string {
-  return `All ${countInWords(total)} data sources are now disabled. A question cannot be sent until you enable one. This applies from your next question.`;
+  const rest = 'No question is sent while every data source is disabled. This applies from your next question.';
+  if (total === 1) return `This site's one data source is now disabled. ${rest}`;
+  if (total === 2) return `Both data sources are now disabled. ${rest}`;
+  return `All ${countInWords(total)} data sources are now disabled. ${rest}`;
 }
 
 /** The states a group's line counts. */
@@ -308,7 +314,10 @@ export function possessive(name: string): string {
   return name.endsWith('s') ? `${name}'` : `${name}'s`;
 }
 
-/** The notice (NE-2 A; NA-2 B: the telling form for a service that sets no cookie, the asking form for one that does). */
+/**
+ * The notice (NE-2 A; NA-2 B). Every service takes the asking form since S4 W4 (K1 = B), whether or not it sets a cookie;
+ * the telling form is kept and taken by no service.
+ */
 export const ANALYTICS_NOTICE_TEXT = {
   /** S145: its heading and accessible name. */
   heading: 'Site analytics',
@@ -472,7 +481,7 @@ export const CONSENT_CARD = {
 /**
  * Fact 4 (Q7, amendment 1 correction 3): the privacy page's statement of where to withdraw, with a database, and
  * without one. Item 40 (X2c) makes them one sentence, since the Settings overlay opens signed out too and offers
- * "Withdraw consent" whenever a consent is in force.
+ * "Withdraw consent to send questions to the AI provider" (K2-L = a) whenever a consent is in force.
  */
 export const WITHDRAW_WITH_ACCOUNTS = 'To withdraw consent, open Data source settings.';
 export const WITHDRAW_WITHOUT_ACCOUNTS = WITHDRAW_WITH_ACCOUNTS;

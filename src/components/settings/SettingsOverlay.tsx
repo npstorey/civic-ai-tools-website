@@ -26,7 +26,8 @@
  * npstorey/civic-ai-tools#335: `SourceGroups`, each group's head with its
  * count and one control; a search lists the matching rows flat), under
  * "Enable all data sources" (C3-ALL = A); the local-only offer; the
- * privacy link; and "Withdraw consent" whenever a consent is in force, signed
+ * privacy link; and "Withdraw consent to send questions to the AI provider"
+ * (S4 W4 fix round 2, K2-L = a) whenever a consent is in force, signed
  * in or out, as the panel offers it (item 40's one withdraw sentence points
  * every reader here). Before a consent the controls are live and hold pending
  * states, as the panel's do (R9 P2).
@@ -230,7 +231,7 @@ function DataSources() {
         >
           {ENABLE_ALL_SOURCES}
         </button>
-        {/* S4 W4-B (K2 = A): "Disable all data sources" beside it, only while a consent is in force; "Withdraw consent"
+        {/* S4 W4-B (K2 = A): "Disable all data sources" beside it, only while a consent is in force; the withdraw button
             stays below. Its status line is the same one, under both. */}
         {inForce && (
           <>
@@ -304,7 +305,7 @@ function DataSources() {
           disabled={consent.writing}
           style={{ padding: '6px 14px', fontSize: '13px', border: '1px solid var(--border-color)', borderRadius: '4px', backgroundColor: 'var(--white)', color: 'var(--text-primary)', cursor: 'pointer' }}
         >
-          Withdraw consent
+          Withdraw consent to send questions to the AI provider
         </button>
       )}
     </div>

@@ -1508,7 +1508,8 @@ export function analyticsDashboardUrl(): string | null {
  * `SITE_OPERATOR_STATES_ANALYTICS_HISTORY`, and only on a site whose analytics service is Plausible.
  */
 export const ANALYTICS_HISTORY_SENTENCES: readonly string[] = [
-  'From March 2026 to October 2026, this site used Google Analytics. Since October 2026 it has used Plausible, and it sends nothing to Google Analytics.',
+  // S4 W4 fix round 2, K7-W = A (the seat's ruling 7396680953): the first sentence as ruled.
+  'From March 2026 to October 2026, this site used Google Analytics. Since October 2026 it has used Plausible, and its pages load nothing from Google Analytics.',
   "This site's operator states that Google Analytics still holds the data it collected from this site.",
 ];
 
