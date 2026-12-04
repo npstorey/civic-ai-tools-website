@@ -64,7 +64,7 @@ registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS, '@vercel/kv': FAKE_VERCEL_KV_MO
 
 for (const name of [
   'NYC_CHARTER_HOSTING', 'DATA_COMMONS_API_KEY', 'MODEL_API_BASE_URL', 'VERCEL_ENV', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET',
-  'OIDC_ISSUER', 'NEXT_PUBLIC_GA_MEASUREMENT_ID', 'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL', 'DATABASE_URL',
+  'OIDC_ISSUER', 'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL', 'DATABASE_URL',
   'BOSTON_OPENCONTEXT_MCP_URL',
 ]) delete process.env[name];
 // Production's seven, on a site that can ask at the pause (in loop, with the decision store).
@@ -101,7 +101,8 @@ const LOADING = 'Reading where a question can go…';
 // S85 (C7-S = C; moved by W3 = A).
 const EFFECT = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.';
 // S138[2] and S139[2] (C7 C, on a site that can ask; S139 (a)).
-const S138 = ['Allow also enables these two data sources:', 'Socrata', 'CKAN'];
+// Moved by S4 W4-B (K6 = A): "these two core data sources:".
+const S138 = ['Allow also enables these two core data sources:', 'Socrata', 'CKAN'];
 const S139 = "This site's directory lists 364 Socrata portals and 1,947 CKAN portals.";
 // S107 (C7-S = C).
 const CHANGE = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';

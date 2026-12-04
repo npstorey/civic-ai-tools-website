@@ -436,7 +436,6 @@ async function analyticsInForce(): Promise<AnalyticsConfig | null> {
   const env = {
     NEXT_PUBLIC_ANALYTICS_SERVICE: process.env.NEXT_PUBLIC_ANALYTICS_SERVICE,
     NEXT_PUBLIC_ANALYTICS_ID: process.env.NEXT_PUBLIC_ANALYTICS_ID,
-    NEXT_PUBLIC_GA_MEASUREMENT_ID: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID,
   };
   if (!Object.values(env).some((value) => typeof value === 'string' && value.trim() !== '')) return null;
   const { resolveAnalytics } = await import('../analytics.tsx');
@@ -499,7 +498,10 @@ export function deploymentGuideUrl(): string | null {
   return value ? value : null;
 }
 
-/** The operator's statement about the model endpoint, as the card and the privacy page say it. */
+/**
+ * The operator's statement about the model endpoint, as the card and the record's row say it. The privacy page words
+ * the same fact in its own sentence since S4 W4-B (K10-24 = A, `PRIVACY_ENDPOINT_SENTENCES`); this copy is unchanged.
+ */
 export const OPERATOR_NO_TRAINING_STATEMENT = 'the endpoint is set to send questions only to providers that do not train on them';
 
 /**

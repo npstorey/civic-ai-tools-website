@@ -219,6 +219,20 @@ export function enableAllDoneLine(total: number): string {
   return `All ${countInWords(total)} data sources are now enabled, including any you disabled. A source added later is not enabled until you enable it. This applies from your next question.`;
 }
 
+/** S4 W4-B (K2 = A): Settings' button beside "Enable all data sources", shown only while a consent is in force. */
+export const DISABLE_ALL_SOURCES = 'Disable all data sources';
+
+/**
+ * S4 W4-B (K2 = A): the status line after "Disable all data sources", for the configured count, in the three forms S4 W4
+ * fix round 2 builds (K2-S = A, the seat's ruling 7396680953): one source, two, and three or more.
+ */
+export function disableAllDoneLine(total: number): string {
+  const rest = 'No question is sent while every data source is disabled. This applies from your next question.';
+  if (total === 1) return `This site's one data source is now disabled. ${rest}`;
+  if (total === 2) return `Both data sources are now disabled. ${rest}`;
+  return `All ${countInWords(total)} data sources are now disabled. ${rest}`;
+}
+
 /** The states a group's line counts. */
 export interface GroupCounts {
   on: number;
@@ -300,7 +314,10 @@ export function possessive(name: string): string {
   return name.endsWith('s') ? `${name}'` : `${name}'s`;
 }
 
-/** The notice (NE-2 A; NA-2 B: the telling form for a service that sets no cookie, the asking form for one that does). */
+/**
+ * The notice (NE-2 A; NA-2 B). Every service takes the asking form since S4 W4 (K1 = B), whether or not it sets a cookie;
+ * the telling form is kept and taken by no service.
+ */
 export const ANALYTICS_NOTICE_TEXT = {
   /** S145: its heading and accessible name. */
   heading: 'Site analytics',
@@ -422,7 +439,7 @@ const CARD_CHANGE_LINE = 'Choose which data sources to enable, or withdraw conse
  * setting Settings no longer offers. The owner's gate (OA-1379, G16 B) gave it the pause's button, "Enable", which
  * also covers a choice that could not be saved. The privacy page is its only reader.
  */
-const ALLOW_EFFECT = "Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you choose Enable when asked. Don't allow: nothing is sent. You are asked again when you send a question.";
+const ALLOW_EFFECT = "Allow: your question is sent to the AI provider. A data source is used only if it is enabled, or if you choose Enable when asked. Don't allow: nothing is sent. You are asked again when you send a question.";
 
 /**
  * The privacy page's sentence on what the first Allow enables (the owner's gate, OA-1379, G14 C), in "How consent
@@ -464,7 +481,7 @@ export const CONSENT_CARD = {
 /**
  * Fact 4 (Q7, amendment 1 correction 3): the privacy page's statement of where to withdraw, with a database, and
  * without one. Item 40 (X2c) makes them one sentence, since the Settings overlay opens signed out too and offers
- * "Withdraw consent" whenever a consent is in force.
+ * "Withdraw consent to send questions to the AI provider" (K2-L = a) whenever a consent is in force.
  */
 export const WITHDRAW_WITH_ACCOUNTS = 'To withdraw consent, open Data source settings.';
 export const WITHDRAW_WITHOUT_ACCOUNTS = WITHDRAW_WITH_ACCOUNTS;
@@ -473,9 +490,11 @@ export const WITHDRAW_WITHOUT_ACCOUNTS = WITHDRAW_WITH_ACCOUNTS;
  * The card's line on what Allow enables, after its effect sentence (S4 W2c, npstorey/civic-ai-tools#335; the second
  * sitting's C7 C and G0-3 = A). The states it counts are the ones Allow writes (`panelStates`): the site's defaults,
  * the reader's changes in Settings before a consent, or the stored states on a consent asked again.
- *   - `lead` (S138), on a site that can ask: before the names of the sources Allow will enable, one to a line. S138[2]
- *     is the ruled form for two; the form for one source is drafted by S4 W2c for the words check and the owner's gate.
- *     None: no line.
+ *   - `lead` (S138), on a site that can ask: before the names of the sources Allow will enable, one to a line. With
+ *     `core` (S4 W4-B, K6 = A; fix round 1, F-1), only where the list is exactly the first-Allow sources this site
+ *     configures (`isFirstAllowSet`, `first-allow.ts`), the "core" forms. Any other list, as on a consent asked again,
+ *     after a change in Settings, or a subset of that set, takes S138's ruled form, as at main 587183a: S138[2] for two,
+ *     and the form for one source drafted by S4 W2c. None: no line.
  *   - `portals` (S139), after the list: the directory's counts of the portal lists for Socrata and CKAN, each only
  *     when Allow enables its source. S139[2] is the ruled form for both; the form for Socrata alone is S139[1]'s
  *     words, and the form for CKAN alone is drafted, each for the words check and the owner's gate. Neither: no line.
@@ -483,7 +502,11 @@ export const WITHDRAW_WITHOUT_ACCOUNTS = WITHDRAW_WITH_ACCOUNTS;
  *     forms; the forms for every source and for none are its note's (7227200022 item 2).
  */
 export const FIRST_ALLOW_TEXT = {
-  lead: (k: number): string => (k === 1 ? 'Allow also enables this data source:' : `Allow also enables these ${countInWords(k)} data sources:`),
+  // S4 W4-B, K6 = A: "core" (the owner's word for the sources the first Allow enables), only over that set (F-1).
+  lead: (k: number, core: boolean): string =>
+    core
+      ? (k === 1 ? 'Allow also enables this core data source:' : `Allow also enables these ${countInWords(k)} core data sources:`)
+      : (k === 1 ? 'Allow also enables this data source:' : `Allow also enables these ${countInWords(k)} data sources:`),
   portals: (socrata: number | null, ckan: number | null): string => {
     const format = (n: number) => n.toLocaleString('en-US');
     if (socrata !== null && ckan !== null) return `This site's directory lists ${format(socrata)} Socrata portals and ${format(ckan)} CKAN portals.`;
@@ -540,9 +563,16 @@ export const NOTIFY_WITH_ACCOUNTS =
   'We tell you in Data source settings, until you dismiss it.';
 export const NOTIFY_WITHOUT_ACCOUNTS = 'A recipient may also be removed, or say it keeps less. Your answer is kept in a cookie, so we may ask again instead.';
 
-/** "The model endpoint", only when the operator supplies D3's statement. */
-export const PRIVACY_ENDPOINT_HEADING = 'The model endpoint';
-export const PRIVACY_ENDPOINT_SENTENCES: readonly string[] = [ENDPOINT_NO_TRAINING, "This is the operator's statement only."];
+/**
+ * "The AI provider", only when the operator supplies D3's statement (S4 W4-B, K10-24 = A: the heading was "The model
+ * endpoint"). The privacy page states the fact in its own first sentence; the record's row and the flows statement keep
+ * `ENDPOINT_NO_TRAINING`'s words.
+ */
+export const PRIVACY_ENDPOINT_HEADING = 'The AI provider';
+export const PRIVACY_ENDPOINT_SENTENCES: readonly string[] = [
+  "This site's operator states that the AI provider is set to send questions only to companies that do not train on them. The site cannot read that setting.",
+  "This is the operator's statement only.",
+];
 
 /** The cookie, by name (Q8): what it holds. */
 export const COOKIE_HOLDS = 'It holds your choices and the versions of this statement they refer to, never who you are.';
@@ -663,7 +693,7 @@ export interface SourceDescription {
  * after the CKAN source's reach sentence, on its row, the privacy page and the
  * pause card, through `sourceRowLines`. No other source prints it.
  */
-export const CKAN_PORTAL_RECEIVES = "That server sends the AI model's searches and queries to the portal each one names. They are part of the web address the server requests, and can include words from your question.";
+export const CKAN_PORTAL_RECEIVES = "That server sends the AI's searches and queries to the portal each one names. They are part of the web address the server requests, and can include words from your question.";
 
 /**
  * One entry per manifest source, keyed by `sourceId`, pinned to the manifest
@@ -674,7 +704,8 @@ export const CKAN_PORTAL_RECEIVES = "That server sends the AI model's searches a
  */
 export const SOURCE_DESCRIPTIONS: Readonly<Record<string, SourceDescription>> = {
   socrata: {
-    what: 'an open-data portal platform from Tyler Technologies. Many cities and states publish their data on its portals.',
+    // S4 W4-B, K5 = B (7388372548): the first sentence only; the reach sentence and the author's name are unchanged.
+    what: 'the open-data portal software from Tyler Technologies, which many cities and states use to publish their data.',
     publisher: 'npstorey',
     link: 'https://github.com/npstorey/socrata-mcp-server',
   },
@@ -713,7 +744,7 @@ export const SOURCE_DESCRIPTIONS: Readonly<Record<string, SourceDescription>> = 
   // line, CKAN-2-WEB P2; M2, its first two sentences, P1b), pinned by `./ckan-description-line.test.ts`. `afterReach`
   // is M5's two sentences.
   'ckan-server': {
-    what: 'an open-source platform for open-data portals. Many governments publish their data on CKAN portals. Universities and other groups run CKAN portals too. The AI model chooses the portal for each request, and the record names each portal.',
+    what: 'an open-source platform for open-data portals. Many governments publish their data on CKAN portals. Universities and other groups run CKAN portals too. The AI chooses the portal for each request, and the record names each portal.',
     publisher: 'onData',
     link: 'https://github.com/npstorey/ckan-mcp-server',
     afterReach: CKAN_PORTAL_RECEIVES,
@@ -741,7 +772,7 @@ export const REACH_SENTENCE = {
  * until router 0.8.0 and runs no longer.
  */
 export const NYC_RECORD_EXAMPLES_SENTENCE = {
-  before: ' The model is given example queries for these notices, taken from ',
+  before: ' The AI is given example queries for these notices, taken from ',
   after: "'s City Record connector, which this site does not run.",
 } as const;
 
@@ -905,10 +936,10 @@ export const ROUTING_CONFIGURATION_TEXT = {
  */
 export const FIND_SOURCE_WORDS = {
   /** S1, S2: the step label, closed and open. */
-  stepLabel: 'The model asked for a search for sources',
+  stepLabel: 'The AI asked for a search for sources',
   /** S3, S4: the progress line at `tool_start`. */
-  progress: (query: string) => `The model asked for a search for sources, using the words: “${query}”`,
-  progressEmpty: 'The model asked for a search for sources, with no search words',
+  progress: (query: string) => `The AI asked for a search for sources, using the words: “${query}”`,
+  progressEmpty: 'The AI asked for a search for sources, with no search words',
   /** S9: the reason phrase the loop records for the call. */
   purpose: 'to search for sources',
   /** S10: the breadcrumb. */
@@ -922,10 +953,10 @@ export const FIND_SOURCE_WORDS = {
   /** S18, S19: the notebook's note. */
   notebookHeading: '### Searches for sources',
   notebookIntro:
-    'The model asked the site that ran this question to search for data sources. The site answered each request itself and sent none to any source, so nothing is re-run for them here.',
+    'The AI asked the site that ran this question to search for data sources. The site answered each request itself and sent none to any source, so nothing is re-run for them here.',
   /** S22: the replay dialog, before the recorded configuration. */
   replayIntro:
-    'Each of these replays shows the model all the sources it can use, and none offers it a search. The original analysis showed the model its sources under the configuration below, which the replays do not apply again.',
+    'Each of these replays shows the AI all the sources it can use, and none offers it a search. The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.',
 } as const;
 
 /** The longest recorded method value the chooser line and the card echo; a longer one is cut, with "…". */
@@ -959,12 +990,12 @@ export const SOURCE_CHOOSER_CARD = {
    */
   inLoop: (router: string | null, version: string | null) =>
     version === null
-      ? 'the model'
+      ? 'the AI'
       : router !== null
-        ? `the model, from a source list given by ${router} ${version}`
-        : `the model, from a source list given by router version ${version}`,
+        ? `the AI, from a source list given by ${router} ${version}`
+        : `the AI, from a source list given by router version ${version}`,
   notRecorded: 'not recorded',
-  allSources: 'no choice made: every source this question could use was given to the model from the start',
+  allSources: 'no choice made: every source this question could use was given to the AI from the start',
   unrecognized: (method: string) => `recorded as “${method}”`,
   /** The small print: the hash over the run's sources and instructions, its first twelve characters, as "Skill hash" is shown. */
   definitionLabel: 'Sources and instructions hash',
@@ -985,12 +1016,12 @@ export const RUN_PORTAL_LABEL = 'Socrata portal';
 export const LOAD_STEP_LABEL = {
   open: (names: readonly string[], count: number) =>
     names.length === 0
-      ? (count > 1 ? 'Loading sources the model chose' : 'Loading a source the model chose')
-      : `Loading the ${names.length > 1 ? 'sources' : 'source'} the model chose: ${nameList(names)}`,
+      ? (count > 1 ? 'Loading sources the AI chose' : 'Loading a source the AI chose')
+      : `Loading the ${names.length > 1 ? 'sources' : 'source'} the AI chose: ${nameList(names)}`,
   closed: (names: readonly string[], count: number) =>
     names.length === 0
-      ? (count > 1 ? 'The model chose sources' : 'The model chose a source')
-      : `The model chose ${names.length > 1 ? 'sources' : 'a source'}: ${nameList(names)}`,
+      ? (count > 1 ? 'The AI chose sources' : 'The AI chose a source')
+      : `The AI chose ${names.length > 1 ? 'sources' : 'a source'}: ${nameList(names)}`,
 } as const;
 
 /** "A", "A and B", "A, B and C". */

@@ -49,7 +49,7 @@ registerSurfaceHooks({
 for (const name of [
   'NYC_CHARTER_HOSTING', 'NYC_CHECKBOOK_HOSTING', 'NYS_LEGISLATION_HOSTING', 'DATA_COMMONS_MCP_URL', 'DATA_COMMONS_API_KEY',
   'MODEL_API_BASE_URL', 'VERCEL_ENV', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET',
-  'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'NEXT_PUBLIC_GA_MEASUREMENT_ID', 'APP_HOST', 'NEXTAUTH_URL',
+  'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'APP_HOST', 'NEXTAUTH_URL',
   'SITE_DEPLOYMENT_GUIDE_URL', 'NEXT_PUBLIC_CAPTURE_TRACES', 'SITE_PORTAL_LOCKED', 'SITE_DEFAULT_PORTAL',
 ]) delete process.env[name];
 process.env.SOCRATA_MCP_URL = 'https://socrata.fixture.example';
@@ -513,7 +513,7 @@ test('CKAN-2-WEB P2 criterion 1: the picker\'s not-set-up CKAN row prints the ru
   const lines = within(ckan).filter((el) => el.type === 'div').map((el) => textOf(el));
   assert.deepEqual(lines, [
     'CKAN',
-    'An open-source platform for open-data portals. Many governments publish their data on CKAN portals. Universities and other groups run CKAN portals too. The AI model chooses the portal for each request, and the record names each portal.',
+    'An open-source platform for open-data portals. Many governments publish their data on CKAN portals. Universities and other groups run CKAN portals too. The AI chooses the portal for each request, and the record names each portal.', // K10-26 (S4 W4-B)
     W.S6a,
   ]);
 });

@@ -1273,12 +1273,14 @@ const PIN_RUNS = [
  * (O1, OA-1337) then moved every entry whose last choice was accepted, the seven above and "no location column", "none
  * of 2 rows located", "the one row not located", "no rows" and "one located row, then no location column": both map
  * parts' outcome carries `sourceLine`, the step its rows came from. The six with no accepted choice are unchanged.
- * Every moved entry is measured at the fix by this file.
+ * Every moved entry is measured at the fix by this file. S4 W4-B (K10-47 to K10-52, "the AI chose") moved the three
+ * in-loop drives, and only those: their record steps carry a load step's label ("in loop", "no location column, then
+ * one located row", "one located row, then no location column").
  */
 const READER_FACING_AT_BASE: Record<string, string> = {
   'map: points': '2c36f7550f522d868bd63536a8db726db396f619ac761451031183b72e77bb01',
   'map: over the cap': '47386b830f665aba01c02fd4f187da95f3615a668cd04e6b268c4f69ab8d0e0a',
-  'map: in loop': 'd694097126eb4bcac07993deb1456eeef453faffa4ada87a49066eebda2d3361',
+  'map: in loop': '43d0ae0e2d626c2864bcd96e34f0f2b7defaecca456cfc555a6d94f9b85d44fd',
   'map: a result that names no call': 'fc1f4a4a47e011be373684efe32f59d23d46a001e35aa63e7fd7d48528ea424e',
   'map: a label the result lacks': '11de5d9be8ab72be64af06115fdbebf0f49fc2d1f6b1a3d5c900593b6ce337f2',
   'map: the step never called': '953135711488b43b9b2a67b3ab971b044e32460522898992fd4e89bfed164594',
@@ -1292,8 +1294,8 @@ const READER_FACING_AT_BASE: Record<string, string> = {
   'map: refused twice, the last for a failed call': 'd01b2f4993236daf9c6bf2bcf0fef8846e7c9650087bb8ed53bff9c98a02aa96',
   'map: one of two requests failed, then the step': '42975b648e9a0249b7e8132f6217853833e0a0a66229a6892364c1e379068015',
   'map: the only request failed, then the step': '2cf8d30e92b6e305a73770486bb5376b1729f3d094cb2cea6a4f9273d91e03eb',
-  'map: no location column, then one located row': 'e2fcb46b3f47507d49951d4a10fde00861fc0765e6091d86b954d77da8b6c549',
-  'map: one located row, then no location column': 'f7f6cbb0335e1ba571cc5b9c391971143105b90eaa90e2764692b9afcd62898e',
+  'map: no location column, then one located row': 'ae6f4f4fc37f74f8fcce3bb413dd724c21c3039dfc18d66ffea333009443503e',
+  'map: one located row, then no location column': '6c8a2086b95c3e68bf24b880c44577e03f4a3ef39d044ae221282980afa10894',
 };
 
 test('OF3-FX1 criterion 5 (pin): the map\'s record part, the run\'s map part, the record page\'s steps and map, and the summary are the base\'s', async () => {

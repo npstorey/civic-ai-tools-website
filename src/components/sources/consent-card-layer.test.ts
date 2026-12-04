@@ -12,7 +12,7 @@
 // the privacy page's statements, are byte-identical to the base's (`607d101`), pinned below by
 // SHA-256 at the configurations this file drives (the privacy page's two values re-captured in
 // UX-2 PW2, where G0-4 B moved two of its sentences; see `BASE`); the re-ask notice's words for the model
-// (`consent.ts`) and the privacy page's endpoint heading stay "The model endpoint". "Where this
+// (`consent.ts`) and the privacy page's endpoint heading read "The AI provider" (S4 W4-B, K10). "Where this
 // question went" is asserted in `src/lib/flows/where-it-went.test.ts`.
 //
 // WHAT IS DRIVEN. The real card on the surface harness (`./surface-test-harness.ts`), reading the
@@ -55,7 +55,7 @@ const READ = [
   'SOCRATA_MCP_URL', 'NYC_CHARTER_HOSTING', 'NYC_CHECKBOOK_HOSTING', 'NYS_LEGISLATION_HOSTING',
   'NYS_LEGISLATION_API_KEY', 'BOSTON_OPENCONTEXT_MCP_URL', 'DATA_COMMONS_MCP_URL', 'DATA_COMMONS_API_KEY', 'MODEL_API_BASE_URL',
   'MODEL_API_KIND', 'VERCEL_ENV', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET',
-  'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'NEXT_PUBLIC_GA_MEASUREMENT_ID', 'APP_HOST', 'NEXTAUTH_URL',
+  'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'APP_HOST', 'NEXTAUTH_URL',
   'SITE_DEPLOYMENT_GUIDE_URL', 'SITE_OPERATOR_STATES_NO_TRAINING', 'DATABASE_URL', 'EXECUTOR_DRIVER', 'EXECUTOR_LAMBDA_REGION',
 ];
 
@@ -269,22 +269,27 @@ const sha = (value: unknown) => createHash('sha256').update(typeof value === 'st
  * one change of the round these configurations render (neither can ask, and neither has analytics). The same pins as
  * above hold the words. The statement,
  * its version and its hash are unchanged, so nobody is asked again.
+ * Moved by S4 W4-B (K10 = A, K10-4 A, K10-6 B; K5 = B): the two `privacy` values and the consent sections' hash,
+ * re-captured by the same computation (six was `4639a51a…`, three `b7317566…`, the sections `dd048bc3…`). The privacy
+ * page's old words become "the AI" and "the AI provider", and Socrata's description its first sentence; the golden,
+ * `p4b-ruled-words.test.ts` and `consent-texts-ruled.test.ts` pin the words. The statement, its version and its hash
+ * are unchanged, asserted here, so nobody is asked again.
  */
 const BASE: Record<'six' | 'three', { statement: string; version: string; hash: string; privacy: string }> = {
   six: {
     statement: 'ad7aca3dd4fa6c871565ea3e07d13b75532bf105f1149e4d6d85a6dba0cc6486',
     version: '2489d0dda25a79b3286c380379c6d2c8202e66a77fe5b4f493f558a7ce190f9c',
     hash: '1ee9511a279f58b523082c0dfb3c83125a9a6056929147496f3bb3e5c12e20bc',
-    privacy: '4639a51af0929d5361233b3c7884c43209bf7265c7743bf21c6045cd510c6f20',
+    privacy: '2bb4e29dcc2be1c3147063c53b98ed70e1a7b8c0478758ca3537f76d647af30a',
   },
   three: {
     statement: 'b7bab42b2422402ed60b49f3113ce2177677cf53b85be2c941e05abdf9c88fff',
     version: 'ce0f4f09dff9d9d998a00cca59b12ee92486752ce9d94ed1eb310eae01c69325',
     hash: 'cfc7839f4e4064989e5ab43f4fc4b3830a72e7ea2e4af56102f7304b066a38c8',
-    privacy: 'b7317566a8774fc4b4686f3783e03e7f4f9b91516fe27ce4903b07dafc2aedde',
+    privacy: 'ba5511a5f4cd226f20fccc3c927b1b73b58cc0c4f126b98dbaf68e51423c793c',
   },
 };
-const BASE_PRIVACY_CONSENT_SECTIONS = 'dd048bc3683e5542b9abcf6ecf563f8a4845d4eb89565d36388d6abd21a8b8c7';
+const BASE_PRIVACY_CONSENT_SECTIONS = '9ba9270c35cfec5dc4f05538a6bba0cb43564338fc1932549abd4c7c7a032226';
 
 for (const config of ['six', 'three'] as const) {
   test(`criterion 2 (${config} sources): the flows statement, its base version and hash, and the privacy page's statements are the base's, byte for byte`, async () => {
@@ -301,9 +306,10 @@ for (const config of ['six', 'three'] as const) {
   });
 }
 
-test('criterion 2: the privacy page\'s consent sections, its endpoint heading and the re-ask notice\'s word for the model are unchanged', () => {
+// Moved by S4 W4-B (K10-24 = A, K10-22): the heading is "The AI provider", and so is the notice's word for the model.
+test('criterion 2: the privacy page\'s consent sections, its endpoint heading and the re-ask notice\'s word for the model are the ruled ones', () => {
   assert.equal(sha(copy.PRIVACY_CONSENT_SECTIONS), BASE_PRIVACY_CONSENT_SECTIONS, 'the privacy page\'s consent sections changed');
-  assert.equal(copy.PRIVACY_ENDPOINT_HEADING, 'The model endpoint');
+  assert.equal(copy.PRIVACY_ENDPOINT_HEADING, 'The AI provider');
   const consent = fs.readFileSync(path.join(SRC, 'lib/sources/consent.ts'), 'utf8');
-  assert.ok(consent.includes("  'model-endpoint': 'The model endpoint',"), 'the re-ask notice\'s words for the model changed');
+  assert.ok(consent.includes("  'model-endpoint': 'The AI provider',"), 'the re-ask notice\'s words for the model changed');
 });

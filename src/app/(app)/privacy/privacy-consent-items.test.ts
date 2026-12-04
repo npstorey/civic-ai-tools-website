@@ -358,7 +358,8 @@ const PL_CONFIGURED = ['socrata', 'data-commons', 'boston-opencontext', 'nyc-cha
 
 /** D1 = A, each what-line as stored (and as the privacy page prints it). */
 const RULED_WHAT_STORED: Record<string, string> = {
-  socrata: 'an open-data portal platform from Tyler Technologies. Many cities and states publish their data on its portals.',
+  // Moved by S4 W4-B (K5 = B, 7388372548): the first sentence only.
+  socrata: 'the open-data portal software from Tyler Technologies, which many cities and states use to publish their data.',
   'data-commons': 'public statistics from government agencies and international organizations, gathered by Google.',
   'boston-opencontext': "the City of Boston's open data, from data.boston.gov.",
   'nyc-charter': "the text of New York City's Charter, Administrative Code and Rules.",
@@ -375,7 +376,7 @@ const RULED_PUBLISHER: Record<string, { text: string; link: string }> = {
 const reachSentence = (publisher: string, where: string) => `This site reaches it through an MCP server, a connector that ${publisher} publishes, running at ${where}.`;
 /** S2-B, R1 as the owner ruled it (D1 = A): a pack's two sentences, Socrata's publisher and where it runs filled in. */
 const packReach = (where: string) =>
-  `This site reaches it through the Socrata source's MCP server, a connector that npstorey publishes, running at ${where}. The model is given example queries for these notices, taken from BetaNYC's City Record connector, which this site does not run.`;
+  `This site reaches it through the Socrata source's MCP server, a connector that npstorey publishes, running at ${where}. The AI is given example queries for these notices, taken from BetaNYC's City Record connector, which this site does not run.`; // K10-27 (S4 W4-B)
 /** The reach line a source's row reads: a pack's (City Record's), or the reach sentence. */
 const reachFor = (id: string, where: string) => (id === 'nyc-record' ? packReach(where) : reachSentence(RULED_PUBLISHER[id].text, where));
 const reachUnstated = (where: string) => `This site reaches it through an MCP server, a connector whose publisher is not stated, running at ${where}.`;

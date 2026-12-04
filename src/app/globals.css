@@ -1400,6 +1400,19 @@ footer a:visited {
   outline-offset: 2px;
 }
 
+/* A tab strip directly in a dialog's scrolling body (Settings, S4 W4 A4) stays at the body's top while its panel
+   scrolls under it. The strip takes the body's top padding as its own, so it sits where it did and, once stuck, covers
+   the band above it too (a sticky box is held inside the scroller's padding). Only Settings puts Tabs in a Dialog; the
+   page-level strips are unchanged. */
+.ui-dialog-body > .ui-tabs {
+  position: sticky;
+  top: calc(-1 * var(--space-sm));
+  z-index: 1;
+  margin-top: calc(-1 * var(--space-sm));
+  padding-top: var(--space-sm);
+  background-color: var(--white);
+}
+
 /* P9 Page frame: three widths, one h1, one lede, one section heading. */
 .ui-page {
   margin: 0 auto;

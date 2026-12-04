@@ -47,7 +47,7 @@ registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS });
 for (const name of [
   'BOSTON_OPENCONTEXT_MCP_URL', 'NYC_CHARTER_HOSTING', 'DATA_COMMONS_MCP_URL', 'DATA_COMMONS_API_KEY', 'MODEL_API_BASE_URL',
   'VERCEL_ENV', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET',
-  'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'NEXT_PUBLIC_GA_MEASUREMENT_ID', 'APP_HOST', 'NEXTAUTH_URL',
+  'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'APP_HOST', 'NEXTAUTH_URL',
   'SITE_DEPLOYMENT_GUIDE_URL', 'SOURCE_ROUTING', 'KV_REST_API_URL', 'KV_REST_API_TOKEN',
 ]) delete process.env[name];
 process.env.SOCRATA_MCP_URL = 'https://socrata.fixture.example';
@@ -152,7 +152,8 @@ test('UX-2 P4b, decoy: signed out with a cookie in force, the overlay shows no l
   await withCookie('signed-out');
   const overlay = await mount(h(SettingsOverlay, { mount: 'intercepted' }));
   dialogOf(overlay);
-  assert.ok(overlay.buttons('Withdraw consent').length === 1, `premise: the cookie's consent is in force: ${overlay.text().slice(0, 300)}`);
+  // S4 W4 fix round 2, K2-L = a: the withdraw button's label as ruled.
+  assert.ok(overlay.buttons('Withdraw consent to send questions to the AI provider').length === 1, `premise: the cookie's consent is in force: ${overlay.text().slice(0, 300)}`);
   assert.equal(keptLines(overlay).length, 0, 'a signed-out reader is told the choice is kept on an account');
   overlay.unmount();
 });

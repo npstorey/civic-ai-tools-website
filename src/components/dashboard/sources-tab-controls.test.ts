@@ -59,7 +59,7 @@ registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS });
 for (const name of [
   'BOSTON_OPENCONTEXT_MCP_URL', 'NYC_CHARTER_HOSTING', 'DATA_COMMONS_MCP_URL', 'MODEL_API_BASE_URL', 'VERCEL_ENV',
   'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'OIDC_ISSUER', 'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID',
-  'NEXT_PUBLIC_GA_MEASUREMENT_ID', 'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL', 'NEXT_PUBLIC_CAPTURE_TRACES',
+  'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL', 'NEXT_PUBLIC_CAPTURE_TRACES',
 ]) delete process.env[name];
 process.env.SOCRATA_MCP_URL = 'https://socrata.fixture.example';
 process.env.EXECUTOR_DRIVER = 'vercel-sandbox';
@@ -214,6 +214,8 @@ test('PC criterion 2 (UX-2 P4b, the panel\'s before-consent rule): with no conse
   await tab.settle();
   assert.deepEqual(net.sent.filter((r) => r.method !== 'GET').map((r) => `${r.method} ${r.path}`), [], 'a choice before a consent wrote something');
   assert.equal(stateControl(rowOf(tab, changed.sourceId)).shown, 'off', 'the choice is not kept on the page (pending)');
-  assert.equal(tab.buttons('Withdraw consent').length, 0, 'the overlay offers a withdrawal with no consent in force');
+  // S4 W4 fix round 2, K2-L = a: the ruled label. The harness matches a button's text exactly, so an absence check on a
+  // label the code no longer renders could not fail.
+  assert.equal(tab.buttons('Withdraw consent to send questions to the AI provider').length, 0, 'the overlay offers a withdrawal with no consent in force');
   tab.unmount();
 });

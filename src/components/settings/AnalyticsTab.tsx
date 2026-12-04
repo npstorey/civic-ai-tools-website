@@ -4,9 +4,10 @@
  * Settings' Analytics tab (S4 W2d, npstorey/civic-ai-tools#335; NC = C, NC-W B, NC-S = B, criterion N6's "Settings shows
  * the choice and changes it"). Rendered only on a site with analytics configured.
  *
- * Telling (Plausible): S66, S49, S133[1], S140[2], the control S143[2] ("On", "Off") named S153, S73 or S74 after a
- * change, then S67. Asking (Google Analytics): S66, S68, S133[2], S140's "if you allow analytics" branch, the control
- * S143[1] ("Allow", "Don't allow") named S69, S152 while unanswered, S70 or S151 after a change, then S144. The control
+ * Asking (every service since S4 W4, K1 = B): S66, S68, S133, S140's "if you allow analytics" branch, the control
+ * S143[1] ("Allow", "Don't allow") named S69, S152 while unanswered, S70 or S151 after a change, then S144. Telling
+ * (kept, taken by no service): S66, S49, S133, S140[2], the control S143[2] ("On", "Off") named S153, S73 or S74 after a
+ * change, then S67. The control
  * is two equal buttons in the source buttons' style (`source-toggle`, `aria-pressed`), the set one pressed.
  *
  * Its answer is the notice's (one memory, `analytics-memory-store`): a change here also removes an unanswered notice.
@@ -17,6 +18,7 @@ import type { AnalyticsAnswer } from '@/lib/analytics-notice';
 import {
   flushPlausibleAfterOff,
   setGoogleAnalyticsDisabled,
+  stopsPlausible,
   useAnalyticsMemory,
   writeAnalyticsMemory,
 } from '@/components/analytics-notice/analytics-memory-store';
@@ -40,7 +42,7 @@ function WithPrivacyLink({ sentence }: { sentence: string }) {
 
 export default function AnalyticsTab() {
   const site = useAnalyticsSite();
-  const memory = useAnalyticsMemory(site?.service ?? null);
+  const memory = useAnalyticsMemory(site);
   const [changed, setChanged] = useState<{ answer: AnalyticsAnswer; hadAllowed: boolean } | null>(null);
   if (site === null) return null;
   const T = ANALYTICS_TAB_TEXT;
@@ -50,8 +52,9 @@ export default function AnalyticsTab() {
   const pressed: AnalyticsAnswer | null = tells ? (answer === 'off' ? 'off' : 'on') : answer === 'allow' || answer === 'deny' ? answer : null;
   const choose = (value: AnalyticsAnswer) => {
     const hadAllowed = answer === 'allow';
-    writeAnalyticsMemory(site.service, { answer: value });
-    if (value === 'off') flushPlausibleAfterOff();
+    writeAnalyticsMemory(site.service, site.form, { answer: value });
+    // S4 W4-B (the deny fix inside K1 = B): Plausible's Don't allow stops its loaded script as the off does.
+    if (stopsPlausible(site.service, value)) flushPlausibleAfterOff();
     if (site.service === 'google-analytics') setGoogleAnalyticsDisabled(site.id, value !== 'allow');
     setChanged({ answer: value, hadAllowed });
   };

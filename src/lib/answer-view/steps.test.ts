@@ -642,10 +642,13 @@ test('R10 P1 fix round 1 (H): a data_commons load names "Data Commons", the read
     assert.ok(label.endsWith(': Data Commons'), label);
     assert.ok(!label.includes('Google Data Commons'), label);
   }
-  // The open and closed words, as fix round 1 ruled them.
-  assert.equal(LOAD_STEP_LABEL.open(['Socrata'], 1), 'Loading the source the model chose: Socrata');
-  assert.equal(LOAD_STEP_LABEL.open(['Socrata', 'Boston OpenContext'], 2), 'Loading the sources the model chose: Socrata and Boston OpenContext');
-  assert.equal(LOAD_STEP_LABEL.open([], 1), 'Loading a source the model chose');
-  assert.equal(LOAD_STEP_LABEL.open([], 2), 'Loading sources the model chose');
-  assert.equal(LOAD_STEP_LABEL.closed(['Socrata'], 1), 'The model chose a source: Socrata');
+  // The open and closed words, as fix round 1 ruled them; moved by S4 W4-B (K10-47 to K10-52): "the AI".
+  assert.equal(LOAD_STEP_LABEL.open(['Socrata'], 1), 'Loading the source the AI chose: Socrata');
+  assert.equal(LOAD_STEP_LABEL.open(['Socrata', 'Boston OpenContext'], 2), 'Loading the sources the AI chose: Socrata and Boston OpenContext');
+  assert.equal(LOAD_STEP_LABEL.open([], 1), 'Loading a source the AI chose');
+  assert.equal(LOAD_STEP_LABEL.open([], 2), 'Loading sources the AI chose');
+  assert.equal(LOAD_STEP_LABEL.closed(['Socrata'], 1), 'The AI chose a source: Socrata');
+  assert.equal(LOAD_STEP_LABEL.closed(['Socrata', 'Boston OpenContext'], 2), 'The AI chose sources: Socrata and Boston OpenContext');
+  assert.equal(LOAD_STEP_LABEL.closed([], 1), 'The AI chose a source');
+  assert.equal(LOAD_STEP_LABEL.closed([], 2), 'The AI chose sources');
 });

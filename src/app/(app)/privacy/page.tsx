@@ -183,7 +183,6 @@ export default function PrivacyPage() {
   const analytics = resolveAnalytics({
     NEXT_PUBLIC_ANALYTICS_SERVICE: process.env.NEXT_PUBLIC_ANALYTICS_SERVICE,
     NEXT_PUBLIC_ANALYTICS_ID: process.env.NEXT_PUBLIC_ANALYTICS_ID,
-    NEXT_PUBLIC_GA_MEASUREMENT_ID: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID,
   });
   // Whether this site can ask at the pause, read at render as the consent route reads it (S4 W2 final words round,
   // G14 C: "How consent works" then says what the first Allow enables).

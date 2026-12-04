@@ -43,10 +43,10 @@ test('A2: find_source derives its own operation type, as load_source does', () =
 });
 
 test('A2 (S3, S4): the progress line names a search for sources, never a source\'s tool', () => {
-  assert.equal(streaming.formatToolProgress('find_source', { query: QUERY }), `The model asked for a search for sources, using the words: “${QUERY}”`);
+  assert.equal(streaming.formatToolProgress('find_source', { query: QUERY }), `The AI asked for a search for sources, using the words: “${QUERY}”`);
   // Condition 3: the query exactly as the span records it, '' for missing or non-string arguments (A6).
   for (const args of [{}, { query: 5 }, { query: null }, { query: ['a'] }, { query: '' }]) {
-    assert.equal(streaming.formatToolProgress('find_source', args), 'The model asked for a search for sources, with no search words', JSON.stringify(args));
+    assert.equal(streaming.formatToolProgress('find_source', args), 'The AI asked for a search for sources, with no search words', JSON.stringify(args));
   }
 });
 
@@ -77,9 +77,9 @@ test('A2 (S11 to S13): the narrative says what the search did, and never that a 
 
 test('A2 (S1, S2): the step label', () => {
   const start = { message: 'x', timestamp: 0, phase: 'tool_start', iteration: 1, args: { query: QUERY }, toolName: 'find_source', operationType: 'find_source' };
-  assert.equal(steps.generateGroupLabel([start, { ...start, phase: 'tool_complete', isComplete: true }]), 'The model asked for a search for sources');
+  assert.equal(steps.generateGroupLabel([start, { ...start, phase: 'tool_complete', isComplete: true }]), 'The AI asked for a search for sources');
   assert.equal(typeof steps.openStepLabel, 'function', 'steps.ts exports no openStepLabel');
-  assert.equal(steps.openStepLabel([start]), 'The model asked for a search for sources');
+  assert.equal(steps.openStepLabel([start]), 'The AI asked for a search for sources');
 });
 
 test('A2 (S14 to S16): the record page\'s step view states a search\'s outcome in the bundle\'s words, never "No result summary"', () => {
@@ -109,7 +109,7 @@ test('A2 (S18 to S21): the notebook states the searches in a note, and lists non
   const text = ([] as string[]).concat(cell.source).join('');
   assert.ok(!text.includes('### Discovery'), text);
   assert.ok(text.includes('### Searches for sources'), text);
-  assert.ok(text.includes('The model asked the site that ran this question to search for data sources. The site answered each request itself and sent none to any source, so nothing is re-run for them here.'), text);
+  assert.ok(text.includes('The AI asked the site that ran this question to search for data sources. The site answered each request itself and sent none to any source, so nothing is re-run for them here.'), text);
   assert.ok(text.includes(`- The model searched for sources, using the words: “${QUERY}”. The search returned 2 sources. They are listed in the search's order, its best match first: NYC City Record; Socrata.`), text);
   assert.ok(text.includes(`- The model asked for another search, using the words: “${QUERY}”. The site that ran this question did not run this search. It had already run two searches for this question, which was its limit.`), text);
 });
@@ -131,7 +131,7 @@ test('A2 (S22, S23): the replay dialog shows the recorded configuration, and say
     inventory: { id: 'civic', version: '2026-11-09.1+ed7302810ed4', hash: 'a'.repeat(64) }, hash: 'b'.repeat(64),
   }) as string[];
   assert.deepEqual(lines, [
-    'Each of these replays shows the model all the sources it can use, and none offers it a search. The original analysis showed the model its sources under the configuration below, which the replays do not apply again.',
+    'Each of these replays shows the AI all the sources it can use, and none offers it a search. The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.', // K10-42 (S4 W4-B)
     'The model was offered a search for sources. The search method is recorded as bm25, version 1.',
     'The first list of sources had no size limit.',
     'routing rule recorded as test-listed-subset, version 1',

@@ -51,7 +51,7 @@ registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS });
 for (const name of [
   'BOSTON_OPENCONTEXT_MCP_URL', 'NYC_CHARTER_HOSTING', 'DATA_COMMONS_MCP_URL', 'DATA_COMMONS_API_KEY', 'MODEL_API_BASE_URL',
   'VERCEL_ENV', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET',
-  'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'NEXT_PUBLIC_GA_MEASUREMENT_ID', 'APP_HOST', 'NEXTAUTH_URL',
+  'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'APP_HOST', 'NEXTAUTH_URL',
   'SITE_DEPLOYMENT_GUIDE_URL',
 ]) delete process.env[name];
 process.env.SOCRATA_MCP_URL = 'https://socrata.fixture.example';
@@ -154,6 +154,8 @@ test('R9 P4 criterion 1: a stale cookie writes nothing, and the panel asks as it
   assert.equal(keptLines(panel).length, 0, 'a stale cookie shows the line');
   assert.ok(!panel.text().includes(LINE));
   assert.equal(sessions.rows.size, 0, 'a stale cookie wrote a row');
-  assert.equal(panel.buttons('Withdraw consent').length, 0, 'a stale cookie is shown as a consent in force');
+  // S4 W4 fix round 2, K2-L = a: the ruled label. The harness matches a button's text exactly, so an absence check on a
+  // label the code no longer renders could not fail.
+  assert.equal(panel.buttons('Withdraw consent to send questions to the AI provider').length, 0, 'a stale cookie is shown as a consent in force');
   panel.unmount();
 });

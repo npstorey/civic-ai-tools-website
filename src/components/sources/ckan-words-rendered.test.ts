@@ -88,10 +88,10 @@ const OTHERS = STATEMENT.sources.filter((s) => s.sourceId !== 'ckan-server');
 
 // --- The ruled words (the memo's cards, RULED as version 2; OA-1043) ------------------------------------------------
 
-const WHAT = 'An open-source platform for open-data portals. Many governments publish their data on CKAN portals. Universities and other groups run CKAN portals too. The AI model chooses the portal for each request, and the record names each portal.';
+const WHAT = 'An open-source platform for open-data portals. Many governments publish their data on CKAN portals. Universities and other groups run CKAN portals too. The AI chooses the portal for each request, and the record names each portal.'; // K10-26 (S4 W4-B)
 const WHAT_STORED = `a${WHAT.slice(1)}`;
 const REACH = `This site reaches it through an MCP server, a connector that onData publishes, running at ${CKAN_HOST}.`;
-const M5 = "That server sends the AI model's searches and queries to the portal each one names. They are part of the web address the server requests, and can include words from your question.";
+const M5 = "That server sends the AI's searches and queries to the portal each one names. They are part of the web address the server requests, and can include words from your question.";
 const LOGS = `Who holds its logs: the operator of ${CKAN_HOST}: what it keeps is for this site's operator to state; the operator of each portal a call names (the record names each portal by its address): not read.`;
 const NOT_STATED = 'If a provider says nothing, we write "not stated."';
 const NOT_READ = 'If we have not read a recipient\'s page, we write "not read."';

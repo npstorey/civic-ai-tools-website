@@ -6,12 +6,26 @@
  * named here, and every other configured source starts not answered yet. It is keyed by SOURCE ID, not by class: the
  * ruled words name two sources, "Socrata" and "CKAN" (S138[2]), so NYC City Record, a pack in Socrata's class, is not
  * enabled by it. A source named here that this site does not configure is left out. The consent route's
- * `defaultStates` reads it; the card reads what the route serves (`defaults`), never this list, so the card names what
- * Allow writes. A site that cannot ask keeps the manifest's `consentDefault` for each source, as before.
+ * `defaultStates` reads it; the card names the sources from what the route serves (`defaults`), never from this list,
+ * so the card names what Allow writes. The card reads this list only through `isFirstAllowSet`, to choose its lead's
+ * word. A site that cannot ask keeps the manifest's `consentDefault` for each source, as before.
  *
  * A reader with stored states is not asked again by a change here: the flows statement does not carry the defaults.
  */
 export const FIRST_ALLOW_ENABLES: readonly string[] = ['socrata', 'ckan-server'];
+
+/**
+ * Whether the card's list is exactly the first-Allow sources this site configures (S4 W4 fix round 1, F-1; hub #335,
+ * the seat's ruling on comment 7395020453): `FIRST_ALLOW_ENABLES` filtered to `configured` (the statement's sources),
+ * compared with `listed` as a set, not by count. The card's lead says "core" only then. It does not where the list is
+ * the stored states of a consent asked again, a change made in Settings first, or a subset of the set; a site that
+ * configures only Socrata of the two has Socrata alone as its set. A site that configures none of them has no set.
+ */
+export function isFirstAllowSet(configured: readonly string[], listed: readonly string[]): boolean {
+  const core = new Set(FIRST_ALLOW_ENABLES.filter((id) => configured.includes(id)));
+  const list = new Set(listed);
+  return core.size > 0 && list.size === core.size && [...list].every((id) => core.has(id));
+}
 
 /**
  * The directory page's counts of the portal lists the card's S139 names (C7_FIRST_ALLOWS_SOURCES_S139 (a)): the lengths

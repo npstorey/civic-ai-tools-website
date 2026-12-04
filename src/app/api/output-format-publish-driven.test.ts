@@ -538,10 +538,11 @@ for (const [name, coordinates] of BAD_POINTS) {
  * reads "The AI provider (…)" for "The model service (…)" (measured by reverting `WhereItWent.tsx` alone). The
  * owner's ruled texts (OA-1414) then moved both: the answer's author line reads "Answer, written by the AI ({name})"
  * (both surfaces; `run` was `307fd544…`) and the record's summary "Where this question went: the AI provider…"
- * (`record` was `eddcc9ff…`), measured by reverting `view-model.ts`, then `WhereItWent.tsx` too.
+ * (`record` was `eddcc9ff…`), measured by reverting `view-model.ts`, then `WhereItWent.tsx` too. S4 W4-B (K9 = B, the
+ * record's summary in the question box's form) moved `record` alone (it was `b819116c…`); `run` is unchanged.
  */
 const BUILDER_RENDER_DIGESTS = {
-  record: 'b819116c93ca3d6a2330e037727cd5e9e1470432a763e955995a3f395ed08942',
+  record: '59cc567d866426e4918977e6f3fec2fbad56329513aaea6e45af228789a4bf42',
   run: 'd8fc6ab6b5c9996a2adf6278f59071895e50b7d6b006861157e4bd5ed4c080e5',
 };
 

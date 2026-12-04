@@ -1525,9 +1525,8 @@ the three egress-proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`,
 by the path it always did; see [Outbound traffic through an egress
 proxy](#outbound-traffic-through-an-egress-proxy) for which outbound
 kinds honour them, which do not, and why loopback is always exempt),
-and page analytics (`NEXT_PUBLIC_ANALYTICS_SERVICE`,
-`NEXT_PUBLIC_ANALYTICS_ID`, and the prior-era
-`NEXT_PUBLIC_GA_MEASUREMENT_ID` — unset, no tag; see
+and page analytics (`NEXT_PUBLIC_ANALYTICS_SERVICE` and
+`NEXT_PUBLIC_ANALYTICS_ID` — unset, no tag; see
 [Analytics](#analytics-optional)).
 
 **Retired:** `PUBLISHER_TRUST_REGISTRY_URL` (prior era:
@@ -1652,7 +1651,7 @@ are this instance's own: a fork fills in its own, or leaves them unset.
 | Variable | Meaning | Unset |
 | --- | --- | --- |
 | `SITE_DEPLOYMENT_GUIDE_URL` | The public address of the guide a reader follows to run this whole system on their own computer, with their own model and data sources. Each surface that makes the local-only offer (the Settings overlay, the pause's card, and the line after the consent card's "Don't allow") links it after the offer, and `/api/flows` carries it as `links.deploymentGuide`. | Each surface says "This site does not name a deployment guide.", and `/api/flows` carries that sentence as `links.deploymentGuideOmitted`. The preflight lists it absent under OPTIONAL and refuses nothing. |
-| `SITE_OPERATOR_STATES_NO_TRAINING` | `1` or `true`: this operator states that the model endpoint is set to send questions only to providers that do not train on them. The privacy page's "The model endpoint" section then says so, as the operator's statement, and says the site cannot read that setting. It covers training only, never retention. Set it only if your endpoint account is set that way. | Nothing is said about the endpoint's providers: the privacy page's endpoint row stays as derived ("for this site's operator to state"), and it has no "The model endpoint" section. |
+| `SITE_OPERATOR_STATES_NO_TRAINING` | `1` or `true`: this operator states that the model endpoint is set to send questions only to providers that do not train on them. The privacy page's "The AI provider" section then says so, as the operator's statement, and says the site cannot read that setting. It covers training only, never retention. Set it only if your endpoint account is set that way. | Nothing is said about the endpoint's providers: the privacy page's endpoint row stays as derived ("for this site's operator to state"), and it has no "The AI provider" section. |
 
 ### Analytics (optional)
 
@@ -1673,7 +1672,8 @@ what was set, and half of the pair is reported as an incomplete group.
 Empty counts as unset for both names.
 
 **What each renders**, on every page the root layout renders, loaded once
-the page is interactive:
+the page is interactive and only after the reader allows analytics (the
+consent notice, below):
 
 - `google-analytics`: the Google tag from
   `https://www.googletagmanager.com/gtag/js?id=<id>` and its initializer.
@@ -1698,16 +1698,11 @@ lower-cased, then a short hash of its package
 the words of every published record's title that a reader opens reach the
 analytics service with that page view.
 
-**The prior-era variable.** `NEXT_PUBLIC_GA_MEASUREMENT_ID` was the one
-analytics variable before these two, and it is still read, as its own
-variable and not as an alias. When both new names are empty, a non-empty
-`NEXT_PUBLIC_GA_MEASUREMENT_ID` means `google-analytics` with that id, so
-an instance that set it keeps its tag with nothing to change. When either
-new name is set, the new pair alone decides, and the prior-era id is not
-read. To move to the pair, set `NEXT_PUBLIC_ANALYTICS_SERVICE` to
+**The prior-era variable.** `NEXT_PUBLIC_GA_MEASUREMENT_ID` is no longer
+read: to keep a tag it set, set `NEXT_PUBLIC_ANALYTICS_SERVICE` to
 `google-analytics` and `NEXT_PUBLIC_ANALYTICS_ID` to the same id.
 
-**A change needs a rebuild.** All three are inlined at `next build`, so a
+**A change needs a rebuild.** Both are inlined at `next build`, so a
 run-time value changes nothing. On the compose path they are `build.args`,
 delivered by `docker compose --env-file … up -d --build`; on a hosted
 platform, set them in the build environment and redeploy.
@@ -1718,14 +1713,22 @@ counts on a public dashboard, set its address:
 | Variable | Meaning | Unset |
 | --- | --- | --- |
 | `ANALYTICS_DASHBOARD_URL` | The dashboard's absolute `https:` address, such as `https://plausible.io/<your-site>`. While analytics is configured (the two variables above), the privacy page's "Who receives what" says, after the analytics statement, that the service's counts for this site are public, and links the address. | No link. The link is also left out while analytics is not configured, and for a value that is not an absolute `https:` address. |
+| `SITE_OPERATOR_STATES_ANALYTICS_HISTORY` | `1` or `true`: civicaitools.org's own analytics history, as its operator's statement. While the service is `plausible`, the privacy page's "Who receives what" says, after the analytics statement and the dashboard link, that the site used Google Analytics from March 2026 to October 2026 and Plausible since, sending nothing to Google Analytics, and that the operator states Google Analytics still holds the data it collected. It is that site's history: a copy of the site leaves it unset. The flows statement does not read it. | Nothing is said. Also nothing while the service is `google-analytics` or analytics is not configured. |
 
-Unlike the three above, it is read at run time: the privacy page is rendered
-per request, so a change applies on the next page load with no rebuild. On
-the compose path it is in the app service's `environment`.
+Unlike the two above, these are read at run time: the privacy page is
+rendered per request, so a change applies on the next page load with no
+rebuild. On the compose path they are in the app service's `environment`.
 
-The app shows no consent notice for either service. Whether one is needed
-depends on the service and on where the readers are, and is the operator's
-to decide.
+**The consent notice.** On a site with analytics configured, every page
+shows a notice that asks the reader whether their browser may send the
+address of each page they visit to the service, with "Allow analytics" and
+"Don't allow analytics". It asks for both services (Plausible since S4 W4;
+before that it told, with a way to turn analytics off). The tag renders
+only after Allow, and Settings' Analytics tab shows and changes the answer.
+After "Don't allow", Plausible's script already on the page sends nothing
+more. The answer is kept in the browser's own storage for six months, never
+on the server; an answer kept under the earlier telling notice is not read
+as an answer to the question, so those readers are asked once.
 
 ### Security headers (no variable)
 
@@ -2219,8 +2222,11 @@ refusals and before the rate limiter counts anything. `/api/compare-stream`
 answers with an `error` event per panel whose `code` is `consent_required`;
 the other three answer HTTP 403 with
 `{ error, code: "consent_required", flowsVersion, reask }`. A consent in
-force whose reader has no source On (every configured source Off or Ask
-first) is refused the same way with `code: "no_sources_on"`, before the
+force whose reader has no source On is refused the same way with
+`code: "no_sources_on"` when every configured source is Off, or when none is
+On and the instance cannot ask at the pause (a source Ask first is then
+reached only by asking; since R9 P1a, an instance that can ask runs the
+question and asks). The refusal comes before the
 model is called, and its reader text points to Data source settings (the
 Settings overlay at `/settings`), with "Data source settings" as a link where
 the surface can carry one.
@@ -2300,14 +2306,18 @@ it); `PUT` with `{ change, flowsVersion }` changes a consent in force and
 nothing else: one source by its own control (`{ scope: "source", sourceId,
 state }`, which marks it set on its own), every source of a class (a server
 and the packs over it) not set on its own (`{ scope: "class", classId,
-state }`), or every source On with every mark cleared (`{ scope: "all",
-state: "on" }`, "Enable all data sources"), and answers 409
+state }`), every source On with every mark cleared (`{ scope: "all",
+state: "on" }`, "Enable all data sources"), or every source Off with every
+mark cleared (`{ scope: "all", state: "off" }`, "Disable all data sources":
+the consent stays in force, and a question is refused `no_sources_on`), and answers 409
 `consent_required` when no consent is in force. Either answers 400 naming any
 id this instance does not configure, 409 with the current version when
 `flowsVersion` is stale, so the surface reads the statement again, and 422
 `consent_cookie_full` when the cookie it would set is past the bound. `PATCH` with `{ flowsVersion }` dismisses
 a row's notices (below). `DELETE` revokes: the row is deleted, or the cookie
-expired, and the next question is asked again. This is the only
+expired, and the next question is asked again. A signed-in `DELETE` also
+expires a consent cookie the request carries, so the browser's consent ends
+with the account's. This is the only
 boundary that accepts source ids: a question's run takes
 its selection — configured sources that are On — from the store, never from
 the request, and a configured source with no stored state (one added after the

@@ -26,7 +26,8 @@
  * npstorey/civic-ai-tools#335: `SourceGroups`, each group's head with its
  * count and one control; a search lists the matching rows flat), under
  * "Enable all data sources" (C3-ALL = A); the local-only offer; the
- * privacy link; and "Withdraw consent" whenever a consent is in force, signed
+ * privacy link; and "Withdraw consent to send questions to the AI provider"
+ * (S4 W4 fix round 2, K2-L = a) whenever a consent is in force, signed
  * in or out, as the panel offers it (item 40's one withdraw sentence points
  * every reader here). Before a consent the controls are live and hold pending
  * states, as the panel's do (R9 P2).
@@ -49,11 +50,13 @@ import { ownSources, panelStates, useSourceConsent, type SourceStateValue } from
 import type { FlowsSource } from '@/lib/flows/statement';
 import {
   ABOUT_SET_ON_ITS_OWN,
+  DISABLE_ALL_SOURCES,
   ENABLE_ALL_SOURCES,
   PANEL_KEPT_ON_ACCOUNT,
   PANEL_LEAD,
   PANEL_PRIVACY_LINK,
   SETTINGS_TEXT,
+  disableAllDoneLine,
   enableAllDoneLine,
   panelLeadBeforeConsent,
   sourcesShownLine,
@@ -228,7 +231,28 @@ function DataSources() {
         >
           {ENABLE_ALL_SOURCES}
         </button>
-        {allConfirmed && <div role="status" data-part="enable-all-done">{'refused' in allConfirmed ? refusedLine(allConfirmed.accounts) : allConfirmed.line}</div>}
+        {/* S4 W4-B (K2 = A): "Disable all data sources" beside it, only while a consent is in force; the withdraw button
+            stays below. Its status line is the same one, under both. */}
+        {inForce && (
+          <>
+            {' '}
+            <button
+              type="button"
+              className="source-enable-all"
+              data-part="disable-all"
+              disabled={consent.writing || ids.length === 0}
+              onClick={() => {
+                setConfirmed(null);
+                void consent.disableAll().then((ok) => {
+                  setConfirmed(groupOutcome(ok, 'all', disableAllDoneLine(ids.length)));
+                });
+              }}
+            >
+              {DISABLE_ALL_SOURCES}
+            </button>
+          </>
+        )}
+        {allConfirmed &&<div role="status" data-part="enable-all-done">{'refused' in allConfirmed ? refusedLine(allConfirmed.accounts) : allConfirmed.line}</div>}
       </div>
       <input
         type="search"
@@ -281,7 +305,7 @@ function DataSources() {
           disabled={consent.writing}
           style={{ padding: '6px 14px', fontSize: '13px', border: '1px solid var(--border-color)', borderRadius: '4px', backgroundColor: 'var(--white)', color: 'var(--text-primary)', cursor: 'pointer' }}
         >
-          Withdraw consent
+          Withdraw consent to send questions to the AI provider
         </button>
       )}
     </div>

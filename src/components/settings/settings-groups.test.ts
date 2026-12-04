@@ -50,7 +50,7 @@ registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS, '@vercel/kv': FAKE_VERCEL_KV_MO
 for (const name of [
   'NYC_CHARTER_HOSTING', 'NYC_CHECKBOOK_HOSTING', 'NYS_LEGISLATION_HOSTING', 'NYS_LEGISLATION_API_KEY', 'DATA_COMMONS_MCP_URL',
   'DATA_COMMONS_API_KEY', 'BOSTON_OPENCONTEXT_MCP_URL', 'CKAN_MCP_URL', 'MODEL_API_BASE_URL', 'VERCEL_ENV', 'GITHUB_CLIENT_ID',
-  'GITHUB_CLIENT_SECRET', 'OIDC_ISSUER', 'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'NEXT_PUBLIC_GA_MEASUREMENT_ID',
+  'GITHUB_CLIENT_SECRET', 'OIDC_ISSUER', 'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID',
   'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL', 'NEXT_PUBLIC_CAPTURE_TRACES', 'SITE_PORTAL_LOCKED', 'SITE_DEFAULT_PORTAL',
   'DATABASE_URL',
 ]) delete process.env[name];
@@ -500,6 +500,67 @@ test('C3-ALL (red): at 200, "Enable all data sources" says S97[2]', async () => 
   await s.settle();
   assert.ok(s.text().includes(S.S97[200]));
   assert.deepEqual(pressedOf(groupOf(s, 'socrata')), ['Enable']);
+  s.unmount();
+});
+
+// S4 W4-B (K2 = A): "Disable all data sources" beside S96, only while a consent is in force, and its line after it (as
+// ruled since fix round 2, K2-S = A). The withdraw button stays. WHAT MAKES IT ABLE TO FAIL: the write's body is read, and the states are read back
+// through the route's own GET, so a button that writes per source, or one that withdraws, fails; and before a consent
+// the button must be absent, so one shown always fails.
+const DISABLE_ALL = 'Disable all data sources';
+// S4 W4 fix round 2, K2-S = A: the status line's three forms, as ruled (7396680953), and K2-L = a: the withdraw button.
+const DISABLED_SEVEN = 'All seven data sources are now disabled. No question is sent while every data source is disabled. This applies from your next question.';
+const DISABLED_TWO = 'Both data sources are now disabled. No question is sent while every data source is disabled. This applies from your next question.';
+const DISABLED_ONE = "This site's one data source is now disabled. No question is sent while every data source is disabled. This applies from your next question.";
+const DISABLED_THREE = 'All three data sources are now disabled. No question is sent while every data source is disabled. This applies from your next question.';
+const WITHDRAW = 'Withdraw consent to send questions to the AI provider';
+
+test('K2-S = A (red): the line after "Disable all data sources" for one configured source', async () => {
+  const { disableAllDoneLine } = await load('lib/sources/copy.ts');
+  assert.equal(disableAllDoneLine(1), DISABLED_ONE);
+});
+
+test('K2-S = A (red): the line after "Disable all data sources" for two configured sources', async () => {
+  const { disableAllDoneLine } = await load('lib/sources/copy.ts');
+  assert.equal(disableAllDoneLine(2), DISABLED_TWO);
+});
+
+test('K2-S = A (red): the line after "Disable all data sources" for three or more configured sources', async () => {
+  const { disableAllDoneLine } = await load('lib/sources/copy.ts');
+  assert.equal(disableAllDoneLine(3), DISABLED_THREE);
+  assert.equal(disableAllDoneLine(7), DISABLED_SEVEN);
+});
+
+test('K2 = A: before a consent, Settings offers "Enable all data sources" and no "Disable all data sources"', async () => {
+  answers();
+  const s = await overlay();
+  assert.equal(s.buttons(S.S96).length, 1, 'premise: "Enable all data sources" is offered');
+  assert.equal(s.buttons(DISABLE_ALL).length, 0, '"Disable all data sources" is offered with no consent in force');
+  s.unmount();
+});
+
+test('K2 = A (red): with a consent in force, "Disable all data sources" sits beside S96; one write disables every source, the consent stays, and the drafted line follows', async () => {
+  const net = answers();
+  await consented({ socrata: 'on', 'nyc-record': 'off' }, ['nyc-record']);
+  const s = await overlay();
+  const buttons = s.buttons(DISABLE_ALL);
+  assert.equal(buttons.length, 1, `"Disable all data sources" is not offered while a consent is in force: ${s.text().slice(0, 400)}`);
+  const order = s.elements();
+  assert.ok(order.indexOf(s.button(S.S96)) < order.indexOf(buttons[0]) && order.indexOf(buttons[0]) < order.indexOf(rowOf(s, 'socrata')), 'the button is not beside S96, above the rows');
+  net.clear();
+  await s.click(buttons[0]);
+  await s.settle();
+  const puts = putsOf(net);
+  assert.equal(puts.length, 1, `one write expected, got ${puts.length}`);
+  assert.deepEqual(JSON.parse(puts[0].body).change, { scope: 'all', state: 'off' });
+  const after = await stored();
+  assert.deepEqual(SEVEN.filter((id) => after.states[id] !== 'off'), [], `a source is not disabled: ${JSON.stringify(after.states)}`);
+  assert.deepEqual(after.own, [], 'a flag survived');
+  assert.ok(s.text().includes(DISABLED_SEVEN), `the drafted line is not shown: ${s.text().slice(0, 600)}`);
+  for (const id of SEVEN) assert.deepEqual(pressedOf(rowOf(s, id)), ['Disable'], `${id} is not drawn disabled`);
+  assert.equal(s.buttons(WITHDRAW).length, 1, 'the withdraw button is gone');
+  const body = (await (await fetch('/api/sources/consent', { method: 'GET' })).json()) as Mod;
+  assert.equal(body.inForce, true, 'the consent is not in force after "Disable all data sources"');
   s.unmount();
 });
 

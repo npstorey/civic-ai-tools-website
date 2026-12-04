@@ -4,7 +4,8 @@
 // WHAT IS DRIVEN. The site's own configuration, `next.config.ts`: its
 // `headers()` is called, as `next build` calls it, under each analytics
 // configuration `resolveAnalytics` (`src/lib/analytics-config.ts`) can
-// resolve: none, each service, and the prior-era variable. What a built site
+// resolve: none, each service, and the prior-era variable alone (no longer
+// read, S4 W4 A2). What a built site
 // serves is read with `curl -sI` against a build (the phase's acceptance 2),
 // not here.
 //
@@ -40,7 +41,8 @@ const CASES: [name: string, env: Env, service: string | null, policy: string][] 
   ['no analytics', {}, null, `${BASE_IMG}; ${REST}`],
   ['Plausible', { NEXT_PUBLIC_ANALYTICS_SERVICE: 'plausible', NEXT_PUBLIC_ANALYTICS_ID: 'pa-fixture' }, 'plausible', `${BASE_IMG}; ${REST}`],
   ['Google Analytics', { NEXT_PUBLIC_ANALYTICS_SERVICE: 'google-analytics', NEXT_PUBLIC_ANALYTICS_ID: 'G-FIXTURE' }, 'google-analytics', `${BASE_IMG} ${GOOGLE}; ${REST}`],
-  ['the prior-era Google Analytics variable', { NEXT_PUBLIC_GA_MEASUREMENT_ID: 'G-FIXTURE' }, 'google-analytics', `${BASE_IMG} ${GOOGLE}; ${REST}`],
+  // S4 W4 A2: the prior-era variable is no longer read, so alone it configures no analytics and adds no host.
+  ['the prior-era Google Analytics variable alone, no longer read', { NEXT_PUBLIC_GA_MEASUREMENT_ID: 'G-FIXTURE' }, null, `${BASE_IMG}; ${REST}`],
   ['an unknown service', { NEXT_PUBLIC_ANALYTICS_SERVICE: 'fixture-unknown', NEXT_PUBLIC_ANALYTICS_ID: 'x' }, null, `${BASE_IMG}; ${REST}`],
 ];
 

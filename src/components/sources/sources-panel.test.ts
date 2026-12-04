@@ -55,7 +55,7 @@ registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS });
 for (const name of [
   'DATA_COMMONS_MCP_URL', 'DATA_COMMONS_API_KEY', 'MODEL_API_BASE_URL', 'VERCEL_ENV', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET',
   'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID',
-  'NEXT_PUBLIC_GA_MEASUREMENT_ID', 'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL',
+  'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL',
 ]) delete process.env[name];
 process.env.SOCRATA_MCP_URL = 'https://socrata.fixture.example';
 process.env.BOSTON_OPENCONTEXT_MCP_URL = 'https://boston.fixture.example/mcp';
@@ -321,7 +321,8 @@ const sourceName = await load('lib/sources/source-name.ts');
 
 /** D1 = A, as the panel prints each what-line (first letter upper-cased). */
 const RULED_WHAT: Record<string, string> = {
-  socrata: 'An open-data portal platform from Tyler Technologies. Many cities and states publish their data on its portals.',
+  // Moved by S4 W4-B (K5 = B): the first sentence only.
+  socrata: 'The open-data portal software from Tyler Technologies, which many cities and states use to publish their data.',
   'data-commons': 'Public statistics from government agencies and international organizations, gathered by Google.',
   'boston-opencontext': "The City of Boston's open data, from data.boston.gov.",
   'nyc-charter': "The text of New York City's Charter, Administrative Code and Rules.",
@@ -338,7 +339,7 @@ const RULED_PUBLISHER: Record<string, { text: string; link: string }> = {
 const reachSentence = (publisher: string, where: string) => `This site reaches it through an MCP server, a connector that ${publisher} publishes, running at ${where}.`;
 /** S2-B, R1 as the owner ruled it (D1 = A): a pack's (City Record's) two sentences, Socrata's publisher and where it runs filled in. */
 const packReach = (where: string) =>
-  `This site reaches it through the Socrata source's MCP server, a connector that npstorey publishes, running at ${where}. The model is given example queries for these notices, taken from BetaNYC's City Record connector, which this site does not run.`;
+  `This site reaches it through the Socrata source's MCP server, a connector that npstorey publishes, running at ${where}. The AI is given example queries for these notices, taken from BetaNYC's City Record connector, which this site does not run.`; // K10-27 (S4 W4-B)
 /** `textOf` reads each element boundary as a space, so a link followed by "'s" reads "BetaNYC 's". */
 const joined = (text: string) => text.replace(/ 's /g, "'s ");
 const reachUnstated = (where: string) => `This site reaches it through an MCP server, a connector whose publisher is not stated, running at ${where}.`;

@@ -125,7 +125,7 @@ test('B6: a record whose run offered a search shows its configuration, and that 
   const html = render([run(CONFIGURATION({ method: 'bm25', version: '1' })), run(CONFIGURATION({ method: 'bm25', version: '1' }))]);
   assert.ok(html.includes('Run 1') && html.includes('Run 2'), 'premise: the runs rendered');
   for (const line of [
-    'Each of these replays shows the model all the sources it can use, and none offers it a search. The original analysis showed the model its sources under the configuration below, which the replays do not apply again.',
+    'Each of these replays shows the AI all the sources it can use, and none offers it a search. The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.', // K10-42 (S4 W4-B)
     'The model was offered a search for sources. The search method is recorded as bm25, version 1.',
     'The first list of sources had no size limit.',
     'routing rule recorded as test-listed-subset, version 1',

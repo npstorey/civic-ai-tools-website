@@ -19,9 +19,18 @@
 // RED AT THE BASE (7ef41d4): every source starts not answered yet where the site can ask, the card names no source and
 // counts none, and on a site that cannot ask it has no added line.
 //
+// S4 W4 FIX ROUND 1, F-1 (hub #335, the seat's ruling on 7395020453): the lead says "core" only when the card's list is
+// exactly the first-Allow sources this site configures, compared as a set; any other list takes S138's ruled form, as
+// at main 587183a. Its cases: R1, a consent asked again with another stored list; R2, a first consent after a change
+// in Settings, (a) a third source enabled and (b) CKAN disabled and another enabled, the core set's count; R3, a site
+// that configures only Socrata of the two; R4, the subset, Socrata alone after the reader disabled CKAN. R2 (b) is the
+// shape a count comparison cannot tell from the core set, and R3 the shape an unfiltered comparison cannot.
+// RED AT 82dea3c: the lead says "core" over every list, so R1, R2 (a), R2 (b) and R4 fail there; R3 and the two
+// "core" cases pass there, and the fix round's two mutations show that R3 and R2 (b) can fail.
+//
 // Run with: npm test
 
-import { test, beforeEach } from 'node:test';
+import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -47,7 +56,7 @@ registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS, '@vercel/kv': FAKE_VERCEL_KV_MO
 for (const name of [
   'NYC_CHARTER_HOSTING', 'NYC_CHECKBOOK_HOSTING', 'NYS_LEGISLATION_HOSTING', 'NYS_LEGISLATION_API_KEY', 'DATA_COMMONS_MCP_URL',
   'DATA_COMMONS_API_KEY', 'BOSTON_OPENCONTEXT_MCP_URL', 'CKAN_MCP_URL', 'MODEL_API_BASE_URL', 'VERCEL_ENV', 'GITHUB_CLIENT_ID',
-  'GITHUB_CLIENT_SECRET', 'OIDC_ISSUER', 'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'NEXT_PUBLIC_GA_MEASUREMENT_ID',
+  'GITHUB_CLIENT_SECRET', 'OIDC_ISSUER', 'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID',
   'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL', 'NEXT_PUBLIC_CAPTURE_TRACES', 'DATABASE_URL', 'SOURCE_ROUTING',
 ]) delete process.env[name];
 // Production's seven (as W1's driven suite configures them).
@@ -85,7 +94,8 @@ const fixture = JSON.parse(fs.readFileSync(path.join(SRC, 'lib', 'sources', 'fix
 // Taken (planning's W2 words lists, byte for byte).
 const S85 = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.';
 const S107 = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';
-const S138_2 = { lead: 'Allow also enables these two data sources:', names: ['Socrata', 'CKAN'] };
+// Moved by S4 W4-B (K6 = A): "core".
+const S138_2 = { lead: 'Allow also enables these two core data sources:', names: ['Socrata', 'CKAN'] };
 const S139_2 = "This site's directory lists 364 Socrata portals and 1,947 CKAN portals.";
 const S44 = {
   1: 'Allow enables six of this site\'s eight data sources.',
@@ -95,7 +105,15 @@ const S44 = {
 };
 // Drafted by S4 W2c for the words check and the owner's gate (no ruled form): S138 for one source, and S139 for the
 // list a reader who disabled CKAN first is left with (S139[1]'s words, option B's form).
-const S138_ONE = { lead: 'Allow also enables this data source:', names: ['Socrata'] };
+// Moved by S4 W4-B (K6 = A): "this core data source:". Since F-1, only where Socrata is the one first-Allow source the
+// site configures (R3).
+const S138_ONE = { lead: 'Allow also enables this core data source:', names: ['Socrata'] };
+// S138's ruled forms, as at main 587183a (`copy.ts:486` there): every list that is not the site's first-Allow set (F-1).
+const S138_RULED = {
+  one: 'Allow also enables this data source:',
+  two: 'Allow also enables these two data sources:',
+  three: 'Allow also enables these three data sources:',
+};
 const S139_SOCRATA = "This site's directory lists 364 Socrata portals.";
 // Kept.
 const FULL_STATEMENT = 'The privacy page has the full statement.';
@@ -103,7 +121,7 @@ const FULL_STATEMENT = 'The privacy page has the full statement.';
 const S65 = 'An analytics service counts page visits. The privacy page names it and says how to object.';
 
 const SEVEN = ['socrata', 'data-commons', 'nyc-charter', 'nyc-checkbook', 'nyc-record', 'nys-legislation', 'ckan-server'];
-const NAMES: Record<string, string> = { socrata: 'Socrata', 'ckan-server': 'CKAN' };
+const NAMES: Record<string, string> = { socrata: 'Socrata', 'ckan-server': 'CKAN', 'nyc-charter': 'NYC Charter, Laws and Rules' };
 
 // --- Driving -------------------------------------------------------------------------------------------------------------
 
@@ -145,8 +163,17 @@ function answers(): ReturnType<typeof installFetch> {
   });
 }
 
+// A test that fails before its own `unmount()` would leave its card mounted, and with it the consent store's states and
+// the reader's pending changes, for every later test (measured in F-1's first red run: one failure moved five later
+// tests). Every card is unmounted after its test; `unmount()` is idempotent.
+const mounted: Surface[] = [];
+afterEach(() => {
+  for (const s of mounted.splice(0)) s.unmount();
+});
+
 async function card(): Promise<Surface> {
   const s = await mount(h(Card, { onAllow: () => undefined, onNotNow: () => undefined }));
+  mounted.push(s);
   await s.settle();
   return s;
 }
@@ -236,14 +263,16 @@ test('C7 C, A9: a first Allow with nothing changed writes exactly the sources S1
   shown.unmount();
 });
 
-test('C7 C: a reader who disabled CKAN in Settings first is not shown CKAN in the list; Allow writes CKAN as the reader set it, and only Socrata enabled', async () => {
+test('C7 C, F-1 R4: a reader who disabled CKAN in Settings first is not shown CKAN in the list, which takes S138\'s ruled form, not "core"; Allow writes CKAN as the reader set it, and only Socrata enabled', async () => {
   answers();
   const shown = await card();
   await consentStore.setSourceState('ckan-server', 'off');
   await shown.settle();
   const text = textOf(sectionOf(shown));
-  assert.deepEqual(listOf(shown), S138_ONE, `the list is not the one-source form naming Socrata: ${text}`);
-  assert.ok(text.includes([S85, S138_ONE.lead, ...S138_ONE.names, S139_SOCRATA, S107].join(' ')), `the card does not read S85, the one-source list, the Socrata count and S107: ${text}`);
+  // F-1 R4: the subset (Socrata alone, on a site that configures both) is not the first-Allow set, so no "core".
+  const subset = { lead: S138_RULED.one, names: ['Socrata'] };
+  assert.deepEqual(listOf(shown), subset, `the list is not S138's ruled one-source form naming Socrata: ${text}`);
+  assert.ok(text.includes([S85, subset.lead, ...subset.names, S139_SOCRATA, S107].join(' ')), `the card does not read S85, the one-source list, the Socrata count and S107: ${text}`);
   assert.ok(!text.includes('CKAN'), 'the card names CKAN, which the reader disabled');
   await shown.click(shown.button('Allow'));
   const after = await stored();
@@ -277,7 +306,7 @@ test('C7 C: a reader with stored states keeps them: a consent in force is not as
   assert.deepEqual(after.states, states, 'a stored state moved');
 });
 
-test('C7 C: a reader asked again keeps the stored states: the card lists only what was stored enabled, and Allow writes the stored states', async () => {
+test('C7 C, F-1 R1: a reader asked again keeps the stored states: the card lists only what was stored enabled, under S138\'s ruled form, not "core", and Allow writes the stored states', async () => {
   answers();
   const statement = await flows.buildFlowsStatement();
   const states = { ...Object.fromEntries(SEVEN.map((id) => [id, 'ask-first'])), 'nyc-charter': 'on' };
@@ -289,11 +318,76 @@ test('C7 C: a reader asked again keeps the stored states: the card lists only wh
   assert.equal(asked.inForce, false, 'premise: a source whose arrangement changed re-asks');
   const shown = await card();
   const listed = listOf(shown);
-  assert.deepEqual(listed, { lead: 'Allow also enables this data source:', names: ['NYC Charter, Laws and Rules'] }, `the card's list is not the stored enabled source: ${shown.text()}`);
+  // F-1 R1: the stored list is not the first-Allow set, so S138's ruled form (W4-B had "core" over any list).
+  assert.deepEqual(listed, { lead: S138_RULED.one, names: ['NYC Charter, Laws and Rules'] }, `the card's list is not the stored enabled source under S138's ruled form: ${shown.text()}`);
   await shown.click(shown.button('Allow'));
   const after = await stored();
   assert.equal(after.inForce, true, 'premise: Allow stored the consent');
   assert.deepEqual(onOf(after.states), ['nyc-charter'], `Allow did not keep the stored states: ${JSON.stringify(after.states)}`);
+  shown.unmount();
+});
+
+// --- F-1: "core" only over the first-Allow sources this site configures, compared as a set ------------------------------
+
+test('F-1 (kept "core"): a reader asked again whose stored list is exactly the first-Allow set reads S138[2] with "core"', async () => {
+  answers();
+  const statement = await flows.buildFlowsStatement();
+  const states = { ...Object.fromEntries(SEVEN.map((id) => [id, 'ask-first'])), socrata: 'on', 'ckan-server': 'on' };
+  const written = await fetch('/api/sources/consent', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ states, own: [], ownComplete: true, flowsVersion: flows.statementHash(statement) }) });
+  assert.equal(written.status, 200, 'premise: a consent was written');
+  process.env.CKAN_MCP_URL = 'https://ckan-moved.fixture.example/mcp';
+  const asked = await stored();
+  assert.equal(asked.inForce, false, 'premise: a source whose arrangement changed re-asks');
+  const shown = await card();
+  assert.deepEqual(listOf(shown), S138_2, `the card's list over the stored first-Allow set is not S138[2] with "core": ${shown.text()}`);
+  await shown.click(shown.button('Allow'));
+  const after = await stored();
+  assert.equal(after.inForce, true, 'premise: Allow stored the consent');
+  assert.deepEqual(onOf(after.states).map((id) => NAMES[id] ?? id), S138_2.names, `Allow did not write the listed sources: ${JSON.stringify(after.states)}`);
+  shown.unmount();
+});
+
+test('F-1 R2 (a): a first consent after the reader enabled a third source in Settings reads S138\'s ruled form for three, not "core"', async () => {
+  answers();
+  const shown = await card();
+  await consentStore.setSourceState('nyc-charter', 'on');
+  await shown.settle();
+  const listed = listOf(shown);
+  assert.deepEqual(listed, { lead: S138_RULED.three, names: ['Socrata', 'NYC Charter, Laws and Rules', 'CKAN'] }, `the list is not S138's ruled form for three: ${shown.text()}`);
+  await shown.click(shown.button('Allow'));
+  const after = await stored();
+  assert.equal(after.inForce, true, 'premise: Allow stored the consent');
+  assert.deepEqual(onOf(after.states).map((id) => NAMES[id] ?? id), listed!.names, `the card's list is not what Allow wrote: ${JSON.stringify(after.states)}`);
+  shown.unmount();
+});
+
+test('F-1 R2 (b): a first consent after the reader disabled CKAN and enabled another source, two sources as the first-Allow set has, reads S138\'s ruled form for two, not "core"', async () => {
+  answers();
+  const shown = await card();
+  await consentStore.setSourceState('ckan-server', 'off');
+  await consentStore.setSourceState('nyc-charter', 'on');
+  await shown.settle();
+  const listed = listOf(shown);
+  assert.deepEqual(listed, { lead: S138_RULED.two, names: ['Socrata', 'NYC Charter, Laws and Rules'] }, `the list is not S138's ruled form for two: ${shown.text()}`);
+  await shown.click(shown.button('Allow'));
+  const after = await stored();
+  assert.equal(after.inForce, true, 'premise: Allow stored the consent');
+  assert.deepEqual(onOf(after.states).map((id) => NAMES[id] ?? id), listed!.names, `the card's list is not what Allow wrote: ${JSON.stringify(after.states)}`);
+  shown.unmount();
+});
+
+test('F-1 R3: on a site that configures only Socrata of the first-Allow sources, a first Allow with nothing changed reads "this core data source:" above Socrata', async () => {
+  delete process.env.CKAN_MCP_URL;
+  answers();
+  const { defaults } = await stored();
+  assert.ok(!Object.hasOwn(defaults, 'ckan-server'), `premise: CKAN is not configured: ${JSON.stringify(defaults)}`);
+  assert.equal(defaults.socrata, 'on', `premise: the first Allow enables Socrata: ${JSON.stringify(defaults)}`);
+  const shown = await card();
+  assert.deepEqual(listOf(shown), S138_ONE, `the list is not the "core" one-source form naming Socrata: ${shown.text()}`);
+  await shown.click(shown.button('Allow'));
+  const after = await stored();
+  assert.equal(after.inForce, true, 'premise: Allow stored the consent');
+  assert.deepEqual(onOf(after.states), ['socrata'], `the sources written enabled: ${JSON.stringify(after.states)}`);
   shown.unmount();
 });
 

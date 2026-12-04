@@ -80,7 +80,7 @@ const S1_ADDRESS = `${REPO}/blob/main/docs/deploy.md`;
 const READ = [
   ...Object.keys(REFERENCE), 'MODEL_API_BASE_URL', 'MODEL_API_KIND', 'DATA_COMMONS_MCP_URL', 'DATA_COMMONS_API_KEY',
   'BOSTON_OPENCONTEXT_MCP_URL', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OIDC_PROVIDER_NAME',
-  'NEXT_PUBLIC_GA_MEASUREMENT_ID', 'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL', 'SITE_OPERATOR_STATES_NO_TRAINING',
+  'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL', 'SITE_OPERATOR_STATES_NO_TRAINING',
   'DATABASE_URL', 'SITE_BRAND_REPO_URL', 'NEXT_PUBLIC_CAPTURE_TRACES',
 ];
 
@@ -159,7 +159,8 @@ const CARD_T7 = '"Allow" turns on the sources shown as On and sends your questio
 // Moved by S4 W2 fix round 2 (7263794041): the second sentence, drafted, for the owner at W2's gate. The card's old
 // form stays among the words the card must not render in `consent-card-ruled.test.ts`.
 // Moved by S4 W2 final words round (OA-1379, G16 B).
-const CARD_EFFECT_P4B = "Allow: your question is sent to the model service. A data source is used only if it is enabled, or if you choose Enable when asked. Don't allow: nothing is sent. You are asked again when you send a question.";
+// Moved by S4 W4-B (K10-23): "the AI provider".
+const CARD_EFFECT_P4B = "Allow: your question is sent to the AI provider. A data source is used only if it is enabled, or if you choose Enable when asked. Don't allow: nothing is sent. You are asked again when you send a question.";
 // Moved by S4 W2c (npstorey/civic-ai-tools#335): ASK1's line is S107 (C7-S = C) on every site.
 const CARD_ASK1 = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';
 // The owner's card ruling (#729 comment 6727853028: D1 = A, D2 = A with the owner's note): the heading is a
@@ -368,7 +369,10 @@ test('criterion 2 (S2; UX-2 P4b D6 B): the card lists no endpoint row, set or un
       assert.ok(!card.text().includes(ENDPOINT_NO_TRAINING), 'the card states the operator\'s statement');
       card.unmount();
       const page = (facts.buildPrivacySections(null) as Section[]).map((x) => sectionText(x)).join(' ');
-      assert.equal(page.includes(ENDPOINT_NO_TRAINING), s2, `the privacy page ${s2 ? 'does not state' : 'states'} the operator's statement`);
+      // Moved by S4 W4-B (K10-24 = A): the privacy page states it in its own sentence; the shared one is the record row's.
+      const own = "This site's operator states that the AI provider is set to send questions only to companies that do not train on them. The site cannot read that setting.";
+      assert.equal(page.includes(own), s2, `the privacy page ${s2 ? 'does not state' : 'states'} the operator's statement`);
+      assert.equal(page.includes(ENDPOINT_NO_TRAINING), false, 'the privacy page states the shared sentence');
     });
   }
 });
@@ -623,7 +627,7 @@ test('criterion 1, the privacy page as a whole (T13): no "Google Data Commons" a
       assert.ok(text.includes(`The data source ${NAME['data-commons']}, at `), 'the recipient line does not name Data Commons by its one name');
       assert.ok(text.includes(`The data source ${NAME.socrata}, at `), 'the recipient line does not name Socrata by its one name');
       assert.ok(text.includes(`The data source ${NAME['nyc-charter']} runs in a Vercel Sandbox this site starts`), 'the hosted-source line does not name NYC Charter by its one name');
-      assert.ok(text.includes(`The searches and queries the AI model writes for ${NAME['nyc-charter']}, which`), 'the hosted exchange line does not name NYC Charter by its one name');
+      assert.ok(text.includes(`The searches and queries the AI writes for ${NAME['nyc-charter']}, which`), 'the hosted exchange line does not name NYC Charter by its one name'); // K10-17 (S4 W4-B)
       assert.ok(text.includes(`The data source ${NAME['nyc-charter']} runs in a Vercel Sandbox that this site keeps`), 'the sandbox platform line does not name NYC Charter by its one name');
       if (config.boston) assert.ok(text.includes(`The data source ${NAME['boston-opencontext']}, at `), 'the recipient line does not name Boston by its one name');
       page.unmount();

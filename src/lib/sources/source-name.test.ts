@@ -165,7 +165,8 @@ test('PL §2: sourceRowLines takes a statement source and returns the stored wha
   const variant = { variant: 'remote', kind: 'remote', runsAt: 'other' };
   const join = (reach: Array<string | { link: string; text: string }>) => reach.map((p) => (typeof p === 'string' ? p : p.text)).join('');
   const mapped = lines!({ sourceId: 'socrata', publisher: 'npstorey', host: 'socrata.fixture.example', variant });
-  assert.equal(mapped.what, 'an open-data portal platform from Tyler Technologies. Many cities and states publish their data on its portals.');
+  // Moved by S4 W4-B (K5 = B): the first sentence only; the reach sentence below is unchanged.
+  assert.equal(mapped.what, 'the open-data portal software from Tyler Technologies, which many cities and states use to publish their data.');
   assert.equal(join(mapped.reach), 'This site reaches it through an MCP server, a connector that npstorey publishes, running at socrata.fixture.example.');
   assert.deepEqual(mapped.reach.filter((p) => typeof p !== 'string'), [{ link: 'https://github.com/npstorey/socrata-mcp-server', text: 'npstorey' }]);
   const unmapped = lines!({ sourceId: 'fixture-unmapped', publisher: 'Fixture Publisher', variant: { ...variant, runsAt: 'instance-sandbox' } });

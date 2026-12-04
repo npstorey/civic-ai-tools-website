@@ -255,8 +255,29 @@ const OLD_RECORD_SENTENCE = 'This record does not say what each one received or 
 /** The summary line, for N reached sources. */
 /** Stage D (finding 2): the notebook runner is named when the run has one; N stays the source count. OF-W (website
  *  #810), the owner's ruled text (OA-1414): "the AI provider" (it read "the model"). */
+/** Moved by S4 W4-B (K9 = B): the question box's form, in the past; the runner joins the AI provider. */
 const summaryFor = (n: number, runner = false) =>
-  `${HEADING}: the AI provider${runner ? ', the notebook runner and' : ' and'} ${n === 0 ? 'no data source' : n === 1 ? '1 data source' : `${n} data sources`}.`;
+  `${HEADING}: the AI provider${runner ? ' and the notebook runner' : ''}; ${n === 0 ? 'no search went to a data source' : `the AI's searches went to ${n === 1 ? '1 data source' : `${n} data sources`}`}.`;
+
+// S4 W4-B (K9 = B, the owner's ruling 7387848048 item 9): the three forms, written out as the card drafted them, read off
+// the rendered summary. WHAT MAKES IT ABLE TO FAIL: each form is pinned whole and literal (not built by `summaryFor`), so
+// today's "the AI provider and N data sources" fails all three, and a runner form that keeps the comma list fails its own.
+const K9_FORMS = [
+  { label: 'sources, no runner', reached: 2, runner: false, line: "Where this question went: the AI provider; the AI's searches went to 2 data sources." },
+  { label: 'a notebook runner', reached: 3, runner: true, line: "Where this question went: the AI provider and the notebook runner; the AI's searches went to 3 data sources." },
+  { label: 'no source reached', reached: 0, runner: false, line: 'Where this question went: the AI provider; no search went to a data source.' },
+];
+for (const form of K9_FORMS) {
+  test(`K9 = B (red): the record's summary, ${form.label}`, () => {
+    const reached: unknown[] = [{ kind: 'model', service: 'openrouter', model: null, name: 'The AI provider', recipients: [] }];
+    for (let i = 0; i < form.reached; i += 1) reached.push({ kind: 'source', name: `Fixture source ${i + 1}`, calls: 1, recipients: [] });
+    if (form.runner) reached.push({ kind: 'notebook', name: 'Notebook runner', recipients: [] });
+    const html = renderToStaticMarkup(createElement(WhereItWent as ComponentType<{ model: unknown }>, { model: { reached, notReached: [], statement: { kind: 'in-force' } } }));
+    const summary = /<summary\b[^>]*>([\s\S]*?)<\/summary>/.exec(html);
+    assert.ok(summary, 'no summary rendered');
+    assert.equal(unescape(summary![1].replace(/<!-- -->/g, '').replace(/<[^>]*>/g, '')), form.line);
+  });
+}
 
 /** Stage D (findings 3 and 4): the model row's label. */
 const ENDPOINT_DEFINED = ', the endpoint this site sends questions to';

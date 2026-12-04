@@ -77,7 +77,7 @@ export function sourceWhere(source: Pick<FlowsSource, 'host' | 'variant'>): stri
 }
 
 const ROLE: Readonly<Record<FlowsRecipient['role'], string>> = {
-  'model-endpoint': 'Model service',
+  'model-endpoint': 'AI provider',
   'function-logs': "This site's hosting logs",
   'sign-in': 'Sign-in',
   analytics: 'Analytics',
