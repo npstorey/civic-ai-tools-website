@@ -503,12 +503,33 @@ test('C3-ALL (red): at 200, "Enable all data sources" says S97[2]', async () => 
   s.unmount();
 });
 
-// S4 W4-B (K2 = A): "Disable all data sources" beside S96, only while a consent is in force, and the memo's drafted line
-// after it. "Withdraw consent" stays. WHAT MAKES IT ABLE TO FAIL: the write's body is read, and the states are read back
+// S4 W4-B (K2 = A): "Disable all data sources" beside S96, only while a consent is in force, and its line after it (as
+// ruled since fix round 2, K2-S = A). The withdraw button stays. WHAT MAKES IT ABLE TO FAIL: the write's body is read, and the states are read back
 // through the route's own GET, so a button that writes per source, or one that withdraws, fails; and before a consent
 // the button must be absent, so one shown always fails.
 const DISABLE_ALL = 'Disable all data sources';
-const DISABLED_SEVEN = 'All seven data sources are now disabled. A question cannot be sent until you enable one. This applies from your next question.';
+// S4 W4 fix round 2, K2-S = A: the status line's three forms, as ruled (7396680953), and K2-L = a: the withdraw button.
+const DISABLED_SEVEN = 'All seven data sources are now disabled. No question is sent while every data source is disabled. This applies from your next question.';
+const DISABLED_TWO = 'Both data sources are now disabled. No question is sent while every data source is disabled. This applies from your next question.';
+const DISABLED_ONE = "This site's one data source is now disabled. No question is sent while every data source is disabled. This applies from your next question.";
+const DISABLED_THREE = 'All three data sources are now disabled. No question is sent while every data source is disabled. This applies from your next question.';
+const WITHDRAW = 'Withdraw consent to send questions to the AI provider';
+
+test('K2-S = A (red): the line after "Disable all data sources" for one configured source', async () => {
+  const { disableAllDoneLine } = await load('lib/sources/copy.ts');
+  assert.equal(disableAllDoneLine(1), DISABLED_ONE);
+});
+
+test('K2-S = A (red): the line after "Disable all data sources" for two configured sources', async () => {
+  const { disableAllDoneLine } = await load('lib/sources/copy.ts');
+  assert.equal(disableAllDoneLine(2), DISABLED_TWO);
+});
+
+test('K2-S = A (red): the line after "Disable all data sources" for three or more configured sources', async () => {
+  const { disableAllDoneLine } = await load('lib/sources/copy.ts');
+  assert.equal(disableAllDoneLine(3), DISABLED_THREE);
+  assert.equal(disableAllDoneLine(7), DISABLED_SEVEN);
+});
 
 test('K2 = A: before a consent, Settings offers "Enable all data sources" and no "Disable all data sources"', async () => {
   answers();
@@ -537,7 +558,7 @@ test('K2 = A (red): with a consent in force, "Disable all data sources" sits bes
   assert.deepEqual(after.own, [], 'a flag survived');
   assert.ok(s.text().includes(DISABLED_SEVEN), `the drafted line is not shown: ${s.text().slice(0, 600)}`);
   for (const id of SEVEN) assert.deepEqual(pressedOf(rowOf(s, id)), ['Disable'], `${id} is not drawn disabled`);
-  assert.equal(s.buttons('Withdraw consent').length, 1, '"Withdraw consent" is gone');
+  assert.equal(s.buttons(WITHDRAW).length, 1, 'the withdraw button is gone');
   const body = (await (await fetch('/api/sources/consent', { method: 'GET' })).json()) as Mod;
   assert.equal(body.inForce, true, 'the consent is not in force after "Disable all data sources"');
   s.unmount();

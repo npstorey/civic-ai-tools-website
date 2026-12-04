@@ -152,7 +152,8 @@ test('UX-2 P4b, decoy: signed out with a cookie in force, the overlay shows no l
   await withCookie('signed-out');
   const overlay = await mount(h(SettingsOverlay, { mount: 'intercepted' }));
   dialogOf(overlay);
-  assert.ok(overlay.buttons('Withdraw consent').length === 1, `premise: the cookie's consent is in force: ${overlay.text().slice(0, 300)}`);
+  // S4 W4 fix round 2, K2-L = a: the withdraw button's label as ruled.
+  assert.ok(overlay.buttons('Withdraw consent to send questions to the AI provider').length === 1, `premise: the cookie's consent is in force: ${overlay.text().slice(0, 300)}`);
   assert.equal(keptLines(overlay).length, 0, 'a signed-out reader is told the choice is kept on an account');
   overlay.unmount();
 });

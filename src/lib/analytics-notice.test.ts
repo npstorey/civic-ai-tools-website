@@ -337,7 +337,8 @@ test('NA-2 B, K1 = B (red), S77 and S78: the analytics statement carries the ask
 // unset, set with each other configuration, and with values the precedent refuses, so a sentence shown always, shown on
 // Google Analytics, or read from any value fails; and the flows statement is read set and unset, so a setting that
 // reaches it fails.
-const K7 = 'From March 2026 to October 2026, this site used Google Analytics. Since October 2026 it has used Plausible, and it sends nothing to Google Analytics. ' +
+// S4 W4 fix round 2, K7-W = A: the first sentence as ruled (7396680953); the second does not change.
+const K7 = 'From March 2026 to October 2026, this site used Google Analytics. Since October 2026 it has used Plausible, and its pages load nothing from Google Analytics. ' +
   "This site's operator states that Google Analytics still holds the data it collected from this site.";
 const historyIn = (sections: Mod[]): Mod | undefined => statementIn(sections, 'recipients', 'recipient-analytics-history');
 

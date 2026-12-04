@@ -214,6 +214,8 @@ test('PC criterion 2 (UX-2 P4b, the panel\'s before-consent rule): with no conse
   await tab.settle();
   assert.deepEqual(net.sent.filter((r) => r.method !== 'GET').map((r) => `${r.method} ${r.path}`), [], 'a choice before a consent wrote something');
   assert.equal(stateControl(rowOf(tab, changed.sourceId)).shown, 'off', 'the choice is not kept on the page (pending)');
-  assert.equal(tab.buttons('Withdraw consent').length, 0, 'the overlay offers a withdrawal with no consent in force');
+  // S4 W4 fix round 2, K2-L = a: the ruled label. The harness matches a button's text exactly, so an absence check on a
+  // label the code no longer renders could not fail.
+  assert.equal(tab.buttons('Withdraw consent to send questions to the AI provider').length, 0, 'the overlay offers a withdrawal with no consent in force');
   tab.unmount();
 });

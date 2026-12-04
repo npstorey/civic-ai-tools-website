@@ -154,6 +154,8 @@ test('R9 P4 criterion 1: a stale cookie writes nothing, and the panel asks as it
   assert.equal(keptLines(panel).length, 0, 'a stale cookie shows the line');
   assert.ok(!panel.text().includes(LINE));
   assert.equal(sessions.rows.size, 0, 'a stale cookie wrote a row');
-  assert.equal(panel.buttons('Withdraw consent').length, 0, 'a stale cookie is shown as a consent in force');
+  // S4 W4 fix round 2, K2-L = a: the ruled label. The harness matches a button's text exactly, so an absence check on a
+  // label the code no longer renders could not fail.
+  assert.equal(panel.buttons('Withdraw consent to send questions to the AI provider').length, 0, 'a stale cookie is shown as a consent in force');
   panel.unmount();
 });

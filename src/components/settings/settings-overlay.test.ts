@@ -265,13 +265,15 @@ test('UX-2 P4b criterion 2: signed out, a change writes PUT /api/sources/consent
   s.unmount();
 });
 
-test('UX-2 P4b criterion 2: signed out, with a consent in the cookie, Data sources offers "Withdraw consent", as the panel does (item 40\'s withdraw sentence points every reader here)', async () => {
+test('UX-2 P4b criterion 2, K2-L = a: signed out, with a consent in the cookie, Data sources offers "Withdraw consent to send questions to the AI provider", as the panel does (item 40\'s withdraw sentence points every reader here)', async () => {
   ANON();
   const net = answers();
   await consentWith();
   const s = await overlay();
-  assert.equal(s.buttons('Withdraw consent').length, 1, 'signed out, the overlay offers no withdrawal');
-  await s.click(s.buttons('Withdraw consent')[0]);
+  // S4 W4 fix round 2, K2-L = a: the button's label as ruled.
+  const WITHDRAW = 'Withdraw consent to send questions to the AI provider';
+  assert.equal(s.buttons(WITHDRAW).length, 1, 'signed out, the overlay offers no withdrawal under the ruled label');
+  await s.click(s.buttons(WITHDRAW)[0]);
   assert.equal(net.sent.filter((r) => r.method === 'DELETE' && r.path === '/api/sources/consent').length, 1, 'the withdrawal did not call DELETE');
   s.unmount();
 });
