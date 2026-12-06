@@ -393,6 +393,8 @@ test('fix round 1 (6): WHERE_IT_WENT_REASONS is the owner-approved set, and the 
     // S4 W2b fix round 1 (drafted, for the words check). Moved by S4 W2 final words round (OA-1379, G09 B).
     allowedByAnother: 'Enabled for this question by an answer about another source, but not used.',
     declined: 'Declined when asked, so not used for this question.',
+    // GR1-B part 2 (npstorey/civic-ai-tools#335; DECLINED-BY-GROUP = A, the card's drafted words, ruled).
+    declinedByGroup: 'Not used for this question, because of your answer about another source in its group.',
     noAnswer: 'Not enabled: it could not be asked about, or no answer arrived in time.',
     unavailable: 'Unavailable. This site could not load it for this question.',
     onNotUsed: 'Enabled, not used for this question.',

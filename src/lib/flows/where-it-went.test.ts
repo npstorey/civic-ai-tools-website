@@ -148,6 +148,8 @@ const REASON = {
   // Moved by S4 W2 final words round (OA-1379, G09 B).
   allowedByAnother: 'Enabled for this question by an answer about another source, but not used.',
   declined: 'Declined when asked, so not used for this question.',
+  // GR1-B part 2 (npstorey/civic-ai-tools#335; DECLINED-BY-GROUP = A, the card's drafted words, ruled).
+  declinedByGroup: 'Not used for this question, because of your answer about another source in its group.',
   noAnswer: 'Not enabled: it could not be asked about, or no answer arrived in time.',
   unavailable: 'Unavailable. This site could not load it for this question.',
   onNotUsed: 'Enabled, not used for this question.',
@@ -855,9 +857,10 @@ test('criterion 4: the reasons are one export of copy.ts, pinned to §2\'s strin
   assert.ok(reasons !== undefined && reasons !== null && typeof reasons === 'object', 'copy.ts exports no WHERE_IT_WENT_REASONS');
   assert.deepEqual(Object.entries(reasons as Record<string, string>), Object.entries(REASON));
   // Moved by S4 W2b: S125[3], the owner's ruled form (C3-O = B), runs to 14 words; the ruling's words are not cut to fit
-  // R6's limit, and every other reason keeps it.
+  // R6's limit, and every other reason keeps it. GR1-B part 2: DECLINED-BY-GROUP = A's ruled words run to 15, kept whole
+  // on the same terms.
   for (const text of Object.values(REASON)) {
-    const limit = text === REASON.noAnswer ? 14 : 13;
+    const limit = text === REASON.noAnswer ? 14 : text === REASON.declinedByGroup ? 15 : 13;
     assert.ok(text.split(/\s+/).length <= limit, `"${text}" runs over ${limit} words`);
   }
 });

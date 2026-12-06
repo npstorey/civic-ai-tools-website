@@ -60,7 +60,7 @@ import {
   type SourceSelection,
 } from '@typedstandards/civic-typed-router';
 import type { McpRegistryEnv } from './registry.ts';
-import { dispatchTargetOf, routedSourceId } from './registry.ts';
+import { dispatchTargetOf, routedSourceId, SourceNotOfferedError } from './registry.ts';
 import { composeDirectoryPrompt, composeInLoopSystemPrompt, routerComponent, withPortalLockGuidance, type CompositionComponent } from './socrata-skill.ts';
 import { findSourceTool, loadSourceTool, mcpToolsFor, offeredMcpTools } from './tools.ts';
 import { sourceIdForToolName } from './operation-types.ts';
@@ -466,6 +466,22 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   // say ("including any you disabled").
   const classAnswers = new Map<string, 'allow' | 'off'>();
   const loadedNow = (): string[] => directoryIds.filter((id) => loadedIds.includes(id));
+  // The class answer this run gives a member, as it stands: only for a source this run has not asked about, not set on
+  // its own, and not after "Enable all data sources". One rule for a later load and, since GR1-B part 2, for a call.
+  const classAnswerFor = (entry: DirectoryEntry): 'allow' | 'off' | undefined =>
+    asked.get(entry.sourceId) === undefined && !allowedAll && entry.own !== true ? classAnswers.get(entry.sourceId) : undefined;
+  /**
+   * GR1-B part 2 (GROUP-REFUSAL = A, npstorey/civic-ai-tools#335): the source a call dispatches to, when the group
+   * refusal ("Don't enable any of the {n}") disabled it in this run, one loaded before the answer included. From the
+   * answer on the question sends it nothing more. The tools stay offered and the source stays in the loaded set, so a
+   * call made before the answer is still stated as made.
+   */
+  const refusedByGroup = (name: string): boolean => {
+    const target = dispatchTargetOf(name, configured, loadedNow());
+    const sourceId = target === undefined ? undefined : civicRouter.dispatchMap.get(target)?.sourceId;
+    const entry = sourceId === undefined ? undefined : directory.find((candidate) => candidate.sourceId === sourceId);
+    return entry !== undefined && classAnswerFor(entry) === 'off';
+  };
 
   let current: { systemPrompt: string; tools: ChatCompletionTool[]; components: CompositionComponent[] } = {
     systemPrompt: withLock(composeDirectoryPrompt({ configured, directory: directoryIds, now })),
@@ -485,9 +501,10 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
       let questioned: boolean | undefined = false;
       const prior = asked.get(entry.sourceId);
       // Another member's class answer (S4 W2b): only for a source this run has not asked about, and not set on its own.
-      const byClass = prior === undefined && !allowedAll && entry.own !== true ? classAnswers.get(entry.sourceId) : undefined;
+      const byClass = classAnswerFor(entry);
       // "Don't enable any of the {n}": declined with no question, whether the member was On or Ask first at the start.
-      if (byClass === 'off') return { outcome: 'declined', text: LOAD_RESULT_TEXT.declined(entry.alias), asked: false };
+      // `byGroup` (GR1-B part 2, DECLINED-BY-GROUP = A): the answer was about another source in its group.
+      if (byClass === 'off') return { outcome: 'declined', text: LOAD_RESULT_TEXT.declined(entry.alias), asked: false, byGroup: true };
       // "Enable all {n} {group phrase}": an Ask-first member loads as an On source does, with no question.
       if (entry.state !== 'on' && byClass !== 'allow') {
         if (allowedAll) {
@@ -617,6 +634,9 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
     searchStep,
     ...(input.presentStep ? { presentStep: input.presentStep } : {}),
     async executeToolCall(name, args) {
+      // Refused before the transport (GR1-B part 2): R6's `not_offered`, so the record states the call as not sent and
+      // the model is told through `describeToolFailureForLlm` not to call the source's tools again.
+      if (refusedByGroup(name)) throw new SourceNotOfferedError(name);
       try {
         return await callTool(name, args, { selection: loadedNow() });
       } catch (error) {

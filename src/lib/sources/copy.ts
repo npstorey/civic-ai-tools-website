@@ -800,6 +800,12 @@ export const WHERE_IT_WENT_REASONS = {
    */
   allowedByAnother: 'Enabled for this question by an answer about another source, but not used.',
   declined: 'Declined when asked, so not used for this question.',
+  /**
+   * Drafted for GR1-B part 2 (DECLINED-BY-GROUP = A, npstorey/civic-ai-tools#335): a source refused with its group
+   * ("Don't enable any of the {n}") and loaded later in the run, read from the run's `loadByGroup`. Rendered by no
+   * surface, as the rest of this list; it keeps the site free of a false copy.
+   */
+  declinedByGroup: 'Not used for this question, because of your answer about another source in its group.',
   noAnswer: 'Not enabled: it could not be asked about, or no answer arrived in time.',
   unavailable: 'Unavailable. This site could not load it for this question.',
   onNotUsed: 'Enabled, not used for this question.',

@@ -950,7 +950,7 @@ test('GR1-B part 2, GROUP-REFUSAL (decoy): the same run answered "Don\'t enable"
   assert.equal(d.sentAfter, 1, 'the instrument cannot see a call sent after the answer');
 });
 
-test('GR1-B part 2, GROUP-REFUSAL (red; the record, read last): the refused call is on a dataset nothing else touched, and no output says it reached its source', async () => {
+test('GR1-B part 2, GROUP-REFUSAL (red; the record, read last): the refused call is on a dataset nothing else touched, and no output says it reached its source', async (t) => {
   const d = await driveGroupRun('compare-stream', ['off-class']);
   assert.equal(d.sentBefore, 1, 'premise: the call before the answer reached Socrata');
   const trace = traceOf(d);
@@ -967,7 +967,11 @@ test('GR1-B part 2, GROUP-REFUSAL (red; the record, read last): the refused call
   // The run's sentence (`buildNarrativeSummary`) and the provenance line (`buildProvenanceLine`).
   const narrative = String(streaming.buildNarrativeSummary(calls));
   assert.ok(narrative.includes(BEFORE_DATASET), `premise: the run's sentence names the dataset that was queried: ${narrative}`);
-  assert.ok(!narrative.includes(AFTER_DATASET), `the run's sentence names the refused call's dataset: ${narrative}`);
+  // A rejected call is narrated as an attempt that did not complete (#384 P8), never as a query that happened: the
+  // refused call's dataset appears only in that form.
+  const attempt = `tried to query dataset ${AFTER_DATASET}, but the request did not complete`;
+  assert.ok(narrative.includes(attempt), `the run's sentence does not state the refused call as not completed: ${narrative}`);
+  assert.ok(!narrative.split(attempt).join('').includes(AFTER_DATASET), `the run's sentence names the refused call's dataset as used: ${narrative}`);
   const provenance = String(streaming.buildProvenanceLine(calls));
   assert.ok(provenance.includes(BEFORE_DATASET), `premise: the provenance line names the dataset that was queried: ${provenance}`);
   assert.ok(!provenance.includes(AFTER_DATASET), `the provenance line names the refused call's dataset: ${provenance}`);
@@ -979,6 +983,12 @@ test('GR1-B part 2, GROUP-REFUSAL (red; the record, read last): the refused call
   const fromSpans = whereItWentFromSpans({ spans: spans(trace), sourcesOffered: [], statement: null });
   const spanSocrata = fromSpans.reached.find((row) => row.kind === 'source' && row.sourceId === 'socrata') as { calls?: number } | undefined;
   assert.equal(spanSocrata?.calls, 1, `"Where this question went" (from the spans) counts Socrata's calls as ${spanSocrata?.calls}`);
+  // The outputs as read, for the record of the run.
+  t.diagnostic(`span: ${JSON.stringify(callSpan(trace, AFTER_DATASET))}`);
+  t.diagnostic(`dataSources: ${dataSources}`);
+  t.diagnostic(`narrative: ${narrative}`);
+  t.diagnostic(`provenance: ${provenance}`);
+  t.diagnostic(`where (live): ${JSON.stringify(live!.reached)}`);
 });
 
 /** Each load's step line, from the route's own events, in order. */

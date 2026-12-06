@@ -1676,6 +1676,8 @@ export function formatToolResult(
   loadOutcome?: string,
   /** A search's outcome and hits (S3-B W2), on a `find_source` call only. */
   search?: { outcome?: string; hits?: readonly string[] },
+  /** A `declined` load refused by an answer about another source in its group (the record's `loadByGroup`; GR1-B part 2). */
+  loadByGroup?: boolean,
 ): string | null {
   const type = resolveOperationType({ name, args }) ?? (args.type as string | undefined);
   const datasetId = args.dataset_id as string | undefined;
@@ -1715,6 +1717,12 @@ export function formatToolResult(
         // S4 W2b: C3-O = B's forms, S123[4] and S123[5] (OA-1158); on every record "declined" is a refusal at the
         // pause (the seat's ruling 7136409623).
         case 'declined':
+          // GR1-B part 2 (DECLINED-BY-GROUP = A, drafted): refused with its group, on the group answer only.
+          if (loadByGroup === true) {
+            return source
+              ? `The ${source} source was not used for this question, because of your answer about another source in its group`
+              : 'A source was not used for this question, because of your answer about another source in its group';
+          }
           return source
             ? `The ${source} source was declined when you were asked, so it was not used for this question`
             : 'A source declined when you were asked was not used for this question';
@@ -2049,7 +2057,7 @@ export function buildBreadcrumbLabel(
 
 // Describe a tool call in past-tense narrative form
 function describeToolNarrative(
-  tool: { name?: string; args: Record<string, unknown>; operationType?: string; loadOutcome?: string; searchOutcome?: string },
+  tool: { name?: string; args: Record<string, unknown>; operationType?: string; loadOutcome?: string; loadByGroup?: boolean; searchOutcome?: string },
   index: number,
   allTools: { name?: string; args: Record<string, unknown>; operationType?: string }[],
 ): string {
@@ -2131,6 +2139,12 @@ function describeToolNarrative(
           return `loaded ${named}`;
         // S4 W2b: C3-O = B's forms, S124[3] and S124[4] (OA-1158).
         case 'declined':
+          // GR1-B part 2 (DECLINED-BY-GROUP = A, drafted): refused with its group, on the group answer only.
+          if (tool.loadByGroup === true) {
+            return source
+              ? `did not use ${named}, because of your answer about another source in its group`
+              : 'did not use a source, because of your answer about another source in its group';
+          }
           return source ? `did not use ${named}, which was declined when you were asked` : 'did not use a source declined when you were asked';
         case 'not-offered':
           return 'asked for a source this question cannot use';
@@ -2176,7 +2190,7 @@ function describeRejectedAttempt(reason: string | undefined): string {
 
 // Build a narrative summary telling the analytical story of what the AI did
 export function buildNarrativeSummary(
-  toolsCalled: { name?: string; args: Record<string, unknown>; resultSummary?: { rows: number; columns: number }; duration_ms?: number; operationType?: string; reason?: string; failed?: boolean; loadOutcome?: string; searchOutcome?: string }[],
+  toolsCalled: { name?: string; args: Record<string, unknown>; resultSummary?: { rows: number; columns: number }; duration_ms?: number; operationType?: string; reason?: string; failed?: boolean; loadOutcome?: string; loadByGroup?: boolean; searchOutcome?: string }[],
 ): string {
   if (toolsCalled.length === 0) return '';
 

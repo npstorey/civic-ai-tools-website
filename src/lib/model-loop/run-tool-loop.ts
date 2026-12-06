@@ -112,6 +112,13 @@ export interface ToolCallRecord {
    */
   loadAsked?: boolean;
   /**
+   * A `declined` load refused by the reader's answer about another source in its group ("Don't enable any of the {n}";
+   * GR1-B part 2, DECLINED-BY-GROUP = A): the load answer's `byGroup`, set on a load call only. The step's line, the
+   * run's sentence and the live "Where this question went" read it. Never written to the span, and the packager maps
+   * its fields one by one and does not read it.
+   */
+  loadByGroup?: true;
+  /**
    * How a `find_source` call ended (S3-B W2; harness 0.14.0's `SEARCH_OUTCOMES`), set by the loop on a search call
    * only. A search is never `failed`: the instance's own step answered it.
    */
@@ -253,6 +260,11 @@ export interface LoadStepResult {
    * when defined; absent when the step cannot tell, and on a load that threw.
    */
   asked?: boolean;
+  /**
+   * The load was declined on the reader's answer about another source in its group (GR1-B part 2): recorded on the
+   * tool call as `loadByGroup`, never on the span. Absent on every other load.
+   */
+  byGroup?: true;
 }
 
 /** What the loop tells a load about where it was made. */
@@ -1183,6 +1195,7 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
         loadEntry.duration_ms = loadDuration;
         loadEntry.loadOutcome = answer.outcome;
         if (answer.asked !== undefined) loadEntry.loadAsked = answer.asked;
+        if (answer.byGroup === true) loadEntry.loadByGroup = true;
         if (loadSpanId) {
           trace!.builder.endSpan(loadSpanId, {
             'tool.load_outcome': answer.outcome,
