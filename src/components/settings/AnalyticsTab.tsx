@@ -15,13 +15,7 @@
 import { useState } from 'react';
 import { ANALYTICS_SERVICE_SAYS, ANALYTICS_NOTICE_TEXT, ANALYTICS_TAB_TEXT } from '@/lib/sources/copy';
 import type { AnalyticsAnswer } from '@/lib/analytics-notice';
-import {
-  flushPlausibleAfterOff,
-  setGoogleAnalyticsDisabled,
-  stopsPlausible,
-  useAnalyticsMemory,
-  writeAnalyticsMemory,
-} from '@/components/analytics-notice/analytics-memory-store';
+import { useAnalyticsMemory, writeAnalyticsMemory } from '@/components/analytics-notice/analytics-memory-store';
 import { useAnalyticsSite } from '@/components/analytics-notice/AnalyticsSiteProvider';
 
 const PARA = { margin: '0 0 10px' } as const;
@@ -52,20 +46,25 @@ export default function AnalyticsTab() {
   const pressed: AnalyticsAnswer | null = tells ? (answer === 'off' ? 'off' : 'on') : answer === 'allow' || answer === 'deny' ? answer : null;
   const choose = (value: AnalyticsAnswer) => {
     const hadAllowed = answer === 'allow';
+    // The stop and Google's switch run in the page's one subscriber (`watchAnalyticsAnswer`, held by the tag gate),
+    // wherever the stored answer changes: a "Don't allow" holds in every open tab.
     writeAnalyticsMemory(site.service, site.form, { answer: value });
-    // S4 W4-B (the deny fix inside K1 = B): Plausible's Don't allow stops its loaded script as the off does.
-    if (stopsPlausible(site.service, value)) flushPlausibleAfterOff();
-    if (site.service === 'google-analytics') setGoogleAnalyticsDisabled(site.id, value !== 'allow');
     setChanged({ answer: value, hadAllowed });
   };
+  // The status line follows the stored answer, as the notice's confirmation does (S4 W4 A3): an answer given since in
+  // another tab of this browser is the one this tab states, after the answer this tab gave.
+  const shown: { answer: AnalyticsAnswer; hadAllowed: boolean } | null =
+    changed !== null && !tells && (answer === 'allow' || answer === 'deny') && answer !== changed.answer
+      ? { answer, hadAllowed: changed.answer === 'allow' }
+      : changed;
   let status: string | null = null;
-  if (changed !== null) {
-    if (changed.answer === 'off') status = T.offDone(site.holder);
-    else if (changed.answer === 'on') status = T.onDone;
-    else if (changed.answer === 'allow') status = T.allowDone;
+  if (shown !== null) {
+    if (shown.answer === 'off') status = T.offDone(site.holder);
+    else if (shown.answer === 'on') status = T.onDone;
+    else if (shown.answer === 'allow') status = T.allowDone;
     // G20 A (the owner's gate, OA-1379): after an earlier Allow, on the service whose cookies "Don't allow" expires (R6,
-    // `writeAnalyticsMemory`), say they were removed.
-    else if (changed.hadAllowed) status = site.service === 'google-analytics' ? `${T.dontAllowDoneAfterAllow(site.name)} ${T.cookiesRemoved(site.name)}` : T.dontAllowDoneAfterAllow(site.name);
+    // `writeAnalyticsMemory` and `applyAnalyticsAnswer`), say they were removed.
+    else if (shown.hadAllowed) status = site.service === 'google-analytics' ? `${T.dontAllowDoneAfterAllow(site.name)} ${T.cookiesRemoved(site.name)}` : T.dontAllowDoneAfterAllow(site.name);
     else status = T.dontAllowDone(site.name);
   }
   const unanswered = !tells && pressed === null && memory !== undefined;

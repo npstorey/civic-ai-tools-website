@@ -253,14 +253,18 @@ test('#552 C3: the dashboard shows Publish disabled with the reason, from the pa
   assert.ok(page.includes('signingConfigured={isSigningConfigured()}'), 'the dashboard page stopped passing the signing state');
 });
 
-// R6 W2 (#632, C6): the publish routes stay outside the consent gate. A
-// publish sends a record's content to the model endpoint (the adversarial
-// evaluation) and dispatches no source tool; it stays inside the privacy
-// page's model-endpoint row, and R8 may revisit it. This states the boundary
-// so a gate added here is a decision, not a drift. (It holds at the base too:
-// it pins an absence, and is not one of W2's reds.)
-test('R6 W2 (C6): neither publish route reads the consent gate', () => {
-  for (const file of [RECORDS, PUBLISH]) {
-    assert.ok(!read(file).includes('consentInForce('), `${file} reads the consent gate; C6 keeps it outside`);
-  }
+// R6 W2 (#632, C6), as ruled again by S4's key 1-P = A: a withdrawn consent
+// holds on every route that sends a question, or text from it, to the AI
+// provider. The record write is not such a route and reads no consent. The
+// promotion's default evaluation is, so the promotion reads the consent in
+// force (the base consent only) before the evaluation is requested. This
+// states the boundary so a change to it is a decision, not a drift.
+test('R6 W2 (C6), 1-P = A: the record write reads no consent; the promotion reads the consent in force before its evaluation is requested', () => {
+  assert.ok(!/\b\w*onsentInForce\s*\(/.test(read(RECORDS)), `${RECORDS} reads the consent gate; it sends nothing to the AI provider`);
+  const publish = read(PUBLISH);
+  const gate = publish.search(/\bbaseConsentInForce\s*\(/);
+  assert.ok(gate >= 0, `${PUBLISH} does not read the consent in force`);
+  const evaluation = publish.indexOf('runAdversarialEval(');
+  assert.ok(evaluation >= 0, `premise: ${PUBLISH} requests its evaluation`);
+  assert.ok(gate < evaluation, `${PUBLISH} requests its evaluation before it reads the consent in force`);
 });

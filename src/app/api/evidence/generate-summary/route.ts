@@ -10,6 +10,7 @@ import {
 } from '@/lib/model-catalog';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
+import { baseConsentInForce } from '@/lib/sources/consent-gate';
 import {
   rejectedRequestCount,
   summaryDataSourcesLine,
@@ -50,6 +51,11 @@ type ToolCallSummary = SummarySourceInput;
  * visibility, where a record carries no verbatim copy of the question
  * (#516 P10), and the model is then told no question.
  * Returns: { summary: string }
+ * Refuses 403 `{ error, code: 'consent_required', flowsVersion, reask }` when
+ *   no consent is in force (the base consent only, `baseConsentInForce`):
+ *   a withdrawn consent holds on every route that sends a question, or text
+ *   from it, to the AI provider. The publish dialog then keeps its default
+ *   summary.
  */
 export async function POST(request: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -96,6 +102,12 @@ ${output.slice(0, 4000)}`;
       return NextResponse.json({ error: error.message, code: error.code }, { status: 503 });
     }
     throw error;
+  }
+
+  // The consent in force, read before any request to the AI provider.
+  const consent = await baseConsentInForce(request, session);
+  if (!consent.ok) {
+    return NextResponse.json(consent.payload, { status: 403 });
   }
 
   try {

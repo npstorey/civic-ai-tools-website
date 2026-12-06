@@ -14,6 +14,7 @@ import { evidenceRecords } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
 import { getPackage } from '@/lib/storage';
 import { canReadRecord } from '@/lib/evidence/sealed-access';
+import { baseConsentInForce } from '@/lib/sources/consent-gate';
 import type { EvidencePackage } from '@/lib/evidence/packager';
 // The rubric call itself is shared with the publication gate
 // (civic-ai-tools#72 Phase 3) — this route reaches it through
@@ -32,6 +33,10 @@ import { runAdversarialEval } from '@/lib/evidence/adversarial-eval';
  *   `openRouterApiKey` is the prior-era name for the key field and is accepted
  *   indefinitely (website#30 G0 D7) — see `src/lib/caller-model-key.ts`.
  * Returns: { rubric, overallScore, assessment, evaluatorModel }
+ * Refuses 403 `{ error, code: 'consent_required', flowsVersion, reask }` when
+ *   the caller has no consent in force (the base consent only,
+ *   `baseConsentInForce`): a withdrawn consent holds on every route that sends
+ *   a question, or text from it, to the AI provider.
  */
 export async function POST(
   request: NextRequest,
@@ -52,6 +57,12 @@ export async function POST(
   }
   if (!evaluatorModel || typeof evaluatorModel !== 'string') {
     return NextResponse.json({ error: 'Evaluator model required' }, { status: 400 });
+  }
+
+  // The caller's consent in force, read before any request to the AI provider.
+  const consent = await baseConsentInForce(request, session);
+  if (!consent.ok) {
+    return NextResponse.json(consent.payload, { status: 403 });
   }
 
   // Fetch evidence record

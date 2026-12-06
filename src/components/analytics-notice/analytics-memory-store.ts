@@ -4,7 +4,8 @@
  * The analytics notice's memory in this browser (S4 W2d, npstorey/civic-ai-tools#335): one value under
  * `ANALYTICS_NOTICE_KEY` in `localStorage`, read and written here only, by the notice, the Analytics tab and the tag
  * gate, so an answer given in one is the others' too. A write here notifies every reader on the page; another tab's
- * write arrives as a `storage` event. The rules (what is kept, six months, which form) are `src/lib/analytics-notice.ts`.
+ * write arrives as a `storage` event. What a change of answer does to the tags on the page runs in one subscriber,
+ * `watchAnalyticsAnswer`, for either. The rules (what is kept, six months, which form) are `src/lib/analytics-notice.ts`.
  *
  * Storage refused (a private window, a blocked site) reads as nothing stored, and a write is dropped: the notice then
  * shows on every page and the asking form's tag never renders, which is the safe side.
@@ -235,4 +236,35 @@ export function flushPlausibleAfterOff(): void {
 export function setGoogleAnalyticsDisabled(id: string, disabled: boolean): void {
   if (typeof window === 'undefined') return;
   (window as unknown as AnalyticsWindow)[`ga-disable-${id}`] = disabled;
+}
+
+// --- One subscriber: what an answer does to the tags on this page (S4, npstorey/civic-ai-tools#335) -----------------
+
+/**
+ * What a stored answer does to the tags already on this page: an off, or a Don't allow on Plausible, stops its loaded
+ * script (`flushPlausibleAfterOff`); on Google Analytics the switch follows the answer, and a Don't allow also expires
+ * its cookies here, so a page whose tag wrote them after another tab removed them holds none.
+ */
+export function applyAnalyticsAnswer(site: { service: AnalyticsService; id: string }, answer: AnalyticsAnswer): void {
+  if (stopsPlausible(site.service, answer)) flushPlausibleAfterOff();
+  if (site.service === 'google-analytics') {
+    setGoogleAnalyticsDisabled(site.id, answer !== 'allow');
+    if (answer === 'deny') expireGoogleAnalyticsCookies();
+  }
+}
+
+/**
+ * A "Don't allow" holds in every open tab of the site: the one subscriber that runs `applyAnalyticsAnswer` wherever the
+ * stored answer changes, from the notice, from Settings' Analytics tab, or from another tab (a `storage` event).
+ * Subscribed once per page, by the tag gate the root layout renders; it acts on a change only, never on the answer the
+ * page loaded with. Returns the unsubscribe.
+ */
+export function watchAnalyticsAnswer(site: { service: AnalyticsService; id: string; form: AnalyticsNoticeForm }): () => void {
+  let last = currentAnalyticsMemory(site.service, site.form)?.answer;
+  return subscribe(() => {
+    const now = currentAnalyticsMemory(site.service, site.form)?.answer;
+    if (now === last) return;
+    last = now;
+    if (now !== undefined) applyAnalyticsAnswer(site, now);
+  });
 }
