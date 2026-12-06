@@ -28,6 +28,9 @@ import {
 import { modelIdentity, type ModelIdentity } from '@/lib/model-catalog';
 import { getMissingModelCredentialError, ModelConfigurationError } from '@/lib/model-client';
 import { visibilityMatches } from '@/lib/evidence/visibility-sql';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
+import { baseConsentInForce, type ConsentSession } from '@/lib/sources/consent-gate';
 
 /**
  * POST /api/evidence/[slug]/publish
@@ -50,6 +53,12 @@ import { visibilityMatches } from '@/lib/evidence/visibility-sql';
  *      axis. An eval FAILURE (evaluator unreachable / invalid response) aborts
  *      the publish with an explicit 502 — never a silent skip; the caller can
  *      retry or pass runEvaluation:false to publish without an eval.
+ *      With no consent in force (the base consent only, `baseConsentInForce`;
+ *      S4 key 1-P = A), a publish whose evaluation would run is refused 403
+ *      with the typed `consent_required` before any request to the AI
+ *      provider, and nothing is written: a withdrawn consent holds on every
+ *      route that sends a question, or text from it, to the provider.
+ *      runEvaluation:false publishes as before.
  *   2. Compare-and-set visibility sealed→public (the concurrency guard:
  *      two racing publishes can both pass the pre-check, but only one wins the
  *      conditional UPDATE; the loser gets 409 and emits nothing).
@@ -267,6 +276,16 @@ export async function POST(
         );
       }
       throw error;
+    }
+
+    // The publisher's consent in force, read before any request to the AI
+    // provider, as the question routes read it: the session's for a browser,
+    // the account's for a token.
+    const consentSession: ConsentSession | null =
+      auth.method === 'bearer' ? { user: { dbId: auth.userId } } : await getServerSession(authOptions);
+    const consent = await baseConsentInForce(request, consentSession);
+    if (!consent.ok) {
+      return NextResponse.json(consent.payload, { status: 403 });
     }
 
     try {

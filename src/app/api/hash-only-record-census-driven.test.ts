@@ -834,7 +834,7 @@ async function summarize(body: Record<string, unknown>): Promise<{ status: numbe
   try {
     const res = await summaryRoute.POST(new Request('http://localhost/api/records/generate-summary', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', cookie: consentCookieForTests() },
       body: JSON.stringify(body),
     }));
     const sent = MODEL_REQUESTS.slice(from)[0];

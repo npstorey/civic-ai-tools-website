@@ -35,6 +35,9 @@
  * before it loads one. The refusal travels on each route's existing
  * `!consent.ok` branch; its copy points to the panel that turns a source On.
  *
+ * THE BASE CONSENT ALONE (`baseConsentInForce`, below): the same read for a route that sends text to the AI provider
+ * and calls no data source, which `no_sources_on` does not refuse.
+ *
  * THE SWITCH (`CONSENT_GATE_ENFORCED`, `./consent-enforced.ts`), on since W3.
  * Off, the gate reads no store and builds no statement, and answers what each
  * route did before W2: the selection `DEFAULT_SOURCE_SELECTION` (every
@@ -189,4 +192,23 @@ export async function consentInForce(request: Request, session: ConsentSession |
     states,
     own,
   };
+}
+
+export type BaseConsentDecision = { ok: true; enforced: boolean } | { ok: false; payload: ConsentRefusalPayload };
+
+/**
+ * The base consent alone (S4, npstorey/civic-ai-tools#335; key 1-P = A): what a route asks that sends a question, or
+ * text from it, to the AI provider and calls no data source. A withdrawn consent holds on every such route.
+ *
+ * It reads the consent in force exactly as `consentInForce` does, the switch included (off, it answers `ok` as the
+ * question routes are answered), and refuses as it refuses: no consent in force, or one asked again under the re-ask
+ * rule, is the typed `consent_required`, which the route answers 403 before any request to the provider. The one
+ * difference: a consent in force with no source On is `ok` here, because `no_sources_on` is a refusal about sources
+ * and these routes call none.
+ */
+export async function baseConsentInForce(request: Request, session: ConsentSession | null | undefined): Promise<BaseConsentDecision> {
+  const decision = await consentInForce(request, session);
+  if (decision.ok) return { ok: true, enforced: decision.enforced };
+  if (decision.payload.code === 'no_sources_on') return { ok: true, enforced: true };
+  return { ok: false, payload: decision.payload };
 }
