@@ -35,7 +35,10 @@
 //     `@/lib/evidence/adversarial-eval`: recorders. Each call is written to
 //     one list, so "reached" and "not reached" are read from the same place;
 //   - `@/lib/model-resolver`, `@/lib/model-catalog`, `@/lib/model-client`: no
-//     model catalog or credential — the evaluator resolves to a fixture.
+//     model catalog or credential — the evaluator resolves to a fixture;
+//   - `@/lib/sources/consent-gate`: a recorder answering that the account's
+//     consent is in force (the read itself is driven against the real gate
+//     elsewhere).
 // The setting itself is NOT stubbed: `@/lib/site-config` and
 // `@/lib/evidence/seal-only` are the real modules, read through
 // `process.env.SITE_SEAL_ONLY`.
@@ -114,6 +117,8 @@ const STUB_SOURCE: Record<string, string> = {
   '@/lib/model-client': `
     export class ModelConfigurationError extends Error {}
     export function getMissingModelCredentialError() { return null; }`,
+  '@/lib/sources/consent-gate': `
+    export async function baseConsentInForce() { ${rec('baseConsentInForce')} return { ok: true, enforced: true }; }`,
 };
 
 registerHooks({
@@ -240,7 +245,7 @@ const drivePublish = () => {
 
 const label = (v: string | typeof ABSENT) => (v === ABSENT ? 'an absent visibility' : JSON.stringify(v));
 const REACHED_BY_A_PUBLIC_PUBLISH = ['putPackage', 'signPackage', 'getRfc3161Timestamp', 'db.insert', 'emitPublicationPair'];
-const REACHED_BY_A_PROMOTION = ['db.select', 'resolveLifecycle', 'getPackage', 'runAdversarialEval', 'emitEvaluationAttestation', 'db.update', 'putPackage', 'emitPublicationPair'];
+const REACHED_BY_A_PROMOTION = ['db.select', 'resolveLifecycle', 'getPackage', 'baseConsentInForce', 'runAdversarialEval', 'emitEvaluationAttestation', 'db.update', 'putPackage', 'emitPublicationPair'];
 
 test('#552: both /api/records segments dispatch to the handlers driven here', () => {
   assert.equal(recordsAlias.POST, recordsRoute.POST);

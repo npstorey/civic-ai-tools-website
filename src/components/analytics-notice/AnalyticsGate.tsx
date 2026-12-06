@@ -11,15 +11,20 @@
  *   - telling (kept, taken by no service): on every page until the reader turns analytics off.
  * The site's Content-Security-Policy sets no `script-src` or `connect-src`, so a tag added after hydration runs under it
  * as built (measured at W2d's G0, `security-headers.ts`).
+ *
+ * It also holds the page's one subscriber to a change of answer (`watchAnalyticsAnswer`, S4): a "Don't allow" holds in
+ * every open tab, so the stop and Google's switch run wherever the stored answer changes, another tab's write included.
  */
+import { useEffect } from 'react';
 import { AnalyticsTags } from '@/lib/analytics';
 import { tagRendersFor } from '@/lib/analytics-notice';
-import { useAnalyticsMemory } from './analytics-memory-store';
+import { useAnalyticsMemory, watchAnalyticsAnswer } from './analytics-memory-store';
 import { useAnalyticsSite } from './AnalyticsSiteProvider';
 
 export default function AnalyticsGate() {
   const site = useAnalyticsSite();
   const memory = useAnalyticsMemory(site);
+  useEffect(() => (site === null ? undefined : watchAnalyticsAnswer(site)), [site]);
   if (site === null || memory === undefined) return null;
   if (!tagRendersFor(site.form, memory)) return null;
   return <AnalyticsTags config={{ service: site.service, id: site.id }} />;

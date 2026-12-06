@@ -29,13 +29,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link';
 import { noticeShowsFor } from '@/lib/analytics-notice';
 import { ANALYTICS_NOTICE_TEXT, SETTINGS_ANALYTICS_HREF } from '@/lib/sources/copy';
-import {
-  flushPlausibleAfterOff,
-  setGoogleAnalyticsDisabled,
-  stopsPlausible,
-  useAnalyticsMemory,
-  writeAnalyticsMemory,
-} from './analytics-memory-store';
+import { useAnalyticsMemory, writeAnalyticsMemory } from './analytics-memory-store';
 import { useAnalyticsSite } from './AnalyticsSiteProvider';
 import {
   cardsUnder,
@@ -327,10 +321,9 @@ export default function AnalyticsNotice() {
   const T = ANALYTICS_NOTICE_TEXT;
   const hide = () => writeAnalyticsMemory(site.service, site.form, { hidden: true });
   const answer = (value: 'off' | 'allow' | 'deny') => {
+    // The stop and Google's switch run in the page's one subscriber (`watchAnalyticsAnswer`, held by the tag gate),
+    // wherever the stored answer changes: a "Don't allow" holds in every open tab.
     writeAnalyticsMemory(site.service, site.form, { answer: value });
-    // S4 W4-B (the deny fix inside K1 = B): Plausible's Don't allow stops its loaded script as the off does.
-    if (stopsPlausible(site.service, value)) flushPlausibleAfterOff();
-    if (site.service === 'google-analytics') setGoogleAnalyticsDisabled(site.id, value !== 'allow');
     setAnswered(value);
   };
 
