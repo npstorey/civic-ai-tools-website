@@ -26,6 +26,7 @@
 
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -69,8 +70,9 @@ const S37 = 'Who holds its logs: the same as its group.';
 const S38 = 'Some sources in this group have another log holder. Each one\'s own line names it.';
 const S39 = 'If a provider says nothing, we write "not stated."';
 const S40 = 'If we have not read a recipient\'s page, we write "not read."';
+// S119[1] moved by GR1-B part 2 (KEPT-FLAG = A, npstorey/civic-ai-tools#335): the item names the set-on-its-own flag.
 const S119 = [
-  "your consent to send questions onward: each source's state (enabled, disabled or not answered yet), and the flows statement it refers to",
+  "your consent to send questions onward: each source's state (enabled, disabled or not answered yet), whether you set it on its own, and the flows statement it refers to",
   'the dates you gave that consent and last changed it',
 ];
 const S119_OLD = "your consent to send questions onward: each source's state (On, Ask first or Off), the flows statement it refers to, and the dates you gave it and last changed it";
@@ -304,6 +306,39 @@ test('S119: with a database, "What the site keeps" lists the consent as two item
   assert.deepEqual(items.slice(-2), S119, `the consent items: ${JSON.stringify(items)}`);
   assert.ok(!items.includes(S119_OLD), 'the old item remains');
   s.unmount();
+});
+
+// GR1-B part 2 (KEPT-FLAG = A): the kept item is not part of what a reader agrees to. The flows statement a consent
+// refers to, as `GET /api/flows` serves it through its handler under the S119 test's configuration, is pinned to its
+// bytes' SHA-256 and its version at af529df, so the item's move asks no reader again.
+const FLOWS_AT_AF529DF = {
+  sha256: '0c2808ee9b63eee94b3682d7936175fce34542a483c12ad2f328bcbbb313a9be',
+  version: '50af798f119d07dd67c24953305634e56c6abcfa26ae44c7f59e19bac4599aa8',
+};
+
+test('GR1-B part 2, KEPT-FLAG (pin): GET /api/flows serves the flows statement af529df served, byte for byte and at the same version', async () => {
+  const config: Record<string, string> = { ...SEVEN, DATABASE_URL: 'fixture', GITHUB_CLIENT_ID: 'fixture', GITHUB_CLIENT_SECRET: 'fixture', RATE_LIMIT_SECRET: 'fixture' };
+  const saved: Record<string, string | undefined> = {};
+  for (const name of [...CLEARED, ...Object.keys(config)]) {
+    saved[name] = process.env[name];
+    delete process.env[name];
+  }
+  Object.assign(process.env, config);
+  let body: string;
+  try {
+    const { GET } = (await import('@/app/api/flows/route')) as Mod;
+    const response = (await GET()) as Response;
+    assert.equal(response.status, 200, 'premise: the handler answered');
+    body = await response.text();
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+  const statement = JSON.parse(body) as { version?: unknown };
+  const sha256 = crypto.createHash('sha256').update(body).digest('hex');
+  assert.deepEqual({ sha256, version: statement.version }, FLOWS_AT_AF529DF, 'the flows statement moved');
 });
 
 test('S120: on a site that pauses with the store, the pause store\'s statement opens with S120', async () => {

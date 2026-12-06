@@ -317,13 +317,15 @@ test('criterion 3 (b): a decision the route refuses as gone says the question is
 
 // --- Criterion 4: a pause that does not hold -----------------------------------------------
 
-test('criterion 4: a pause that does not hold says the source can be turned On in Data source settings for the next question, with no buttons', async () => {
+// GR1-B part 2 (PAUSE-POINTER = A, npstorey/civic-ai-tools#335): the pointer takes the privacy page's ruled sentence.
+test('criterion 4 (red; PAUSE-POINTER = A): a pause that does not hold says the source can be enabled in Data source settings for the next question, with no buttons', async () => {
   const { key: _key, ...rest } = PAUSE;
   void _key;
   const card = await mountCard({ ...rest, holds: false });
   const text = textOf(cardOf(card));
   assert.ok(text.includes('This question cannot stop to ask you, so it was not used.'), text);
-  assert.ok(text.includes('You can turn it On in Data source settings for your next question.'), text);
+  assert.ok(text.includes('You can enable it in Data source settings for your next question.'), text);
+  assert.ok(!text.includes('turn it On'), text);
   assert.equal(card.buttons('Enable').length + card.buttons("Don't enable").length, 0);
   card.unmount();
 });
