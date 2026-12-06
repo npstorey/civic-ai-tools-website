@@ -6,7 +6,8 @@
  *
  * A GROUP is two or more configured sources reached through one server (`readerBlocks`, by class). Its head carries its
  * name (S42), its count (S1), one control (two equal buttons, named S3), what the control does (S2), and, when the
- * control shows neither button pressed, a line counting the sources by state (S4). A group of twelve or fewer shows its
+ * control shows neither button pressed, a line counting the sources by state (S4). A button is drawn pressed only when
+ * every member holds its state and none is set on its own (GR1-B, suspicion 12). A group of twelve or fewer shows its
  * rows under the head; a larger group is closed until opened (S5), a native disclosure, so every row and its "More about
  * this source" are two actions away. A source alone is its own row, as before.
  *
@@ -63,7 +64,9 @@ function GroupBlock({ block, props }: { block: Extract<ReaderBlock, { kind: 'gro
   const ids = block.members.map((m) => m.sourceId);
   const n = ids.length;
   const counts = countsOf(ids, states);
-  const pressed = counts.on === n ? 'on' : counts.off === n ? 'off' : null;
+  // Neither button is drawn pressed while a member is set on its own (S4 fix round, GR1-B, suspicion 12): a pressed
+  // button writes nothing (DR-8 A), and a press is how such a member follows its group again (S11).
+  const pressed = ids.some((id) => own.has(id)) ? null : counts.on === n ? 'on' : counts.off === n ? 'off' : null;
   const large = n > OPEN_GROUP_LIMIT;
   const open = toggled ?? openGroup === block.classId;
   const rowsShown = !large || open;

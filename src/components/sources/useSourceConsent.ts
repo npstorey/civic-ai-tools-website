@@ -202,18 +202,27 @@ export function consentSnapshot(): ConsentSnapshot {
   return snapshot;
 }
 
-/** The instance's mode and store flag, each `null` for anything but an answer naming one; a failure here fails no other read. */
-async function readRouting(): Promise<Pick<ConsentSnapshot, 'routing' | 'store'>> {
+/** One read of the instance's mode and store flag: `null` when it failed (an answer that is not ok, or a throw). */
+async function readRoutingOnce(): Promise<Pick<ConsentSnapshot, 'routing' | 'store'> | null> {
   try {
     const response = await fetch('/api/sources/consent/decision', { method: 'GET', headers: { Accept: 'application/json' } });
-    if (!response.ok) return { routing: null, store: null };
+    if (!response.ok) return null;
     const body = (await response.json()) as { routing?: unknown; store?: unknown } | null;
     const routing = body?.routing === 'in-loop' || body?.routing === 'all-sources' ? body.routing : null;
     const store = typeof body?.store === 'boolean' ? body.store : null;
     return { routing, store };
   } catch {
-    return { routing: null, store: null };
+    return null;
   }
+}
+
+/**
+ * The instance's mode and store flag, each `null` for anything but an answer naming one; a failure here fails no other
+ * read. A failed read is tried once more (S4 fix round, GR1-B finding 2): the consent card's Allow waits on this read,
+ * and nothing reads it again on its own. Every `refreshConsent` passes through here, so the retry needs no timer.
+ */
+async function readRouting(): Promise<Pick<ConsentSnapshot, 'routing' | 'store'>> {
+  return (await readRoutingOnce()) ?? (await readRoutingOnce()) ?? { routing: null, store: null };
 }
 
 /** Read the status, the statement and the instance's mode again. Concurrent callers share one read. */

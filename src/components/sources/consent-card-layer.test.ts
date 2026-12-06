@@ -45,9 +45,11 @@ import {
   type HostElement,
   type Surface,
 } from './surface-test-harness.ts';
+import { FAKE_VERCEL_KV_MODULE } from '../../lib/sources/decision-store-for-tests.ts';
 
-// `next/script` renders nothing outside Next; the analytics module imports it.
-registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS, 'next/script': 'export default function Script() { return null; }' });
+// `next/script` renders nothing outside Next; the analytics module imports it. `@vercel/kv` for the decision route,
+// which the card reads (S4 fix round, GR1-B finding 2: Allow waits on the routing read).
+registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS, '@vercel/kv': FAKE_VERCEL_KV_MODULE, 'next/script': 'export default function Script() { return null; }' });
 
 // --- The configurations -------------------------------------------------------------------
 
@@ -94,6 +96,7 @@ const load = async (rel: string): Promise<Mod> => (await import(pathToFileURL(pa
 const Card = (await load('components/sources/ConsentCard.tsx')).default as ComponentType<Record<string, unknown>>;
 const flowsRoute = await load('app/api/flows/route.ts');
 const consentRoute = await load('app/api/sources/consent/route.ts');
+const decisionRoute = await load('app/api/sources/consent/decision/route.ts');
 const { buildFlowsStatement, statementHash } = await load('lib/flows/statement.ts');
 const facts = await load('lib/privacy-facts.ts');
 const copy = await load('lib/sources/copy.ts');
@@ -105,6 +108,8 @@ async function card(): Promise<Surface> {
   sessions.client = { status: 'unauthenticated', data: null };
   installFetch(ORIGIN, {
     '/api/flows': () => flowsRoute.GET(),
+    // GR1-B finding 2: the card's Allow and loading line wait on the routing read, so the card reads it as a page does.
+    '/api/sources/consent/decision': (request: Request) => (decisionRoute[request.method] as (r: Request) => Promise<Response>)(request),
     '/api/sources/consent': (request: Request) => (consentRoute[request.method] as (r: Request) => Promise<Response>)(request),
   });
   return mount(h(Card, { onAllow: () => undefined, onNotNow: () => undefined }));
@@ -122,6 +127,12 @@ const HEADING = 'Allow this site to send your question to an AI provider?';
 const EFFECT = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.';
 const ASK1 = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';
 const T6 = 'The privacy page has the full statement.';
+// S44 (S4 W2c, B6b), on these sites that cannot ask: how many of the configured sources Allow enables.
+const S44: Record<Config, string> = {
+  six: 'Allow enables four of this site\'s six data sources.',
+  three: 'Allow enables all four of this site\'s data sources.',
+  two: 'Allow enables all three of this site\'s data sources.',
+};
 // S2-B: router 0.8.0 makes NYC City Record a pack over the Socrata server, offered wherever Socrata is, with one
 // recipient (the Socrata server's host) in place of its sandbox and its upstream: six keeps six sources and has 13
 // recipients; three and two each gain City Record (four and three sources, six and five recipients).
@@ -180,8 +191,10 @@ for (const config of ['six', 'three', 'two'] as const) {
       assert.equal(recipientsOf(statement).length, COUNT[config].n, 'premise: the statement\'s recipient count');
       // The owner's card ruling: only the heading stands above the buttons (it was the heading, T1, T2, the effect, ASK1 and T6).
       assert.equal(above, HEADING, 'the text above the buttons is not the cut layer');
-      // The sentences that stood above the buttons, each where the ruling puts it: right after the two buttons.
-      assert.ok(below.startsWith(['Allow', "Don't allow", EFFECT, ASK1, T6].join(' ')), `the buttons are not followed by the effect, ASK1's line and T6: ${below.slice(0, 400)}`);
+      // The sentences that stood above the buttons, each where the ruling puts it: right after the two buttons. These
+      // sites cannot ask, so S44's count follows the effect (S4 W2c, B6b) once the card has read the routing, which it
+      // now waits for (S4 fix round, GR1-B finding 2); before that fix this test's card never read it.
+      assert.ok(below.startsWith(['Allow', "Don't allow", EFFECT, S44[config], ASK1, T6].join(' ')), `the buttons are not followed by the effect, S44, ASK1's line and T6: ${below.slice(0, 400)}`);
       for (const words of KEPT_BY_WORDS) assert.ok(!above.includes(words), `a kept-by line renders above the buttons ("${words}")`);
     } finally {
       surface.unmount();

@@ -18,6 +18,7 @@ import {
   noticesOf,
   readConsentCookie,
   reaskOf,
+  restampDatesOutsideSecondForm,
   setOnItsOwn,
   type ConsentMove,
   type Reask,
@@ -312,7 +313,8 @@ export async function PUT(request: Request): Promise<Response> {
 
   const prior = readConsentCookie(request, configured);
   const version = (id: string) => statement.sources.find((s) => s.sourceId === id)!.version;
-  const cookieStates = applyGivenStates(prior?.states ?? {}, given, ownSet, today, (id, next): StoredSourceState => ({ ...next, version: version(id) }), complete);
+  // A first-form date the second form cannot hold is re-stamped today (GR1-B finding 10), so the encode cannot throw.
+  const cookieStates = restampDatesOutsideSecondForm(applyGivenStates(prior?.states ?? {}, given, ownSet, today, (id, next): StoredSourceState => ({ ...next, version: version(id) }), complete), today);
   const value = encodeConsentCookie({ v: 2, flows: statement.version, states: cookieStates, ...(prior?.unmatched ? { unmatched: prior.unmatched } : {}) });
   if (!cookieFits(value)) return cookieFull(hash);
   const states2 = Object.fromEntries(given.map(([id]) => [id, { state: cookieStates[id].state, since: cookieStates[id].since }]));
@@ -361,7 +363,8 @@ async function putChange(request: Request, value: unknown, flowsVersion: unknown
   const verdict = cookieConsentInForce(cookie, statement);
   if (!verdict.inForce) return notInForce(verdict.reask);
   const version = (id: string) => statement.sources.find((s) => s.sourceId === id)!.version;
-  const cookieStates = applyConsentMove(cookie.states, move, today, (id, next): StoredSourceState => ({ ...next, version: version(id) }));
+  // A first-form date the second form cannot hold is re-stamped today (GR1-B finding 10), so the encode cannot throw.
+  const cookieStates = restampDatesOutsideSecondForm(applyConsentMove(cookie.states, move, today, (id, next): StoredSourceState => ({ ...next, version: version(id) })), today);
   const encoded = encodeConsentCookie({ v: 2, flows: cookie.flows, states: cookieStates, ...(cookie.unmatched ? { unmatched: cookie.unmatched } : {}) });
   if (!cookieFits(encoded)) return cookieFull(hash);
   const shown = Object.fromEntries(Object.entries(cookieStates).map(([id, s]) => [id, { state: s.state, since: s.since }]));
