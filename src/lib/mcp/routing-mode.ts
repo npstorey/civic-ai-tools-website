@@ -327,7 +327,11 @@ export interface InLoopRouting {
   resolveToolSource(name: string): string | undefined;
   /** The target the transport's dispatch sends a call to, by the loaded set as
    *  it stands (`dispatchTargetOf`; S2-B F1): the loop core decides a pack's
-   *  call from it (`ToolLoopOptions.dispatchTarget`). */
+   *  call from it (`ToolLoopOptions.dispatchTarget`). None for a call the
+   *  group refusal disabled (GR1-B part 2, flag 1), so the loop core decides no
+   *  pack and reads no base for a call the transport then refuses. A record's
+   *  reader that wants the pack a call named reads `dispatchTargetOf` over
+   *  `loaded()`. */
   dispatchTarget(name: string): string | undefined;
   /** The source ids loaded so far, in manifest order. */
   loaded(): string[];
@@ -651,7 +655,8 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
     },
     resolveToolSource: (name) => routedSourceId(name, configured, loadedNow()),
     // The decision beside the send, from the same loaded set (S2-B F1).
-    dispatchTarget: (name) => dispatchTargetOf(name, configured, loadedNow()),
+    // Nothing for a call the group refusal disabled (flag 1): no pack decided, so no base read is sent before the refusal.
+    dispatchTarget: (name) => (refusedByGroup(name) ? undefined : dispatchTargetOf(name, configured, loadedNow())),
     loaded: loadedNow,
     systemPrompt: () => current.systemPrompt,
     tools: () => current.tools,
