@@ -158,6 +158,7 @@ registerHooks({
 // --- The loopback MCP sources ------------------------------------------------------------
 
 const ONE_ROW = JSON.stringify({ data: [{ count: '77' }], total_rows: 1 });
+const SOCRATA_AT_GR = JSON.parse(fs.readFileSync(path.join(SRC, 'lib', 'mcp', 'fixtures', 'socrata-tools-at-gr.json'), 'utf8')) as { serverInfo: { name: string; version: string }; tools: unknown[] };
 /** Every request the sources were sent, as `<path> <method>` (R9 P1's dropped-stream legs count them). */
 const MCP_CALLS: string[] = [];
 /** Every tool call the sources were sent, with its arguments (GR1-B part 2 reads which dataset each one named). */
@@ -172,7 +173,15 @@ const mcp = http.createServer(async (req, res) => {
   const reply = (payload: Record<string, unknown>) => JSON.stringify({ jsonrpc: '2.0', id: msg.id, ...payload });
   if (msg.method === 'initialize') {
     res.writeHead(200, { 'content-type': 'application/json', 'mcp-session-id': 'civic-r8-w2' });
-    res.end(reply({ result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'civic-r8-w2-fixture', version: '0' } } }));
+    // Socrata reports the server and lists the tools it did at the GR read, so a pack's base check finds its pin, as
+    // `in-loop-routing-driven.test.ts` serves them (GR1-B part 2, flag 1).
+    const serverInfo = (req.url ?? '').startsWith('/socrata/') ? SOCRATA_AT_GR.serverInfo : { name: 'civic-r8-w2-fixture', version: '0' };
+    res.end(reply({ result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo } }));
+    return;
+  }
+  if (msg.method === 'tools/list') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(reply({ result: { tools: (req.url ?? '').startsWith('/socrata/') ? SOCRATA_AT_GR.tools : [] } }));
     return;
   }
   if (msg.method === 'prompts/get') {
@@ -245,6 +254,9 @@ for (const name of [
   'MODEL_API_KIND', 'MODEL_API_AUTH', 'EXECUTOR_DRIVER', 'NYC_CHARTER_HOSTING', 'SOURCE_ROUTING', 'APP_HOST', 'NEXTAUTH_URL',
 ]) delete process.env[name];
 process.env.RATE_LIMIT_SECRET = 'fixture-w2-secret';
+// This file drives more than 25 runs as one signed-in reader (GR1-B part 2 added the last): the limit is raised here so
+// a later test is not refused by the count of the earlier ones.
+process.env.AUTHENTICATED_RATE_LIMIT = '200';
 process.env.KV_REST_API_URL = 'https://kv.fixture.example';
 process.env.KV_REST_API_TOKEN = 'fixture-kv-token';
 process.env.SOCRATA_MCP_URL = `${MCP_ORIGIN}/socrata/mcp`;
@@ -1040,4 +1052,87 @@ test('GR1-B part 2, DECLINED-BY-GROUP (pin; contract note 13): a decline from th
   assert.ok(narrative.includes('did not use the Boston OpenContext source, which was declined when you were asked'), `the run's sentence moved: ${narrative}`);
   const rows = (((body.withMcp as Json).flows as Json).notReached ?? []) as Array<{ sourceId: string; whyNotSent: string }>;
   assert.equal(rows.find((row) => row.sourceId === 'boston-opencontext')?.whyNotSent, 'Not enabled: not asked for this question.', 'the where-line moved');
+});
+
+// --- GR1-B part 2, the seat's ruling 7467833080 (flag 1): no request of any kind after the group refusal ------------
+//
+// GROUP-REFUSAL = A says nothing more is sent to a source of the group it disabled. A pack's call is preceded by the
+// loop core's freshness check of its base (a tool-list request, at most once per five minutes of the run), so a call to
+// a disabled pack the run had loaded but not yet called reached the base before the refusal.
+//
+// THE SHAPE THAT CAN FAIL. NYC City Record, a pack over Socrata and On at the start, is loaded and not called; the
+// reader answers Socrata's pause (the same group) with the group refusal; the model then calls the pack. Every request
+// the loopback sources receive is counted from the moment the pause arrives, whatever its method, so a tool-list
+// request reads as a request. THE DECOY: the same run answered "Don't enable" for Socrata alone, which leaves the pack
+// enabled, sends that call, so the count sees requests made after the answer. THE PIN: a pack called once before the
+// answer is still counted as reached by "Where this question went", so the change does not cost the call that was made.
+
+const PACK_CALL = (id: string) => call(id, 'nyc_record__get_data', { type: 'query', query: 'sidewalk repair', limit: 1 });
+
+async function driveCountingAfterPause(route: LiveRoute, states: Record<string, string>, script: Array<Call[] | null>, choices: string[]): Promise<Drive & { pauses: number; afterAnswer: string[] }> {
+  await setRow(states);
+  let at = -1;
+  const pauseOf = (e: Json) => {
+    const pause = route === 'compare-stream' ? comparePause(e) : notebookPause(e);
+    if (pause && typeof pause.key === 'string' && at < 0) at = MCP_CALLS.length;
+    return pause;
+  };
+  SCRIPT = script;
+  process.env.SOURCE_ROUTING = 'in-loop';
+  let d: Drive & { pauses: number };
+  try {
+    const response = route === 'compare-stream'
+      ? (await compareStreamRoute.POST(request('/api/compare-stream', streamBody))) as Response
+      : (await notebookRoute.POST(request('/api/query-notebook', { query: QUESTION, portal: 'data.example.org' }))) as Response;
+    d = await readAnsweringEach(response, choices, pauseOf);
+  } finally {
+    SCRIPT = null;
+    delete process.env.SOURCE_ROUTING;
+  }
+  assert.ok(at >= 0, 'premise: the run paused');
+  return { ...d, afterAnswer: MCP_CALLS.slice(at) };
+}
+
+const PACK_LOADED_STATES = { 'nyc-record': 'on', socrata: 'ask-first' };
+const PACK_LOADED_SCRIPT: Array<Call[] | null> = [
+  [call('call-load-record', 'load_source', { alias: 'nyc_record' })],
+  [call('call-load-socrata', 'load_source', { alias: 'socrata' })],
+  [PACK_CALL('call-pack-after')],
+  null,
+];
+
+for (const route of ['compare-stream', 'query-notebook'] as const) {
+  test(`GR1-B part 2, GROUP-REFUSAL, flag 1 (red): ${route}, after "Don't enable any of the {n}", a call to a group pack loaded and not yet called sends no request of any kind, its base's tool list included`, async () => {
+    const d = await driveCountingAfterPause(route, PACK_LOADED_STATES, PACK_LOADED_SCRIPT, ['off-class']);
+    assert.equal(d.pauses, 1, `premise: the run paused ${d.pauses} times`);
+    assert.deepEqual(d.decided, [200], 'premise: the group refusal was taken');
+    assert.deepEqual(loadsOf(d), [['nyc_record', 'loaded', false], ['socrata', 'declined', true]], 'premise: the run\'s loads');
+    const span = spans(traceOf(d)).filter((s) => s.name === 'mcp_tool_call')
+      .map((s) => Object.fromEntries(s.attributes.map((a) => [a.key, a.value.stringValue ?? a.value.intValue ?? a.value.boolValue])))
+      .find((a) => a['tool.name'] === 'nyc_record__get_data');
+    assert.equal(span?.['error.kind'], 'not_offered', 'premise: the pack call is recorded as not sent');
+    assert.deepEqual(d.afterAnswer, [], `requests reached the sources after the answer: ${JSON.stringify(d.afterAnswer)}`);
+  });
+}
+
+test('GR1-B part 2, GROUP-REFUSAL, flag 1 (decoy): the same run answered "Don\'t enable" for Socrata alone sends the pack\'s call after the answer', async () => {
+  const d = await driveCountingAfterPause('compare-stream', PACK_LOADED_STATES, PACK_LOADED_SCRIPT, ['off']);
+  assert.equal(d.pauses, 1, `premise: the run paused ${d.pauses} times`);
+  assert.ok(d.afterAnswer.some((c) => c === '/socrata/mcp tools/call'), `the instrument cannot see a request sent after the answer: ${JSON.stringify(d.afterAnswer)}`);
+});
+
+test('GR1-B part 2, GROUP-REFUSAL, flag 1 (pin): a group pack called before the answer is still counted as reached by "Where this question went", and its call after the answer is refused', async () => {
+  const d = await driveCountingAfterPause('compare-stream', PACK_LOADED_STATES, [
+    [call('call-load-record', 'load_source', { alias: 'nyc_record' })],
+    [PACK_CALL('call-pack-before')],
+    [call('call-load-socrata', 'load_source', { alias: 'socrata' })],
+    [PACK_CALL('call-pack-after')],
+    null,
+  ], ['off-class']);
+  assert.equal(d.pauses, 1, `premise: the run paused ${d.pauses} times`);
+  assert.ok(!d.afterAnswer.includes('/socrata/mcp tools/call'), `the pack's call after the answer was sent: ${JSON.stringify(d.afterAnswer)}`);
+  const live = (d.events.find((e) => e.type === 'complete' && e.panel === 'withMcp')?.data as Json | undefined)?.flows as Json | undefined;
+  assert.ok(live, 'premise: the run carried "Where this question went"');
+  const pack = ((live!.reached ?? []) as Array<{ sourceId?: string; calls?: number }>).find((row) => row.sourceId === 'nyc-record');
+  assert.equal(pack?.calls, 1, `"Where this question went" counts NYC City Record's calls as ${pack?.calls}: ${JSON.stringify(live!.reached)}`);
 });
