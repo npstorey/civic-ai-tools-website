@@ -119,6 +119,12 @@ export interface ToolCallRecord {
    */
   loadByGroup?: true;
   /**
+   * Beside `loadByGroup` only: the run sent a call to this load's source before the answer (GR1-B flag 2, the owner's
+   * ruling A). The step's line and the run's sentence read draft A's "again" forms on it. A load is not a call. Never
+   * written to the span, and the packager does not read it.
+   */
+  loadCalledBefore?: true;
+  /**
    * How a `find_source` call ended (S3-B W2; harness 0.14.0's `SEARCH_OUTCOMES`), set by the loop on a search call
    * only. A search is never `failed`: the instance's own step answered it.
    */
@@ -265,6 +271,11 @@ export interface LoadStepResult {
    * tool call as `loadByGroup`, never on the span. Absent on every other load.
    */
   byGroup?: true;
+  /**
+   * Beside `byGroup` only: the run sent a call to this source before the answer (GR1-B flag 2). Recorded on the tool
+   * call as `loadCalledBefore`, never on the span.
+   */
+  calledBefore?: true;
 }
 
 /** What the loop tells a load about where it was made. */
@@ -1196,6 +1207,7 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
         loadEntry.loadOutcome = answer.outcome;
         if (answer.asked !== undefined) loadEntry.loadAsked = answer.asked;
         if (answer.byGroup === true) loadEntry.loadByGroup = true;
+        if (answer.byGroup === true && answer.calledBefore === true) loadEntry.loadCalledBefore = true;
         if (loadSpanId) {
           trace!.builder.endSpan(loadSpanId, {
             'tool.load_outcome': answer.outcome,

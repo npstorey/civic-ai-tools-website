@@ -1678,6 +1678,8 @@ export function formatToolResult(
   search?: { outcome?: string; hits?: readonly string[] },
   /** A `declined` load refused by an answer about another source in its group (the record's `loadByGroup`; GR1-B part 2). */
   loadByGroup?: boolean,
+  /** Beside `loadByGroup`: the run sent a call to the source before the answer (the record's `loadCalledBefore`; GR1-B flag 2). */
+  loadCalledBefore?: boolean,
 ): string | null {
   const type = resolveOperationType({ name, args }) ?? (args.type as string | undefined);
   const datasetId = args.dataset_id as string | undefined;
@@ -1719,6 +1721,13 @@ export function formatToolResult(
         case 'declined':
           // GR1-B part 2 (DECLINED-BY-GROUP = A, drafted): refused with its group, on the group answer only.
           if (loadByGroup === true) {
+            // GR1-B flag 2 (the owner's ruling A, 7495749439): draft A's "again" forms, only for a source the run called
+            // before the answer; a source loaded but not called keeps the card's lines.
+            if (loadCalledBefore === true) {
+              return source
+                ? `The ${source} source was not used again for this question, because of your answer about another source in its group`
+                : 'A source was not used again for this question, because of your answer about another source in its group';
+            }
             return source
               ? `The ${source} source was not used for this question, because of your answer about another source in its group`
               : 'A source was not used for this question, because of your answer about another source in its group';
@@ -2057,7 +2066,7 @@ export function buildBreadcrumbLabel(
 
 // Describe a tool call in past-tense narrative form
 function describeToolNarrative(
-  tool: { name?: string; args: Record<string, unknown>; operationType?: string; loadOutcome?: string; loadByGroup?: boolean; searchOutcome?: string },
+  tool: { name?: string; args: Record<string, unknown>; operationType?: string; loadOutcome?: string; loadByGroup?: boolean; loadCalledBefore?: boolean; searchOutcome?: string },
   index: number,
   allTools: { name?: string; args: Record<string, unknown>; operationType?: string }[],
 ): string {
@@ -2141,6 +2150,12 @@ function describeToolNarrative(
         case 'declined':
           // GR1-B part 2 (DECLINED-BY-GROUP = A, drafted): refused with its group, on the group answer only.
           if (tool.loadByGroup === true) {
+            // GR1-B flag 2 (A): "again" only for a source the run called before the answer.
+            if (tool.loadCalledBefore === true) {
+              return source
+                ? `did not use ${named} again, because of your answer about another source in its group`
+                : 'did not use a source again, because of your answer about another source in its group';
+            }
             return source
               ? `did not use ${named}, because of your answer about another source in its group`
               : 'did not use a source, because of your answer about another source in its group';
@@ -2190,7 +2205,7 @@ function describeRejectedAttempt(reason: string | undefined): string {
 
 // Build a narrative summary telling the analytical story of what the AI did
 export function buildNarrativeSummary(
-  toolsCalled: { name?: string; args: Record<string, unknown>; resultSummary?: { rows: number; columns: number }; duration_ms?: number; operationType?: string; reason?: string; failed?: boolean; loadOutcome?: string; loadByGroup?: boolean; searchOutcome?: string }[],
+  toolsCalled: { name?: string; args: Record<string, unknown>; resultSummary?: { rows: number; columns: number }; duration_ms?: number; operationType?: string; reason?: string; failed?: boolean; loadOutcome?: string; loadByGroup?: boolean; loadCalledBefore?: boolean; searchOutcome?: string }[],
 ): string {
   if (toolsCalled.length === 0) return '';
 

@@ -474,6 +474,11 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   // its own, and not after "Enable all data sources". One rule for a later load and, since GR1-B part 2, for a call.
   const classAnswerFor = (entry: DirectoryEntry): 'allow' | 'off' | undefined =>
     asked.get(entry.sourceId) === undefined && !allowedAll && entry.own !== true ? classAnswers.get(entry.sourceId) : undefined;
+  // The source a call dispatches to, by the loaded set as it stands: the one the group refusal reads.
+  const calledSourceId = (name: string): string | undefined => {
+    const target = dispatchTargetOf(name, configured, loadedNow());
+    return target === undefined ? undefined : civicRouter.dispatchMap.get(target)?.sourceId;
+  };
   /**
    * GR1-B part 2 (GROUP-REFUSAL = A, npstorey/civic-ai-tools#335): the source a call dispatches to, when the group
    * refusal ("Don't enable any of the {n}") disabled it in this run, one loaded before the answer included. From the
@@ -481,11 +486,14 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
    * call made before the answer is still stated as made.
    */
   const refusedByGroup = (name: string): boolean => {
-    const target = dispatchTargetOf(name, configured, loadedNow());
-    const sourceId = target === undefined ? undefined : civicRouter.dispatchMap.get(target)?.sourceId;
+    const sourceId = calledSourceId(name);
     const entry = sourceId === undefined ? undefined : directory.find((candidate) => candidate.sourceId === sourceId);
     return entry !== undefined && classAnswerFor(entry) === 'off';
   };
+  // GR1-B flag 2 (the owner's ruling A, 7495749439): the sources this run sent a call to. A load is not a call, and a
+  // call refused before the transport (`not_offered`) was not sent. A load refused with its group reads "again" only
+  // for a source held here; every such call precedes the answer, since from the answer on nothing more is sent to it.
+  const calledIds = new Set<string>();
 
   let current: { systemPrompt: string; tools: ChatCompletionTool[]; components: CompositionComponent[] } = {
     systemPrompt: withLock(composeDirectoryPrompt({ configured, directory: directoryIds, now })),
@@ -508,7 +516,11 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
       const byClass = classAnswerFor(entry);
       // "Don't enable any of the {n}": declined with no question, whether the member was On or Ask first at the start.
       // `byGroup` (GR1-B part 2, DECLINED-BY-GROUP = A): the answer was about another source in its group.
-      if (byClass === 'off') return { outcome: 'declined', text: LOAD_RESULT_TEXT.declined(entry.alias), asked: false, byGroup: true };
+      // `calledBefore` (GR1-B flag 2): the run sent a call to this source before the answer.
+      if (byClass === 'off') {
+        const calledPart = calledIds.has(entry.sourceId) ? { calledBefore: true as const } : {};
+        return { outcome: 'declined', text: LOAD_RESULT_TEXT.declined(entry.alias), asked: false, byGroup: true, ...calledPart };
+      }
       // "Enable all {n} {group phrase}": an Ask-first member loads as an On source does, with no question.
       if (entry.state !== 'on' && byClass !== 'allow') {
         if (allowedAll) {
@@ -641,13 +653,20 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
       // Refused before the transport (GR1-B part 2): R6's `not_offered`, so the record states the call as not sent and
       // the model is told through `describeToolFailureForLlm` not to call the source's tools again.
       if (refusedByGroup(name)) throw new SourceNotOfferedError(name);
+      // The source the send goes to, read before it, by the same loaded set (GR1-B flag 2).
+      const sentTo = calledSourceId(name);
       try {
-        return await callTool(name, args, { selection: loadedNow() });
+        const text = await callTool(name, args, { selection: loadedNow() });
+        if (sentTo !== undefined) calledIds.add(sentTo);
+        return text;
       } catch (error) {
         // A listed source the model has not loaded: R6's refusal, with R8's
         // model text. A source the run does not list keeps R6's text.
         const sourceId = sourceIdForToolName(name);
-        if (classifyStreamError(error) === 'not_offered' && sourceId !== undefined && directoryIds.includes(sourceId)) {
+        const notOffered = classifyStreamError(error) === 'not_offered';
+        // Any other failure came from the send: the call was made (GR1-B flag 2).
+        if (!notOffered && sentTo !== undefined) calledIds.add(sentTo);
+        if (notOffered && sourceId !== undefined && directoryIds.includes(sourceId)) {
           throw new SourceNotLoadedError(name);
         }
         throw error;
