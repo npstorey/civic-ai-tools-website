@@ -107,6 +107,7 @@ import {
   encodeConsentCookie,
   isSecureRequest,
   readConsentCookie,
+  restampDatesOutsideSecondForm,
   type ConsentMove,
   type StoredEntry,
   type StoredSourceState,
@@ -418,7 +419,8 @@ async function moveSources(
   const versionOf = (id: string) => statement.sources.find((s) => s.sourceId === id)?.version ?? (Object.hasOwn(cookie.states, id) ? cookie.states[id].version : undefined);
   const ids = move.ids.filter((id) => versionOf(id) !== undefined);
   if (ids.length === 0) return {};
-  const states = applyConsentMove(cookie.states, { ...move, ids }, today, (id, next): StoredSourceState => ({ ...next, version: versionOf(id)! }));
+  // A first-form date the second form cannot hold is re-stamped today (GR1-B finding 10), so the encode cannot throw.
+  const states = restampDatesOutsideSecondForm(applyConsentMove(cookie.states, { ...move, ids }, today, (id, next): StoredSourceState => ({ ...next, version: versionOf(id)! })), today);
   const value = encodeConsentCookie({ v: 2, flows: cookie.flows, states, ...(cookie.unmatched ? { unmatched: cookie.unmatched } : {}) });
   if (!cookieFits(value)) return { full: true };
   return { setCookie: consentCookieHeader(value, isSecureRequest(request)) };

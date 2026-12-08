@@ -258,8 +258,9 @@ export const ALSO_KEPT_ITEMS: readonly string[] = [
   'the name you give each API token (a key a program uses to publish for you), with what it is allowed to do and when it was last used',
   'the text you write when you withdraw or reinstate a record, or add a review to one',
   // R6 W3: the consent row (`source_consents`, `drizzle/0017_source_consents.sql`). S4 W2c (npstorey/civic-ai-tools#335):
-  // S119[1] and S119[2], the one item split in two, in the ruled pairs' words.
-  'your consent to send questions onward: each source\'s state (enabled, disabled or not answered yet), and the flows statement it refers to',
+  // S119[1] and S119[2], the one item split in two, in the ruled pairs' words. GR1-B part 2 (KEPT-FLAG = A): S119[1]
+  // names the set-on-its-own flag the stored entry carries. Not part of the flows statement, so no reader is asked again.
+  'your consent to send questions onward: each source\'s state (enabled, disabled or not answered yet), whether you set it on its own, and the flows statement it refers to',
   'the dates you gave that consent and last changed it',
 ];
 

@@ -26,7 +26,7 @@
  * the hosts its hosting variant may reach. The answer is posted with the
  * pause's own key (`decideConsentPause`), and once given, the card shows it.
  * A pause that does not hold (no store, or the run's holds spent) shows no
- * buttons: it says the source was not used, and how to turn it On.
+ * buttons: it says the source was not used, and how to enable it.
  *
  * THE ANSWERS (UX-2 P4b; items 8, 9, 20, 21, 39, B4b, B4c; D7 = C, ASK2 =
  * B with S4). "Allow" and "Don't allow" are the equal pair; "Don't allow"
@@ -147,7 +147,8 @@ export const CONSENT_STEP_TEXT = {
     return `${parts.before}${name}${parts.after}`;
   },
   cannotAsk: 'This question cannot stop to ask you, so it was not used.',
-  nextQuestion: 'You can turn it On in Data source settings for your next question.',
+  /** GR1-B part 2 (PAUSE-POINTER = A, npstorey/civic-ai-tools#335): the privacy page's ruled S121 sentence. */
+  nextQuestion: 'You can enable it in Data source settings for your next question.',
   /** S104 (C3-D = C): the prompt's short line, in view, at every size. */
   short: "Enable sends it the AI's searches, now and for later questions. Don't enable sends it nothing and disables it.",
   /** S105 (C3-D = C): the prompt's closed disclosure, which holds the choices sentence. */

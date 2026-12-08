@@ -33,6 +33,12 @@
  * configured sources Allow enables (S44). Until the routing and the store are
  * read, neither: the card does not guess which site it is on.
  *
+ * ALLOW WAITS (S4 fix round, GR1-B finding 2, shape W). Until the status,
+ * the statement, the routing and the store are all read, Allow is disabled
+ * and the loading line shows, so Allow never writes sources the card has not
+ * named. The decision read is tried once more on a failure (`readRouting`);
+ * if it fails again, Allow stays disabled until the page is loaded again.
+ *
  * Every sentence that is true only on some instances renders only there:
  * "on your account" with a database, the list where the site can ask, the
  * count where it cannot.
@@ -75,7 +81,10 @@ export default function ConsentCard({ onAllow, onNotNow }: ConsentCardProps) {
   const sources = statement?.sources ?? [];
   const states = consent.status ? panelStates(consent, sources.map((s) => s.sourceId)) : {};
   const enabled = sources.filter((s) => states[s.sourceId] === 'on');
-  const known = consent.status !== null && sources.length > 0 && consent.routing !== null && consent.store !== null;
+  // Allow and the loading line wait on all four reads (S4 fix round, GR1-B finding 2, shape W): the card does not offer
+  // Allow before it knows what Allow enables. `known` also needs a configured source; the wait does not.
+  const read = consent.status !== null && statement !== null && consent.routing !== null && consent.store !== null;
+  const known = read && sources.length > 0;
   const asks = known && canPauseToAsk(consent);
   const cannotAsk = known && !asks;
   const enables = (id: string) => enabled.some((s) => s.sourceId === id);
@@ -117,9 +126,9 @@ export default function ConsentCard({ onAllow, onNotNow }: ConsentCardProps) {
       <h2 id="consent-card-heading" style={{ fontSize: '16px', fontWeight: 700, margin: '0 0 8px' }}>
         {CONSENT_CARD.heading}
       </h2>
-      {!statement && <p style={{ margin: '0 0 8px', color: 'var(--text-secondary)' }}>Reading where a question can go…</p>}
+      {!read && <p style={{ margin: '0 0 8px', color: 'var(--text-secondary)' }}>Reading where a question can go…</p>}
       <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', margin: '4px 0 12px' }}>
-        <button type="button" style={BUTTON} onClick={allow} disabled={answering || !statement}>
+        <button type="button" style={BUTTON} onClick={allow} disabled={answering || !read}>
           Allow
         </button>
         <button type="button" style={BUTTON} onClick={() => onNotNow?.()} disabled={answering}>

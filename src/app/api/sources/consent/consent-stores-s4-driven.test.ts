@@ -45,6 +45,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(HERE, '..', '..', '..', '..');
 const REPO = path.resolve(SRC, '..');
 const CONSENT_STORE_FILE = path.join(SRC, 'lib', 'sources', 'consent-store.ts');
+const ANALYTICS_TAG_FILE = path.join(SRC, 'lib', 'analytics.tsx');
+const ANALYTICS_CONFIG_FILE = path.join(SRC, 'lib', 'analytics-config.ts');
 
 interface Row { userId: string; states: Record<string, Entry>; flowsHash: string; flowsStatement: Json; consentedAt: Date; updatedAt: Date }
 interface Globals { __s4w1: { session: unknown; rows: Map<string, Row>; writes: number }; __w2DecisionKv: FakeDecisionKv }
@@ -93,6 +95,10 @@ registerHooks({
       }
     }
     if (file === CONSENT_STORE_FILE) return stub('consent-store');
+    // GR1-B finding 11 sets the analytics variables, so the statement imports `analytics.tsx` for `resolveAnalytics`,
+    // which that module re-exports from `analytics-config.ts`. `node --test` cannot load JSX: the same function is
+    // served from the module that defines it.
+    if (file === ANALYTICS_TAG_FILE) return { url: pathToFileURL(ANALYTICS_CONFIG_FILE).href, shortCircuit: true };
     if (file !== null) return { url: pathToFileURL(file).href, shortCircuit: true };
     return nextResolve(specifier, context);
   },
@@ -978,21 +984,95 @@ test('A14 (red): through the hook, all three see the 200: the gate selects among
   }
 });
 
-test('A14 (red): no request header and no environment variable can set the hook', async () => {
+/**
+ * The environment variables and request headers the statement and the two consent routes read, DERIVED from the code
+ * (S4 fix round, GR1-B finding 11; the G0's import scan): the three entry files and every module of `src/` they import,
+ * followed transitively (static imports, `export … from`, dynamic `import('…')`; type-only imports carry no read).
+ * Counted as a read: `process.env.NAME`, `process.env['NAME']`, a destructure from `process.env`, `env.NAME` and
+ * `env['NAME']` through an `env` parameter, `env[CONST]` where the file declares `const CONST = 'NAME'`; and
+ * `headers.get('name')`. BLIND SPOTS, stated: a name composed at run time (`process.env[name]`, a prefixed name), and
+ * packages outside `src/`, which are not read.
+ */
+function namesTheCodeReads(): { env: Set<string>; headers: Set<string>; modules: number } {
+  const entries = ['lib/flows/statement.ts', 'app/api/sources/consent/route.ts', 'app/api/sources/consent/decision/route.ts'];
+  const resolve = (base: string): string | null => {
+    for (const c of [base, `${base}.ts`, `${base}.tsx`, `${base}.js`, `${base}.mjs`, path.join(base, 'index.ts'), path.join(base, 'index.tsx')]) {
+      try {
+        if (fs.statSync(c).isFile()) return c;
+      } catch { /* next */ }
+    }
+    return null;
+  };
+  const seen = new Set<string>();
+  const queue = entries.map((e) => path.join(SRC, e));
+  const importRe = /(?:import|export)\s+(?:type\s+)?(?:[^'"`;]*?\sfrom\s+)?['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g;
+  while (queue.length > 0) {
+    const file = queue.shift()!;
+    if (seen.has(file)) continue;
+    seen.add(file);
+    for (const m of fs.readFileSync(file, 'utf8').matchAll(importRe)) {
+      if (/^import\s+type\s/.test(m[0])) continue;
+      const spec = m[1] ?? m[2];
+      const target = spec.startsWith('@/') ? resolve(path.join(SRC, spec.slice(2))) : spec.startsWith('.') ? resolve(path.resolve(path.dirname(file), spec)) : null;
+      if (target !== null && !target.endsWith('.json')) queue.push(target);
+    }
+  }
+  const env = new Set<string>();
+  const headers = new Set<string>();
+  for (const file of seen) {
+    const text = fs.readFileSync(file, 'utf8');
+    const consts = new Map([...text.matchAll(/const\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*['"]([A-Z][A-Z0-9_]*)['"]/g)].map((m) => [m[1], m[2]]));
+    for (const line of text.split('\n')) {
+      const code = line.replace(/^\s*(\/\/|\*|\/\*).*$/, '');
+      if (code === '') continue;
+      for (const m of code.matchAll(/process\.env\.([A-Za-z_][A-Za-z0-9_]*)/g)) env.add(m[1]);
+      for (const m of code.matchAll(/process\.env\[\s*['"]([^'"]+)['"]\s*\]/g)) env.add(m[1]);
+      for (const m of code.matchAll(/\{([^}]*)\}\s*=\s*process\.env\b/g)) for (const n of m[1].split(',').map((s) => s.trim().split(/[:=\s]/)[0]).filter(Boolean)) env.add(n);
+      for (const m of code.matchAll(/\benv\.([A-Z][A-Z0-9_]*)\b/g)) env.add(m[1]);
+      for (const m of code.matchAll(/\benv\[\s*['"]([A-Z][A-Z0-9_]*)['"]\s*\]/g)) env.add(m[1]);
+      for (const m of code.matchAll(/\b(?:process\.)?env\[\s*([A-Za-z_][A-Za-z0-9_]*)\s*\]/g)) if (consts.has(m[1])) env.add(consts.get(m[1])!);
+      for (const m of code.matchAll(/headers\.get\(\s*['"]([^'"]+)['"]\s*\)/g)) headers.add(m[1].toLowerCase());
+    }
+  }
+  return { env, headers, modules: seen.size };
+}
+
+test('A14 (red), as GR1-B finding 11 corrects it: no request header and no environment variable the code reads can set the hook: no source id found only in the 200-source fixture appears', async () => {
   assert.equal(typeof flows.setFlowsSourceInputsForTests, 'function', 'statement.ts has no test hook');
   flows.setFlowsSourceInputsForTests(null);
+  const { env, headers, modules } = namesTheCodeReads();
+  // The scan finds the reads it is known to have to find, so an empty or broken scan cannot pass.
+  for (const name of ['SOURCE_ROUTING', 'APP_HOST', 'SOCRATA_MCP_URL', 'DATABASE_URL']) assert.ok(env.has(name), `premise: the scan does not find ${name} (${modules} modules read)`);
+  for (const name of ['cookie', 'x-forwarded-proto']) assert.ok(headers.has(name), `premise: the scan does not find the ${name} header`);
+  // Fixture-only: in the 200-source fixture and not in the app's manifest (`CIVIC_MANIFEST`, what `flowsManifest`
+  // answers with the hook unset). A manifest source a variable configures (Boston OpenContext) is not one.
+  const manifestIds = new Set((flows.flowsManifest() as Json[]).map((e) => e.sourceId as string));
+  assert.ok(manifestIds.has('socrata') && manifestIds.size < 50, `premise: the app's manifest, not the fixture (${manifestIds.size})`);
+  const fixtureOnly = new Set(fixture.entries.map((e) => e.sourceId as string).filter((id) => !manifestIds.has(id)));
+  assert.ok(fixtureOnly.has('datahub_austintexas_gov') && fixtureOnly.size > 150, `premise: the fixture has its own source ids (${fixtureOnly.size})`);
+
   const manifestPath = path.join(SRC, 'lib', 'sources', 'fixtures', 'manifest-200.json');
-  process.env.FLOWS_MANIFEST = manifestPath;
-  process.env.CIVIC_MANIFEST = manifestPath;
-  try {
-    const headers = { 'x-flows-manifest': manifestPath, 'x-flows-source-inputs': JSON.stringify({ manifest: fixture.entries.slice(0, 3) }), 'x-test-hook': '1' };
-    const body = (await (await get({ store: 'cookie' }, headers)).json()) as Json;
-    assert.deepEqual(Object.keys(body.defaults).sort(), Object.keys(SEVEN_STATES).sort(), 'a header or a variable changed the sources the route sees');
-    const { ids } = await current();
-    assert.deepEqual(ids.slice().sort(), Object.keys(SEVEN_STATES).sort());
-  } finally {
-    delete process.env.FLOWS_MANIFEST;
-    delete process.env.CIVIC_MANIFEST;
+  // Several derived names legitimately change the configured set (a source's address, a hosting), so the assertion is
+  // that nothing only the fixture holds appears, not that the set is the seven.
+  // The JSON with every non-ASCII character escaped, so a header can carry it (a header value is a ByteString).
+  const asJson = JSON.stringify(fixture).replace(/[\u0080-￿]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  for (const [label, value] of [['the fixture\'s path', manifestPath], ['the fixture as JSON', asJson]] as const) {
+    const saved = new Map([...env].map((name) => [name, process.env[name]]));
+    for (const name of env) process.env[name] = value;
+    try {
+      const response = await get({ store: 'cookie' }, Object.fromEntries([...headers].map((name) => [name, value])));
+      assert.equal(response.status, 200, `${label}: the consent route did not answer: ${await response.clone().text()}`);
+      const body = (await response.json()) as Json;
+      const { ids } = await current();
+      const shown = [...Object.keys(body.defaults ?? {}), ...Object.keys(body.states ?? {}), ...ids];
+      const leaked = [...new Set(shown.filter((id) => fixtureOnly.has(id)))];
+      assert.deepEqual(leaked.slice(0, 5), [], `${label}, set in ${env.size} variables and ${headers.size} headers: the route or the statement sees ${leaked.length} fixture-only sources`);
+    } finally {
+      for (const [name, prior] of saved) {
+        if (prior === undefined) delete process.env[name];
+        else process.env[name] = prior;
+      }
+    }
   }
 });
 
@@ -1002,4 +1082,78 @@ test('A14 (red): no tracked file but statement.ts and the tests names the hook\'
     .filter((f) => /\.(?:[cm]?[jt]sx?)$/.test(f) && !/\.test\.[cm]?[jt]sx?$/.test(f))
     .filter((f) => fs.existsSync(path.join(REPO, f)) && fs.readFileSync(path.join(REPO, f), 'utf8').includes('setFlowsSourceInputsForTests'));
   assert.deepEqual(naming, ['src/lib/flows/statement.ts']);
+});
+
+// =====================================================================================================================
+// S4 fix round, GR1-B finding 10: a first-form cookie carrying a date the second form cannot hold.
+// =====================================================================================================================
+//
+// The second form stores a day as 2 bytes of days since 1970-01-01, so it holds 1970-01-01 to 2149-06-06. A first-form
+// cookie is JSON and holds any `YYYY-MM-DD`, and reading one never encodes; every writer re-encodes the whole cookie
+// in the second form, and before the fix an entry outside that range, or not a calendar date, made the encode throw out
+// of the handler (a 500), or out of the pause's move (`moved: false`, the consent not moved). The fix re-stamps such an
+// entry with the write's date at each cookie writer, so the write answers, every state is kept, and what the response
+// says matches what the cookie holds. The shape that can fail: the entry with the bad date is one the write does NOT
+// change (an entry the write changes is re-dated by the move itself, and was never the defect).
+
+/** A first-form cookie: `states`, every entry dated 2026-11-01, but `bad` dated `badSince`. */
+function firstFormDated(statement: Json, states: Record<string, string>, bad: string, badSince: string): string {
+  const cookie = { v: 1, flows: statement.version, states: Object.fromEntries(Object.entries(states).map(([id, state]) => [id, { state, since: id === bad ? badSince : '2026-11-01', version: versionOf(statement, id) }])) };
+  return `${consent.CONSENT_COOKIE_NAME}=${Buffer.from(JSON.stringify(cookie), 'utf8').toString('base64url')}`;
+}
+
+const DATES_OUTSIDE = ['1969-12-31', '2149-06-07', '2026-13-01'];
+
+/** Each cookie writer, a write that leaves Socrata's state as it is, and the states it should leave. */
+const WRITERS_10: Array<[string, (reader: Reader, hash: string) => Promise<Response>, Record<string, string>]> = [
+  ['PUT states (the first consent\'s Allow, asked again or not)', (r, hash) => put(r, { states: SEVEN_STATES, own: [], ownComplete: true, flowsVersion: hash }), SEVEN_STATES],
+  ['PUT change, one source', (r, hash) => put(r, { change: { scope: 'source', sourceId: 'data-commons', state: 'on' }, flowsVersion: hash }), { ...SEVEN_STATES, 'data-commons': 'on' }],
+  ['PUT change, a class (Socrata already On)', (r, hash) => put(r, { change: { scope: 'class', classId: 'socrata', state: 'on' }, flowsVersion: hash }), { ...SEVEN_STATES, 'nyc-record': 'on' }],
+  ['PUT change, all On', (r, hash) => put(r, { change: { scope: 'all', state: 'on' }, flowsVersion: hash }), Object.fromEntries(Object.keys(SEVEN_STATES).map((id) => [id, 'on']))],
+  ['POST decision, the pause\'s Allow for another source', (r) => decide(r, 'data-commons', 'allow'), { ...SEVEN_STATES, 'data-commons': 'on' }],
+];
+
+for (const since of DATES_OUTSIDE) {
+  test(`GR1-B 10 (red): a first-form cookie with Socrata dated ${since}: every cookie writer answers 200, keeps every state, and re-stamps that date with the write's`, async () => {
+    const { statement, hash, ids } = await current();
+    const failures: string[] = [];
+    for (const [label, write, expected] of WRITERS_10) {
+      const reader: Reader = { store: 'cookie', cookie: firstFormDated(statement, SEVEN_STATES, 'socrata', since) };
+      const before = reader.cookie;
+      let response: Response;
+      try {
+        response = await write(reader, hash);
+      } catch (err) {
+        failures.push(`${label}: threw ${(err as Error).message}`);
+        continue;
+      }
+      const body = (await response.json()) as Json;
+      if (response.status !== 200) { failures.push(`${label}: ${response.status}`); continue; }
+      if (body.moved === false) { failures.push(`${label}: 200, but the consent did not move (moved: false)`); continue; }
+      if (reader.cookie === before) { failures.push(`${label}: no cookie was set`); continue; }
+      const now = held(reader, ids);
+      const states = Object.fromEntries(Object.entries(now).map(([id, e]) => [id, e.state]));
+      if (Object.keys(states).sort().join() !== Object.keys(expected).sort().join() || Object.entries(expected).some(([id, s]) => states[id] !== s)) {
+        failures.push(`${label}: the states moved: ${JSON.stringify(states)}`);
+        continue;
+      }
+      if (now.socrata.since !== TODAY()) failures.push(`${label}: Socrata's date reads ${now.socrata.since}, not the write's`);
+      const untouched = ids.filter((id) => id !== 'socrata' && expected[id] === SEVEN_STATES[id]);
+      const redated = untouched.filter((id) => now[id].since !== '2026-11-01');
+      if (redated.length > 0) failures.push(`${label}: entries the write did not change were re-dated: ${redated.join(', ')}`);
+      const said = body.states?.socrata?.since;
+      if (said !== undefined && said !== now.socrata.since) failures.push(`${label}: the response says Socrata since ${said}, the cookie holds ${now.socrata.since}`);
+    }
+    assert.deepEqual(failures, [], `a write on a first-form cookie with a date the second form cannot hold (${since})`);
+  });
+}
+
+test('GR1-B 10 (pin): a first-form cookie whose dates the second form holds keeps every date on a write that does not change them', async () => {
+  const { statement, hash, ids } = await current();
+  const reader: Reader = { store: 'cookie', cookie: firstFormDated(statement, SEVEN_STATES, 'socrata', '1970-01-01') };
+  const response = await put(reader, { change: { scope: 'source', sourceId: 'data-commons', state: 'on' }, flowsVersion: hash });
+  assert.equal(response.status, 200);
+  const now = held(reader, ids);
+  assert.equal(now.socrata.since, '1970-01-01', 'a date the second form holds was re-stamped');
+  assert.equal(now['nyc-charter'].since, '2026-11-01');
 });

@@ -82,7 +82,8 @@ const DECLINED_AFTER = "You chose Don't enable. It is disabled for later questio
 const STILL = 'You can still answer for later questions.'; // 39: unchanged
 const ALLOWED_ALL = 'You chose Enable all data sources. Every data source is enabled now. A source added later is not enabled until you enable it.'; // S102
 const CHANGE = 'You can change this in Data source settings at any time.'; // 13 (56), 40
-const NEXT_QUESTION = 'You can turn it On in Data source settings for your next question.'; // 40
+// Moved by GR1-B part 2 (PAUSE-POINTER = A, npstorey/civic-ai-tools#335): the privacy page's S121 sentence.
+const NEXT_QUESTION = 'You can enable it in Data source settings for your next question.'; // 40
 const ALLOWED_NOT_MOVED = "You chose Enable. The AI's searches for this question are sent to it. It could not be enabled for later questions. You can enable it in Data source settings."; // S113
 const ALLOWED_AFTER_NOT_MOVED = 'You chose Enable, but it could not be enabled. You can enable it in Data source settings.'; // S126[1]
 const FAILED = 'Your answer could not be saved. You can set this source in Data source settings.'; // 40
@@ -218,9 +219,9 @@ const BASE_LINES = 538;
 const BASE_REST_SHA256 = '9e112b9556f5f1557fdee9ade422f228cb6a644a8bc265f157f6264a886798c1';
 const BASE_15 = '          "text": "We keep your answer in a cookie, named below, until this browser session ends."';
 const BASE_248 = '          "text": "If you are signed in, we keep your answer on your account. If not, we keep it in a cookie, named below, until this browser session ends."';
-// S119[1] and S119[2] (S4 W2c).
+// S119[1] and S119[2] (S4 W2c). S119[1] moved by GR1-B part 2 (KEPT-FLAG = A): it names the set-on-its-own flag.
 const S119 = [
-  "your consent to send questions onward: each source's state (enabled, disabled or not answered yet), and the flows statement it refers to",
+  "your consent to send questions onward: each source's state (enabled, disabled or not answered yet), whether you set it on its own, and the flows statement it refers to",
   'the dates you gave that consent and last changed it',
 ];
 

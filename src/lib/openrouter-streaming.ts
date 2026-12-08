@@ -209,7 +209,7 @@ function reportLoopEvent(panel: PanelType, event: LoopEvent, callbacks: StreamCa
     case 'tool_result': {
       // A search's outcome and hits (S3-B W2) reach the result line as a load's outcome does.
       const search = event.call.searchOutcome ? { outcome: event.call.searchOutcome, hits: event.call.searchHits } : undefined;
-      const resultMessage = formatToolResult(event.call.args, event.call.resultSummary, event.call.name, event.call.loadOutcome, search);
+      const resultMessage = formatToolResult(event.call.args, event.call.resultSummary, event.call.name, event.call.loadOutcome, search, event.call.loadByGroup, event.call.loadCalledBefore);
       if (resultMessage) {
         callbacks.onProgress(panel, resultMessage, {
           phase: 'tool_result',

@@ -283,11 +283,28 @@ export function sameSourceVersion(stored: string, current: string): boolean {
   return stored.length === 8 ? current.startsWith(stored) : stored === current;
 }
 
+/** The day a date is in the second form, or `null` for one it cannot hold: before 1970-01-01, after 2149-06-06, or no date. */
+function secondFormDay(since: string): number | null {
+  const day = Math.floor(Date.parse(`${since}T00:00:00Z`) / DAY_MS);
+  return Number.isFinite(day) && day >= 0 && day <= 0xffff ? day : null;
+}
+
 function dayOf(since: string): number {
-  const ms = Date.parse(`${since}T00:00:00Z`);
-  const day = Math.floor(ms / DAY_MS);
-  if (!Number.isFinite(day) || day < 0 || day > 0xffff) throw new Error('consent cookie: a date outside the second form');
+  const day = secondFormDay(since);
+  if (day === null) throw new Error('consent cookie: a date outside the second form');
   return day;
+}
+
+/**
+ * The states, each date the second form cannot hold re-stamped `today` (S4 fix round, GR1-B finding 10). A first-form
+ * cookie is JSON and holds any `YYYY-MM-DD`, and every cookie writer re-encodes the whole cookie in the second form, so
+ * one such entry made every write throw. Each cookie writer calls this before it encodes, so the write goes through,
+ * every state is kept, and what the response says matches what the cookie holds. Re-stamped rather than refused: a
+ * refusal would hold every later write as well and needs words the reader has not been given, and the date replaced is
+ * one no consent here could have been given.
+ */
+export function restampDatesOutsideSecondForm<E extends { since: string }>(states: Readonly<Record<string, E>>, today: string): Record<string, E> {
+  return Object.fromEntries(Object.entries(states).map(([id, entry]) => [id, secondFormDay(entry.since) === null ? { ...entry, since: today } : entry]));
 }
 
 function sinceOf(day: number): string {

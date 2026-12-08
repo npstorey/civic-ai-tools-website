@@ -258,8 +258,8 @@ export default function RootLayout({
     <html lang="en" {...accentProps}>
       <body className={`${spaceGrotesk.variable} ${notoSans.variable}`}>
         <Providers>
-          {/* S4 W2d (NA-2 B, N6): the tag renders after hydration, held to the reader's answer in this browser:
-              Plausible's until the reader turns it off, Google Analytics' only once allowed. */}
+          {/* S4 W2d (NA-2 B, N6), every service asking since S4 W4 (K1 = B): the tag renders after hydration, held
+              to the reader's answer in this browser: every service's tag renders only after the reader allows it. */}
           <AnalyticsSiteProvider value={ANALYTICS_SITE}>
           <AnalyticsGate />
           <HostLinksProvider value={hostLinks}>

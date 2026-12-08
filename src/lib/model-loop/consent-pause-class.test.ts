@@ -36,10 +36,13 @@ type Json = Record<string, unknown>;
 // --- The loopback MCP sources ----------------------------------------------------------------
 
 const ONE_ROW = JSON.stringify({ data: [{ count: '512' }], total_rows: 1 });
+/** Every tool call the sources were sent, by path and arguments (GR1-B part 2). */
+const SENT: Array<{ path: string; arguments: Json }> = [];
 const mcp = http.createServer(async (req, res) => {
   let body = '';
   for await (const chunk of req) body += chunk;
-  const msg = body ? (JSON.parse(body) as { id?: unknown; method?: string }) : {};
+  const msg = body ? (JSON.parse(body) as { id?: unknown; method?: string; params?: { arguments?: Json } }) : {};
+  if (msg.method === 'tools/call') SENT.push({ path: req.url ?? '', arguments: msg.params?.arguments ?? {} });
   if (msg.id === undefined) { res.writeHead(202); res.end(); return; }
   const reply = (payload: Record<string, unknown>) => JSON.stringify({ jsonrpc: '2.0', id: msg.id, ...payload });
   if (msg.method === 'initialize') {
@@ -260,6 +263,43 @@ test('B3 (pin; premise 7, "Honoured"): off-class leaves a member set on its own 
     decide: [{ afterMs: 2_000, decision: 'off-class' }],
   });
   assert.deepEqual(outcomes(d), ['declined', 'loaded']);
+});
+
+// --- GR1-B part 2 (GROUP-REFUSAL = A): a group source the run loaded before the answer -----------------------------
+//
+// From "Don't enable any of the {n}" on, the question sends nothing more to a source in the group it disabled, one it
+// had already loaded included. Driven here with the decision written to the store and no consent moved at all: the
+// state the card's cookie-full sentence ("Nothing is sent to the {n} {phrase} for this question.") describes, where the
+// answer is saved and the setting is not, so the run's refusal is shown to stand on the saved answer alone.
+// THE SHAPE THAT CAN FAIL. Socrata, On at the start, is loaded and called on one dataset before the pause, and called
+// on another, which nothing else touches, after it; each call is counted at the loopback source by its dataset.
+
+const getData = (id: string, datasetId: string) => ({ toolCalls: [{ id, name: 'socrata__get_data', args: { type: 'query', dataset_id: datasetId, limit: 1 } }] });
+const LOADED_BEFORE = { socrata: 'on', 'nyc-record': 'ask-first', 'data-commons': 'on', 'boston-opencontext': 'off' };
+const LOADED_BEFORE_SCRIPT = [load('load-socrata', 'socrata'), getData('before', 'aaaa-1111'), load('load-record', 'nyc_record'), getData('after', 'bbbb-2222'), ANSWER];
+
+async function driveLoadedBefore(options: { decision: Decision; own?: string[] }): Promise<{ d: Drive; before: number; after: number }> {
+  const start = SENT.length;
+  const d = await drive({ states: LOADED_BEFORE, ...(options.own ? { own: options.own } : {}), script: LOADED_BEFORE_SCRIPT, decide: [{ afterMs: 2_000, decision: options.decision }] });
+  const sent = SENT.slice(start).filter((c) => c.path === '/socrata/mcp');
+  return { d, before: sent.filter((c) => c.arguments.dataset_id === 'aaaa-1111').length, after: sent.filter((c) => c.arguments.dataset_id === 'bbbb-2222').length };
+}
+
+test('GR1-B part 2, GROUP-REFUSAL (red): with the group refusal saved and no setting moved, a call to a group source the run loaded before the answer is refused before it is sent', async () => {
+  const { d, before, after } = await driveLoadedBefore({ decision: 'off-class' });
+  assert.equal(d.pauses.length, 1, 'premise: one pause');
+  assert.deepEqual(outcomes(d), ['loaded', 'declined'], 'premise: Socrata loaded before the answer, NYC City Record declined at its pause');
+  assert.equal(before, 1, 'premise: the call before the answer reached Socrata');
+  assert.equal(after, 0, `the call after "Don't enable any of the {n}" reached Socrata (${after} request(s))`);
+  const refused = d.result.toolCalls.find((c) => c.args.dataset_id === 'bbbb-2222');
+  assert.deepEqual([refused?.failed, refused?.failureKind], [true, 'not_offered'], 'the refused call is not recorded as not sent');
+});
+
+test('GR1-B part 2, GROUP-REFUSAL (pin; premise 7, "Honoured"): a group source set on its own, loaded before the answer, keeps receiving after it', async () => {
+  const { d, before, after } = await driveLoadedBefore({ decision: 'off-class', own: ['socrata'] });
+  assert.deepEqual(outcomes(d), ['loaded', 'declined'], 'premise: the run\'s loads');
+  assert.equal(before, 1, 'premise: the call before the answer reached Socrata');
+  assert.equal(after, 1, 'a source set on its own stopped receiving after the group refusal');
 });
 
 // --- B7: "Where this question went" for one fixed run --------------------------------------------

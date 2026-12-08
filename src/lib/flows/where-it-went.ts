@@ -126,7 +126,7 @@ const READER_PICKED = 'reader-picked';
 
 type Contact =
   | { kind: 'call'; source: string | undefined; failureKind: string | undefined; pack?: string }
-  | { kind: 'load'; alias: string | undefined; outcome: string; asked?: boolean };
+  | { kind: 'load'; alias: string | undefined; outcome: string; asked?: boolean; byGroup?: true };
 
 interface ServerEntry { url: string; name?: string }
 
@@ -204,7 +204,7 @@ function sourceRecipients(side: Side, sourceId: string, base?: string): WhereRec
 /** A source's reason for not being reached (§2): its last load first, then its stated reason. */
 function whyNotSentFor(
   offered: OfferedSource,
-  load: { outcome: string; asked?: boolean } | undefined,
+  load: { outcome: string; asked?: boolean; byGroup?: true } | undefined,
   notSelectedIsUnpicked: boolean,
   noPause = false,
 ): string | null {
@@ -217,6 +217,8 @@ function whyNotSentFor(
       if (offered.reason !== 'not-consented') return R.onNotUsed;
       return load.asked === false ? R.allowedByAnother : R.allowedNotUsed;
     case 'declined':
+      // Refused with its group, on the run's group answer (GR1-B part 2); a record's spans carry no such mark.
+      if (load.byGroup === true) return R.declinedByGroup;
       // The JSON compare route asks no one (S4 W2b fix round 1).
       return noPause ? R.notAsked : R.declined;
     case 'no-answer':
@@ -309,11 +311,17 @@ function build(input: CoreInput, countedUnder: typeof PACK_CALL_COUNTED_UNDER = 
     if (countedUnder !== 'pack') count(source);
   }
 
-  const lastLoad = new Map<string, { outcome: string; asked?: boolean }>();
+  const lastLoad = new Map<string, { outcome: string; asked?: boolean; byGroup?: true }>();
   for (const contact of input.contacts) {
     if (contact.kind !== 'load' || contact.outcome === 'not-offered') continue;
     const offered = input.sourcesOffered.find((o) => o.alias === contact.alias);
-    if (offered) lastLoad.set(offered.sourceId, { outcome: contact.outcome, ...(contact.asked === undefined ? {} : { asked: contact.asked }) });
+    if (offered) {
+      lastLoad.set(offered.sourceId, {
+        outcome: contact.outcome,
+        ...(contact.asked === undefined ? {} : { asked: contact.asked }),
+        ...(contact.byGroup === true ? { byGroup: true as const } : {}),
+      });
+    }
   }
 
   const reached: WhereReachedRow[] = [
@@ -413,6 +421,8 @@ export interface WhereToolCall {
   loadOutcome?: string;
   /** Whether a question was put about a load's source, as the span's `tool.load_asked` (S4 W2b fix round 2). */
   loadAsked?: boolean;
+  /** A load refused by an answer about another source in its group (GR1-B part 2; the record's `loadByGroup`). */
+  loadByGroup?: boolean;
 }
 
 /** A run, from its tool-call records and the resolver the loop was given. */
@@ -440,6 +450,7 @@ export function whereItWentFromCalls(input: {
         kind: 'load', alias: text(call.args?.alias), outcome: call.loadOutcome ?? '',
         // As a record's spans are read (`readSpans`): a load on another source's answer reads as such live too.
         ...(typeof call.loadAsked === 'boolean' ? { asked: call.loadAsked } : {}),
+        ...(call.loadByGroup === true ? { byGroup: true as const } : {}),
       }
       : (() => {
         const pack = input.resolvePack?.(call.name);

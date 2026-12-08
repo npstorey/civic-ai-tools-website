@@ -550,7 +550,9 @@ export async function POST(request: NextRequest) {
         toolCalls: phaseAResult.tools_called ?? [],
         resolveSource: resolveToolSource,
         // F8 (CKAN-1 P3): a call's pack from the same dispatch decision the loop core made for it.
-        resolvePack: (name: string) => packOfDispatchTarget(inLoop ? inLoop.dispatchTarget(name) : dispatchTargetOf(name, configured, selection)),
+        // In loop, over the loaded set: a call the group refusal later disabled keeps the pack it was made to
+        // (GR1-B part 2, flag 1; the routing's `dispatchTarget` names none for it).
+        resolvePack: (name: string) => packOfDispatchTarget(dispatchTargetOf(name, configured, inLoop ? inLoop.loaded() : selection)),
         sourcesOffered: recordReasons(composition.sourcesOffered),
         statement: consent.statement,
         model: model.declared,

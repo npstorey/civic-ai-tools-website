@@ -158,18 +158,30 @@ registerHooks({
 // --- The loopback MCP sources ------------------------------------------------------------
 
 const ONE_ROW = JSON.stringify({ data: [{ count: '77' }], total_rows: 1 });
+const SOCRATA_AT_GR = JSON.parse(fs.readFileSync(path.join(SRC, 'lib', 'mcp', 'fixtures', 'socrata-tools-at-gr.json'), 'utf8')) as { serverInfo: { name: string; version: string }; tools: unknown[] };
 /** Every request the sources were sent, as `<path> <method>` (R9 P1's dropped-stream legs count them). */
 const MCP_CALLS: string[] = [];
+/** Every tool call the sources were sent, with its arguments (GR1-B part 2 reads which dataset each one named). */
+const MCP_TOOL_CALLS: Array<{ path: string; name: unknown; arguments: Json }> = [];
 const mcp = http.createServer(async (req, res) => {
   let body = '';
   for await (const chunk of req) body += chunk;
-  const msg = body ? (JSON.parse(body) as { id?: unknown; method?: string }) : {};
+  const msg = body ? (JSON.parse(body) as { id?: unknown; method?: string; params?: { name?: unknown; arguments?: Json } }) : {};
   MCP_CALLS.push(`${req.url ?? ''} ${msg.method ?? ''}`);
+  if (msg.method === 'tools/call') MCP_TOOL_CALLS.push({ path: req.url ?? '', name: msg.params?.name, arguments: msg.params?.arguments ?? {} });
   if (msg.id === undefined) { res.writeHead(202); res.end(); return; }
   const reply = (payload: Record<string, unknown>) => JSON.stringify({ jsonrpc: '2.0', id: msg.id, ...payload });
   if (msg.method === 'initialize') {
     res.writeHead(200, { 'content-type': 'application/json', 'mcp-session-id': 'civic-r8-w2' });
-    res.end(reply({ result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'civic-r8-w2-fixture', version: '0' } } }));
+    // Socrata reports the server and lists the tools it did at the GR read, so a pack's base check finds its pin, as
+    // `in-loop-routing-driven.test.ts` serves them (GR1-B part 2, flag 1).
+    const serverInfo = (req.url ?? '').startsWith('/socrata/') ? SOCRATA_AT_GR.serverInfo : { name: 'civic-r8-w2-fixture', version: '0' };
+    res.end(reply({ result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo } }));
+    return;
+  }
+  if (msg.method === 'tools/list') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(reply({ result: { tools: (req.url ?? '').startsWith('/socrata/') ? SOCRATA_AT_GR.tools : [] } }));
     return;
   }
   if (msg.method === 'prompts/get') {
@@ -204,12 +216,15 @@ function turnFor(body: Json): Call[] | null {
 
 /** How many requests the model endpoint was sent. */
 let MODEL_REQUESTS = 0;
+/** The messages of each request the model endpoint was sent (GR1-B part 2 reads what the model was told). */
+const MODEL_MESSAGES: Array<Array<{ role?: string; tool_call_id?: string; content?: unknown }>> = [];
 const model = http.createServer((req, res) => {
   MODEL_REQUESTS += 1;
   const chunks: Buffer[] = [];
   req.on('data', (c: Buffer) => chunks.push(c));
   req.on('end', () => {
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Json;
+    MODEL_MESSAGES.push((body.messages ?? []) as Array<{ role?: string; tool_call_id?: string; content?: unknown }>);
     const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
     if (body.stream === true) {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -239,6 +254,9 @@ for (const name of [
   'MODEL_API_KIND', 'MODEL_API_AUTH', 'EXECUTOR_DRIVER', 'NYC_CHARTER_HOSTING', 'SOURCE_ROUTING', 'APP_HOST', 'NEXTAUTH_URL',
 ]) delete process.env[name];
 process.env.RATE_LIMIT_SECRET = 'fixture-w2-secret';
+// This file drives more than 25 runs as one signed-in reader (GR1-B part 2 added the last): the limit is raised here so
+// a later test is not refused by the count of the earlier ones.
+process.env.AUTHENTICATED_RATE_LIMIT = '200';
 process.env.KV_REST_API_URL = 'https://kv.fixture.example';
 process.env.KV_REST_API_TOKEN = 'fixture-kv-token';
 process.env.SOCRATA_MCP_URL = `${MCP_ORIGIN}/socrata/mcp`;
@@ -265,6 +283,8 @@ const { runToolLoop } = await import('../../lib/model-loop/run-tool-loop.ts');
 const { createModelClient } = await import('../../lib/model-client.ts');
 const { generateNotebook } = await import('../../lib/notebook.ts');
 const { getInstanceAttribution } = await import('../../lib/site-config.ts');
+const streaming = (await import('../../lib/streaming.ts')) as Mod;
+const { whereItWentFromSpans } = await import('../../lib/flows/where-it-went.ts');
 
 /** What W2 adds (specifiers typed `string`, so the red commit type-checks). */
 const DECISION_ROUTE: string = pathToFileURL(path.join(HERE, 'sources', 'consent', 'decision', 'route.ts')).href;
@@ -851,4 +871,394 @@ test('S4 W2b fix round 2 (a cost, measured): the JSON compare route\'s records n
   }
   const loads = (((body.withMcp as Json).tools_called ?? []) as Json[]).filter((c) => c.operationType === 'load_source');
   assert.deepEqual(loads.map((c) => [c.loadOutcome, c.loadAsked]), [['declined', false]]);
+});
+
+// --- GR1-B part 2 (npstorey/civic-ai-tools#335): the owner's card answers, on the routes that pause -----------------
+//
+// GROUP-REFUSAL = A. From the reader's answer "Don't enable any of the {n}" on, the question sends nothing more to any
+// source in the group it disabled, one it had already loaded included: a later call to such a source is refused before
+// it is sent, recorded as not sent, and the model is told through `describeToolFailureForLlm`.
+//
+// THE SHAPE THAT CAN FAIL. Socrata, On at the run's start, is loaded and called on one dataset before the pause; the
+// reader answers NYC City Record's pause (the same group) with the group refusal; the model then calls Socrata again on
+// a dataset nothing else in the run touched. Each source call is counted at the loopback server, by its dataset, so a
+// call that was sent cannot read as refused; the call before the answer is counted the same way, so an instrument that
+// saw no call at all cannot pass. The record is read last: the trace, the package's data sources, the run's sentence,
+// the provenance line, and "Where this question went" live and from the spans.
+//
+// DECLINED-BY-GROUP = A. A source refused with its group, loaded later in the run, reads the card's two new lines (the
+// step's line, the run's sentence) and the unshown where-line copy, all turning on the group answer: a decline from a
+// run that holds no pause (the JSON compare route) keeps its present words.
+
+const BEFORE_DATASET = 'aaaa-1111';
+const AFTER_DATASET = 'bbbb-2222';
+const GROUP_REFUSAL_STATES = { socrata: 'on', 'nyc-record': 'ask-first' };
+const GROUP_REFUSAL_SCRIPT: Array<Call[] | null> = [
+  [call('call-load-socrata', 'load_source', { alias: 'socrata' })],
+  [call('call-before', 'socrata__get_data', { type: 'query', dataset_id: BEFORE_DATASET, limit: 1 })],
+  [call('call-load-record', 'load_source', { alias: 'nyc_record' })],
+  [call('call-after', 'socrata__get_data', { type: 'query', dataset_id: AFTER_DATASET, limit: 1 })],
+  null,
+];
+const RECORD_NAME = 'NYC City Record';
+const STEP_BY_GROUP = `The ${RECORD_NAME} source was not used for this question, because of your answer about another source in its group`;
+const RUN_BY_GROUP = `did not use the ${RECORD_NAME} source, because of your answer about another source in its group`;
+const WHERE_BY_GROUP = 'Not used for this question, because of your answer about another source in its group.';
+
+interface GroupDrive extends Drive { pauses: number; sentBefore: number; sentAfter: number; told: string | undefined }
+
+async function driveGroupRun(route: LiveRoute, choices: string[]): Promise<GroupDrive> {
+  await setRow(GROUP_REFUSAL_STATES);
+  const toolCallsBefore = MCP_TOOL_CALLS.length;
+  const modelBefore = MODEL_MESSAGES.length;
+  SCRIPT = GROUP_REFUSAL_SCRIPT;
+  process.env.SOURCE_ROUTING = 'in-loop';
+  let d: Drive & { pauses: number };
+  try {
+    const response = route === 'compare-stream'
+      ? (await compareStreamRoute.POST(request('/api/compare-stream', streamBody))) as Response
+      : (await notebookRoute.POST(request('/api/query-notebook', { query: QUESTION, portal: 'data.example.org' }))) as Response;
+    d = await readAnsweringEach(response, choices, route === 'compare-stream' ? comparePause : notebookPause);
+  } finally {
+    SCRIPT = null;
+    delete process.env.SOURCE_ROUTING;
+  }
+  const sent = MCP_TOOL_CALLS.slice(toolCallsBefore);
+  const onDataset = (id: string) => sent.filter((c) => c.path === '/socrata/mcp' && c.arguments.dataset_id === id).length;
+  // What the model was told for the call after the answer, from the last request that carries it.
+  const told = MODEL_MESSAGES.slice(modelBefore).flat().filter((m) => m.role === 'tool' && m.tool_call_id === 'call-after').map((m) => String(m.content)).pop();
+  return { ...d, sentBefore: onDataset(BEFORE_DATASET), sentAfter: onDataset(AFTER_DATASET), told };
+}
+
+/** The span of the call that named `datasetId`, as attributes. */
+function callSpan(trace: Json, datasetId: string): Record<string, unknown> {
+  const found = spans(trace).filter((s) => s.name === 'mcp_tool_call')
+    .map((s) => Object.fromEntries(s.attributes.map((a) => [a.key, a.value.stringValue ?? a.value.intValue ?? a.value.boolValue])))
+    .filter((a) => a['tool.dataset_id'] === datasetId);
+  assert.equal(found.length, 1, `premise: one span names ${datasetId}`);
+  return found[0];
+}
+
+for (const route of ['compare-stream', 'query-notebook'] as const) {
+  test(`GR1-B part 2, GROUP-REFUSAL (red): ${route}, after "Don't enable any of the {n}", a call to a group source the question loaded before the answer is refused before it is sent`, async () => {
+    const d = await driveGroupRun(route, ['off-class']);
+    assert.equal(d.pauses, 1, `premise: the run paused ${d.pauses} times`);
+    assert.deepEqual(d.decided, [200], 'premise: the group refusal was taken');
+    assert.deepEqual(loadsOf(d), [['socrata', 'loaded', false], ['nyc_record', 'declined', true]], 'premise: the run\'s loads');
+    assert.equal(d.sentBefore, 1, 'premise: the call before the answer reached Socrata');
+    assert.equal(d.sentAfter, 0, `the call after "Don't enable any of the {n}" reached Socrata (${d.sentAfter} request(s) naming ${AFTER_DATASET})`);
+    const span = callSpan(traceOf(d), AFTER_DATASET);
+    assert.equal(span.error, true, 'the refused call is not recorded as failed');
+    assert.equal(span['error.kind'], 'not_offered', 'the refused call is not recorded as not sent');
+    assert.equal(Object.hasOwn(span, 'tool.response_hash'), false, 'the refused call\'s span records a response');
+    assert.ok(d.told?.includes(streaming.NOT_OFFERED_FOR_LLM), `the model was not told through describeToolFailureForLlm: ${d.told}`);
+  });
+}
+
+test('GR1-B part 2, GROUP-REFUSAL (decoy): the same run answered "Don\'t enable" for NYC City Record alone sends the call after the answer to Socrata', async () => {
+  const d = await driveGroupRun('compare-stream', ['off']);
+  assert.equal(d.pauses, 1, `premise: the run paused ${d.pauses} times`);
+  assert.equal(d.sentBefore, 1, 'premise: the call before the answer reached Socrata');
+  assert.equal(d.sentAfter, 1, 'the instrument cannot see a call sent after the answer');
+});
+
+test('GR1-B part 2, GROUP-REFUSAL (red; the record, read last): the refused call is on a dataset nothing else touched, and no output says it reached its source', async (t) => {
+  const d = await driveGroupRun('compare-stream', ['off-class']);
+  assert.equal(d.sentBefore, 1, 'premise: the call before the answer reached Socrata');
+  const trace = traceOf(d);
+  const calls = toolCallsOf(d);
+  const after = calls.find((c) => (c.args as Json).dataset_id === AFTER_DATASET);
+  assert.ok(after, 'premise: the run recorded the call after the answer');
+  assert.equal(after!.failed, true, 'the record does not say the call failed');
+  assert.equal(after!.failureKind, 'not_offered', 'the record does not say the call was not sent');
+  // The signed package's data sources (`buildDataSources`): the call before the answer, not the one after.
+  const pkg = JSON.parse(packageFrom(trace, calls).json) as Json;
+  const dataSources = JSON.stringify(pkg.dataSources);
+  assert.ok(dataSources.includes(BEFORE_DATASET), `premise: the data sources name the call that was sent: ${dataSources}`);
+  assert.ok(!dataSources.includes(AFTER_DATASET), `the data sources name the refused call's dataset: ${dataSources}`);
+  // The run's sentence (`buildNarrativeSummary`) and the provenance line (`buildProvenanceLine`).
+  const narrative = String(streaming.buildNarrativeSummary(calls));
+  assert.ok(narrative.includes(BEFORE_DATASET), `premise: the run's sentence names the dataset that was queried: ${narrative}`);
+  // A rejected call is narrated as an attempt that did not complete (#384 P8), never as a query that happened: the
+  // refused call's dataset appears only in that form.
+  const attempt = `tried to query dataset ${AFTER_DATASET}, but the request did not complete`;
+  assert.ok(narrative.includes(attempt), `the run's sentence does not state the refused call as not completed: ${narrative}`);
+  assert.ok(!narrative.split(attempt).join('').includes(AFTER_DATASET), `the run's sentence names the refused call's dataset as used: ${narrative}`);
+  const provenance = String(streaming.buildProvenanceLine(calls));
+  assert.ok(provenance.includes(BEFORE_DATASET), `premise: the provenance line names the dataset that was queried: ${provenance}`);
+  assert.ok(!provenance.includes(AFTER_DATASET), `the provenance line names the refused call's dataset: ${provenance}`);
+  // "Where this question went", live (the route's own event) and from the spans (as a record's page reads it).
+  const live = (d.events.find((e) => e.type === 'complete' && e.panel === 'withMcp')?.data as Json | undefined)?.flows as Json | undefined;
+  assert.ok(live, 'premise: the run carried "Where this question went"');
+  const liveSocrata = ((live!.reached ?? []) as Array<{ sourceId?: string; calls?: number }>).find((row) => row.sourceId === 'socrata');
+  assert.equal(liveSocrata?.calls, 1, `"Where this question went" (live) counts Socrata's calls as ${liveSocrata?.calls}`);
+  const fromSpans = whereItWentFromSpans({ spans: spans(trace), sourcesOffered: [], statement: null });
+  const spanSocrata = fromSpans.reached.find((row) => row.kind === 'source' && row.sourceId === 'socrata') as { calls?: number } | undefined;
+  assert.equal(spanSocrata?.calls, 1, `"Where this question went" (from the spans) counts Socrata's calls as ${spanSocrata?.calls}`);
+  // The outputs as read, for the record of the run.
+  t.diagnostic(`span: ${JSON.stringify(callSpan(trace, AFTER_DATASET))}`);
+  t.diagnostic(`dataSources: ${dataSources}`);
+  t.diagnostic(`narrative: ${narrative}`);
+  t.diagnostic(`provenance: ${provenance}`);
+  t.diagnostic(`where (live): ${JSON.stringify(live!.reached)}`);
+});
+
+/** Each load's step line, from the route's own events, in order. */
+function loadStepLines(d: Drive, route: LiveRoute): string[] {
+  const type = route === 'compare-stream' ? 'progress' : 'phase_a_progress';
+  return d.events.filter((e) => e.type === type && e.phase === 'tool_result' && e.toolName === 'load_source').map((e) => String(e.message));
+}
+
+for (const route of ['compare-stream', 'query-notebook'] as const) {
+  test(`GR1-B part 2, DECLINED-BY-GROUP (red): ${route}, a source refused with its group reads the card's step line and where-line; the source asked keeps "declined when you were asked"`, async () => {
+    const d = await driveClassRun(route, ['off-class']);
+    assert.equal(d.pauses, 1, `premise: the run paused ${d.pauses} times`);
+    assert.deepEqual(loadsOf(d), [['socrata', 'declined', true], ['nyc_record', 'declined', false]], 'premise: the run\'s loads');
+    const steps = loadStepLines(d, route);
+    assert.equal(steps.length, 2, `premise: two load lines: ${JSON.stringify(steps)}`);
+    assert.equal(steps[0], 'The Socrata source was declined when you were asked, so it was not used for this question', 'the source asked');
+    assert.equal(steps[1], STEP_BY_GROUP, 'the source refused with its group');
+    const why = liveReasons(d, route);
+    assert.equal(why.socrata, 'Declined when asked, so not used for this question.', 'the source asked (S125[8])');
+    assert.equal(why['nyc-record'], WHERE_BY_GROUP, 'the source refused with its group');
+  });
+}
+
+test('GR1-B part 2, DECLINED-BY-GROUP (red): compare-stream, the run\'s sentence names a source refused with its group by the card\'s words', async () => {
+  const d = await driveClassRun('compare-stream', ['off-class']);
+  assert.deepEqual(loadsOf(d), [['socrata', 'declined', true], ['nyc_record', 'declined', false]], 'premise: the run\'s loads');
+  const narrative = String(streaming.buildNarrativeSummary(toolCallsOf(d)));
+  assert.ok(narrative.includes('did not use the Socrata source, which was declined when you were asked'), `the source asked: ${narrative}`);
+  assert.ok(narrative.includes(RUN_BY_GROUP), `the source refused with its group: ${narrative}`);
+});
+
+test('GR1-B part 2, DECLINED-BY-GROUP (pin; contract note 13): a decline from the JSON compare route, which holds no pause, keeps its present words in the step line, the run\'s sentence and the where-line', async () => {
+  await setRow(BOSTON_ASK_FIRST);
+  process.env.SOURCE_ROUTING = 'in-loop';
+  let body: Json;
+  try {
+    const response = (await compareRoute.POST(request('/api/compare', { query: QUESTION, model: 'fixture-fast', portal: 'data.example.org' }))) as Response;
+    body = (await response.json()) as Json;
+  } finally {
+    delete process.env.SOURCE_ROUTING;
+  }
+  const calls = ((body.withMcp as Json).tools_called ?? []) as Json[];
+  const load = calls.find((c) => c.operationType === 'load_source');
+  assert.ok(load, 'premise: the run made a load');
+  assert.deepEqual([load!.loadOutcome, load!.loadAsked], ['declined', false], 'premise: declined, with no question put');
+  const step = streaming.formatToolResult(load!.args, undefined, load!.name, load!.loadOutcome, undefined, load!.loadByGroup);
+  assert.equal(step, 'The Boston OpenContext source was declined when you were asked, so it was not used for this question', 'the step line moved');
+  const narrative = String(streaming.buildNarrativeSummary(calls));
+  assert.ok(narrative.includes('did not use the Boston OpenContext source, which was declined when you were asked'), `the run's sentence moved: ${narrative}`);
+  const rows = (((body.withMcp as Json).flows as Json).notReached ?? []) as Array<{ sourceId: string; whyNotSent: string }>;
+  assert.equal(rows.find((row) => row.sourceId === 'boston-opencontext')?.whyNotSent, 'Not enabled: not asked for this question.', 'the where-line moved');
+});
+
+// --- GR1-B part 2, the seat's ruling 7467833080 (flag 1): no request of any kind after the group refusal ------------
+//
+// GROUP-REFUSAL = A says nothing more is sent to a source of the group it disabled. A pack's call is preceded by the
+// loop core's freshness check of its base (a tool-list request, at most once per five minutes of the run), so a call to
+// a disabled pack the run had loaded but not yet called reached the base before the refusal.
+//
+// THE SHAPE THAT CAN FAIL. NYC City Record, a pack over Socrata and On at the start, is loaded and not called; the
+// reader answers Socrata's pause (the same group) with the group refusal; the model then calls the pack. Every request
+// the loopback sources receive is counted from the moment the pause arrives, whatever its method, so a tool-list
+// request reads as a request. THE DECOY: the same run answered "Don't enable" for Socrata alone, which leaves the pack
+// enabled, sends that call, so the count sees requests made after the answer. THE PIN: a pack called once before the
+// answer is still counted as reached by "Where this question went", so the change does not cost the call that was made.
+
+const PACK_CALL = (id: string) => call(id, 'nyc_record__get_data', { type: 'query', query: 'sidewalk repair', limit: 1 });
+
+async function driveCountingAfterPause(route: LiveRoute, states: Record<string, string>, script: Array<Call[] | null>, choices: string[]): Promise<Drive & { pauses: number; afterAnswer: string[] }> {
+  await setRow(states);
+  let at = -1;
+  const pauseOf = (e: Json) => {
+    const pause = route === 'compare-stream' ? comparePause(e) : notebookPause(e);
+    if (pause && typeof pause.key === 'string' && at < 0) at = MCP_CALLS.length;
+    return pause;
+  };
+  SCRIPT = script;
+  process.env.SOURCE_ROUTING = 'in-loop';
+  let d: Drive & { pauses: number };
+  try {
+    const response = route === 'compare-stream'
+      ? (await compareStreamRoute.POST(request('/api/compare-stream', streamBody))) as Response
+      : (await notebookRoute.POST(request('/api/query-notebook', { query: QUESTION, portal: 'data.example.org' }))) as Response;
+    d = await readAnsweringEach(response, choices, pauseOf);
+  } finally {
+    SCRIPT = null;
+    delete process.env.SOURCE_ROUTING;
+  }
+  assert.ok(at >= 0, 'premise: the run paused');
+  return { ...d, afterAnswer: MCP_CALLS.slice(at) };
+}
+
+const PACK_LOADED_STATES = { 'nyc-record': 'on', socrata: 'ask-first' };
+const PACK_LOADED_SCRIPT: Array<Call[] | null> = [
+  [call('call-load-record', 'load_source', { alias: 'nyc_record' })],
+  [call('call-load-socrata', 'load_source', { alias: 'socrata' })],
+  [PACK_CALL('call-pack-after')],
+  null,
+];
+
+for (const route of ['compare-stream', 'query-notebook'] as const) {
+  test(`GR1-B part 2, GROUP-REFUSAL, flag 1 (red): ${route}, after "Don't enable any of the {n}", a call to a group pack loaded and not yet called sends no request of any kind, its base's tool list included`, async () => {
+    const d = await driveCountingAfterPause(route, PACK_LOADED_STATES, PACK_LOADED_SCRIPT, ['off-class']);
+    assert.equal(d.pauses, 1, `premise: the run paused ${d.pauses} times`);
+    assert.deepEqual(d.decided, [200], 'premise: the group refusal was taken');
+    assert.deepEqual(loadsOf(d), [['nyc_record', 'loaded', false], ['socrata', 'declined', true]], 'premise: the run\'s loads');
+    const span = spans(traceOf(d)).filter((s) => s.name === 'mcp_tool_call')
+      .map((s) => Object.fromEntries(s.attributes.map((a) => [a.key, a.value.stringValue ?? a.value.intValue ?? a.value.boolValue])))
+      .find((a) => a['tool.name'] === 'nyc_record__get_data');
+    assert.equal(span?.['error.kind'], 'not_offered', 'premise: the pack call is recorded as not sent');
+    assert.deepEqual(d.afterAnswer, [], `requests reached the sources after the answer: ${JSON.stringify(d.afterAnswer)}`);
+  });
+}
+
+test('GR1-B part 2, GROUP-REFUSAL, flag 1 (decoy): the same run answered "Don\'t enable" for Socrata alone sends the pack\'s call after the answer', async () => {
+  const d = await driveCountingAfterPause('compare-stream', PACK_LOADED_STATES, PACK_LOADED_SCRIPT, ['off']);
+  assert.equal(d.pauses, 1, `premise: the run paused ${d.pauses} times`);
+  assert.ok(d.afterAnswer.some((c) => c === '/socrata/mcp tools/call'), `the instrument cannot see a request sent after the answer: ${JSON.stringify(d.afterAnswer)}`);
+});
+
+test('GR1-B part 2, GROUP-REFUSAL, flag 1 (pin): a group pack called before the answer is still counted as reached by "Where this question went", and its call after the answer is refused', async () => {
+  const d = await driveCountingAfterPause('compare-stream', PACK_LOADED_STATES, [
+    [call('call-load-record', 'load_source', { alias: 'nyc_record' })],
+    [PACK_CALL('call-pack-before')],
+    [call('call-load-socrata', 'load_source', { alias: 'socrata' })],
+    [PACK_CALL('call-pack-after')],
+    null,
+  ], ['off-class']);
+  assert.equal(d.pauses, 1, `premise: the run paused ${d.pauses} times`);
+  assert.ok(!d.afterAnswer.includes('/socrata/mcp tools/call'), `the pack's call after the answer was sent: ${JSON.stringify(d.afterAnswer)}`);
+  const live = (d.events.find((e) => e.type === 'complete' && e.panel === 'withMcp')?.data as Json | undefined)?.flows as Json | undefined;
+  assert.ok(live, 'premise: the run carried "Where this question went"');
+  const pack = ((live!.reached ?? []) as Array<{ sourceId?: string; calls?: number }>).find((row) => row.sourceId === 'nyc-record');
+  assert.equal(pack?.calls, 1, `"Where this question went" counts NYC City Record's calls as ${pack?.calls}: ${JSON.stringify(live!.reached)}`);
+});
+
+// --- GR1-B flag 2 (the owner's ruling A, 7495749439): a source called before the answer ----------------------------
+//
+// The card's ruled lines for a source refused with its group say it "was not used for this question". For a source the
+// question called before the reader's "Don't enable any of the {n}" and loaded again after it, that is false. Draft A's
+// "again" forms show only when the record holds a call to that source before the answer. A `load_source` step is not a
+// call to the source: a source loaded but not called before the answer keeps the card's ruled lines, word for word.
+//
+// THE SHAPE THAT CAN FAIL, on each side of the condition. Socrata, On at the start, is loaded; in one run it is then
+// called on a dataset (counted at the loopback server, so the call is shown sent), in the other it is not. The reader
+// answers NYC City Record's pause (the same group) with the group refusal, and the model loads Socrata again, which is
+// declined with its group. Both runs hold the same load records in the same order; only the call differs, so a line
+// that turned on anything but the call would read the same in both.
+
+const AGAIN_STEP = 'The Socrata source was not used again for this question, because of your answer about another source in its group';
+const AGAIN_STEP_UNNAMED = 'A source was not used again for this question, because of your answer about another source in its group';
+const AGAIN_RUN = 'did not use the Socrata source again, because of your answer about another source in its group';
+const AGAIN_RUN_UNNAMED = 'did not use a source again, because of your answer about another source in its group';
+const RULED_STEP = 'The Socrata source was not used for this question, because of your answer about another source in its group';
+const RULED_STEP_UNNAMED = 'A source was not used for this question, because of your answer about another source in its group';
+const RULED_RUN = 'did not use the Socrata source, because of your answer about another source in its group';
+const RULED_RUN_UNNAMED = 'did not use a source, because of your answer about another source in its group';
+const NO_SUCH_ALIAS = '{"x":1}';
+
+const CALLED_BEFORE_SCRIPT: Array<Call[] | null> = [
+  [call('call-load-socrata', 'load_source', { alias: 'socrata' })],
+  [call('call-before', 'socrata__get_data', { type: 'query', dataset_id: BEFORE_DATASET, limit: 1 })],
+  [call('call-load-record', 'load_source', { alias: 'nyc_record' })],
+  [call('call-load-socrata-again', 'load_source', { alias: 'socrata' })],
+  null,
+];
+const LOADED_NOT_CALLED_SCRIPT: Array<Call[] | null> = [
+  [call('call-load-socrata', 'load_source', { alias: 'socrata' })],
+  [call('call-load-record', 'load_source', { alias: 'nyc_record' })],
+  [call('call-load-socrata-again', 'load_source', { alias: 'socrata' })],
+  null,
+];
+const FLAG2_LOADS = [['socrata', 'loaded', false], ['nyc_record', 'declined', true], ['socrata', 'declined', false]];
+
+async function driveFlag2(route: LiveRoute, script: Array<Call[] | null>): Promise<Drive & { pauses: number; sentBefore: number }> {
+  await setRow(GROUP_REFUSAL_STATES);
+  const toolCallsBefore = MCP_TOOL_CALLS.length;
+  SCRIPT = script;
+  process.env.SOURCE_ROUTING = 'in-loop';
+  let d: Drive & { pauses: number };
+  try {
+    const response = route === 'compare-stream'
+      ? (await compareStreamRoute.POST(request('/api/compare-stream', streamBody))) as Response
+      : (await notebookRoute.POST(request('/api/query-notebook', { query: QUESTION, portal: 'data.example.org' }))) as Response;
+    d = await readAnsweringEach(response, ['off-class'], route === 'compare-stream' ? comparePause : notebookPause);
+  } finally {
+    SCRIPT = null;
+    delete process.env.SOURCE_ROUTING;
+  }
+  const sentBefore = MCP_TOOL_CALLS.slice(toolCallsBefore).filter((c) => c.path === '/socrata/mcp' && c.arguments.dataset_id === BEFORE_DATASET).length;
+  assert.equal(d.pauses, 1, `premise: the run paused ${d.pauses} times`);
+  assert.deepEqual(d.decided, [200], 'premise: the group refusal was taken');
+  assert.deepEqual(loadsOf(d), FLAG2_LOADS, 'premise: the run\'s loads');
+  return { ...d, sentBefore };
+}
+
+/** The step line and the run's sentence a record's second Socrata load reads, named and with its name removed. */
+function againReadings(calls: Json[]): { step: string; stepUnnamed: string; run: string; runUnnamed: string } {
+  const loads = calls.filter((c) => c.operationType === 'load_source');
+  assert.equal(loads.length, 3, `premise: three load records: ${JSON.stringify(loads)}`);
+  const reload = loads[2];
+  assert.deepEqual([(reload.args as Json).alias, reload.loadOutcome, reload.loadByGroup], ['socrata', 'declined', true], 'premise: the second Socrata load was refused with its group');
+  const unnamed = { ...reload, args: { ...(reload.args as Json), alias: NO_SUCH_ALIAS } };
+  const stepOf = (c: Json) => String(streaming.formatToolResult(c.args, undefined, c.name, c.loadOutcome, undefined, c.loadByGroup, c.loadCalledBefore));
+  return {
+    step: stepOf(reload),
+    stepUnnamed: stepOf(unnamed),
+    run: String(streaming.buildNarrativeSummary(calls)),
+    runUnnamed: String(streaming.buildNarrativeSummary(calls.map((c) => (c === reload ? unnamed : c)))),
+  };
+}
+
+for (const route of ['compare-stream', 'query-notebook'] as const) {
+  test(`GR1-B flag 2 (red): ${route}, a source called before "Don't enable any of the {n}", then loaded again and refused with its group, reads draft A's "again" step line`, async () => {
+    const d = await driveFlag2(route, CALLED_BEFORE_SCRIPT);
+    assert.equal(d.sentBefore, 1, 'premise: the call before the answer reached Socrata');
+    const steps = loadStepLines(d, route);
+    assert.equal(steps.length, 3, `premise: three load lines: ${JSON.stringify(steps)}`);
+    assert.equal(steps[1], `The ${RECORD_NAME} source was declined when you were asked, so it was not used for this question`, 'the source asked');
+    assert.equal(steps[2], AGAIN_STEP, 'the source called before the answer, refused with its group');
+  });
+
+  test(`GR1-B flag 2 (pin): ${route}, a source loaded but not called before "Don't enable any of the {n}", then refused with its group, keeps the card's ruled step line`, async () => {
+    const d = await driveFlag2(route, LOADED_NOT_CALLED_SCRIPT);
+    assert.equal(d.sentBefore, 0, 'premise: no call reached Socrata');
+    const steps = loadStepLines(d, route);
+    assert.equal(steps.length, 3, `premise: three load lines: ${JSON.stringify(steps)}`);
+    assert.equal(steps[2], RULED_STEP, 'a source loaded but not called: the card\'s ruled step line moved');
+  });
+}
+
+test('GR1-B flag 2 (red; the record, read last): compare-stream, the record of a source called before the answer reads draft A\'s "again" forms in the step line and the run\'s sentence, named and unnamed', async (t) => {
+  const d = await driveFlag2('compare-stream', CALLED_BEFORE_SCRIPT);
+  assert.equal(d.sentBefore, 1, 'premise: the call before the answer reached Socrata');
+  const calls = toolCallsOf(d);
+  const before = calls.find((c) => (c.args as Json).dataset_id === BEFORE_DATASET);
+  assert.ok(before && before.failed !== true, `premise: the record holds the call before the answer, answered: ${JSON.stringify(before)}`);
+  const read = againReadings(calls);
+  t.diagnostic(`step: ${read.step}`);
+  t.diagnostic(`run: ${read.run}`);
+  assert.equal(read.step, AGAIN_STEP, 'the step line, named');
+  assert.equal(read.stepUnnamed, AGAIN_STEP_UNNAMED, 'the step line, unnamed');
+  assert.ok(read.run.includes(AGAIN_RUN), `the run's sentence, named: ${read.run}`);
+  assert.ok(read.runUnnamed.includes(AGAIN_RUN_UNNAMED), `the run's sentence, unnamed: ${read.runUnnamed}`);
+  assert.ok(!read.run.includes(RULED_RUN), `the run's sentence still says the source was not used: ${read.run}`);
+});
+
+test('GR1-B flag 2 (pin; the record, read last): compare-stream, the record of a source loaded but not called before the answer keeps the card\'s ruled lines in the step line and the run\'s sentence, named and unnamed', async (t) => {
+  const d = await driveFlag2('compare-stream', LOADED_NOT_CALLED_SCRIPT);
+  assert.equal(d.sentBefore, 0, 'premise: no call reached Socrata');
+  const calls = toolCallsOf(d);
+  assert.equal(calls.filter((c) => c.operationType !== 'load_source').length, 0, `premise: the record holds no call but loads: ${JSON.stringify(calls)}`);
+  const read = againReadings(calls);
+  t.diagnostic(`step: ${read.step}`);
+  t.diagnostic(`run: ${read.run}`);
+  assert.equal(read.step, RULED_STEP, 'the step line, named');
+  assert.equal(read.stepUnnamed, RULED_STEP_UNNAMED, 'the step line, unnamed');
+  assert.ok(read.run.includes(RULED_RUN), `the run's sentence, named: ${read.run}`);
+  assert.ok(read.runUnnamed.includes(RULED_RUN_UNNAMED), `the run's sentence, unnamed: ${read.runUnnamed}`);
+  assert.ok(!read.run.includes(AGAIN_RUN), `the run's sentence says "again" for a source never called: ${read.run}`);
 });
