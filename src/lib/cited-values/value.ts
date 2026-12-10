@@ -80,6 +80,20 @@ export function isNumberValue(value: CitedValue): boolean {
   return typeof value === 'number' || (typeof value === 'string' && PLAIN_NUMBER.test(value));
 }
 
+/** D2 (b)'s plain decimal number (7599135226): an optional sign, digits with no separators and no exponent, no leading
+ *  zero unless the whole-number part is a single `0`, then an optional fraction. */
+const COPY_NUMBER = /^[+-]?(?:0|[1-9]\d*)(?:\.\d+)?$/;
+
+/**
+ * Whether a value is a number for D2's copy match, and for that alone (the seat's fix, 7599135226 (b)): a number, or
+ * text that is a plain decimal number (`COPY_NUMBER`). A text cell with a leading zero ("07302") stays a text value, so
+ * only its exact text is its copy. The record's value is the source's text either way, and the shown text follows its
+ * own rule (`shownText`), which this does not read.
+ */
+export function isCopyNumber(value: CitedValue): boolean {
+  return typeof value === 'number' || (typeof value === 'string' && COPY_NUMBER.test(value));
+}
+
 const grouped = (integer: string): string => integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
 /** A shown rule: the text written for a value from the named column. */

@@ -13,14 +13,17 @@
  *     model's own text in code stays, and no place is recorded in code.
  * A different number, a rounded one, a copy elsewhere and a copy after the reference stay as written (G0-3 = A).
  *
- * D2's DRAFT RULE, in `copyBefore`, the one place it lives:
- *   - "Directly before" is the text just before the reference, after skipping spaces and tabs (never a newline) and
- *     one closing emphasis marker (`**`, `__`, `*`, `_`) whose opening marker stands directly before the candidate.
- *   - A number value's copy (a number, or text that reads as a plain decimal number, `isNumberValue`) is the longest
- *     suffix there that reads as a decimal number (an optional sign, digits with optional `,` groups of three, an
- *     optional decimal part), starting at the text's start or after a character that is not a letter, a digit, `.`,
- *     `,`, `+` or `-`; it is a copy when it is the same decimal number (separators removed, trailing fractional zeros
- *     ignored).
+ * D2's RULE, in `copyBefore`, the one place it lives: r1's draft as the seat fixed it on CV2a's table (7599135226, (a)
+ * and (b)):
+ *   - "Directly before" is the text just before the reference, after skipping spaces and tabs (never a newline), then
+ *     one closing `)` whose `(` stands directly before the candidate (a), then one closing emphasis marker (`**`, `__`,
+ *     `*`, `_`) whose opening marker stands directly before the candidate. Inside parentheses the copy is replaced
+ *     there, and the `(`, the `)` and the markers stay.
+ *   - A number value's copy (a number, or text that is a plain decimal number with no leading zero, `isCopyNumber`,
+ *     (b)) is the longest suffix there that reads as a decimal number (an optional sign, digits with optional `,`
+ *     groups of three, an optional decimal part), starting at the text's start or after a character that is not a
+ *     letter, a digit, `.`, `,`, `+` or `-`; it is a copy when it is the same decimal number (separators removed,
+ *     trailing fractional zeros ignored). A text cell with a leading zero ("07302") is a text value here.
  *   - A text value's copy is a suffix equal to the value's text exactly, starting at the text's start or after a
  *     character that is not a letter or a digit.
  *   - A copy never reaches back into the text an earlier reference's change covered.
@@ -28,7 +31,7 @@
  * PLACES are UTF-8 byte offsets into the delivered text (CV1a-5 = A, row 21), `[start, end]` with `end` just past the
  * shown text's last byte, by the step's number, in reading order.
  */
-import { isNumberValue, sameDecimal, valueText, type CitedValue } from './value.ts';
+import { isCopyNumber, sameDecimal, valueText, type CitedValue } from './value.ts';
 
 /** A reference as the model writes it: `[cite:N]`. */
 export const REFERENCE_PATTERN = /\[cite:(\d+)\]/g;
@@ -97,17 +100,25 @@ function spacesBefore(text: string, at: number, floor: number): number {
  */
 export function copyBefore(text: string, at: number, floor: number, value: CitedValue): { start: number; end: number; spaces: number } | undefined {
   const spaces = spacesBefore(text, at, floor);
-  const candidates: Array<{ end: number; marker: string }> = [{ end: spaces, marker: '' }];
-  for (const marker of EMPHASIS) {
-    if (spaces - marker.length >= floor && text.slice(spaces - marker.length, spaces) === marker) {
-      candidates.unshift({ end: spaces - marker.length, marker });
-      break;
+  // D2 (a) (7599135226): one closing `)` directly before the spaces is read first, the emphasis rule inside it, and the
+  // candidate counts only where its `(` stands directly before it; then the text with no parenthesis, as the draft read.
+  const ends: Array<{ end: number; paren: boolean }> = [];
+  if (spaces - 1 >= floor && text[spaces - 1] === ')') ends.push({ end: spaces - 1, paren: true });
+  ends.push({ end: spaces, paren: false });
+  const candidates: Array<{ end: number; marker: string; paren: boolean }> = [];
+  for (const { end: outer, paren } of ends) {
+    for (const marker of EMPHASIS) {
+      if (outer - marker.length >= floor && text.slice(outer - marker.length, outer) === marker) {
+        candidates.push({ end: outer - marker.length, marker, paren });
+        break;
+      }
     }
+    candidates.push({ end: outer, marker: '', paren });
   }
-  for (const { end, marker } of candidates) {
+  for (const { end, marker, paren } of candidates) {
     const before = text.slice(floor, end);
     let start: number | undefined;
-    if (isNumberValue(value)) {
+    if (isCopyNumber(value)) {
       const m = NUMBER_SUFFIX.exec(before);
       if (m) {
         const s = floor + m.index;
@@ -125,6 +136,8 @@ export function copyBefore(text: string, at: number, floor: number, value: Cited
     }
     if (start === undefined) continue;
     if (marker !== '' && !(start - marker.length >= floor && text.slice(start - marker.length, start) === marker)) continue;
+    const opened = start - marker.length;
+    if (paren && !(opened - 1 >= floor && text[opened - 1] === '(')) continue;
     return { start, end, spaces };
   }
   return undefined;
