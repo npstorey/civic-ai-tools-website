@@ -366,6 +366,7 @@ export const ENV_SPEC = [
   // layout resolves it for the query form's menu, and prerendered pages bake
   // what the layout resolved. The two query routes read it at request time
   // and refuse a format whatever a page rendered.
+  { name: 'SITE_CITED_VALUES', tier: 'optional', purpose: "Cited values: 'on' offers the AI a step in which it names where each figure it reports stands in the data a source returned, and the site writes those values into the answer and lists them in the record; 'off' or unset, nothing is offered and every request and record is as before. Read at run time only. Off by default", hasFallback: true },
   { name: 'SITE_OUTPUT_FORMAT', readBy: 'build-and-runtime', tier: 'optional', purpose: "Offer readers a choice of output format: 'on' shows \"Output format\" in the menu beside the question box, and a question may name a format this instance offers; 'off' or unset, the menu shows no such item and a question naming a format is refused. Auto is the only choice offered so far. Off by default", hasFallback: true },
   // The answer view's layout (LAYOUT-WEB W4 P1). No coded fallback is needed:
   // absent, every surface renders the built-in `answer-first`. Read at both

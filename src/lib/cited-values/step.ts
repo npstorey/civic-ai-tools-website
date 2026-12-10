@@ -36,9 +36,9 @@ import { columnsOfRows, datasetOfCall, UNNAMED_DATA } from '../output-format/pla
 import { isRawObject, RawNumber, rawRowsOf, stringifyRaw, type RawJson } from './raw-json.ts';
 import { recordedValue, shownText, type CitedValue } from './value.ts';
 import { writeAnswer } from './writer.ts';
+import { CITE_VALUES_TOOL_NAME, type CitedValueEntry } from './entry.ts';
 
-/** The step's tool name and operation type (7464358204). */
-export const CITE_VALUES_TOOL_NAME = 'cite_values';
+export { CITE_VALUES_TOOL_NAME, type CitedValueEntry };
 
 /** The name of the field this site numbers each row of a source's result in, for the model. */
 export const ROW_FIELD = 'row';
@@ -49,7 +49,7 @@ const SITE_STEPS = new Set(['load_source', 'find_source', 'present_result', CITE
 /** The step's texts, model-facing only (D9: the fixed-line rule applies; the PR body lists each verbatim). */
 export const CITE_VALUES_TEXTS = Object.freeze({
   toolDescription:
-    'Cite figures from your earlier tool results in this run. For each figure, name the call that returned it, the row by the number this site shows in its row field, and the column that holds it. This site reads each value from the result the data source returned and gives it a citation number; it never uses a figure you type. This is this site\'s own step, not a data source.',
+    'Cite figures from the data your earlier tool calls returned in this run. For each figure, name the call that returned it, the row by the number this site shows in its row field, and the column that holds it. This site reads each value from the result the data source returned and gives it a citation number; it never uses a figure you type. This is this site\'s own step, not a data source.',
   citationsDescription: 'The figures to cite, one entry for each figure.',
   callDescription:
     'The call number shown at the start of the tool result that holds the figure, as in [call 3]. Use the number shown; do not count your tool calls.',
@@ -185,17 +185,6 @@ function members(entries: Array<[string, RawJson]>): { [key: string]: RawJson } 
   const out: { [key: string]: RawJson } = {};
   for (const [key, value] of entries) Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
   return out;
-}
-
-/** One entry of the list, as the record states it (CV1a-13 = A: these keys, in this order). */
-export interface CitedValueEntry {
-  n: number;
-  value: CitedValue;
-  shown: string;
-  call: number;
-  row: number;
-  column: string;
-  places: Array<[number, number]>;
 }
 
 /** What the step read for one of its numbers. */

@@ -22,7 +22,8 @@
  * are exactly `shown`. Where `output` is a BlobRef the bytes are not here to read, and the places are not checked
  * against them.
  */
-import { CITE_VALUES_TOOL_NAME, type CitedValueEntry } from './step.ts';
+// The leaf module, not `step.ts`: the publish path must not reach the model-calling loop (`entry.ts`).
+import { CITE_VALUES_TOOL_NAME, type CitedValueEntry } from './entry.ts';
 
 /** The root-span attribute (D1). */
 export const CITED_VALUES_ATTRIBUTE = 'analysis.cited_values';
