@@ -1,5 +1,7 @@
 // The record page's "Civic AI Tools profile, v1" link names the bundle's
-// revision 5 (S3-B W2, npstorey/civic-ai-tools#318: the search, the routing
+// revision 6 (Sprint CV-1, website #837: the cited values, the citing span and
+// the answer text as written; hub ADR-0038's amendment of 2026-12-08; revision 5
+// was S3-B W2's, npstorey/civic-ai-tools#318: the search, the routing
 // configuration and a picked run; revision 4 was S2-B P3R's of 2026-11-12,
 // npstorey/civic-ai-tools#309, revision 3 S2-B's of 2026-11-07, revision 2
 // R11 P4's, civic-ai-tools#293).
@@ -7,16 +9,19 @@
 // `producerProfileLink` reads the bundle url from verify-core's subtype table
 // row and writes none of its own, so the link follows the installed package.
 // `record-page-producer-profile.test.ts` asserts that the page links to the
-// row's url, whatever it is; this file asserts WHICH row is installed: the one
-// verify-core 0.15.4 pins, revision 5's url and its sha256.
+// row's url, whatever it is, and that the url is revision 6's; this file
+// asserts WHICH row is installed: the one verify-core 0.16.1 pins, revision 6's
+// url and its sha256.
 //
-// WHAT MAKES IT ABLE TO FAIL. At verify-core 0.15.3 the row names revision 4
-// (the v0.1.16-typed-standards-spec url, sha256 4c623892…5c81), at 0.15.2 revision 3
-// (the v0.1.15-typed-standards-spec url, sha256 db817570…f016), at 0.15.1
-// revision 2 (v0.1.14-typed-standards-spec, 45bf3ab4…eb9b), and at 0.15.0
-// revision 1 (v0.1.13-typed-standards-spec, 724e399e…a281); either way both
-// assertions below fail. The two literals are the values compared and appear
-// nowhere else in this repository's source.
+// WHAT MAKES IT ABLE TO FAIL. At verify-core 0.16.0 and 0.15.4 the row names
+// revision 5 (the v0.1.17-typed-standards-spec url, sha256 9946c58f…23d5), at
+// 0.15.3 revision 4 (the v0.1.16-typed-standards-spec url, sha256 4c623892…5c81),
+// at 0.15.2 revision 3 (the v0.1.15-typed-standards-spec url, sha256
+// db817570…f016), at 0.15.1 revision 2 (v0.1.14-typed-standards-spec,
+// 45bf3ab4…eb9b), and at 0.15.0 revision 1 (v0.1.13-typed-standards-spec,
+// 724e399e…a281); either way both assertions below fail. The url literal is
+// repeated in `record-page-producer-profile.test.ts`, which renders the page;
+// the sha256 literal is the one the chooser tests hold their words to.
 //
 // Run with: npm test
 
@@ -28,24 +33,24 @@ import { PRODUCER_PROFILE_SUBTYPES } from './profiles.ts';
 /** The subtype, spelled out: the assertions must not lean on the constant they test. */
 const SUBTYPE = 'ai-assisted-analysis/civicaitools-v1';
 
-/** Revision 5 of the subtype's guidance bundle, as verify-core 0.15.4 pins it. */
-const REVISION_5_URL =
-  'https://raw.githubusercontent.com/npstorey/civic-ai-tools/v0.1.17-typed-standards-spec/docs/profiles/ai-assisted-analysis/civicaitools-v1/bundle.json';
-const REVISION_5_SHA256 = '9946c58f2a4e800388b10f31a43a099c5a1d97b4f5084dbbff8351480d9223d5';
+/** Revision 6 of the subtype's guidance bundle, as verify-core 0.16.1 pins it. */
+const REVISION_6_URL =
+  'https://raw.githubusercontent.com/npstorey/civic-ai-tools/v0.1.19-typed-standards-spec/docs/profiles/ai-assisted-analysis/civicaitools-v1/bundle.json';
+const REVISION_6_SHA256 = 'e1f6ddf5255f7cc9b172ac9077457df93624f37c2224b7a0a61d82fc0f128a19';
 
 const row = (PRODUCER_PROFILE_SUBTYPES as Record<string, { bundle?: { url: string; sha256: string } }>)[SUBTYPE];
 
-test('the "Civic AI Tools profile, v1" link names revision 5 of the bundle', () => {
+test('the "Civic AI Tools profile, v1" link names revision 6 of the bundle', () => {
   const link = producerProfileLink(SUBTYPE);
   assert.ok(link, 'premise: the subtype has a linked label');
-  assert.equal(link.href, REVISION_5_URL, 'the link does not name revision 5 of the bundle');
+  assert.equal(link.href, REVISION_6_URL, 'the link does not name revision 6 of the bundle');
 });
 
-test("the installed subtype row pins revision 5's sha256", () => {
+test("the installed subtype row pins revision 6's sha256", () => {
   assert.ok(row?.bundle, 'premise: the subtype row names a bundle');
   assert.deepEqual(
     { url: row.bundle.url, sha256: row.bundle.sha256 },
-    { url: REVISION_5_URL, sha256: REVISION_5_SHA256 },
-    "the row's url and sha256 are not revision 5's",
+    { url: REVISION_6_URL, sha256: REVISION_6_SHA256 },
+    "the row's url and sha256 are not revision 6's",
   );
 });

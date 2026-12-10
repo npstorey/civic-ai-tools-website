@@ -10,6 +10,11 @@
 // words for `reader-picked` (W1's); the count sentence, `directory-set`'s words and the unknown-rule sentence pinned
 // here are byte-equal, and `civic:packId`'s fallback is unchanged, so the pin names revision 5's digest.
 //
+// READ AGAIN AT REVISION 6 (Sprint CV-1, website #837; verify-core 0.16.1): revision 6 adds the cited-values rows and
+// the citing span's, and changes `environment.toolDefinitions`, `trace.loadSpan.operationType`, `civic.sourceId`,
+// `civic.toolName` and `civic.operationType`; `composition.considered` (:106) and `civic.packId` (:493) are byte-equal to
+// revision 5's, so every word pinned here is revision 6's too, and the pin names revision 6's digest.
+//
 // The bundle the installed verify-core names for this site's producer profile states, at its `:88`
 // (`composition.considered`'s sentence), the two sentences that follow the chooser's in-loop sentence: the count
 // and the inventory, then the rule's words (`directory-set` version 1), or, for a rule this site has no words for,
@@ -35,9 +40,9 @@ import * as copy from './copy.ts';
 type Loose = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const C = copy as unknown as Loose;
 
-/** The digest of the bundle these words were read from: verify-core 0.15.4's row, revision 5 (S3-B W2, read again;
- *  see the header). Revision 4's was 4c623892…5c81. */
-const BUNDLE_SHA256_OF_THESE_WORDS = '9946c58f2a4e800388b10f31a43a099c5a1d97b4f5084dbbff8351480d9223d5';
+/** The digest of the bundle these words were read from: verify-core 0.16.1's row, revision 6 (CV-1, read again; see
+ *  the header). Revision 5's was 9946c58f…23d5, revision 4's 4c623892…5c81. */
+const BUNDLE_SHA256_OF_THESE_WORDS = 'e1f6ddf5255f7cc9b172ac9077457df93624f37c2224b7a0a61d82fc0f128a19';
 
 test('S2-B F9: the installed producer-profile bundle is the one the considered sentences and the pack clause were read from', () => {
   const row = (PRODUCER_PROFILE_SUBTYPES as Record<string, { bundle?: { url: string; sha256: string } }>)['ai-assisted-analysis/civicaitools-v1']?.bundle;

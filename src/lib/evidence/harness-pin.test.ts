@@ -3,7 +3,20 @@
 // C4; Wave N10 #409, criterion 6; Wave N12 #470, criteria 7-9; sprint R2 #599
 // W4; sprint R6 #632 W2; sprint R8 #644 W1; sprint R10 civic-ai-tools#289 P5;
 // sprint S2-B, npstorey/civic-ai-tools#309; S2-B P3R, the same issue; S3-B W2, npstorey/civic-ai-tools#318;
-// CKAN-2-WEB P1, npstorey/civic-ai-tools#329; Sprint OF-1 OF3a, website #810; Sprint CV-1 CV2a, website #837).
+// CKAN-2-WEB P1, npstorey/civic-ai-tools#329; Sprint OF-1 OF3a, website #810; Sprint CV-1 CV2a and the core move,
+// website #837).
+//
+// WHAT THE PIN PROTECTS, PART FOURTEEN — 0.17.1, and why the floor moved to it (Sprint CV-1, the core move, website
+// #837; its CHANGELOG entry of 2026-12-10, read before the move). A patch, and the first whose own dependency range
+// admits produce-core 0.10: `^0.9.0 || ^0.10.0`, where 0.17.0 declared `^0.9.0`. This instance's three pins move
+// together with it: produce-core `^0.10.0`, which declares verify-core `^0.16.0`, and verify-core `^0.16.1`, whose
+// `ai-assisted-analysis/civicaitools-v1` row pins revision 6 of the guidance bundle (the rows a record with cited
+// values reads true against; `producer-profile-label.test.ts` and the chooser tests read it). Beside produce-core
+// 0.10.0, harness 0.17.0 nests a second produce-core under itself, and a second verify-core under that (the seat's
+// ruling 7596389548, rider 1; measured on the packed harness in the hub's CV2-H phase), which the last test below
+// refuses; so the floor is 0.17.1, not 0.17.0. 0.17.1 changes nothing the harness emits (its CHANGELOG: no export added,
+// removed or retyped; every golden byte-compat test passes unchanged), and produce-core 0.10.0 adds exports only
+// (`buildHostNode` and its types), none of which this instance reads, so a record's bytes do not move with it.
 //
 // WHAT THE PIN PROTECTS, PART THIRTEEN — 0.17.0, and why the range moved to it (CV2a, Sprint CV-1, website #837; hub
 // ADR-0033 amendment 7; its CHANGELOG entry of 2026-12-04, read before the move). One thing this instance now relies on:
@@ -373,13 +386,14 @@ const HARNESS_DIR = path.join(REPO_ROOT, 'node_modules', ...HARNESS.split('/'));
  *  flows-statement reference, 0.10.0's routing statement and load span, and
  *  0.11.0's subtype constant, 0.12.0's `civic:packId`, 0.13.0's reported
  *  keys and evaluator words, 0.14.0's search span and routing
- *  configuration, 0.15.0's per-portal source, 0.16.0's present span, and 0.17.0's citing span above. */
-const FLOOR = '0.17.0';
+ *  configuration, 0.15.0's per-portal source, 0.16.0's present span, and 0.17.0's citing span above, AND whose
+ *  own range admits the produce-core 0.10.0 this repository pins (0.17.1, part fourteen). */
+const FLOOR = '0.17.1';
 /** Exclusive ceiling: under semver a 0.x MINOR bump is a breaking change, so
  *  the pin admits later 0.17.x PATCHES (a fix that is still this behaviour)
  *  and refuses 0.18.0, which would be a contract this test has not read. The
- *  assertion is therefore a RANGE (`>=0.17.0 <0.18.0`) rather than equality to
- *  `0.17.0`: pinning the exact string would turn red on a patch release that
+ *  assertion is therefore a RANGE (`>=0.17.1 <0.18.0`) rather than equality to
+ *  `0.17.1`: pinning the exact string would turn red on a patch release that
  *  changed nothing this file cares about, which is a criterion that fails for
  *  the wrong reason.
  *
@@ -402,7 +416,10 @@ const FLOOR = '0.17.0';
  *  until CKAN-2-WEB P1, which read 0.15.0's entry (the per-portal source,
  *  `portalArgument`; no dependency change, so the core floors stay), and `>=0.15.0 <0.16.0` until OF3a, which
  *  read 0.16.0's entry (the present span; no dependency change, so the core floors stay), and `>=0.16.0 <0.17.0`
- *  until CV2a, which read 0.17.0's entry (the citing span; no dependency change, so the core floors stay). Each ceiling did its
+ *  until CV2a, which read 0.17.0's entry (the citing span; no dependency change, so the core floors stay), and
+ *  `>=0.17.0 <0.18.0` until the core move of Sprint CV-1, which read 0.17.1's entry: a patch, so the CEILING stays
+ *  and the FLOOR alone moves, because 0.17.0's range nests a second copy of each core beside the produce-core 0.10.0
+ *  this repository now pins (part fourteen). Each ceiling did its
  *  job: it held the next minor out until someone read the new contract and
  *  said what changed. Both numbers move together, in one commit, with the
  *  paragraph above rewritten — a floor raised without its ceiling would
@@ -442,7 +459,7 @@ function readJson(file: string): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
 }
 
-test('harness pin: the INSTALLED civic-typed-harness satisfies >=0.17.0 <0.18.0 (it carries all thirteen sets of signed-surface fixes)', () => {
+test('harness pin: the INSTALLED civic-typed-harness satisfies >=0.17.1 <0.18.0 (it carries all thirteen sets of signed-surface fixes, and its range admits produce-core 0.10)', () => {
   const pkgJson = path.join(HARNESS_DIR, 'package.json');
   assert.ok(fs.existsSync(pkgJson), `${HARNESS} is not installed at ${pkgJson} — run npm ci`);
 
@@ -452,7 +469,9 @@ test('harness pin: the INSTALLED civic-typed-harness satisfies >=0.17.0 <0.18.0 
   const installed = parseSemver(version as string, `installed ${HARNESS}`);
   assert.ok(
     compareSemver(installed, parseSemver(FLOOR, 'floor')) >= 0,
-    `installed ${HARNESS} is ${version as string}; ${FLOOR} is the first release that ` +
+    `installed ${HARNESS} is ${version as string}; ${FLOOR} is the first release whose own range admits ` +
+      'produce-core 0.10 (`^0.9.0 || ^0.10.0`), so one copy of each core serves it beside this repository\'s ' +
+      'produce-core 0.10.0 and verify-core 0.16.1 (website #837, the core move). 0.17.0 is the floor that ' +
       'reads a `cite_values` span as the site\'s own step, crediting no source with it (`civic:citeOutcome`, ' +
       '`CitingSpanError`; hub ADR-0033 amendment 7; website #837, CV2a). 0.16.0 is the floor that ' +
       'reads a `present_result` span as the site\'s own step, crediting no source with it (`civic:presentOutcome`; ' +

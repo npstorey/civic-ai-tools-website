@@ -398,8 +398,8 @@ test('W2-7: the packaged record of the driven run names no unknown source for an
   assert.deepEqual(unknownActivities.map((node) => node['civic:failed']), [true], 'an unknown source is named for something other than the refused call');
 });
 
-test('W2-7: the packaged record verifies at the pinned verify-core 0.15.4', async () => {
-  assert.equal(verifyCoreVersion, '0.15.4');
+test('W2-7: the packaged record verifies at the pinned verify-core 0.16.1', async () => {
+  assert.equal(verifyCoreVersion, '0.16.1');
   const { pkg, hash: packageHash } = packaged();
   const seed = Uint8Array.from(Array.from({ length: 32 }, (_unused, i) => (i * 13 + 7) & 0xff));
   const raw = (await import('@noble/curves/ed25519.js')).ed25519.getPublicKey(seed);

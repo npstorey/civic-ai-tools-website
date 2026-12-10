@@ -574,6 +574,31 @@ test('criterion 6 (red): a packaged record carries the key exactly when the list
   assert.equal(result.contentHash?.status, 'ok');
 });
 
+test('the core move, criterion 4 (red): a record with cited values, declaring this site\'s producer profile, verifies at verify-core 0.16.1, whose row for that profile pins revision 6', async () => {
+  const PROFILE = 'ai-assisted-analysis/civicaitools-v1';
+  const installed = (await import('@typedstandards/verify-core/package.json', { with: { type: 'json' } })).default.version;
+  assert.equal(installed, '0.16.1', 'the branch does not hold verify-core 0.16.1');
+  const row = (verifyCore.PRODUCER_PROFILE_SUBTYPES as Record<string, { bundle?: { sha256: string } }>)[PROFILE];
+  assert.equal(row?.bundle?.sha256, 'e1f6ddf5255f7cc9b172ac9077457df93624f37c2224b7a0a61d82fc0f128a19', 'the installed row does not pin revision 6');
+  const { pkg, hash: packageHash } = packaged(MAIN, { producerProfile: PROFILE });
+  assert.ok(valuesOf(pkg)?.length, 'premise: the record carries cited values');
+  assert.equal(pkg.producerProfile, PROFILE, 'premise: the record declares the profile');
+  const seed = Uint8Array.from(Array.from({ length: 32 }, (_unused, i) => (i * 29 + 5) & 0xff));
+  const spki = Buffer.concat([Buffer.from([0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00]), Buffer.from(ed25519.getPublicKey(seed))]).toString('base64');
+  const kid = String((pkg.metadata as Json).signingKeyId);
+  const signature = { signature: Buffer.from(ed25519ph.sign(new TextEncoder().encode(packageHash), seed)).toString('base64'), publicKey: spki, algorithm: 'Ed25519ph', kid };
+  const registry = { keys: [{ kid, publicKey: spki, status: 'active', activatedAt: '2026-01-01T00:00:00.000Z', deprecatedAt: null, revokedAt: null, signerIdentity: pkg.signer }] };
+  const result = await verifyCore.verifyEvidence(
+    { package: pkg as never, packageHash, signature: signature as never, rekorEntryId: null, lifecycle: null },
+    { registry: registry as never, fetch: (() => { throw new Error('verify-core touched the network'); }) as never },
+  );
+  assert.equal(result.hashMatch, true);
+  assert.equal(result.signatureValid, true);
+  assert.equal(result.contentHash?.status, 'ok');
+  assert.equal(result.contentProfile?.status, 'ok', 'the profile and the content profile are consistent under the installed table');
+  assert.equal(result.captureMethodVocab?.status, 'ok', 'the capture method is in the profile\'s vocabulary');
+});
+
 test('criterion 6 (red): the bundle rows read true of the record: the offer in toolDefinitions, the citing activity, civic:citeOutcome, no source for the step', async () => {
   // A datHere record, as this site's own runs publish: the environment block is the harness's under datHere only.
   const { pkg } = packaged(MAIN);

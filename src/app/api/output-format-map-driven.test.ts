@@ -765,7 +765,7 @@ function packaged(d: Drive): { pkg: Json; hash: string } {
     trace: traceOf(d), prompt: QUESTION, output: ANSWER, toolCalls: toolCallsOf(d) as never, model: 'vendor/model-fixture-1',
     tokenUsage: { promptTokens: 10, completionTokens: 5 }, promptVisibility: 'full_text', title: 'Map', summary: 'Map.',
     type: 'content/analysis/v1', captureMethod: 'chat-flow-stream', contentProfile: 'datHere',
-    // The datHere content rule hashes the notebook (verify-core 0.15.4), as W1-7's record carries one.
+    // The datHere content rule hashes the notebook (verify-core 0.15.4 and on), as W1-7's record carries one.
     extensions: { 'org.civicaitools.notebook': { nbformat: 4, nbformat_minor: 5, cells: [], metadata: {} } },
     // A platform signer, as the publish route names one, under the key id the record states, so host-core can serve it under a registry.
     signer: { bindingTier: 'platform', identifier: 'fixture-kid', displayName: 'Fixture host' },
@@ -773,8 +773,8 @@ function packaged(d: Drive): { pkg: Json; hash: string } {
   return { pkg: built.pkg as unknown as Json, hash: built.hash };
 }
 
-test('criterion 4 (red): a map record carries its map, and verifies at verify-core 0.15.4', async () => {
-  assert.equal(verifyCoreVersion, '0.15.4');
+test('criterion 4 (red): a map record carries its map, and verifies at verify-core 0.16.1', async () => {
+  assert.equal(verifyCoreVersion, '0.16.1');
   for (const d of [MAP_POINTS, MAP_CAP]) {
     const { pkg, hash: packageHash } = packaged(d);
     assert.ok(((pkg.extensions as Json)[KEY] as Json | undefined)?.map, `${d.name}: premise: the record carries its map`);
