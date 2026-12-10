@@ -1,0 +1,127 @@
+/**
+ * A cited cell's value as the record states it, its shown text, and the decimal comparison both rest on (CV2a, website
+ * #837; bundle revision 6 rows 16 and 17; the precision ruling 7495646815; D7, open).
+ *
+ * THE VALUE (`recordedValue`, row 16). Text stays text and a boolean stays a boolean. A cell the source wrote as a JSON
+ * number is recorded as a number only where the double `JSON.parse` reads from it, written as RFC 8785 writes it (the
+ * ECMAScript number-to-string `JSON.stringify` applies), is the same decimal number as the source's text; otherwise it
+ * is recorded as text, the digits exactly as the source wrote them. So `1694251` and `2.50` are numbers (2.50 is
+ * recorded as 2.5), and `12345678901234567890`, `9007199254740993` and `0.10000000000000001` are text. A cell that is
+ * null, a list or an object has no value to cite (`undefined`).
+ *
+ * THE SHOWN TEXT (`shownText`, row 17) is D7's, the owner's, open: this function is the one place its rule lives. The
+ * draft is the anchor's ("thousands separators" for every number): a number, or text that reads as a plain decimal
+ * number, is written with its integer part grouped in threes by `,`, its sign and its decimal part as written; text
+ * whose integer part has a leading zero (an identifier such as a ZIP code written "01234") and every other value are
+ * written as returned. Written from the value, never from the model's text; from a number recorded as text, from those
+ * digits. The candidate rules beside it (`SHOWN_RULES`) are what CV2a's D7 table compares.
+ */
+import { RawNumber, type RawJson } from './raw-json.ts';
+
+/** A cited value as the record states it. */
+export type CitedValue = string | number | boolean;
+
+/** A decimal number in a normal form: sign, digits with no leading or trailing zero, and a power of ten. Zero is
+ *  `{ negative: false, digits: '', exponent: 0 }`. */
+interface Decimal {
+  negative: boolean;
+  digits: string;
+  exponent: number;
+}
+
+const DECIMAL = /^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/;
+
+/** `text` read as an exact decimal number (an optional sign, digits, an optional decimal part and exponent), or
+ *  `undefined` when it is not one. */
+export function decimalOf(text: string): Decimal | undefined {
+  const m = DECIMAL.exec(text);
+  if (!m) return undefined;
+  const fraction = m[3] ?? '';
+  let digits = `${m[2]}${fraction}`.replace(/^0+/, '');
+  let exponent = Number(m[4] ?? '0') - fraction.length;
+  if (!Number.isFinite(exponent)) return undefined;
+  const trailing = /0+$/.exec(digits);
+  if (trailing) {
+    digits = digits.slice(0, trailing.index);
+    exponent += trailing[0].length;
+  }
+  if (digits === '') return { negative: false, digits: '', exponent: 0 };
+  return { negative: m[1] === '-', digits, exponent };
+}
+
+/** Whether two texts are the same decimal number (exact decimals; trailing fractional zeros and a leading `+` ignored). */
+export function sameDecimal(a: string, b: string): boolean {
+  const x = decimalOf(a);
+  const y = decimalOf(b);
+  return x !== undefined && y !== undefined && x.negative === y.negative && x.digits === y.digits && x.exponent === y.exponent;
+}
+
+/** A cell's value as the record states it, or `undefined` for a cell with no single value (null, a list, an object). */
+export function recordedValue(cell: RawJson | undefined): CitedValue | undefined {
+  if (typeof cell === 'string' || typeof cell === 'boolean') return cell;
+  if (cell instanceof RawNumber) {
+    const double = Number(cell.raw);
+    return Number.isFinite(double) && sameDecimal(cell.raw, JSON.stringify(double)) ? double : cell.raw;
+  }
+  return undefined;
+}
+
+/** The value's text, as a number value's copy and the shown text are compared and written from: a number as RFC 8785
+ *  writes it, text as it is, a boolean as `true` or `false`. */
+export function valueText(value: CitedValue): string {
+  return typeof value === 'number' ? JSON.stringify(value) : String(value);
+}
+
+/** A plain decimal number as text: an optional sign, digits, an optional decimal part; no separator, no exponent. */
+const PLAIN_NUMBER = /^([+-]?)(\d+)(\.\d+)?$/;
+
+/** Whether a value is a number for D2's and D7's rules: a number, or text that reads as a plain decimal number. */
+export function isNumberValue(value: CitedValue): boolean {
+  return typeof value === 'number' || (typeof value === 'string' && PLAIN_NUMBER.test(value));
+}
+
+const grouped = (integer: string): string => integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+/** A shown rule: the text written for a value from the named column. */
+export type ShownRule = (value: CitedValue, column: string) => string;
+
+/** The anchor's rule: thousands separators for every number (D7's draft, built). */
+export const anchorShownRule: ShownRule = (value) => {
+  const text = valueText(value);
+  if (!isNumberValue(value)) return text;
+  const m = PLAIN_NUMBER.exec(text);
+  if (!m) return text; // a number RFC 8785 writes with an exponent is written as it is
+  const [, sign, integer, decimals = ''] = m;
+  if (integer.length > 1 && integer.startsWith('0')) return text;
+  return `${sign}${grouped(integer)}${decimals}`;
+};
+
+/** The column-name parts r0's rule reads (split on `_`, `-` or a case change). */
+const IDENTIFIER_PARTS = new Set(['zip', 'zipcode', 'postcode', 'id', 'code', 'fips', 'geoid', 'bbl', 'bin', 'year', 'yr']);
+const columnParts = (column: string): string[] =>
+  column.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().split(/[_\-\s]+/).filter((p) => p.length > 0);
+
+/** r0's rule (contract r0, D7): separators on an integer part of five or more digits; four or fewer, and any value
+ *  whose column has a part in `IDENTIFIER_PARTS`, as returned; decimals as returned. */
+export const r0ShownRule: ShownRule = (value, column) => {
+  const text = valueText(value);
+  if (!isNumberValue(value)) return text;
+  if (columnParts(column).some((part) => IDENTIFIER_PARTS.has(part))) return text;
+  const m = PLAIN_NUMBER.exec(text);
+  if (!m) return text;
+  const [, sign, integer, decimals = ''] = m;
+  if (integer.length < 5 || integer.startsWith('0')) return text;
+  return `${sign}${grouped(integer)}${decimals}`;
+};
+
+/** Every candidate rule CV2a's D7 table compares, by name. */
+export const SHOWN_RULES: Readonly<Record<string, ShownRule>> = Object.freeze({
+  anchor: anchorShownRule,
+  r0: r0ShownRule,
+});
+
+/** The shown text of a value from `column`: D7's rule, in this one place (the draft, `anchorShownRule`, until the owner
+ *  rules). */
+export function shownText(value: CitedValue, column: string): string {
+  return anchorShownRule(value, column);
+}
