@@ -71,7 +71,9 @@ const STUB_PREFIX = 'file:///civic-cv2-off-stub/';
 const DRIVER_URL = pathToFileURL(path.join(SRC, 'lib/sandbox/driver.ts')).href;
 const STUB_SOURCE: Record<string, string> = {
   'next/headers': `export async function headers() { return new Headers({ 'x-forwarded-for': '203.0.113.' + globalThis.__cv2off.requester }); }`,
-  'next-auth': `export async function getServerSession() { return null; }`,
+  // CV2b: the Sandbox and replay drives sign in (`session`); every streaming and JSON drive reads none, as before.
+  'next-auth': `export async function getServerSession() { return globalThis.__cv2off.session ?? null; }`,
+  '@/lib/evidence/sealed-access': `export async function canReadRecord() { return true; }`,
   '@/lib/auth': `export const authOptions = {};`,
   '@/lib/api-auth': `
     export async function resolveRequestUser() { return { userId: 'fixture-account', scopes: ['records:publish'], method: 'bearer' }; }
@@ -96,9 +98,10 @@ const STUB_SOURCE: Record<string, string> = {
     export async function putCommittedPackage(pkg) { globalThis.__cv2off.stored.push(JSON.stringify(pkg)); return 'https://storage.invalid/sealed.json'; }
     export async function findBlob() { return null; }
     export async function putBlob() { return 'https://storage.invalid/blob'; }
-    export async function getBlobText() { return null; }`,
+    export async function getBlobText() { return null; }
+    export async function getPackage(key) { return globalThis.__cv2off.packages[key] ?? null; }`,
   '@/lib/db': `
-    const selectChain = { from: () => selectChain, where: () => selectChain, limit: async () => [] };
+    const selectChain = { from: () => selectChain, where: () => selectChain, limit: async () => (globalThis.__cv2off.row ? [globalThis.__cv2off.row] : []) };
     export const db = { select() { return selectChain; }, insert() { return { values: async () => {} }; } };`,
   '@/lib/evidence/publication': `
     export async function emitPublicationPair() { return { publishesNodeId: 'p', locatedAtNodeId: 'l' }; }`,
@@ -141,8 +144,16 @@ registerHooks({
   },
 });
 
-interface Globals { stored: string[]; requester: number }
-const G: Globals = { stored: [], requester: 0 };
+interface Globals {
+  stored: string[];
+  requester: number;
+  /** CV2b: the signed-in session the Sandbox and replay drives read; none otherwise. */
+  session?: { user: { id: string } };
+  /** CV2b: the stored packages and the one row the replay drive reads. */
+  packages: Record<string, unknown>;
+  row?: Record<string, unknown>;
+}
+const G: Globals = { stored: [], requester: 0, packages: {} };
 (globalThis as unknown as { __cv2off: Globals }).__cv2off = G;
 
 const { consentCookieForTests } = (await import('../../lib/sources/consent-cookie-for-tests.ts')) as typeof import('../../lib/sources/consent-cookie-for-tests.ts');
@@ -253,6 +264,12 @@ _resetDefaultModelClientForTests();
 const COOKIE = consentCookieForTests();
 const compareStreamRoute = await import('./compare-stream/route.ts');
 const recordsRoute = (await import('./records/route.ts')) as unknown as { POST: (request: Request) => Promise<Response> };
+// CV2b: the JSON route, the Sandbox route and the replay, driven the same way.
+const compareRoute = (await import('./compare/route.ts')) as unknown as { POST: (request: Request) => Promise<Response> };
+const notebookRoute = (await import('./query-notebook/route.ts')) as unknown as { POST: (request: Request) => Promise<Response> };
+const replayRoute = (await import('./evidence/[slug]/replay/route.ts')) as unknown as {
+  POST: (request: Request, ctx: { params: Promise<{ slug: string }> }) => Promise<Response>;
+};
 
 // --- The drives -------------------------------------------------------------------------------------------------------------
 
@@ -287,6 +304,9 @@ interface Measured {
   delivered: string;
   record: string;
 }
+
+/** The package each streaming drive stored, by run name: the replay drives replay the "auto, all sources" record. */
+const STORED_BY_RUN = new Map<string, string>();
 
 function events(text: string): Json[] {
   return text.split('\n').filter((l) => l.startsWith('data: ')).flatMap((l) => {
@@ -332,6 +352,7 @@ async function measure(run: SettingRun, env: Record<string, string> = {}): Promi
     }));
     assert.equal(published.status, 200, `${run.name}: the publish was refused: ${await published.clone().text()}`);
     assert.equal(G.stored.length, 1, `${run.name}: premise: the handler stored one package`);
+    STORED_BY_RUN.set(`${run.name}${env.SITE_CITED_VALUES ? ' (on)' : ''}`, G.stored[0]);
     return {
       requests: bodies.length,
       tools: sha(JSON.stringify(parsed.map((b) => b.tools ?? null))),
@@ -406,6 +427,177 @@ for (const run of RUNS) {
     assert.notEqual(on.systemPrompts, pin.systemPrompts, 'the system prompt differs');
     assert.notEqual(on.bodies, pin.bodies, 'the bodies differ');
     assert.equal(on.requests, pin.requests, 'no request is added (A8)');
+  });
+}
+
+// --- CV2b (contract §6.2 criterion 1): the same pin on the JSON route, the Sandbox route and the replay ------------------
+//
+// Each route's fixed scripted run, with the setting unset: the request count and every request's tools, system prompt and
+// body, and what the route delivers (the JSON route's `withMcp`, the Sandbox route's events and the record published from
+// them, the replay's body). Measured at the base (`d040fb7`) by this file, in a worktree of that commit with this file
+// copied in; the replay replays the record the "auto, all sources" drive stored. The JSON route's two halves run at once,
+// so its bodies are digested in sorted order. Shown able to fail: the same runs with the setting on differ.
+
+interface RouteMeasured {
+  requests: number;
+  tools: string;
+  systemPrompts: string;
+  bodies: string;
+  delivered: string;
+  record?: string;
+}
+
+/** The digests of the model requests a drive made, sorted when the route makes them concurrently. */
+function requestDigests(bodies: string[], sorted: boolean): Pick<RouteMeasured, 'requests' | 'tools' | 'systemPrompts' | 'bodies'> {
+  const ordered = sorted ? bodies.slice().sort() : bodies;
+  const parsed = ordered.map((b) => JSON.parse(b) as Json);
+  return {
+    requests: ordered.length,
+    tools: sha(JSON.stringify(parsed.map((b) => b.tools ?? null))),
+    systemPrompts: sha(JSON.stringify(parsed.map((b) => ((b.messages ?? []) as Array<{ role?: string; content?: unknown }>).find((m) => m.role === 'system')?.content ?? null))),
+    bodies: sha(JSON.stringify(ordered)),
+  };
+}
+
+function startDrive(script: ScriptedCall[], final: string | undefined, env: Record<string, string>): void {
+  for (const [k, v] of Object.entries(env)) process.env[k] = v;
+  SCRIPT = script;
+  FINAL_CONTENT = final ?? ANSWER;
+  MODEL_BODIES = [];
+  MCP_REQUESTS = [];
+  randomCounter = 0;
+  G.requester += 1;
+}
+
+function endDrive(env: Record<string, string>): void {
+  for (const k of Object.keys(env)) delete process.env[k];
+  delete G.session;
+  delete G.row;
+}
+
+/** The JSON route (`/api/compare`): one run, its `withMcp` half as delivered. */
+async function measureJson(env: Record<string, string> = {}): Promise<RouteMeasured> {
+  startDrive([getData('cnt1-0001')], undefined, env);
+  try {
+    const response = await compareRoute.POST(new Request('http://localhost/api/compare', {
+      method: 'POST',
+      headers: { cookie: COOKIE, 'content-type': 'application/json' },
+      body: JSON.stringify({ query: QUESTION, model: 'fixture-fast', portal: PORTAL }),
+    }));
+    const body = (await response.json()) as { withMcp?: Json };
+    assert.equal(response.status, 200, `JSON route: premise: the run completed: ${JSON.stringify(body).slice(0, 400)}`);
+    return { ...requestDigests(MODEL_BODIES, true), delivered: sha(JSON.stringify(body.withMcp)) };
+  } finally {
+    endDrive(env);
+  }
+}
+
+/** The Sandbox route (`/api/query-notebook`): one run, its events, and the record published from them as the page does. */
+async function measureNotebook(env: Record<string, string> = {}): Promise<RouteMeasured> {
+  startDrive([getData('cnt1-0001')], undefined, env);
+  G.session = { user: { id: `fixture-account-${G.requester}` } };
+  try {
+    const response = await notebookRoute.POST(new Request('http://localhost/api/query-notebook', {
+      method: 'POST',
+      headers: { cookie: COOKIE, 'content-type': 'application/json' },
+      body: JSON.stringify({ query: QUESTION, model: 'fixture-fast', portal: PORTAL }),
+    }));
+    const text = await response.text();
+    const all = events(text);
+    const inputs = all.find((e) => e.type === 'publish_inputs') as { trace?: Json; answer?: string } | undefined;
+    assert.ok(inputs?.trace, `Sandbox route: premise: the run completed and emitted its publish inputs:\n${text.slice(0, 600)}`);
+    const toolCalls = all.filter((e) => e.type === 'phase_a_tool_call').map(({ type: _type, ...call }) => call); // eslint-disable-line @typescript-eslint/no-unused-vars
+    const digests = requestDigests(MODEL_BODIES, false);
+    G.stored = [];
+    randomCounter = 0;
+    const published = await recordsRoute.POST(new Request('http://localhost/api/records', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        trace: inputs!.trace, prompt: QUESTION, output: inputs!.answer, toolCalls, model: 'fixture-fast',
+        tokenUsage: { promptTokens: 10, completionTokens: 5 }, promptVisibility: 'full_text', captureMethod: 'chat-flow-stream',
+        title: 'Fixture record', summary: 'A fixture.', visibility: 'sealed',
+      }),
+    }));
+    assert.equal(published.status, 200, `Sandbox route: the publish was refused: ${await published.clone().text()}`);
+    return { ...digests, delivered: sha(JSON.stringify(all)), record: sha(G.stored[0]) };
+  } finally {
+    endDrive(env);
+  }
+}
+
+/** The replay (`/api/records/[slug]/replay`): the "auto, all sources" record replayed, its body as delivered. */
+async function measureReplay(env: Record<string, string> = {}): Promise<RouteMeasured> {
+  startDrive([getData('cnt1-0001')], undefined, env);
+  const stored = STORED_BY_RUN.get('auto, all sources');
+  assert.ok(stored, 'replay: premise: the streaming drive stored a record to replay');
+  G.session = { user: { id: `fixture-account-${G.requester}` } };
+  G.packages['cv2-replay-key'] = JSON.parse(stored!);
+  G.row = { slug: 'cv2-replay-fixture', basePackageStorageKey: 'cv2-replay-key', visibility: 'public', creatorId: 'fixture-account' };
+  try {
+    const response = await replayRoute.POST(new Request('http://localhost/api/records/cv2-replay-fixture/replay', {
+      method: 'POST',
+      headers: { cookie: COOKIE, 'content-type': 'application/json' },
+      body: JSON.stringify({ modelApiKey: 'placeholder-model-key-cv2-replay' }),
+    }), { params: Promise.resolve({ slug: 'cv2-replay-fixture' }) });
+    const body = (await response.json()) as Json;
+    assert.equal(response.status, 200, `replay: premise: the replay completed: ${JSON.stringify(body).slice(0, 400)}`);
+    return { ...requestDigests(MODEL_BODIES, false), delivered: sha(JSON.stringify(body)) };
+  } finally {
+    endDrive(env);
+  }
+}
+
+const ROUTE_DRIVES: Record<string, (env?: Record<string, string>) => Promise<RouteMeasured>> = {
+  'JSON route': measureJson,
+  'Sandbox route': measureNotebook,
+  replay: measureReplay,
+};
+
+/** Measured at the base (`d040fb7`) by this file, the setting unset. */
+const ROUTE_PINS: Record<string, RouteMeasured> = {
+  'JSON route': {
+    requests: 3,
+    tools: '73d0a4e513ad131b51205f305a9314cb31866b4cb18556dc4be5d4d718bd428c',
+    systemPrompts: '7d415e55173d58852054013aa7e0cafe8dd65ec98278d30c15d7917086ed099f',
+    bodies: 'd2ae7cce34cd3d685200ad73c6bc02f956b342e1759054122dd0bb6f97205407',
+    delivered: '3dff8d96d491d23de44160fed65d19195f96a2c3b38e31e3d3126dcdf2e25749',
+  },
+  'Sandbox route': {
+    requests: 2,
+    tools: '21512c3694efc7f1b271d2485348e5b0aefb2ad605b63f34d1ea49557546a5ae',
+    systemPrompts: 'b3317efe6fe4b8ac47b798e1e4a6a5b7c8eed33008ce9ce708bede900923c15c',
+    bodies: '28c92518043965f274ceea3edff5a97807a04f5ed6e45375593f6c44b86e34cd',
+    delivered: 'c348f5c20b554fb57927d2a926f04c03050b36236ee20ee1e2a0da1fb9a3df52',
+    record: '654b7105cddb6d35921e9eb59a208f975f78b777b10391ea465df93be8b208d0',
+  },
+  replay: {
+    requests: 2,
+    tools: '21512c3694efc7f1b271d2485348e5b0aefb2ad605b63f34d1ea49557546a5ae',
+    systemPrompts: 'b3317efe6fe4b8ac47b798e1e4a6a5b7c8eed33008ce9ce708bede900923c15c',
+    bodies: '28c92518043965f274ceea3edff5a97807a04f5ed6e45375593f6c44b86e34cd',
+    delivered: '3788305574d81ab6dd8504c42ef284aa92a58ffc54939918dd2528a76a4c220e',
+  },
+};
+
+const ROUTE_MEASURED = new Map<string, RouteMeasured>();
+const ROUTE_MEASURED_ON = new Map<string, RouteMeasured>();
+for (const [name, drive] of Object.entries(ROUTE_DRIVES)) ROUTE_MEASURED.set(name, await drive());
+for (const [name, drive] of Object.entries(ROUTE_DRIVES)) ROUTE_MEASURED_ON.set(name, await drive({ SITE_CITED_VALUES: 'on' }));
+
+for (const name of Object.keys(ROUTE_DRIVES)) {
+  test(`setting off (pin), ${name}: the request count, every request's tools, system prompt and body, and what the route delivers are the base's`, (t) => {
+    const measured = ROUTE_MEASURED.get(name)!;
+    t.diagnostic(`${name}: ${JSON.stringify(measured)}`);
+    assert.deepEqual(measured, ROUTE_PINS[name]);
+  });
+  test(`setting on (red), ${name}: the same comparison reports the difference, with no request added`, () => {
+    const on = ROUTE_MEASURED_ON.get(name)!;
+    const off = ROUTE_MEASURED.get(name)!;
+    assert.notEqual(on.tools, off.tools, 'the tools offered differ');
+    assert.notEqual(on.systemPrompts, off.systemPrompts, 'the system prompt differs');
+    assert.notEqual(on.bodies, off.bodies, 'the bodies differ');
+    assert.equal(on.requests, off.requests, 'no request is added (A8)');
   });
 }
 
