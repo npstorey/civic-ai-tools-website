@@ -506,7 +506,7 @@ This section is the integration contract for the attest-by-default / publish-by-
 | Sealed-mode publishing (`visibility: "sealed"` request flag) | **Live** (Phase 2, 2026-06-12; renamed from `"committed"` 2026-08-05 per ADR-0016 §A — the legacy spelling still works) |
 | Publication-record creation (`POST /api/records/:slug/publish`) | **Live** (Phase 2, 2026-06-12) |
 | Adversarial-eval attestation as a signed `attestation/evaluates/v1` node + default-on publication gate | **Live** (Phase 3, 2026-06-12) — `runEvaluation` defaults to `true` on the publish route |
-| Host self-attestation (`requiresAdversarialEvalOnPublication`) | **Specified shape, reserved sub-type** — `content/host/v1` is reserved per ADR-0009 §7; the field shape below is the agreed v1 contract (Q22 / proposed-issue 008) |
+| Host self-attestation (`requiresAdversarialEvalOnPublication`) | **Specified and registered sub-type, not built here** — `content/host/v1` is specified in spec §8.15 (hub ADR-0040); `@typedstandards/verify-core` registers it from 0.16.0 (check #12 reads `ok` for a host node) and `@typedstandards/produce-core` builds one from 0.10.0 (`buildHostNode`). This site builds none yet. The field shape below is a valid v1 payload (Q22 / proposed-issue 008) |
 
 ### Vocabulary mapping — issue framing → ratified shapes
 
@@ -673,7 +673,7 @@ A consuming partner verifying a received publication record therefore checks: (1
 
 ### Host self-attestation field (specified shape — Q22 / proposed-issue 008)
 
-Hosts express the eval requirement in their self-attestation — a `content/host/v1` node (reserved sub-type per ADR-0009 §7; the host asserts about itself, so it is `content/*`, not `attestation/*`). The agreed v1 field contract:
+Hosts express the eval requirement in their self-attestation — a `content/host/v1` node (a registered sub-type: spec §8.15, hub ADR-0040, which builds the sub-type ADR-0009 §7 reserved; `@typedstandards/verify-core` 0.16.x resolves it at check #12; the host asserts about itself, so it is `content/*`, not `attestation/*`). The agreed v1 field contract, a valid payload under ADR-0040 §A, where only `hostIdentifier` is required:
 
 ```jsonc
 {

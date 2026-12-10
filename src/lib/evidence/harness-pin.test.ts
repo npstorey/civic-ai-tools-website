@@ -580,12 +580,24 @@ test('harness pin: exactly one copy of each core — no nested @typedstandards/p
   // produce-core 0.10.0 (which declares verify-core `^0.16.0`) needs a harness
   // whose range admits it; 0.17.0 beside produce-core 0.10.0 nests a second
   // produce-core, the case this test exists for.
+  //
+  // RE-READ AT 0.17.1 (Sprint CV-1, the core move, website #837). 0.17.1
+  // declares produce-core `^0.9.0 || ^0.10.0` and nothing else, so all three
+  // pins moved together: harness `^0.17.1`, produce-core `^0.10.0` (which
+  // declares verify-core `^0.16.0`) and verify-core `^0.16.1`. The hub found a
+  // bare `npm install` after a manifest edit keeps the old produce-core and
+  // nests the new verify-core under it; here one `npm install` naming the three
+  // specs moved exactly the three entries (each version, resolved URL and
+  // integrity, the harness's and produce-core's declared ranges) and the root
+  // manifest block, nested no copy, and moved no other entry (`@noble/*` and
+  // `undici` included). The assertions below measure that rather than trusting
+  // the ranges.
   const nested = path.join(HARNESS_DIR, 'node_modules', '@typedstandards', 'produce-core');
   assert.equal(
     fs.existsSync(nested),
     false,
     `a second produce-core is nested at ${nested}; the harness's dependency range must admit the ` +
-      "root copy (0.17.0 declares '^0.9.0'), so npm install resolves one.",
+      "root copy (0.17.1 declares '^0.9.0 || ^0.10.0', 0.17.0 declared '^0.9.0'), so npm install resolves one.",
   );
   const PRODUCE_DIR = path.join(REPO_ROOT, 'node_modules', '@typedstandards', 'produce-core');
   for (const owner of [HARNESS_DIR, PRODUCE_DIR]) {
@@ -594,7 +606,7 @@ test('harness pin: exactly one copy of each core — no nested @typedstandards/p
       fs.existsSync(nestedVerify),
       false,
       `a second verify-core is nested at ${nestedVerify}; this repository's verify-core range must admit ` +
-        "the one produce-core declares (produce-core 0.9.1 declares '^0.15.0'), so npm install resolves one.",
+        "the one produce-core declares (produce-core 0.10.0 declares '^0.16.0'), so npm install resolves one.",
     );
   }
 });
