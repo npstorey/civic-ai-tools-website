@@ -170,7 +170,15 @@ function toolIdentity(call: ToolCallRecord): Pick<ProgressOpts, 'toolName' | 'op
  * reports structurally and knows nothing about panels; the copy and the
  * formatters live here, on the side that has a reader.
  */
-function reportLoopEvent(panel: PanelType, event: LoopEvent, callbacks: StreamCallbacks): void {
+/**
+ * The progress line a reader sees while the answering turn is held (CV2, website #837; D6 = A, and the seat's
+ * 7599135226): under the citing step the turn's text is held whole until the writer has run, so no text streams, and
+ * this line stands in for the base's "Generating final response..." for the length of the hold. With the setting off
+ * nothing is held and the base's line is written. Its words check is CV3's.
+ */
+export const HELD_ANSWER_PROGRESS = 'Writing the answer…';
+
+function reportLoopEvent(panel: PanelType, event: LoopEvent, callbacks: StreamCallbacks, held = false): void {
   switch (event.type) {
     case 'tool_start':
       callbacks.onProgress(
@@ -234,7 +242,10 @@ function reportLoopEvent(panel: PanelType, event: LoopEvent, callbacks: StreamCa
       );
       return;
     case 'answering_turn':
-      if (!event.tokenLimitExceeded) {
+      // A held turn (CV2) says so whether or not the token limit sent the run here; a turn that streams says what it did.
+      if (held) {
+        callbacks.onProgress(panel, HELD_ANSWER_PROGRESS, { phase: 'synthesize' });
+      } else if (!event.tokenLimitExceeded) {
         callbacks.onProgress(panel, 'Generating final response...', { phase: 'synthesize' });
       }
       return;
@@ -419,7 +430,8 @@ export async function queryWithMcpStreaming(
       finalTurn: 'stream',
       passThroughDelivery: PASS_THROUGH_DELIVERY,
       onDelta: (delta) => callbacks.onToken(panel, delta),
-      onEvent: (event) => reportLoopEvent(panel, event, callbacks),
+      // Held (CV2): under the citing step the answering turn's text is held until the writer has run (D6 = A).
+      onEvent: (event) => reportLoopEvent(panel, event, callbacks, citeStep !== undefined),
       trace,
       logContext: panel,
     });

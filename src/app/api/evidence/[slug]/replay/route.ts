@@ -19,6 +19,8 @@ import { canReadRecord } from '@/lib/evidence/sealed-access';
 import { getMissingMcpRoutingError } from '@/lib/mcp/registry';
 import { consentInForce } from '@/lib/sources/consent-gate';
 import type { EvidencePackage } from '@/lib/evidence/packager';
+import { citedValuesSettingOn } from '@/lib/cited-values/setting';
+import { createCiteStep } from '@/lib/cited-values/step';
 
 /**
  * POST /api/evidence/[slug]/replay
@@ -157,6 +159,9 @@ export async function POST(
       requestSettings: model.requestSettings,
       prompt,
       replayerSelection: consent.selection,
+      // CV2 (website #837): with `SITE_CITED_VALUES` on where the replay runs, read per request, the replay offers the
+      // citing step and its output is written; off, none, and every byte is the base's.
+      ...(citedValuesSettingOn() ? { citeStep: createCiteStep() } : {}),
     }));
 
     // The consistency-test payload, unchanged in shape. `toolCalls` entries

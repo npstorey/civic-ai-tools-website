@@ -61,6 +61,11 @@ export const FIND_SOURCE = 'find_source';
 
 const isSearch = (call) => call?.name === FIND_SOURCE;
 
+/** The citing step's tool name (CV2, website #837): the instance's own step, never a source's call. */
+export const CITE_VALUES = 'cite_values';
+
+const isCite = (call) => call?.name === CITE_VALUES || call?.operationType === CITE_VALUES;
+
 /** The alias a tool name is offered under (`<alias>__<tool>`), or undefined for a bare name. */
 export function aliasOfToolName(name) {
   const at = typeof name === 'string' ? name.indexOf('__') : -1;
@@ -86,6 +91,8 @@ export function pauseCheck({ consent, toolCalls }) {
     }
     // A search reaches no source, so it is no call to a source before its load (S3-B W2).
     if (isSearch(call)) continue;
+    // Nor does a citing call (CV2): it reads results the row already holds.
+    if (isCite(call)) continue;
     const alias = aliasOfToolName(call.name);
     if (alias === undefined || !loadedAliases.has(alias)) beforeLoad.push(call.name);
   }

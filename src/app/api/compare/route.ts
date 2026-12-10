@@ -19,6 +19,8 @@ import { resolveRunPortal } from '@/lib/site-config';
 import { PORTAL_LOCK_NOT_CONFIGURED_MESSAGE } from '@/lib/portal-lock';
 import { headers } from 'next/headers';
 import { startUsageCount, type UsageOutcome } from '@/lib/usage/count';
+import { citedValuesSettingOn } from '@/lib/cited-values/setting';
+import { createCiteStep, withCitedValuesGuidance } from '@/lib/cited-values/step';
 
 interface CompareRequest {
   query: string;
@@ -193,19 +195,23 @@ export async function POST(request: NextRequest) {
     // directory and `load_source` only. This route writes no trace and holds
     // no stream, so a load of an Ask-first source is declined with no hold.
     const routingMode = sourceRoutingMode();
+    // CV2 (website #837): with `SITE_CITED_VALUES` on, read per request, the run carries the citing step; off, none, and
+    // every byte is the base's. This route writes no trace, so the list reaches no record from here.
+    const citeStep = citedValuesSettingOn() ? createCiteStep() : undefined;
     // A picked run lists the surviving picks, whole, under `reader-picked` (S3-B W1, B9).
     const directory = routingMode === 'in-loop'
       ? directorySet(configured, consent).filter((entry) => !picked || picked.survivors.includes(entry.sourceId))
       : [];
     const inLoop = entersInLoop(routingMode, directory)
-      ? await createInLoopRouting({ portal, lockedPortal, configured, directory, searchable: directory, rule: picked ? READER_PICKED_RULE : DIRECTORY_SET_RULE, selection })
+      ? await createInLoopRouting({ portal, lockedPortal, configured, directory, searchable: directory, rule: picked ? READER_PICKED_RULE : DIRECTORY_SET_RULE, selection, citeStep })
       : undefined;
     // In loop, no source's guidance is composed for the first request; the
     // offered reasons the usage count reads are the session's, as composed (C4).
     const composition = inLoop
       ? { prompt: inLoop.firstSystemPrompt, sourcesOffered: inLoop.sourcesOffered }
       : await composeSystemPrompt({ portal, configured, selection });
-    const systemPromptWithMcp = inLoop ? inLoop.firstSystemPrompt : withPortalLockGuidance(composition.prompt, lockedPortal, configured, selection);
+    // CV2: the citing step's guidance follows every other section (in loop, the routing adds it).
+    const systemPromptWithMcp = inLoop ? inLoop.firstSystemPrompt : withCitedValuesGuidance(withPortalLockGuidance(composition.prompt, lockedPortal, configured, selection), citeStep);
 
     // System prompt for the non-MCP query (to make it fair)
     const systemPromptWithoutMcp = `You are a helpful assistant.
@@ -248,6 +254,7 @@ Be honest if you don't have access to current or real-time data.`;
           prompt: query,
           systemPrompt: systemPromptWithMcp,
           inLoop,
+          ...(citeStep ? { citeStep } : {}),
           portal,
           lockedPortal,
           configured,

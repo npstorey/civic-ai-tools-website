@@ -425,7 +425,7 @@ test('JSON route (red): tools_called[] records the citing call as the site\'s ow
     assert.equal(citing.operationType, 'cite_values');
     assert.equal(citing.citeOutcome, 'accepted');
     assert.ok(!('failed' in citing), 'the citing call is never failed');
-    assert.deepEqual(run.sent, ['socrata__get_data'], 'only the source call reached the source');
+    assert.deepEqual(run.sent, ['get_data'], 'only the source call reached the source, by its upstream name');
     assert.equal(toolNamesOf(run.bodies.find((b) => Array.isArray(b.tools))!).at(-1), 'cite_values', 'cite_values is offered after every other tool');
   }
 });
@@ -444,6 +444,10 @@ test('JSON route (red), D8 = A: the body adds no count; withMcp carries the base
 
 // --- The Sandbox route -------------------------------------------------------------------------------------------------------
 
+/** Every event of a Sandbox run but `metadata`, whose composed system prompt carries the guidance, and so the words
+ *  "[cite:1]" by design (D9): the events an answer's text can reach. */
+const answerEvents = (run: NotebookRun) => JSON.stringify(run.all.filter((e) => e.type !== 'metadata'));
+
 test('Sandbox D10 = (a) (red): with the step offered, every call is sent in order, a repeat included, so queries[] is the model\'s numbering', () => {
   assert.deepEqual(SANDBOX.toolCalls.map((c) => [c.name, (c.args as Json).dataset_id ?? null]), [
     ['socrata__get_data', 'cnt1-0001'], ['socrata__get_data', 'cnt1-0001'], ['socrata__get_data', 'prec-0001'], ['cite_values', null],
@@ -454,7 +458,7 @@ test('Sandbox D10 = (a) (red): with the step offered, every call is sent in orde
 
 test('Sandbox criterion 3 (red): the delivered answer has the shown text at each reference; an unresolved one and one in the python block are taken out', () => {
   assert.equal(SANDBOX.answer, SANDBOX_DELIVERED);
-  assert.ok(!SANDBOX.text.includes('[cite:'), 'no reference reached any event of the stream');
+  assert.ok(!answerEvents(SANDBOX).includes('[cite:'), 'no reference reached any event of the stream');
 });
 
 test('Sandbox criterion 2 (red): the step reads the whole result, refuses a call that does not exist, and is recorded as its own span, never sent to a source', () => {
@@ -463,7 +467,7 @@ test('Sandbox criterion 2 (red): the step reads the whole result, refuses a call
   assert.equal(span!['tool.name'], 'cite_values');
   assert.equal(span!['tool.cite_outcome'], 'partly-accepted');
   for (const key of ['mcp.source', 'error', 'mcp.server.id']) assert.ok(!(key in span!), key);
-  assert.deepEqual(SANDBOX.sent, ['socrata__get_data', 'socrata__get_data', 'socrata__get_data']);
+  assert.deepEqual(SANDBOX.sent, ['get_data', 'get_data', 'get_data'], 'the source received the three source calls by their upstream name');
   const citingCall = SANDBOX.toolCalls.find((c) => c.name === 'cite_values')!;
   assert.equal(citingCall.operationType, 'cite_values');
 });
@@ -543,7 +547,7 @@ test('Sandbox in loop (red): the step rides the in-loop session; the record list
 
 test('Sandbox D6 = A (red): on the answering turn no reference reaches any event, and the published answer is the written one', () => {
   assert.equal(SANDBOX_TURN.answer, DELIVERED);
-  assert.ok(!SANDBOX_TURN.text.includes('[cite:'));
+  assert.ok(!answerEvents(SANDBOX_TURN).includes('[cite:'));
   assert.equal(SANDBOX_TURN.publish.status, 200, SANDBOX_TURN.publish.body);
 });
 
@@ -582,7 +586,7 @@ test('replay (red): a record with cited values replays; with the setting on the 
   const calls = on.body.toolCalls as Json[];
   assert.deepEqual(calls.map((c) => c.name), ['socrata__get_data', 'cite_values']);
   assert.equal(calls[1].citeOutcome, 'accepted');
-  assert.deepEqual(on.sent, ['socrata__get_data']);
+  assert.deepEqual(on.sent, ['get_data']);
   const turn = await driveReplay({ script: [getData('cnt1-0001'), cite({ call: 1, row: 1, column: 'count' })], final: '', turn: WRITTEN }, pkg, true);
   assert.equal(turn.status, 200);
   assert.equal(turn.body.output, DELIVERED, 'the blocking answering turn is written');
