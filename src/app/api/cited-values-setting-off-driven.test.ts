@@ -18,8 +18,8 @@
 //
 // SHOWN ABLE TO FAIL. At the base, a plant of one trailing space on the pass-through answer and one character in the
 // answering turn's request text turned all four pins red: the delivered and record digests of the three pass-through
-// runs, and the body digest of the answering-turn run (the phase report's evidence). The comparison of the same runs with
-// the setting on joins this file with the setting.
+// runs, and the body digest of the answering-turn run (the phase report's evidence). The same runs with the setting on
+// differ from every pin (the setting-on comparison below).
 //
 // Run with: npm test
 
@@ -391,6 +391,21 @@ for (const run of RUNS) {
     const measured = MEASURED.get(run.name)!;
     t.diagnostic(`${run.name}: ${JSON.stringify(measured)}`);
     assert.deepEqual(measured, PINS[run.name]);
+  });
+}
+
+// The same runs with the setting on: each differs from its pin in the tools offered, the system prompt and the bodies,
+// so this comparison reports a change that reaches any of them (the instrument shown able to fail).
+const MEASURED_ON = new Map<string, Measured>();
+for (const run of RUNS) MEASURED_ON.set(run.name, await measure(run, { SITE_CITED_VALUES: 'on' }));
+for (const run of RUNS) {
+  test(`setting on (red), ${run.name}: the same comparison reports the difference`, () => {
+    const on = MEASURED_ON.get(run.name)!;
+    const pin = PINS[run.name];
+    assert.notEqual(on.tools, pin.tools, 'the tools offered differ');
+    assert.notEqual(on.systemPrompts, pin.systemPrompts, 'the system prompt differs');
+    assert.notEqual(on.bodies, pin.bodies, 'the bodies differ');
+    assert.equal(on.requests, pin.requests, 'no request is added (A8)');
   });
 }
 
