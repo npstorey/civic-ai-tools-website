@@ -2,7 +2,7 @@ import type { ChatCompletionMessageParam, ChatCompletionTool } from 'openai/reso
 import { getModelClient, classifyModelError, includeStreamUsage, getModelApiKind } from './model-client.ts';
 import { modelRequestParameters, type ModelIdentity } from './model-catalog.ts';
 import { formatConsentPause, formatToolProgress, formatToolResult, classifyStreamError, errorLogFacts, streamErrorPayload, type ConsentPausePayload, type PanelType, type ProgressPhase, type StreamErrorCode, type StreamErrorKind } from './streaming.ts';
-import { runToolLoop, type LoadStep, type LoopEvent, type PresentStep, type SearchStep, type ToolCallRecord, type TraceContext } from './model-loop/run-tool-loop.ts';
+import { runToolLoop, type CiteStep, type LoadStep, type LoopEvent, type PresentStep, type SearchStep, type ToolCallRecord, type TraceContext } from './model-loop/run-tool-loop.ts';
 import { describeQueryOutcome } from './evidence/query-step.ts';
 import type { ToolFailureKind } from './notebook-author/tool-to-cell.ts';
 
@@ -351,6 +351,8 @@ export type McpToolTransport =
       searchStep?: SearchStep;
       /** The present step (OF3a, website #810), in a run asked in a map format; absent under "Auto". */
       presentStep?: PresentStep;
+      /** The citing step (CV2a, website #837), with the cited-values setting on; absent with it off. */
+      citeStep?: CiteStep;
     };
 
 export async function queryWithMcpStreaming(
@@ -371,8 +373,8 @@ export async function queryWithMcpStreaming(
 ): Promise<void> {
   const startTime = Date.now();
   const panel: PanelType = 'withMcp';
-  const { executeToolCall, dispatchTarget, loadStep, searchStep, presentStep } = typeof transport === 'function'
-    ? { executeToolCall: transport, dispatchTarget: undefined, loadStep: undefined, searchStep: undefined, presentStep: undefined }
+  const { executeToolCall, dispatchTarget, loadStep, searchStep, presentStep, citeStep } = typeof transport === 'function'
+    ? { executeToolCall: transport, dispatchTarget: undefined, loadStep: undefined, searchStep: undefined, presentStep: undefined, citeStep: undefined }
     : transport;
 
   try {
@@ -407,6 +409,9 @@ export async function queryWithMcpStreaming(
       // The present step (OF3a), answered before and outside the transport as a load is; in a map format only, and
       // undefined under "Auto", so the loop keeps no result.
       presentStep,
+      // The citing step (CV2a), answered before and outside the transport as the present step is; undefined with the
+      // setting off, so the loop keeps no result, numbers no row and writes nothing.
+      citeStep,
       maxIterations: MAX_ITERATIONS,
       maxTokens: MAX_TOKENS_PER_RESPONSE,
       maxCumulativeTokens: MAX_TOKENS_PER_REQUEST,

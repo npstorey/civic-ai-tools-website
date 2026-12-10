@@ -66,7 +66,8 @@ import { findSourceTool, loadSourceTool, mcpToolsFor, offeredMcpTools } from './
 import { sourceIdForToolName } from './operation-types.ts';
 import { classifyStreamError, type ConsentPausePayload } from '../streaming.ts';
 import { callMcpTool, type McpToolCallOptions } from './client.ts';
-import type { LoadStep, PresentStep, SearchStep } from '../model-loop/run-tool-loop.ts';
+import type { CiteStep, LoadStep, PresentStep, SearchStep } from '../model-loop/run-tool-loop.ts';
+import { withCitedValuesGuidance, withCiteTool } from '../cited-values/step.ts';
 import { IN_LOOP_RUN_RECORD_ATTRIBUTE, RUN_RECORD_ATTRIBUTE } from '../evidence/trace.ts';
 import type { SourceRoutingMode } from './source-routing-mode.ts';
 import { withOutputFormatGuidance, withPresentTool } from '../output-format/present-step.ts';
@@ -300,6 +301,12 @@ export interface InLoopRoutingInput {
   outputFormat?: OutputFormatRef;
   /** The run's present step (OF3a), in a map format: held for the loop (`InLoopRouting.presentStep`). */
   presentStep?: PresentStep;
+  /**
+   * The run's citing step (CV2a, website #837), with the cited-values setting on: its guidance follows every other
+   * section of every system prompt the run composes, and `cite_values` follows every other tool on every request; held
+   * for the loop (`InLoopRouting.citeStep`). Absent, the run composes what it did.
+   */
+  citeStep?: CiteStep;
 }
 
 /** What an in-loop run is given, and what it has loaded so far. */
@@ -319,6 +326,8 @@ export interface InLoopRouting {
   readonly searchStep: SearchStep | undefined;
   /** The loop's present step (`ToolLoopOptions.presentStep`; OF3a), as the input gave it: a map format's run only. */
   readonly presentStep?: PresentStep;
+  /** The loop's citing step (`ToolLoopOptions.citeStep`; CV2a), as the input gave it: the setting on only. */
+  readonly citeStep?: CiteStep;
   /** The tool transport: a source's tool is sent only once that source is
    *  loaded; a tool of a listed source that is not loaded is refused
    *  `not_offered` as `SourceNotLoadedError`. */
@@ -450,9 +459,12 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   // The lock section stays the consumer's and follows the router's text, on
   // every request, over the directory set (the router's flag).
   // A map format's guidance follows it (OF3a); "Auto" adds nothing.
-  const withLock = (prompt: string) => withOutputFormatGuidance(withPortalLockGuidance(prompt, lockedPortal, configured, directoryIds), outputFormat);
-  // A map format's step follows every other tool (OF3a); "Auto" returns the same array.
-  const withStep = (tools: ChatCompletionTool[]) => withPresentTool(tools, outputFormat);
+  // The citing step's guidance follows that (CV2a); with the setting off, nothing.
+  const withLock = (prompt: string) =>
+    withCitedValuesGuidance(withOutputFormatGuidance(withPortalLockGuidance(prompt, lockedPortal, configured, directoryIds), outputFormat), input.citeStep);
+  // A map format's step follows every other tool (OF3a), and the citing step follows it (CV2a); "Auto" with the setting
+  // off returns the same array.
+  const withStep = (tools: ChatCompletionTool[]) => withCiteTool(withPresentTool(tools, outputFormat), input.citeStep);
   let loadTool = loadSourceTool(configured, directoryIds);
   // `find_source` beside `load_source`, only where the searchable set is larger (S3-B W2, B1).
   const findTool = searchOffered ? findSourceTool() : undefined;
@@ -649,6 +661,7 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
     loadStep,
     searchStep,
     ...(input.presentStep ? { presentStep: input.presentStep } : {}),
+    ...(input.citeStep ? { citeStep: input.citeStep } : {}),
     async executeToolCall(name, args) {
       // Refused before the transport (GR1-B part 2): R6's `not_offered`, so the record states the call as not sent and
       // the model is told through `describeToolFailureForLlm` not to call the source's tools again.
