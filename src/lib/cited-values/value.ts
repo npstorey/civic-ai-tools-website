@@ -1,6 +1,6 @@
 /**
  * A cited cell's value as the record states it, its shown text, and the decimal comparison both rest on (CV2a, website
- * #837; bundle revision 6 rows 16 and 17; the precision ruling 7495646815; D7, open).
+ * #837; bundle revision 6 rows 16 and 17; the precision ruling 7495646815; D7 = C, the owner's ruling 7601195736).
  *
  * THE VALUE (`recordedValue`, row 16). Text stays text and a boolean stays a boolean. A cell the source wrote as a JSON
  * number is recorded as a number only where the double `JSON.parse` reads from it, written as RFC 8785 writes it (the
@@ -9,12 +9,15 @@
  * recorded as 2.5), and `12345678901234567890`, `9007199254740993` and `0.10000000000000001` are text. A cell that is
  * null, a list or an object has no value to cite (`undefined`).
  *
- * THE SHOWN TEXT (`shownText`, row 17) is D7's, the owner's, open: this function is the one place its rule lives. The
- * draft is the anchor's ("thousands separators" for every number): a number, or text that reads as a plain decimal
- * number, is written with its integer part grouped in threes by `,`, its sign and its decimal part as written; text
- * whose integer part has a leading zero (an identifier such as a ZIP code written "01234") and every other value are
- * written as returned. Written from the value, never from the model's text; from a number recorded as text, from those
- * digits. The candidate rules beside it (`SHOWN_RULES`) are what CV2a's D7 table compares.
+ * THE SHOWN TEXT (`shownText`, row 17) is D7's, ruled C by the owner: this function is the one place its rule lives.
+ * Thousands separators on every number (the anchor's rule: a number, or text that reads as a plain decimal number, is
+ * written with its integer part grouped in threes by `,`, its sign and its decimal part as written), except a value
+ * whose column's whole name, or the last part of that name, is one of zip, zipcode, postcode, id, code, fips, geoid,
+ * bbl, bin, year, yr or number; that value is written as returned. A name is split on `_`, on `-` and on a change of
+ * case. Unchanged under every rule: text, a number whose whole-number part starts with a zero (an identifier such as a
+ * ZIP code written "01234"), and every decimal digit, as returned. Written from the value, never from the model's text;
+ * from a number recorded as text, from those digits. The candidate rules beside it (`SHOWN_RULES`) are what CV2a's D7
+ * table compared.
  */
 import { RawNumber, type RawJson } from './raw-json.ts';
 
@@ -128,14 +131,34 @@ export const r0ShownRule: ShownRule = (value, column) => {
   return `${sign}${grouped(integer)}${decimals}`;
 };
 
-/** Every candidate rule CV2a's D7 table compares, by name. */
+/** D7 = C's words (7601195736): a value from a column whose whole name, or the last part of that name, is one of these
+ *  is written as returned. */
+const AS_RETURNED_NAMES = new Set(['zip', 'zipcode', 'postcode', 'id', 'code', 'fips', 'geoid', 'bbl', 'bin', 'year', 'yr', 'number']);
+
+/** A column name's parts as D7 = C splits it: on `_`, on `-`, and on a change of case (a lower-case letter or a digit
+ *  before a capital), each part in lower case. `columnParts` above, r0's, also splits on white space, which the ruling
+ *  does not name, so C does not use it. */
+const namePartsForC = (column: string): string[] =>
+  column.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().split(/[_-]+/).filter((p) => p.length > 0);
+
+/** Whether D7 = C writes a value from `column` as returned. */
+export function writtenAsReturned(column: string): boolean {
+  const parts = namePartsForC(column);
+  return AS_RETURNED_NAMES.has(column.toLowerCase()) || (parts.length > 0 && AS_RETURNED_NAMES.has(parts[parts.length - 1]));
+}
+
+/** D7 = C (the owner's ruling 7601195736): the anchor's rule, except a value from a column `writtenAsReturned` names,
+ *  which is written as returned. */
+export const cShownRule: ShownRule = (value, column) => (writtenAsReturned(column) ? valueText(value) : anchorShownRule(value, column));
+
+/** Every candidate rule CV2a's D7 table compared, by name, and C, the ruled one. */
 export const SHOWN_RULES: Readonly<Record<string, ShownRule>> = Object.freeze({
   anchor: anchorShownRule,
   r0: r0ShownRule,
+  C: cShownRule,
 });
 
-/** The shown text of a value from `column`: D7's rule, in this one place (the draft, `anchorShownRule`, until the owner
- *  rules). */
+/** The shown text of a value from `column`: D7's rule, in this one place (C, the owner's ruling 7601195736). */
 export function shownText(value: CitedValue, column: string): string {
-  return anchorShownRule(value, column);
+  return cShownRule(value, column);
 }
