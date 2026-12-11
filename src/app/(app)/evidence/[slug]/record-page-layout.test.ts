@@ -2121,7 +2121,30 @@ for (const [name, file, c] of [
     while (i < golden.length && golden[i] === actual[i]) i++;
     assert.fail(`${name} differs from the base at character ${i}:\n  base: …${golden.slice(Math.max(0, i - 60), i + 80)}…\n  head: …${actual.slice(Math.max(0, i - 60), i + 80)}…`);
   });
+  // CV3a B7 (pin): no page reads the cited-values setting; a record with no cited values is the base's page with it on.
+  test(`CV3a B7 (pin) ${name}: with SITE_CITED_VALUES on, a record with no cited values is the base's page`, async () => {
+    process.env.SITE_CITED_VALUES = 'on';
+    try {
+      const actual = withoutLayoutFoot(await inUtc(() => renderWithInstance(c, INSTANCE)));
+      assert.equal(actual, fs.readFileSync(path.join(HERE, file), 'utf8'));
+    } finally {
+      delete process.env.SITE_CITED_VALUES;
+    }
+  });
 }
+
+// CV3a (website #837; contract §6.1 item 5, the page's half in node; the browser half is `scripts/layout-measure`'s check
+// 9): the real page draws a record's cited values from its bytes, and no longer lists their key as an unknown extension.
+test('CV3a B4 (red), the page: a record with cited values is drawn with its marks and list, and its key is not an Additional Artifact', async () => {
+  const output = String((AGF.pkg as Record<string, unknown>).output);
+  const at = Buffer.byteLength(output.slice(0, output.indexOf('**42**') + 2), 'utf8');
+  const pkg = structuredClone(AGF.pkg!) as Record<string, unknown>;
+  pkg.extensions = { ...(pkg.extensions as Record<string, unknown>), 'org.civicaitools.cited-values': { values: [{ n: 1, value: 42, shown: '42', call: 1, row: 3, column: 'count', places: [[at, at + 2]] }] } };
+  const html = (await render({ ...AGF, pkg } as typeof AGF)).replace(/<!-- -->/g, '');
+  assert.match(html, /<strong><button type="button" data-part="cited-mark" data-cited-n="1"[^>]*>42<sup/, 'the figure is marked where it stands');
+  assert.equal(occurrences(html, 'data-part="cited-values"').length, 1, 'the count line and the list');
+  assert.ok(!html.includes('<li>org.civicaitools.cited-values</li>'), 'the cited values are drawn, not listed as an unknown extension');
+});
 
 // =====================================================================================
 // UX-2 P5 (#729 part 2, "P5"; contracts/p5.md criteria 5 and 6; X6, X9, X10, S28,

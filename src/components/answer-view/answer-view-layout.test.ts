@@ -1288,3 +1288,59 @@ test('UX pass row 24: consecutive calls sharing a reason print it once, with a c
   assert.equal(outcomes.length, 6, 'one outcome line per call');
   assert.equal(occurrences(html, 'data-part="step-call"').length, 6, 'one row per call');
 });
+
+// --- CV3a (website #837; contract §6.1 items 3, 4 and 7): the full path, hook to view ---------------------------------
+//
+// The stream's own events, folded by the real hooks (`handleComparisonEvent`, `useNotebookStream`), rendered through the
+// real panels (`ComparisonDisplay` > `ResponsePanel` > `McpResponseDisplay`; `NotebookOutput` > `ChatNotebookOutput`),
+// adapters and view. At the base no panel hands the list on, so no mark is drawn.
+
+const CITED_COMPARISON_PLACE = Buffer.byteLength(COMPARISON_ANSWER.slice(0, COMPARISON_ANSWER.indexOf('4,812')), 'utf8');
+const CITED_COMPARISON = [{ n: 1, value: 4812, shown: '4,812', call: 2, row: 1, column: 'count', places: [[CITED_COMPARISON_PLACE, CITED_COMPARISON_PLACE + 5]] }];
+
+function citedComparisonState(): ComparisonState {
+  const panel = { content: '', progress: null, progressLog: [], progressGroups: [], isComplete: false };
+  let state: Record<string, unknown> = {
+    withoutMcp: { ...panel }, withMcp: { ...panel }, isLoading: true, error: null, evidenceTrace: null, mcpOnly: true,
+  };
+  const set = (update: unknown) => {
+    state = typeof update === 'function' ? (update as (s: typeof state) => typeof state)(state) : update as typeof state;
+  };
+  for (const event of comparisonEvents(COMPARISON_ANSWER)) {
+    const withList = event.type === 'complete' ? { ...event, data: { ...(event.data as Record<string, unknown>), cited_values: CITED_COMPARISON } } : event;
+    handleComparisonEvent({ ...withList, type: String(withList.type), panel: 'withMcp' }, set);
+  }
+  return state as unknown as ComparisonState;
+}
+
+test('CV3a B1, B3 (red), the full comparison path: the completion\'s cited_values reaches the view, which marks the figure and lists it', () => {
+  const html = renderComparison(citedComparisonState()).replace(/<!-- -->/g, '');
+  assert.equal(occurrences(html, 'data-part="cited-mark"').length, 2, 'one mark in the answer and one in F, the answer again');
+  assert.match(html, /<strong><button type="button" data-part="cited-mark" data-cited-n="1"[^>]*>4,812<sup/, 'the figure in bold is marked where it stands');
+  assert.equal(occurrences(html, 'data-part="cited-values"').length, 1, 'the count line and the list, once, under the answer');
+});
+
+test('CV3a B1, B3 (red), the full executed-run path: the answer event\'s cited_values reaches the view, which marks the figure and lists it', async () => {
+  const at = Buffer.byteLength(RUN_ANSWER.slice(0, RUN_ANSWER.indexOf('**42**') + 2), 'utf8');
+  const list = [{ n: 1, value: 42, shown: '42', call: 2, row: 1, column: 'count', places: [[at, at + 2]] }];
+  const events = runEvents(notebookWith([markdownOutput(RUN_ANSWER)], 'executed')).map((e) => (e.type === 'phase_a_answer' ? { ...e, cited_values: list } : e));
+  const html = renderRun(await stateAfter(events)).replace(/<!-- -->/g, '');
+  assert.match(html, /<strong><button type="button" data-part="cited-mark" data-cited-n="1"[^>]*>42<sup/, 'the figure in bold is marked where it stands');
+  assert.equal(occurrences(html, 'data-part="cited-values"').length, 1, 'the count line and the list, once, under the answer');
+});
+
+// B7 (pin): an answer with no citation renders byte-equal to the goldens with the setting on, as with it off: no page
+// reads the setting, and the view draws only from a list. (Q2's rename, B7's one exception, is CV3b's.)
+for (const [name, file, renderIt] of [
+  ['the comparison', 'w4p1-unchanged-comparison.golden.txt', () => renderComparison(COMPARISON_STATE)],
+  ['the executed run', 'w4p1-unchanged-executed-run.golden.txt', () => renderRun(RUN_STATE)],
+] as const) {
+  test(`CV3a B7 (pin) ${name}: with SITE_CITED_VALUES on, an answer with no citation is the base's markup`, () => {
+    process.env.SITE_CITED_VALUES = 'on';
+    try {
+      assert.equal(withoutLayoutFoot(inUtc(renderIt)), fs.readFileSync(path.join(HERE, file), 'utf8'));
+    } finally {
+      delete process.env.SITE_CITED_VALUES;
+    }
+  });
+}
