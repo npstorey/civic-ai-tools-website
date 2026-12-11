@@ -126,6 +126,11 @@ export interface ProgressLogEntry {
    * its own, never part of the load it paused.
    */
   pause?: ConsentPausePayload;
+  /**
+   * CV3c (W25 = B, Q-A = A2): on the held line's entry only, as the wire carries it: whether the run's citing step read
+   * at least one value before the answering turn. Absent is absent.
+   */
+  citedValuesRead?: boolean;
 }
 
 /** The phase of a consent step's entry (#644 W2): a load paused to ask the reader. */
@@ -390,6 +395,8 @@ export interface StepProgressEvent {
   failureKind?: ToolFailureKind;
   /** On a `consent_pause` event only (#644 W2). */
   pause?: ConsentPausePayload;
+  /** CV3c: on the held line's event only. */
+  citedValuesRead?: boolean;
 }
 
 /** The sum of a step's recorded call durations, or nothing when none is recorded. */
@@ -429,7 +436,11 @@ export function applyProgressEvent(log: StepLog, event: StepProgressEvent, now: 
     ? [...log.progressLog]
     : log.progressLog.map((e) => (e.phase === CONSENT_PAUSE_PHASE && !e.isComplete ? { ...e, isComplete: true } : e));
   const newGroups = log.progressGroups.map(g => ({ ...g, entries: [...g.entries] }));
-  const entry: ProgressLogEntry = { message, timestamp: now, duration_ms, phase, iteration, args, toolName, operationType, ...failure };
+  const entry: ProgressLogEntry = {
+    message, timestamp: now, duration_ms, phase, iteration, args, toolName, operationType, ...failure,
+    // CV3c (Q-A = A2): the held line's field, absent on every other entry.
+    ...(event.citedValuesRead !== undefined ? { citedValuesRead: event.citedValuesRead } : {}),
+  };
 
   if (phase === CONSENT_PAUSE_PHASE) {
     // A step of its own: the load it paused stays open while the reader decides.

@@ -39,7 +39,17 @@ export interface ProgressOpts {
   failureKind?: ToolFailureKind;
   /** The pause, on the `consent_pause` phase only (#644 W2). No iteration travels with it. */
   pause?: ConsentPausePayload;
+  /**
+   * CV3c (W25 = B, the seat's Q-A = A2): on the held line's event only, which exists only with the cited-values setting
+   * on: whether the run's citing step read at least one value before the answering turn (a citing call `accepted` or
+   * `partly-accepted`). The live view stands W25's annotation under the held line only when it is `true`. A stream
+   * field, never a record field: no span and no package carries it.
+   */
+  citedValuesRead?: boolean;
 }
+
+/** CV3c: a citing call's outcomes under which the step read at least one value. */
+const READ_OUTCOMES: ReadonlySet<string> = new Set(['accepted', 'partly-accepted']);
 
 export interface StreamCallbacks {
   onProgress: (panel: PanelType, message: string, opts?: ProgressOpts) => void;
@@ -179,7 +189,7 @@ function toolIdentity(call: ToolCallRecord): Pick<ProgressOpts, 'toolName' | 'op
  */
 export const HELD_ANSWER_PROGRESS = citedWord('held.line');
 
-function reportLoopEvent(panel: PanelType, event: LoopEvent, callbacks: StreamCallbacks, held = false): void {
+function reportLoopEvent(panel: PanelType, event: LoopEvent, callbacks: StreamCallbacks, held = false, citedValuesRead = false): void {
   switch (event.type) {
     case 'tool_start':
       callbacks.onProgress(
@@ -245,7 +255,7 @@ function reportLoopEvent(panel: PanelType, event: LoopEvent, callbacks: StreamCa
     case 'answering_turn':
       // A held turn (CV2) says so whether or not the token limit sent the run here; a turn that streams says what it did.
       if (held) {
-        callbacks.onProgress(panel, HELD_ANSWER_PROGRESS, { phase: 'synthesize' });
+        callbacks.onProgress(panel, HELD_ANSWER_PROGRESS, { phase: 'synthesize', citedValuesRead });
       } else if (!event.tokenLimitExceeded) {
         callbacks.onProgress(panel, 'Generating final response...', { phase: 'synthesize' });
       }
@@ -389,6 +399,9 @@ export async function queryWithMcpStreaming(
     ? { executeToolCall: transport, dispatchTarget: undefined, loadStep: undefined, searchStep: undefined, presentStep: undefined, citeStep: undefined }
     : transport;
 
+  // CV3c (Q-A = A2): whether a citing call has read a value so far; set from its end event, read by the held line's.
+  let citedValuesRead = false;
+
   try {
     callbacks.onProgress(panel, 'Reading your question...', { phase: 'analyze' });
 
@@ -432,7 +445,10 @@ export async function queryWithMcpStreaming(
       passThroughDelivery: PASS_THROUGH_DELIVERY,
       onDelta: (delta) => callbacks.onToken(panel, delta),
       // Held (CV2): under the citing step the answering turn's text is held until the writer has run (D6 = A).
-      onEvent: (event) => reportLoopEvent(panel, event, callbacks, citeStep !== undefined),
+      onEvent: (event) => {
+        if (event.type === 'tool_complete' && event.call.citeOutcome !== undefined && READ_OUTCOMES.has(event.call.citeOutcome)) citedValuesRead = true;
+        reportLoopEvent(panel, event, callbacks, citeStep !== undefined, citedValuesRead);
+      },
       trace,
       logContext: panel,
     });

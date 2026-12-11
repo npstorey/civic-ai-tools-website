@@ -101,6 +101,11 @@ export interface ProgressEvent extends StreamEvent {
   failureKind?: ToolFailureKind;
   /** The pause, on a `consent_pause` event only (#644 W2). */
   pause?: ConsentPausePayload;
+  /**
+   * CV3c (W25 = B, Q-A = A2): on the held line's event only (the cited-values setting on): whether the run's citing step
+   * read at least one value before the answering turn. A stream field; no record carries it.
+   */
+  citedValuesRead?: boolean;
 }
 
 export interface TokenEvent extends StreamEvent {

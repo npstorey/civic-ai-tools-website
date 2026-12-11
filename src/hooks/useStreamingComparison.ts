@@ -237,6 +237,8 @@ export function handleComparisonEvent(
             failed: event.failed as boolean | undefined,
             failureKind: event.failureKind as ToolFailureKind | undefined,
             pause: event.pause as ConsentPausePayload | undefined,
+            // CV3c (Q-A = A2): on the held line's event only; absent stays absent.
+            citedValuesRead: event.citedValuesRead as boolean | undefined,
           },
           Date.now(),
         );

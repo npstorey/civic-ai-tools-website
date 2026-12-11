@@ -668,6 +668,16 @@ function CompletedSummary({
   );
 }
 
+/**
+ * The annotation under the first synthesize line. CV3c (W25 = B, the seat's Q-A = A2): under the held line, where the
+ * run's citing step read at least one value (`citedValuesRead`, on that event only), B's annotation, which says the site
+ * writes in the cited values; the base's annotation otherwise, and on every run with the setting off, where no event
+ * carries the field.
+ */
+function synthesizeAnnotation(entry: ProgressLogEntry): string | null {
+  return entry.citedValuesRead === true ? citedWord('held.annotation') : getEducationalAnnotation('synthesize');
+}
+
 export default function ProgressLog({
   groups,
   standaloneEntries,
@@ -729,7 +739,7 @@ export default function ProgressLog({
           key={`s-${idx}`}
           entry={entry}
           variant={variant}
-          annotation={idx === 0 ? getEducationalAnnotation('synthesize') : null}
+          annotation={idx === 0 ? synthesizeAnnotation(entry) : null}
           isActive={isActive}
         />
       ))}
