@@ -350,8 +350,10 @@ test('B3, B7 (pin): an answer whose run cites nothing has no mark, no list and n
 // --- Item 6: B5, markup in a value -----------------------------------------------------------------------------------------
 
 const MARKUP_TEXT = 'Names: <b>Bold</b> then <img src=x onerror=alert(1)> then [Link](https://evil.example/) end.';
+// CV3c (W24 = C): the detail draws the value (D3) only where it differs from the mark's text, so each value here carries
+// markup of its own beyond its shown text, and D3 is drawn for every entry.
 const MARKUP_LIST = ['<b>Bold</b>', '<img src=x onerror=alert(1)>', '[Link](https://evil.example/)'].map((shown, i) => (
-  { n: i + 1, value: shown, shown, call: 2, row: i + 1, column: 'name', places: [place(MARKUP_TEXT, shown)] }
+  { n: i + 1, value: `${shown} <i>more</i>`, shown, call: 2, row: i + 1, column: 'name', places: [place(MARKUP_TEXT, shown)] }
 ));
 
 test('B5 (red): a value or shown carrying <b>, <img onerror> or a markdown link is text in the mark, the detail and the list', () => {
@@ -369,8 +371,8 @@ test('B5 (red): a value or shown carrying <b>, <img onerror> or a markdown link 
   for (const entry of MARKUP_LIST) {
     const after = choose(model, 'cited-mark', entry.n);
     const detail = detailsOf(after)[0];
-    assert.ok(detail.includes(`>${esc(citedWord('D3', { value: entry.shown }))}</p>`), `entry ${entry.n}: the detail shows the value as text`);
-    assert.ok(!/<b>|<img|<a [^>]*evil\.example/.test(answerHtml(after)), `entry ${entry.n}: no element from the value, the detail open`);
+    assert.ok(detail.includes(`>${esc(citedWord('D3', { value: entry.value }))}</p>`), `entry ${entry.n}: the detail shows the value as text`);
+    assert.ok(!/<b>|<i>|<img|<a [^>]*evil\.example/.test(answerHtml(after)), `entry ${entry.n}: no element from the value, the detail open`);
   }
 });
 

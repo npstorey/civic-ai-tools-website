@@ -37,6 +37,7 @@ import {
   unmarkedLine,
   type CitedValueView,
   type CitedValuesPart,
+  type DetailOpenedFrom,
 } from '@/lib/cited-values/reader';
 
 // --- Swapping the tokens -----------------------------------------------------------------------------------------------
@@ -112,9 +113,12 @@ const MARK_STYLE: React.CSSProperties = {
 const NUMBER_STYLE: React.CSSProperties = { fontSize: '0.7em', color: 'var(--accent)', marginLeft: '1px', verticalAlign: 'super', lineHeight: 0 };
 const LINE_STYLE: React.CSSProperties = { margin: '0 0 6px', fontSize: '13px', lineHeight: 1.5, color: 'var(--text-secondary)' };
 
-/** The detail a mark or a list entry opens: D1.a, D3, D2.a.*, D5.A, D6.*, D9.b. Text only. */
-export function CitedDetail({ id, entry, surface }: { id: string; entry: CitedValueView; surface: CitedValuesPart['surface'] }) {
-  const lines = detailLines(entry, surface);
+/**
+ * The detail a mark or a list entry opens: D1.a, D3, D2.a.*, D5.A, D6.*, D9.b. Text only. D3 only where the value differs
+ * from the text shown where it opened (`from`; CV3c, W24 = C and Q-B = B2).
+ */
+export function CitedDetail({ id, entry, surface, from }: { id: string; entry: CitedValueView; surface: CitedValuesPart['surface']; from: DetailOpenedFrom }) {
+  const lines = detailLines(entry, surface, from);
   // CV3b: the move to the call, where the view has steps to move to (`CitedMoveProvider`).
   const move = useCitedMove();
   return (
@@ -123,7 +127,9 @@ export function CitedDetail({ id, entry, surface }: { id: string; entry: CitedVa
       borderRadius: '0 4px 4px 0', backgroundColor: 'rgba(var(--accent-rgb), 0.04)',
     }}>
       <p data-part="cited-detail-heading" style={{ ...LINE_STYLE, fontWeight: 600, color: 'var(--text-primary)' }}>{lines.heading}</p>
-      <p data-part="cited-detail-value" style={{ ...LINE_STYLE, color: 'var(--text-primary)', wordBreak: 'break-word' }}>{lines.value}</p>
+      {lines.value !== null && (
+        <p data-part="cited-detail-value" style={{ ...LINE_STYLE, color: 'var(--text-primary)', wordBreak: 'break-word' }}>{lines.value}</p>
+      )}
       <p data-part="cited-detail-where" style={LINE_STYLE}>{lines.where}</p>
       <p data-part="cited-detail-kept" style={LINE_STYLE}>{lines.kept}</p>
       {lines.again.map((line) => <p key={line} data-part="cited-detail-again" style={LINE_STYLE}>{line}</p>)}
@@ -194,7 +200,7 @@ export function CitedMarkdown({ markdown, part, components }: { markdown: string
       <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeCitedMarks(shownOf)]} components={withImageLinks({ ...components, span } as MarkdownComponents)}>
         {markdown}
       </ReactMarkdown>
-      {open !== undefined && <CitedDetail id={detailId} entry={open} surface={part.surface} />}
+      {open !== undefined && <CitedDetail id={detailId} entry={open} surface={part.surface} from="mark" />}
     </>
   );
 }
@@ -223,7 +229,7 @@ export function CitedValuesList({ part, heading }: { part: CitedValuesPart; head
         >
           {listLine(entry)}
         </button>
-        {expanded && <CitedDetail id={detailId} entry={entry} surface={part.surface} />}
+        {expanded && <CitedDetail id={detailId} entry={entry} surface={part.surface} from="list" />}
       </li>
     );
   });

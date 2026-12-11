@@ -636,6 +636,8 @@ const CITED_ANSWER = [
  */
 const LONG_VALUE = 'Department of Housing Preservation and Development, Division of Code Enforcement, Bureau of Emergency Repair and Inspection Services for Multiple Dwellings in the Bronx and Upper Manhattan';
 const LONG_SENTENCE = `The office the source named for these complaints was ${LONG_VALUE}.`;
+/** Check 9's value with markup: more than its shown text, `<b>Bold</b>`, so the detail draws it (W24 = C). */
+const MARKUP_VALUE = '<b>Bold</b> <i>more</i>';
 
 /**
  * The cited run's file: the base's (`chat-plain`) with a data call, and its answer's list on the completion. `long`
@@ -653,7 +655,8 @@ function citedFiles(plain, { long = false } = {}) {
   const list = [
     { n: 1, value: 1694251, shown: '1,694,251', call: 2, row: 2, column: 'count', places: [at('1,694,251')] },
     { n: 2, value: '581937', shown: '581,937', call: 2, row: 1, column: 'count', places: [at('581,937'), at('581,937', 1)] },
-    { n: 3, value: '<b>Bold</b>', shown: '<b>Bold</b>', call: 2, row: 3, column: 'name', places: [at('<b>Bold</b>')] },
+    // CV3c (W24 = C): the value carries markup beyond its shown text, so its detail draws D3 and B5 can read it.
+    { n: 3, value: MARKUP_VALUE, shown: '<b>Bold</b>', call: 2, row: 3, column: 'name', places: [at('<b>Bold</b>')] },
     ...(long ? [{ n: 4, value: LONG_VALUE, shown: LONG_VALUE, call: 2, row: 3, column: 'agency', places: [at(LONG_VALUE)] }] : []),
   ];
   const getData = { type: 'query', dataset_id: 'cnt1-0001', query: 'SELECT *' };
@@ -686,7 +689,7 @@ const CITED_READ = `(() => {${LIB}
   return {
     marks: marks.map((m) => ({ n: Number(m.getAttribute('data-cited-n')), box: R(m), tag: m.tagName.toLowerCase(), type: m.getAttribute('type'), name: m.getAttribute('aria-label'), expanded: m.getAttribute('aria-expanded'), text: m.firstChild ? m.firstChild.textContent : null })),
     detail: detail ? { n: Number(detail.getAttribute('data-cited-n')), heading: T(detail.querySelector('[data-part="cited-detail-heading"]')), value: T(detail.querySelector('[data-part="cited-detail-value"]')) } : null,
-    markupElements: parts.reduce((k, p) => k + p.querySelectorAll('b, img, a[href*="evil"]').length, 0),
+    markupElements: parts.reduce((k, p) => k + p.querySelectorAll('b, i, img, a[href*="evil"]').length, 0),
     count: T(document.querySelector('[data-part="cited-count"]')),
   };
 })()`;
@@ -737,7 +740,7 @@ export async function check9(ctx) {
       await c.key(' ');
       await c.frames();
       const r3 = await c.ev(CITED_READ);
-      judge(r3.detail?.n === 3 && r3.detail.value === citedWord('D3', { value: '<b>Bold</b>' }), `${w}  B1 Space: mark 3, focused, opens its detail, its value as text ("${r3.detail?.value}")`);
+      judge(r3.detail?.n === 3 && r3.detail.value === citedWord('D3', { value: MARKUP_VALUE }), `${w}  B1 Space: mark 3, focused, opens its detail, its value as text ("${r3.detail?.value}")`);
       // The list, by keyboard.
       await c.ev(`document.querySelector('[data-part="cited-list"] summary').focus()`);
       await c.key('Enter');

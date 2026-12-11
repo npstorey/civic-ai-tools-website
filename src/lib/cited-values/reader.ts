@@ -212,9 +212,18 @@ export function roundCallRefs(groupCalls: readonly (readonly number[])[], unplac
 /** The mark's accessible name (M1.a). */
 export const markName = (e: CitedValueView): string => citedWord('M1.a', { n: e.n, shown: e.shown });
 
-/** The detail, line by line (D1.a, D3, D2.a.*, D5.A, D6.*, D9.b). */
-export function detailLines(e: CitedValueView, surface: CitedValuesPart['surface']): {
-  heading: string; value: string; where: string; kept: string; again: string[]; states: string;
+/** Where a detail was opened: from a mark in the answer, or from the list's line (CV3c, Q-B = B2). */
+export type DetailOpenedFrom = 'mark' | 'list';
+
+/**
+ * The detail, line by line (D1.a, D3, D2.a.*, D5.A, D6.*, D9.b). CV3c (W24 = C, the seat's Q-B = B2): `value`, D3, is
+ * `null` where the value's text equals the text shown where the detail opened, the mark's text (`shown`) from a mark or
+ * the list line's text (`listShown`, cut at 120 characters with L5) from the list, since the reader already reads it
+ * there; it is drawn wherever the two differ (a number shown with separators, a decimal shown with a trailing zero, a
+ * value the list cut).
+ */
+export function detailLines(e: CitedValueView, surface: CitedValuesPart['surface'], from: DetailOpenedFrom): {
+  heading: string; value: string | null; where: string; kept: string; again: string[]; states: string;
 } {
   const callRef = callRefText(e.callRef);
   const where = e.resultRows === null
@@ -224,7 +233,7 @@ export function detailLines(e: CitedValueView, surface: CitedValuesPart['surface
       : citedWord('D2.a.many', { row: e.row, resultRows: e.resultRows, callRef, column: e.column });
   return {
     heading: citedWord('D1.a', { n: e.n }),
-    value: citedWord('D3', { value: e.value }),
+    value: e.value === (from === 'list' ? listShown(e) : e.shown) ? null : citedWord('D3', { value: e.value }),
     where,
     kept: citedWord('D5.A'),
     again: surface === 'published' ? [citedWord('D6.record.A'), citedWord('D6.where.record')] : [citedWord('D6.run')],
@@ -235,10 +244,15 @@ export function detailLines(e: CitedValueView, surface: CitedValuesPart['surface
 /** The longest `shown` a list line carries before it is cut (L5). */
 export const LIST_SHOWN_LIMIT = 120;
 
+/** The text a list line shows for the value: `shown`, cut at 120 characters with L5 where it is longer. */
+export function listShown(e: Pick<CitedValueView, 'shown'>): string {
+  const chars = Array.from(e.shown);
+  return chars.length > LIST_SHOWN_LIMIT ? `${chars.slice(0, LIST_SHOWN_LIMIT).join('')}${citedWord('L5')}` : e.shown;
+}
+
 /** One line of the list (L2.a, L2.a.unknown, with L4 for several places and L5 for a long value). */
 export function listLine(e: CitedValueView): string {
-  const chars = Array.from(e.shown);
-  const shown = chars.length > LIST_SHOWN_LIMIT ? `${chars.slice(0, LIST_SHOWN_LIMIT).join('')}${citedWord('L5')}` : e.shown;
+  const shown = listShown(e);
   const callRef = callRefText(e.callRef);
   const line = e.resultRows === null
     ? citedWord('L2.a.unknown', { n: e.n, shown, callRef, row: e.row, column: e.column })
