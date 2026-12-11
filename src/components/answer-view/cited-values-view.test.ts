@@ -336,7 +336,8 @@ test('B3 (red): the list is the list, not the text: a place whose text is not sh
   assert.equal(marksOf(answerHtml(html)).length, 0, 'no mark where the text does not hold shown');
   assert.ok(html.includes(`>${esc(citedWord('L2.a', { n: 1, shown: '999,999', callRef: REF[2], row: 1, resultRows: 2, column: 'count' }))}</button>`), 'the list lists shown');
   assert.ok(html.includes(`>${esc(citedWord('C1.a.one'))}</p>`), 'C1.a.one');
-  assert.ok(!html.includes(esc(citedWord('S9.one'))), 'a run does not say S9');
+  // CV3b (CV3a's flag 5): a run's surface says S9 where it cannot mark an entry, as the record page does.
+  assert.ok(html.includes(`>${esc(citedWord('S9.one'))}</p>`), 'a run says S9.one for the entry it could not mark');
 });
 
 test('B3, B7 (pin): an answer whose run cites nothing has no mark, no list and no line, and its markup is the base\'s', () => {
@@ -453,7 +454,8 @@ test('B4 (red), S9: a place that does not hold shown gets no mark and S9 says so
   const marks = marksOf(answerHtml(one));
   assert.deepEqual(marks.map((m) => /data-cited-n="(\d+)"/.exec(m)![1]), ['1'], 'only the entry whose place holds shown is marked');
   assert.ok(one.includes(`>${esc(citedWord('S9.one'))}</p>`), 'S9.one');
-  assert.ok(one.includes(`>${esc(citedWord('C1.a.many', { count: 2 }))}</p>`), 'the count line still counts both');
+  // CV3b (W16 = B): on a published analysis's page the count line reads its published form.
+  assert.ok(one.includes(`>${esc((citedWord as (id: string, v?: Record<string, string | number>, s?: string) => string)('C1.a.many', { count: 2 }, 'published'))}</p>`), 'the count line still counts both');
   const both = RECORD_LIST.map((e) => ({ ...e, places: [[e.places[0][0] + 1, e.places[0][1] + 1]] }));
   fresh();
   const two = plain(render(recordModel(recordPkg(RECORD_TEXT, both)), 'h2'));

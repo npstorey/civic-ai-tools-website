@@ -136,6 +136,8 @@ type AnyComponent = ComponentType<Record<string, unknown>>;
 const { default: ComparisonDisplay } = (await import('@/components/ComparisonDisplay')) as unknown as { default: AnyComponent };
 const { default: NotebookOutput } = (await import('@/components/notebook/NotebookOutput')) as unknown as { default: AnyComponent };
 const { default: ChatNotebookOutput } = (await import('@/components/notebook/ChatNotebookOutput')) as unknown as { default: AnyComponent };
+// CV3b (contract Q2): the root layout's cited-values setting, mounted around the view as the layout mounts it.
+const { CitedValuesSetting } = (await import('@/components/CitedValuesSetting')) as unknown as { CitedValuesSetting: ComponentType<{ children?: ReactNode }> };
 const { EvidenceOriginProvider } = (await import('@/components/EvidenceOriginProvider')) as unknown as {
   EvidenceOriginProvider: ComponentType<{ value: Record<string, string | null>; children?: ReactNode }>;
 };
@@ -182,7 +184,8 @@ function withProviders(element: ReactNode, instance: string | null = INSTANCE, l
     value: { origin: instance ? `https://${instance}` : null, host: instance, platformTitle: null },
   }, laidOut);
   const Session = SessionProvider as unknown as ComponentType<{ session: null; children?: ReactNode }>;
-  return renderToStaticMarkup(createElement(Session, { session: null }, origin));
+  // CV3b: under the root layout's cited-values setting, which mounts nothing with the setting off.
+  return renderToStaticMarkup(createElement(Session, { session: null }, createElement(CitedValuesSetting, null, origin)));
 }
 
 // --- Markup readers --------------------------------------------------------------
@@ -1329,16 +1332,20 @@ test('CV3a B1, B3 (red), the full executed-run path: the answer event\'s cited_v
   assert.equal(occurrences(html, 'data-part="cited-values"').length, 1, 'the count line and the list, once, under the answer');
 });
 
-// B7 (pin): an answer with no citation renders byte-equal to the goldens with the setting on, as with it off: no page
-// reads the setting, and the view draws only from a list. (Q2's rename, B7's one exception, is CV3b's.)
+// B7 (pin), as CV3b's Q2 moves it: an answer with no citation renders byte-equal to the goldens with the setting off,
+// and with it on but for the rename (W2_heading = A), B7's one exception: the citation's heading and author line read
+// "Analysis citation". The view draws its marks only from a list.
 for (const [name, file, renderIt] of [
   ['the comparison', 'w4p1-unchanged-comparison.golden.txt', () => renderComparison(COMPARISON_STATE)],
   ['the executed run', 'w4p1-unchanged-executed-run.golden.txt', () => renderRun(RUN_STATE)],
 ] as const) {
-  test(`CV3a B7 (pin) ${name}: with SITE_CITED_VALUES on, an answer with no citation is the base's markup`, () => {
+  test(`CV3b B7 (pin) ${name}: with SITE_CITED_VALUES on, an answer with no citation is the base's markup but for Q2's rename`, () => {
     process.env.SITE_CITED_VALUES = 'on';
     try {
-      assert.equal(withoutLayoutFoot(inUtc(renderIt)), fs.readFileSync(path.join(HERE, file), 'utf8'));
+      const golden = fs.readFileSync(path.join(HERE, file), 'utf8');
+      const renamed = golden.replaceAll('>Citation</h3>', '>Analysis citation</h3>').replaceAll('>Citation, assembled by ', '>Analysis citation, assembled by ');
+      assert.equal(occurrences(renamed, 'Analysis citation').length, 2, 'premise: the base has the citation\'s heading and its author line to rename');
+      assert.equal(withoutLayoutFoot(inUtc(renderIt)), renamed);
     } finally {
       delete process.env.SITE_CITED_VALUES;
     }

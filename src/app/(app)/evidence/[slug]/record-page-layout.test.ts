@@ -443,6 +443,10 @@ const { default: EvidencePage } = (await import('./page.tsx')) as unknown as {
 const { AnswerLayoutsProvider } = (await import('@/components/answer-view/AnswerLayoutsProvider')) as unknown as {
   AnswerLayoutsProvider: ComponentType<{ value: unknown; children?: ReactNode }>;
 };
+// CV3b (contract Q2): the root layout's cited-values setting, mounted around the page as the layout mounts it.
+const { CitedValuesSetting } = (await import('@/components/CitedValuesSetting')) as unknown as {
+  CitedValuesSetting: ComponentType<{ children?: ReactNode }>;
+};
 
 /** The page as a reader meets it; with `layouts` (LAYOUT-WEB W4 P1), under the instance's layouts. */
 async function render(c: Case, layouts?: unknown): Promise<string> {
@@ -453,7 +457,9 @@ async function render(c: Case, layouts?: unknown): Promise<string> {
   globals.__p2Evaluations = c.evaluations;
   globals.__p2Headers = { host: HOST, 'x-forwarded-proto': 'https' };
   const page = await EvidencePage({ params: Promise.resolve({ slug: c.record.slug }) });
-  const element = layouts === undefined ? page : createElement(AnswerLayoutsProvider, { value: layouts }, page);
+  const laidOut = layouts === undefined ? page : createElement(AnswerLayoutsProvider, { value: layouts }, page);
+  // CV3b: under the root layout's cited-values setting, which mounts nothing with the setting off.
+  const element = createElement(CitedValuesSetting, null, laidOut);
   const Session = SessionProvider as unknown as ComponentType<{ session: null; children?: ReactNode }>;
   return renderToStaticMarkup(createElement(Session, { session: null }, element));
 }
@@ -2121,12 +2127,16 @@ for (const [name, file, c] of [
     while (i < golden.length && golden[i] === actual[i]) i++;
     assert.fail(`${name} differs from the base at character ${i}:\n  base: …${golden.slice(Math.max(0, i - 60), i + 80)}…\n  head: …${actual.slice(Math.max(0, i - 60), i + 80)}…`);
   });
-  // CV3a B7 (pin): no page reads the cited-values setting; a record with no cited values is the base's page with it on.
-  test(`CV3a B7 (pin) ${name}: with SITE_CITED_VALUES on, a record with no cited values is the base's page`, async () => {
+  // CV3a B7 (pin), as CV3b's Q2 moves it: with the setting on, a record with no cited values is the base's page but for
+  // the rename (W2_heading = A), B7's one exception: the citation's heading and its author line read "Analysis citation".
+  test(`CV3b B7 (pin) ${name}: with SITE_CITED_VALUES on, a record with no cited values is the base's page but for Q2's rename`, async () => {
     process.env.SITE_CITED_VALUES = 'on';
     try {
       const actual = withoutLayoutFoot(await inUtc(() => renderWithInstance(c, INSTANCE)));
-      assert.equal(actual, fs.readFileSync(path.join(HERE, file), 'utf8'));
+      const golden = fs.readFileSync(path.join(HERE, file), 'utf8');
+      const renamed = golden.replaceAll('>Citation</h3>', '>Analysis citation</h3>').replaceAll('>Citation, assembled by ', '>Analysis citation, assembled by ');
+      assert.notEqual(renamed, golden, 'premise: the base page has a citation block to rename');
+      assert.equal(actual, renamed);
     } finally {
       delete process.env.SITE_CITED_VALUES;
     }
