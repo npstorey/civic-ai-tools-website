@@ -31,14 +31,14 @@ import type { AddressInfo } from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 
-// --- The words the fix states (DRAFTS, awaiting G0b) ------------------------------------------------------------------
+// --- The words the fix states (G0B-DRAFT, awaiting G0b) ----------------------------------------------------------------
 //
-// DRAFT, awaiting G0b (OF4 contract section 5, "Finding 1, refused"): W12's present-outcome sentence in the checker's
-// form (7168515476, W3 applied). The fix moves it to where the words census reads it, and G0b's ruled text replaces it
-// byte for byte.
-const FINDING1_REFUSED_DRAFT = 'The site that ran this question did not take the AI\'s choice. The AI named a result or a column the run did not have.';
-// DRAFT, awaiting G0b (OF4 contract section 5, "Finding 1, replaced"; 7263892417's candidate).
-const FINDING1_REPLACED_DRAFT = 'A later choice replaced this one.';
+// The two sentences live with the map's other words (`map-words.ts`, `MAP_STEP_REFUSED` and `MAP_STEP_REPLACED`), where
+// the words census reads them; G0b's ruled texts replace them there, byte for byte. Read through a computed path so
+// this file typechecks at a base that has neither.
+const WORDS = (await import(pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'lib/output-format/map-words.ts')).href)) as Record<string, unknown>;
+const FINDING1_REFUSED_DRAFT = WORDS.MAP_STEP_REFUSED as string;
+const FINDING1_REPLACED_DRAFT = WORDS.MAP_STEP_REPLACED as string;
 
 // --- A fixed clock and fixed randomness, before any app module loads -----------------------------------------------
 
@@ -82,6 +82,7 @@ const ANSWER = 'The complaints cluster in two places.';
 // --- Module hooks (`output-format-map-driven.test.ts`'s, less its ProgressLog hook) ------------------------------------
 
 const STUB_PREFIX = 'file:///civic-of4-f1-stub/';
+const STORAGE_INDEX = path.join(SRC, 'lib/storage/index.ts');
 const DRIVER_URL = pathToFileURL(path.join(SRC, 'lib/sandbox/driver.ts')).href;
 const STUB_SOURCE: Record<string, string> = {
   'next/headers': `export async function headers() { return new Headers({ 'x-forwarded-for': '203.0.113.' + globalThis.__of4f1.requester }); }`,
@@ -110,7 +111,9 @@ const STUB_SOURCE: Record<string, string> = {
     export async function putCommittedPackage(pkg) { globalThis.__of4f1.stored.push(JSON.stringify(pkg)); return 'https://storage.invalid/sealed.json'; }
     export async function findBlob() { return null; }
     export async function putBlob() { return 'https://storage.invalid/blob'; }
-    export async function getBlobText() { return null; }`,
+    export async function getBlobText() { return null; }
+    export async function listBlobs() { return { items: [], hasMore: false }; }
+    export async function deleteBlob() {}`,
   '@/lib/db': `
     const selectChain = { from: () => selectChain, where: () => selectChain, limit: async () => [] };
     export const db = {
@@ -138,6 +141,10 @@ registerHooks({
       throw new Error(`OF4 finding 1 test hook: cannot resolve ${specifier}`);
     }
     const parent = (context as { parentURL?: string }).parentURL;
+    // OF4 hygiene (item 8): a module that imports the store by its relative path (`prompt-blob.ts`) reaches the stub too.
+    if (specifier.startsWith('.') && parent?.startsWith('file:') && path.resolve(path.dirname(fileURLToPath(parent)), specifier) === STORAGE_INDEX) {
+      return { url: `${STUB_PREFIX}${encodeURIComponent('@/lib/storage')}.mjs`, format: 'module', shortCircuit: true };
+    }
     if (specifier.startsWith('.') && !path.extname(specifier) && parent?.startsWith('file:')) {
       const base = path.resolve(path.dirname(fileURLToPath(parent)), specifier);
       for (const candidate of [`${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')]) {

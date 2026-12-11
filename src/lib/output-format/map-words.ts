@@ -130,6 +130,21 @@ export function mapStepLine(drawn: number, returned: number, dataset: string): s
 }
 
 /**
+ * OF4 finding 1 (website #810, criterion 6): a map step whose choice the site refused, in the steps list. Every refused
+ * choice reads it, whatever the refusal's reason: the record states each present call's outcome, not its reason.
+ * G0B-DRAFT (OF4 contract section 5, "Finding 1, refused"): W12's present-outcome sentence in the checker's form
+ * (7168515476, W3 applied); awaiting G0b's ruled text.
+ */
+export const MAP_STEP_REFUSED = 'The site that ran this question did not take the AI\'s choice. The AI named a result or a column the run did not have.';
+
+/**
+ * OF4 finding 1: an accepted map step a later accepted choice replaced, in the steps list. Only the last accepted choice
+ * is the run's map, and only its step reads W10's line.
+ * G0B-DRAFT (OF4 contract section 5, "Finding 1, replaced"; 7263892417's candidate); awaiting G0b's ruled text.
+ */
+export const MAP_STEP_REPLACED = 'A later choice replaced this one.';
+
+/**
  * W10, in the summary sentence: "…, then chose rows from {dataset} for this site to map."; with no dataset or resource
  * named, "…, then chose rows for this site to map." (the seat, 7175461805).
  */

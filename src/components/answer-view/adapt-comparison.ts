@@ -229,7 +229,8 @@ export function adaptComparison(input: ComparisonAdapterInput): AnswerViewModel 
   const servers = input.evidenceTrace ? mcpServersOfTrace(input.evidenceTrace) : [];
   const chooser = input.evidenceTrace ? chooserFromTrace(input.evidenceTrace) : null;
   const map = input.evidenceTrace ? mapPartFromTrace(input.evidenceTrace, calls) : null;
-  const groups = map?.stepLine !== undefined ? withMapStepLabel(input.progressGroups, map.stepLine) : input.progressGroups;
+  // OF4 finding 1: each map step reads its own call's line (`stepLines`), the run's line when they cannot be paired.
+  const groups = map?.stepLine !== undefined ? withMapStepLabel(input.progressGroups, map.stepLines ?? map.stepLine, map.stepLine) : input.progressGroups;
   const environment: EnvironmentItem[] = [
     ...(input.model ? [{ label: 'Model', value: formatModelName(input.model) }] : []),
     // Shown only when the run holds a portal (R10 P1): never a word for none.

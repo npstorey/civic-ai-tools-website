@@ -1275,7 +1275,11 @@ const PIN_RUNS = [
  * parts' outcome carries `sourceLine`, the step its rows came from. The six with no accepted choice are unchanged.
  * Every moved entry is measured at the fix by this file. S4 W4-B (K10-47 to K10-52, "the AI chose") moved the three
  * in-loop drives, and only those: their record steps carry a load step's label ("in loop", "no location column, then
- * one located row", "one located row, then no location column").
+ * one located row", "one located row, then no location column"). OF4 finding 1 (website #810, criterion 6) moved the
+ * four drives with more than one map choice, and only those: each map step states its own choice's outcome, so their
+ * map parts carry `stepLines` and their record steps read a refused or replaced step's own line ("accepted, then
+ * refused", "refused twice, the last for a failed call", "no location column, then one located row", "one located
+ * row, then no location column"). Measured at the fix by this file.
  */
 const READER_FACING_AT_BASE: Record<string, string> = {
   'map: points': '2c36f7550f522d868bd63536a8db726db396f619ac761451031183b72e77bb01',
@@ -1290,12 +1294,12 @@ const READER_FACING_AT_BASE: Record<string, string> = {
   'map: no rows': '71f008d80a35c3cab4d1169873b9caa6f4cc1570f73798817f0e8f231f509132',
   'map: the named call failed': '2cf8d30e92b6e305a73770486bb5376b1729f3d094cb2cea6a4f9273d91e03eb',
   "map: the site's own plain map": '7c70b863514890434e9b7f96eed5b0933809b8341b5a8ffb43e7d938405fc392',
-  'map: accepted, then refused': '77fde087ad65e8ec284e547f90a0e027e9c38ab921014d78c22c281e34030e7c',
-  'map: refused twice, the last for a failed call': 'd01b2f4993236daf9c6bf2bcf0fef8846e7c9650087bb8ed53bff9c98a02aa96',
+  'map: accepted, then refused': '3347b7aace08bce5c6fd9bbd93378bc31b8485f5fa2d3dcd0a599a14fa06bc8a',
+  'map: refused twice, the last for a failed call': '122e99f70450ff6f4c26828967a92f6265e5e046f53302066ab2f7008adf2590',
   'map: one of two requests failed, then the step': '42975b648e9a0249b7e8132f6217853833e0a0a66229a6892364c1e379068015',
   'map: the only request failed, then the step': '2cf8d30e92b6e305a73770486bb5376b1729f3d094cb2cea6a4f9273d91e03eb',
-  'map: no location column, then one located row': 'ae6f4f4fc37f74f8fcce3bb413dd724c21c3039dfc18d66ffea333009443503e',
-  'map: one located row, then no location column': '6c8a2086b95c3e68bf24b880c44577e03f4a3ef39d044ae221282980afa10894',
+  'map: no location column, then one located row': 'e33c848d9fb8a064852c05ad3e18c879a161b98cdf17f2c897f7b8242208be64',
+  'map: one located row, then no location column': '2a5942d452a909cb6fd7f020de85f231ecef0c24b201ba2514fbd57445b32a6c',
 };
 
 test('OF3-FX1 criterion 5 (pin): the map\'s record part, the run\'s map part, the record page\'s steps and map, and the summary are the base\'s', async () => {
@@ -1345,6 +1349,7 @@ const occurrences = (html: string, needle: string) => html.split(needle).length 
 
 const NO_COLUMN = 'No map: the data chosen for the map has no location column.';
 const ONE_ROW_LINE = 'This site mapped 1 of 1 row from dataset one1-0001';
+const { MAP_STEP_REPLACED } = await import('../../lib/output-format/map-words.ts');
 for (const [d, last] of [[MAP_NO_COLUMN_THEN_DRAWN, 'drawn'], [MAP_DRAWN_THEN_NO_COLUMN, 'none']] as const) {
   test(`OF3-FX1 criterion 6 (pin) (${d.name}): the run's view, its steps and the record page state one outcome, the last accepted`, async () => {
     assert.deepEqual(toolCallsOf(d).filter((c) => c.name === 'present_result').map((c) => c.presentOutcome), ['accepted', 'accepted'], 'premise: two accepted choices');
@@ -1370,8 +1375,9 @@ for (const [d, last] of [[MAP_NO_COLUMN_THEN_DRAWN, 'drawn'], [MAP_DRAWN_THEN_NO
       assert.ok(!live.includes('No map'), 'the run\'s view states "No map" beside a drawn map');
       assert.ok(!page.includes('No map'), 'the record page states "No map" beside a drawn map');
       assert.ok(page.includes('data-part="map-table"'), 'the record page lists no mapped row');
-      assert.deepEqual(runSteps.filter((l) => !['Querying data'].includes(l) && /map/i.test(l)), [ONE_ROW_LINE, ONE_ROW_LINE], `the run's steps: ${JSON.stringify(runSteps)}`);
-      for (const line of pageMapLines) assert.equal(line, `${ONE_ROW_LINE}.`);
+      // OF4 finding 1 (criterion 6): the replaced first choice reads its own line, and only the last reads the map's.
+      assert.deepEqual(runSteps.filter((l) => !['Querying data'].includes(l) && (/map/i.test(l) || l === MAP_STEP_REPLACED)), [MAP_STEP_REPLACED, ONE_ROW_LINE], `the run's steps: ${JSON.stringify(runSteps)}`);
+      assert.deepEqual(pageMapLines, [MAP_STEP_REPLACED, `${ONE_ROW_LINE}.`]);
     } else {
       assert.ok(live.includes(`>${NO_COLUMN}<`), 'the run\'s view does not state "No map"');
       assert.ok(page.includes(`>${NO_COLUMN}<`), 'the record page does not state "No map"');
@@ -1380,8 +1386,9 @@ for (const [d, last] of [[MAP_NO_COLUMN_THEN_DRAWN, 'drawn'], [MAP_DRAWN_THEN_NO
         assert.ok(!html.includes('<circle'), '"No map" with a point');
         assert.ok(!html.includes('mapped 1 of 1'), '"No map" beside a count of mapped rows');
       }
-      assert.deepEqual(runSteps.filter((l) => l.startsWith('No map') || /mapped/.test(l)), [NO_COLUMN, NO_COLUMN], `the run's steps: ${JSON.stringify(runSteps)}`);
-      for (const line of pageMapLines) assert.equal(line, NO_COLUMN);
+      // OF4 finding 1 (criterion 6): the replaced first choice reads its own line, and only the last reads the map's.
+      assert.deepEqual(runSteps.filter((l) => l.startsWith('No map') || /mapped/.test(l) || l === MAP_STEP_REPLACED), [MAP_STEP_REPLACED, NO_COLUMN], `the run's steps: ${JSON.stringify(runSteps)}`);
+      assert.deepEqual(pageMapLines, [MAP_STEP_REPLACED, NO_COLUMN]);
     }
   });
 }
@@ -1656,7 +1663,11 @@ const FX3_RECORD_AT_BASE: Record<string, string> = {
   'map: no location column, then one located row': '622407f4a5332c205340aea282670b946958c5f7a681feb98e5cdf55fe6ba9d4',
   'map: one located row, then no location column': '81c937482c5c897f573ffe88daf4153bd20f5dc1a4d4dda56e23d6441c3273e0',
 };
-/** Measured at `5a9fe0d` by this test's first run: each map drive's record map part, less `notShownLine`, digested. */
+/**
+ * Measured at `5a9fe0d` by this test's first run: each map drive's record map part, less `notShownLine`, digested. OF4
+ * finding 1 (criterion 6) moved the six drives with more than one map choice, and only those: their parts carry
+ * `stepLines`, each map step's own line. Measured at the fix by this file.
+ */
 const FX3_RECORD_PART_AT_BASE_LESS_NOT_SHOWN: Record<string, string> = {
   'map: points': '3b35ef6cfb072c59d8306dacf9d0b709073e0e16004ddc8e35c06eac6e6da732',
   'map: over the cap': '90772f75da22368cf92ed4617adaf72785564f78cc4014ac1445b16fb69e7d9c',
@@ -1670,15 +1681,15 @@ const FX3_RECORD_PART_AT_BASE_LESS_NOT_SHOWN: Record<string, string> = {
   'map: no rows': '7319cafd47f3a334140f91c30a1c07bffa4f4b30a6ac8bd2f195426d8a33fc5a',
   'map: the named call failed': '336f0bb489c9af7eb753d38304442b6100726777afa313c10587ffcf5627c804',
   "map: the site's own plain map": 'cf34b48e77c5092575498a3d268a59ea33b15a68e0d3f1b6f5e1a01e8237b3c5',
-  'map: accepted, then refused': '3b35ef6cfb072c59d8306dacf9d0b709073e0e16004ddc8e35c06eac6e6da732',
-  'map: refused twice, the last for a failed call': '336f0bb489c9af7eb753d38304442b6100726777afa313c10587ffcf5627c804',
+  'map: accepted, then refused': '11b6d82e9d0169c9bb7dcf3b124fe16ef0de81253cc076a6b7ea7426f8167a06',
+  'map: refused twice, the last for a failed call': '82bbb37f15d5c2dc42707c1d79799730de54edcef1812635d2212223b9b5fbd0',
   'map: one of two requests failed, then the step': '3b35ef6cfb072c59d8306dacf9d0b709073e0e16004ddc8e35c06eac6e6da732',
   'map: the only request failed, then the step': '336f0bb489c9af7eb753d38304442b6100726777afa313c10587ffcf5627c804',
   "map: the staging run's shape": 'db4bdb28b575e63848ac3273e9628f37022e5a184faa62adebbd5bccb42e22e7',
-  'map: the staging shape, the load named first': 'db4bdb28b575e63848ac3273e9628f37022e5a184faa62adebbd5bccb42e22e7',
-  'map: the sample chosen, then corrected': 'db4bdb28b575e63848ac3273e9628f37022e5a184faa62adebbd5bccb42e22e7',
-  'map: no location column, then one located row': '3d45bb3d75cc4dcde3b3bba0b7a2363e8b34778805074ab055629845823e82d0',
-  'map: one located row, then no location column': '5f3b747247315ffb8cf069e970ff4aa095ba4fb28f7705c643418038b619c61d',
+  'map: the staging shape, the load named first': '4e91b853249423dcd5ccdb6d900f4e929f3a8408a890288343d502d7600fba60',
+  'map: the sample chosen, then corrected': '7efb69a305d49aab7878ab7c99f8dbd2044363d7b5959f16d02b84b541dfe028',
+  'map: no location column, then one located row': '0b2cca5ab0aba2065c13e292f04591f9d4ccc4450fa2687cae71efa7175c3af9',
+  'map: one located row, then no location column': 'cee849949cd3795d75a381f7d53ca8e14b320801274da426bcdee70fbc0f6b1d',
 };
 
 test('OF3-FX3 criterion 4 (pin): no record byte changes, for every map drive', async () => {

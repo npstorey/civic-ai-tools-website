@@ -46,7 +46,7 @@ import { adaptNotebook, renderingCellText } from './adapt-notebook.ts';
 import { readerServerName, SERVERS_LABEL, USED_SOURCES_LABEL } from './adapt-comparison.ts';
 import { AUTHOR, type AnswerPart, type AnswerViewModel, type EnvironmentItem, type RecordInstructionsSection, type RecordPromptComponent, type RecordTraceEntry, type StatusFact, type StepsPart } from './view-model.ts';
 import { buildChatEvidenceView } from './buildChatEvidenceView.ts';
-import { buildRecordStepView, stepsAuthorLine } from '../../lib/answer-view/steps.ts';
+import { buildRecordStepView, mapLineOfCall, stepsAuthorLine } from '../../lib/answer-view/steps.ts';
 import {
   describeQueryOutcome,
   describeRefusedRequests,
@@ -266,7 +266,9 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
   // `boston` loaded Boston OpenContext, whose alias the Boston pack now has.
   // OF3b (website #810; W11): the format the record states, read from its bytes; none for a record with no key.
   const map = mapPartFromRecord(pkg as unknown as Parameters<typeof mapPartFromRecord>[0]);
-  const stepView = buildRecordStepView(withCurrentLoadAliases(pkg.queries, pkg), fromTrace.refused, searches, map?.stepLine);
+  // OF4 finding 1: each map step states its own call's outcome (`stepLines`), on the steps and in D alike.
+  const mapLines = map?.stepLines ?? map?.stepLine;
+  const stepView = buildRecordStepView(withCurrentLoadAliases(pkg.queries, pkg), fromTrace.refused, searches, mapLines);
   const steps: StepsPart | null = stepView.steps.length > 0
     ? { kind: 'step-view', author: stepsAuthorLine(instance), view: stepView, closing: [] }
     : null;
@@ -327,13 +329,15 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
   // returned is stated through the one formatter every renderer shares, reading
   // the trace as the refused line does. The signed duration is shown raw only
   // when the outcome sentence does not state it (LAYOUT-W1 P3, #413).
+  let nthPresent = 0;
   const recordTrace: RecordTraceEntry[] = pkg.queries.map((q, i) => {
+    const ownMapLine = q.operationType === PRESENT_STEP_NAME && mapLines !== undefined ? mapLineOfCall(mapLines, nthPresent++) : undefined;
     // A search is the instance's own step (S3-B W2): its words, never "No result summary was recorded".
     const outcome = q.operationType === SEARCH_OPERATION
       ? { kind: 'answered-by-site' as const, text: searchStepOutcome(searches.get(i)) }
       // OF3b (W10): the map format's step is the site's own; its outcome is the map's step line, never "no summary".
-      : q.operationType === PRESENT_STEP_NAME && map?.stepLine !== undefined
-        ? { kind: 'answered-by-site' as const, text: /[.!?]$/.test(map.stepLine) ? map.stepLine : `${map.stepLine}.` }
+      : ownMapLine !== undefined
+        ? { kind: 'answered-by-site' as const, text: /[.!?]$/.test(ownMapLine) ? ownMapLine : `${ownMapLine}.` }
         : describeQueryOutcome(q, { refusedInTrace: fromTrace.refused.has(i) });
     const duration = outcome.kind === 'unrecorded' ? q.duration_ms : undefined;
     return {
