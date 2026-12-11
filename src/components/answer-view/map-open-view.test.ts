@@ -202,11 +202,11 @@ test('OF4 criterion 1 (red): the run\'s trace event states the kept map, and the
 // --- Criterion 3 (red), the page half: each state of the button and its line ----------------------------------------------
 
 const mapOpenModule = await import(pathToFileURL(path.join(SRC, 'components/answer-view/MapPart.tsx')).href) as Mod;
+// The busy and failed states keep the button and S2, since a later click can succeed there; the swept state is below.
 for (const [state, expect] of [
   ['sending', (w: ReturnType<typeof words>) => ({ button: w.opening, disabled: true, line: null })],
   ['busy', (w: ReturnType<typeof words>) => ({ button: w.button, disabled: false, line: w.busy })],
   ['failed', (w: ReturnType<typeof words>) => ({ button: w.button, disabled: false, line: w.failed })],
-  ['swept', (w: ReturnType<typeof words>) => ({ button: w.button, disabled: false, line: w.swept })],
 ] as const) {
   test(`OF4 criterion 3 (red): while ${state}, the button and the line beside it`, () => {
     const w = words();
@@ -220,3 +220,14 @@ for (const [state, expect] of [
     else assert.ok(!html.includes('data-part="map-open-outcome"'), html);
   });
 }
+
+// G0b card 4 = A (the owner's OA-1703): a live answer whose kept map the site no longer holds can never be sent, so the
+// button and S2 give way to S6. Neither is rendered, and S6 is, in the status line a screen reader hears.
+test('OF4 G0b card 4 = A (red): while swept, S6 shows, and the button and its line do not', () => {
+  const w = words();
+  const html = renderToStaticMarkup(createElement(mapOpenModule.MapOpen as AnyComponent, { state: 'swept', onOpen: () => {} }));
+  assert.match(html, new RegExp(`<p role="status" data-part="map-open-outcome"[^>]*>${esc(w.swept)}</p>`), `S6 is not shown: ${html}`);
+  assert.ok(!html.includes('data-part="map-open"'), `the button is shown beside S6: ${html}`);
+  assert.ok(!html.includes('data-part="map-open-line"'), `S2 is shown beside S6: ${html}`);
+  assert.ok(!html.includes(esc(w.send)) && !html.includes(esc(w.lifetime)), `S2's words are shown beside S6: ${html}`);
+});
