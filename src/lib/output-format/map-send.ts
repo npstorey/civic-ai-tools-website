@@ -13,8 +13,9 @@
  * many maps one address creates in a time window, and answers a send past that limit with 429, which the reader sees
  * as the busy line (`busy`); the site's own map stays.
  *
- * THE BODY IS HELD. `mapSendBody` returns the stored map's bytes unchanged; the shape the provider accepts is
- * measured by an owner-run test call (contract (b), G-b), and nothing pins the body until its result is ruled.
+ * THE BODY. `mapSendBody` returns the stored map's bytes unchanged, as `JSON.stringify` wrote them from the map the
+ * record or the run holds. The owner's test call sent exactly that and the provider accepted it on the first call (the
+ * seat's 7620809546); `map-send-driven.test.ts` pins the bytes, and one whole request as a golden.
  *
  * WHAT IS KEPT. A live run's map, under `evidence-refs/<sha256 of its bytes>.map.json` (`mapBlobPathname`), the prefix
  * the 24-hour orphan sweep reads (`blob-gc.ts`), so a kept map is removed with every other unpublished object. The key
@@ -141,8 +142,7 @@ export function sendableMapBytes(bytes: string): string | null {
 }
 
 /**
- * THE BODY (held; see the header): the stored map's bytes, unchanged. The one place the request's body is produced,
- * so the ruled shape lands here.
+ * THE BODY (see the header): the stored map's bytes, unchanged. The one place the request's body is produced.
  */
 export function mapSendBody(stored: string): string {
   return stored;

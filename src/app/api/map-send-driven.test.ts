@@ -13,8 +13,9 @@
 // WHAT MAKES EACH REFUSAL ABLE TO FAIL. Every refusal is driven with the stand-in accepting, and the accepted case in
 // this file shows it accepts; a refusal is read as zero requests at the stand-in, so a route that sent anyway fails.
 //
-// THE BODY IS HELD (the seat's 7607638874): no assertion here reads the request's body bytes, and the content-length
-// is read only against the body the stand-in received, never against a number.
+// THE BODY IS THE STORED MAP, BYTE FOR BYTE (the seat's 7620809546, on the owner's test call: the provider accepted the
+// stored map unchanged on the first call). The bytes the stand-in receives are asserted equal to the stored map's, for a
+// record's map and for a run's kept map, and one fixed record's whole request is pinned as a golden (`SEND_GOLDEN`).
 //
 // Run with: npm test
 
@@ -364,6 +365,68 @@ test('OF4 criterion 2 (red): a click on a public record\'s drawn map sends it, r
   assert.equal(r.body.outcome, 'opened');
   assert.equal(r.sent.length, 1);
   assert.equal(Object.fromEntries(headersOf(r.sent[0]))['user-agent'], 'CivicAITools/1.0 (+https://civicaitools.org)');
+});
+
+// --- Criterion 2 (pin): the body is the stored map, byte for byte (7620809546) ------------------------------------------
+
+test('OF4 criterion 2 (pin): the body the provider receives is the stored map\'s bytes, exactly, for a record and for a run', async () => {
+  MODE = 'accept';
+  G.blobs.clear();
+  holdRecord('fixture-public', DRAWN_EXT);
+  const record = await drive(click({ record: 'fixture-public' }));
+  assert.equal(record.sent.length, 1, `requests at the provider: ${record.sent.length}`);
+  assert.ok(record.sent[0].body.equals(Buffer.from(MAP_BYTES, 'utf8')), `a record's send is not the stored map's bytes: ${record.sent[0].body.toString('utf8').slice(0, 200)}`);
+  G.blobs.clear();
+  const hash = keep(MAP_BYTES);
+  const run = await drive(click({ run: hash }));
+  assert.equal(run.sent.length, 1, `requests at the provider: ${run.sent.length}`);
+  assert.ok(run.sent[0].body.equals(Buffer.from(G.blobs.get(keyOf(hash))!, 'utf8')), `a run's send is not the kept map's bytes: ${run.sent[0].body.toString('utf8').slice(0, 200)}`);
+  assert.equal(sha256(run.sent[0].body.toString('utf8')), hash, 'a run\'s send does not hash to the key it was kept under');
+});
+
+/** The map the owner's test call sent and the provider accepted (contract premise (c); 543 bytes, sha256 `ce3ddad6…`). */
+const GOLDEN_MAP = {
+  name: 'The 3 mapped rows from dataset pts1-0001', description: '', basemap: null, extent: { zoom: { mode: 'range', min: 0, max: 22 } }, view: null, legend: null,
+  features: [
+    { type: 'Feature', id: '1', geometry: { type: 'Point', coordinates: [-73.990001, 40.712801] }, properties: { name: 'Noise' } },
+    { type: 'Feature', id: '2', geometry: { type: 'Point', coordinates: [-73.980003, 40.720002] }, properties: { name: 'Heat' } },
+    { type: 'Feature', id: '4', geometry: { type: 'Point', coordinates: [-73.950004, 40.750005] }, properties: { name: 'Rodent' } },
+  ],
+};
+const GOLDEN_MAP_SHA256 = 'ce3ddad6aacf1917398120451182be2234c35367c8553a0ea3218db2605df4b9';
+
+/**
+ * One fixed record's whole request, as the stand-in received it: the request line, every header in the order sent with
+ * its value, and the body. The stand-in's port is the OS's, so the host header's port reads `<port>`; nothing else is
+ * normalised. Measured by this file at OF4-R2 against the real route and Node 24's `fetch`.
+ */
+const SEND_GOLDEN = [
+  'POST /api/ephemeral-maps HTTP/1.1',
+  'host: 127.0.0.1:<port>',
+  'connection: keep-alive',
+  'content-type: application/json',
+  'user-agent: CivicAITools/1.0 (+https://civicaitools.org)',
+  'accept: */*',
+  'accept-language: *',
+  'sec-fetch-mode: cors',
+  'accept-encoding: gzip, deflate',
+  'content-length: 543',
+  '',
+  JSON.stringify(GOLDEN_MAP),
+].join('\r\n');
+
+test('OF4 criterion 2 (pin): one fixed record\'s whole request, byte for byte, is the golden', async () => {
+  assert.equal(sha256(JSON.stringify(GOLDEN_MAP)), GOLDEN_MAP_SHA256, 'premise: the golden map is not the bytes the owner\'s test call sent');
+  MODE = 'accept';
+  G.blobs.clear();
+  holdRecord('fixture-golden', { ...DRAWN_EXT, map: GOLDEN_MAP });
+  const r = await drive(click({ record: 'fixture-golden' }));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.sent.length, 1, `requests at the provider: ${r.sent.length}`);
+  const port = new URL(PROVIDER_BASE).port;
+  const measured = r.sent[0].raw.toString('latin1').split(`\r\nhost: 127.0.0.1:${port}\r\n`).join('\r\nhost: 127.0.0.1:<port>\r\n');
+  console.log(`# OF4 send golden: ${JSON.stringify(measured)}`);
+  assert.equal(measured, SEND_GOLDEN);
 });
 
 test('OF4 criterion 2 (red): a private record\'s map is sent for its creator, and for no one else', async () => {
