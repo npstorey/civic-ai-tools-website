@@ -85,12 +85,22 @@ function inReadingOrder(sections: PrivacySection[]): PrivacySection[] {
   return [...first, ...rest.slice(0, at), ...basis, ...rest.slice(at)];
 }
 
+/**
+ * Where a statement a link reaches lands: below the sticky site header, whose measured height Header.tsx sets as
+ * `--header-height` (72 px until measured), as the home page's band does (`PositioningBand.tsx`), plus 8 px. The
+ * browser's fragment scroll lands on a whole pixel, measured up to 0.34 px off the element's top, so the header's
+ * height alone can leave the first line a fraction of a pixel under the header's border.
+ */
+const ANCHOR_LANDING = { scrollMarginTop: 'calc(var(--header-height, 72px) + 8px)' } as const;
+
 function StatementLine({ statement }: { statement: Statement }) {
-  // A statement a link reaches carries its id as its anchor (OF4: the map's line under its button, `/privacy#<id>`).
+  // A statement a link reaches carries its id as its anchor (OF4: the map's line under its button, `/privacy#<id>`),
+  // and lands below the sticky header.
   const traces = { ...(statement.anchor ? { id: statement.id } : {}), 'data-statement': statement.id, 'data-trace': statement.traces.join(' ') };
+  const landing = statement.anchor ? ANCHOR_LANDING : undefined;
   if (statement.items === undefined) {
     return (
-      <p style={prose} {...traces}>
+      <p style={landing ? { ...prose, ...landing } : prose} {...traces}>
         {statement.parts.map(renderSegment)}
       </p>
     );
@@ -98,7 +108,7 @@ function StatementLine({ statement }: { statement: Statement }) {
   // A lead sentence, a bulleted list, and optionally text after it: one
   // statement, so one element carries the traces for all of it.
   return (
-    <div {...traces}>
+    <div style={landing} {...traces}>
       <p style={{ ...prose, marginBottom: '8px' }}>{statement.parts.map(renderSegment)}</p>
       <ul style={{ ...prose, paddingLeft: '20px', marginTop: 0 }}>
         {statement.items.map((item, i) => (
