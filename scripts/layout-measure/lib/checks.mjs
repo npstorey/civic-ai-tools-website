@@ -629,9 +629,21 @@ const CITED_ANSWER = [
   'Again, Staten Island had 581,937.',
 ];
 
-/** The cited run's file: the base's (`chat-plain`) with a data call, and its answer's list on the completion. */
-function citedFiles(plain) {
-  const answer = CITED_ANSWER.join('\n');
+/**
+ * CV3c (check 11's long value): a text value of more than 150 characters, after text in its sentence and followed by a
+ * full stop. Drawn as one box, it fills the column and the full stop wraps alone; drawn as text, it breaks with the
+ * text around it.
+ */
+const LONG_VALUE = 'Department of Housing Preservation and Development, Division of Code Enforcement, Bureau of Emergency Repair and Inspection Services for Multiple Dwellings in the Bronx and Upper Manhattan';
+const LONG_SENTENCE = `The office the source named for these complaints was ${LONG_VALUE}.`;
+
+/**
+ * The cited run's file: the base's (`chat-plain`) with a data call, and its answer's list on the completion. `long`
+ * adds check 11's long value as a fourth entry, in a paragraph of its own after the answer.
+ */
+function citedFiles(plain, { long = false } = {}) {
+  const lines = long ? [...CITED_ANSWER, '', LONG_SENTENCE] : CITED_ANSWER;
+  const answer = lines.join('\n');
   const at = (shown, k = 0) => {
     let i = -1;
     for (let j = 0; j <= k; j++) i = answer.indexOf(shown, i + 1);
@@ -642,6 +654,7 @@ function citedFiles(plain) {
     { n: 1, value: 1694251, shown: '1,694,251', call: 2, row: 2, column: 'count', places: [at('1,694,251')] },
     { n: 2, value: '581937', shown: '581,937', call: 2, row: 1, column: 'count', places: [at('581,937'), at('581,937', 1)] },
     { n: 3, value: '<b>Bold</b>', shown: '<b>Bold</b>', call: 2, row: 3, column: 'name', places: [at('<b>Bold</b>')] },
+    ...(long ? [{ n: 4, value: LONG_VALUE, shown: LONG_VALUE, call: 2, row: 3, column: 'agency', places: [at(LONG_VALUE)] }] : []),
   ];
   const getData = { type: 'query', dataset_id: 'cnt1-0001', query: 'SELECT *' };
   const dataLines = [
@@ -660,7 +673,7 @@ function citedFiles(plain) {
         events.push({ ...e, data: { ...e.data, tools_called: calls, ...(cited ? { cited_values: list } : {}) } });
       } else events.push(e);
     }
-    return { ...plain, name: cited ? 'chat-cited' : 'chat-uncited', answerMarker: 'Ñandú', answer: CITED_ANSWER, events };
+    return { ...plain, name: cited ? 'chat-cited' : 'chat-uncited', answerMarker: 'Ñandú', answer: lines, events };
   };
   return { cited: build(true), uncited: build(false), list };
 }
@@ -835,6 +848,10 @@ export async function check10(ctx) {
 //   B1  a mark chosen by pointer opens its detail, whose "Show …" button, chosen, marks the call in the steps: the marked
 //       row is the focused element and lies inside the viewport. On the live answer it is the cited call's card (its row
 //       count, 3 rows); on the record page the step that is the call.
+//   CV3c, the long value (live answer): a text value of more than 150 characters, after text in its sentence and
+//       followed by a full stop, (i) spans more than one line box, (ii) starts on the line of the text before it, and
+//       (iii) has the full stop on its last line box. Read from the paragraph's text nodes, whatever elements hold the
+//       value, so the read does not depend on the mark's shape.
 // `--plant 11` hides the first mark before the read, so B8 must read FAIL.
 
 // The answer a reader sees: the first answer element outside a closed disclosure (envelope-order places the disclosure,
@@ -858,6 +875,50 @@ const MOVE_READ = `(() => {${LIB}
   const a = document.activeElement;
   return { marked: document.querySelectorAll('[data-cited-target]').length, focused: !!t && a === t, box: R(t), vh: innerHeight, vw: innerWidth, text: T(t).slice(0, 160) };
 })()`;
+
+/**
+ * CV3c: where the long value's text lies. Every text node of the paragraph that holds it, in order; the value's line
+ * boxes (its client rects, one per line), the last non-space character before it, and the first full stop after it.
+ */
+const LONG_READ = `(() => {${LIB}
+  const want = ${JSON.stringify(LONG_VALUE)};
+  const answer = ${SHOWN_ANSWER};
+  const block = answer && [...answer.querySelectorAll('p, li')].find((p) => p.textContent.includes(want));
+  if (!block) return { found: false };
+  const nodes = []; const w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT); let n; let all = '';
+  while ((n = w.nextNode())) { nodes.push({ n, from: all.length }); all += n.nodeValue; }
+  const at = (i) => { for (let k = nodes.length - 1; k >= 0; k--) if (nodes[k].from <= i) return [nodes[k].n, i - nodes[k].from]; return null; };
+  const range = (i, j) => { const r = document.createRange(); const [a, ao] = at(i); const [b, bo] = at(j - 1); r.setStart(a, ao); r.setEnd(b, bo + 1); return r; };
+  const rects = (r) => [...r.getClientRects()].filter((x) => x.width > 0 && x.height > 0).map((x) => ({ top: f1(x.top), bottom: f1(x.bottom), left: f1(x.left), right: f1(x.right) }));
+  const start = all.indexOf(want); const end = start + want.length;
+  let b = start - 1; while (b >= 0 && /\\s/.test(all[b])) b -= 1;
+  const stop = all.indexOf('.', end);
+  const lines = [];
+  for (const x of rects(range(start, end)).sort((p, q) => p.top - q.top)) if (!lines.some((l) => Math.abs(l.top - x.top) < 2)) lines.push(x);
+  return {
+    found: true, length: want.length, lines,
+    before: b >= 0 ? { char: all[b], rect: rects(range(b, b + 1))[0] ?? null } : null,
+    stop: stop >= 0 ? { between: all.slice(end, stop), rect: rects(range(stop, stop + 1))[0] ?? null } : null,
+  };
+})()`;
+/** Two boxes on one line: their vertical overlap is more than half the shorter one's height. */
+const sameLine = (a, b) => !!a && !!b && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5 * Math.min(a.bottom - a.top, b.bottom - b.top);
+
+async function longValue(c, judge, label, data, shots) {
+  await c.ev(`(() => { const a = ${SHOWN_ANSWER}; const p = a && [...a.querySelectorAll('p, li')].find((x) => x.textContent.includes(${JSON.stringify(LONG_VALUE)})); if (p) p.scrollIntoView({ block: 'center', behavior: 'instant' }); return !!p; })()`);
+  await c.settle();
+  const r = await c.ev(LONG_READ);
+  const first = r.lines?.[0]; const last = r.lines?.[r.lines.length - 1];
+  const many = r.found && r.length >= 150 && r.lines.length > 1;
+  const withBefore = r.found && sameLine(r.before?.rect, first);
+  const withStop = r.found && sameLine(r.stop?.rect, last);
+  judge(many && withBefore && withStop,
+    `${label}  long value (${r.length} characters): (i) ${r.lines?.length} line boxes ${verdict(many)}; (ii) first line ${first ? `${first.top}..${first.bottom}` : 'none'} with the text before ("${r.before?.char}" ${r.before?.rect ? `${r.before.rect.top}..${r.before.rect.bottom}` : 'none'}) ${verdict(withBefore)}; (iii) the full stop (after "${r.stop?.between}") ${r.stop?.rect ? `${r.stop.rect.top}..${r.stop.rect.bottom}` : 'none'} on the last line ${last ? `${last.top}..${last.bottom}` : 'none'} ${verdict(withStop)}`);
+  if (shots) await c.shot(shots(`check11-long-${label.replace(/[^a-z0-9@-]+/gi, '-')}`));
+  await c.ev('window.scrollTo({ top: 0, behavior: \'instant\' })');
+  await c.settle();
+  data.push({ label, long: r });
+}
 
 async function layoutAndMove(c, judge, label, w, expectText, data, shots, plant) {
   await c.settle();
@@ -888,7 +949,8 @@ async function layoutAndMove(c, judge, label, w, expectText, data, shots, plant)
 export async function check11(ctx) {
   const lines = []; const data = []; let pass = true;
   const judge = (ok, text) => { pass = pass && ok; lines.push(`${text}  ${verdict(ok)}`); };
-  const { cited } = citedFiles(ctx.events.chatPlain);
+  // CV3c: the live answer carries the long value too.
+  const { cited } = citedFiles(ctx.events.chatPlain, { long: true });
   for (const layout of ['answer-first@2', 'envelope-order@2']) {
     for (const size of [SIZES.phone, SIZES.laptop]) {
       const w = size[0];
@@ -897,6 +959,8 @@ export async function check11(ctx) {
         c = await load(ctx, `11 live ${layout}@${w}`, size, '/', { mode: 'standard', answer: answerOf(cited), layout });
         await finishedRun(c, cited);
         await c.until(`Boolean(document.querySelector('[data-part="cited-mark"]'))`, 10000, 'the marks');
+        await c.settle();
+        await longValue(c, judge, `live ${layout} ${w}`, data, ctx.shots);
         await layoutAndMove(c, judge, `live ${layout} ${w}`, w, '3 rows', data, ctx.shots, ctx.plant);
       } finally { await closeAll(c); }
     }

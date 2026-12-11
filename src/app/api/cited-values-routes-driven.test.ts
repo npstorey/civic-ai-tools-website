@@ -686,3 +686,32 @@ test('the hold\'s progress line (red): with the setting on, the streaming route\
   assert.ok(off.includes('Generating final response...'), off.join(' | '));
   assert.ok(!off.includes('Writing the answer…'), off.join(' | '));
 });
+
+// CV3c (contract §16.2 item 3; the seat's Q-A = A2): the held progress event says whether the run's citing step read at
+// least one value before the answering turn (`accepted` or `partly-accepted`), so the live view can stand W25's
+// annotation under the held line only then. One field, on the held event, with the setting on only; the signed record
+// reads no progress event. SHAPED TO FAIL: before CV3c the held event carries no field, so every case below fails, and a
+// field set from the hold alone (true on every held run) fails the refused run and the run with no citing call.
+const heldOf = (all: Json[]) => all.filter((e) => e.type === 'progress' && e.message === 'Writing the answer…');
+const FIELD = 'citedValuesRead';
+
+test('CV3c Q-A = A2 (red): the held event carries citedValuesRead, true where the citing step read a value, false where it read none or never ran', async () => {
+  const cases: Array<[string, ScriptedCall[], string, boolean]> = [
+    ['accepted', [getData('cnt1-0001'), cite({ call: 1, row: 1, column: 'count' })], WRITTEN, true],
+    ['partly-accepted', [getData('cnt1-0001'), cite({ call: 1, row: 1, column: 'count' }, { call: 9, row: 1, column: 'count' })], WRITTEN, true],
+    ['refused', [getData('cnt1-0001'), cite({ call: 9, row: 1, column: 'count' })], 'Staten Island had 581,937 complaints.', false],
+    ['no citing call', [getData('cnt1-0001')], 'Staten Island had 581,937 complaints.', false],
+  ];
+  for (const [name, script, turn, read] of cases) {
+    const all = await driveStream({ script, final: '', turn }, true);
+    const held = heldOf(all);
+    assert.equal(held.length, 1, `${name}: premise: one held line (${held.length})`);
+    assert.equal(held[0][FIELD], read, `${name}: ${FIELD} on the held event is ${read}: ${JSON.stringify(held[0])}`);
+    const elsewhere = all.filter((e) => e !== held[0] && Object.hasOwn(e, FIELD));
+    assert.equal(elsewhere.length, 0, `${name}: no other event carries the field`);
+  }
+  // With the setting off nothing is held: the base's line, and no event carries the field.
+  const off = await driveStream({ script: [getData('cnt1-0001')], final: '', turn: 'Staten Island had 581,937 complaints.' }, false);
+  assert.ok(progressOf(off).includes('Generating final response...'), 'off: the base\'s line');
+  assert.equal(off.filter((e) => Object.hasOwn(e, FIELD)).length, 0, 'off: no event carries the field');
+});
