@@ -824,4 +824,97 @@ export async function check10(ctx) {
   return { id: '10', title: 'CV3a: the record page draws its cited values from its own bytes with every other origin refused', sizes: '1280x720; /records/<slug>, the fixtures of --fixtures', pass, lines, data };
 }
 
-export const CHECKS = { 1: check1, 2: check2, 3: check3, 4: check4, 5: check5, 6: check6, 7: check7, 8: check8, 9: check9, 10: check10 };
+// --- 11. CV3b (website #837): both layouts at 390 and 1,280, and the move to the call (B8; B1's move and B2) --------------
+//
+// The cited answer of check 9 on the home page's surface, and, with `--fixtures`, the cited record of check 10
+// (`cv3a-inline`), each under answer-first and envelope-order (the reader's session choice, as the toggle stores it), at
+// 390 and 1,280:
+//   B8  each mark has a non-zero box inside the answer element, the list is present, and at 390 the page is no wider than
+//       the viewport (`scrollWidth`);
+//   B1  a mark chosen by pointer opens its detail, whose "Show …" button, chosen, marks the call in the steps: the marked
+//       row is the focused element and lies inside the viewport. On the live answer it is the cited call's card (its row
+//       count, 3 rows); on the record page the step that is the call.
+// `--plant 11` hides the first mark before the read, so B8 must read FAIL.
+
+const PLANT_11 = `(() => { const m = document.querySelector('[data-part="answer"] [data-part="cited-mark"]'); if (!m) return false; m.style.display = 'none'; return true; })()`;
+const LAYOUT_READ = `(() => {${LIB}
+  const answer = document.querySelector('[data-part="answer"]');
+  const a = R(answer);
+  const marks = answer ? [...answer.querySelectorAll('[data-part="cited-mark"]')].map((m) => ({ n: Number(m.getAttribute('data-cited-n')), box: R(m) })) : [];
+  return {
+    answer: a, marks,
+    inside: marks.every((m) => m.box && a && m.box.width > 0 && m.box.height > 0 && m.box.left >= a.left - 0.5 && m.box.right <= a.right + 0.5 && m.box.top >= a.top - 0.5 && m.box.bottom <= a.bottom + 0.5),
+    list: Boolean(document.querySelector('[data-part="cited-values"] [data-part="cited-list"]')),
+    scrollWidth: document.documentElement.scrollWidth, vw: innerWidth,
+    layout: T(document.querySelector('[data-part="layout-line"]')),
+  };
+})()`;
+const MOVE_READ = `(() => {${LIB}
+  const t = document.querySelector('[data-cited-target]');
+  const a = document.activeElement;
+  return { marked: document.querySelectorAll('[data-cited-target]').length, focused: !!t && a === t, box: R(t), vh: innerHeight, vw: innerWidth, text: T(t).slice(0, 160) };
+})()`;
+
+async function layoutAndMove(c, judge, label, w, expectText, data, shots, plant) {
+  await c.settle();
+  if (plant === '11') await c.ev(PLANT_11);
+  await c.frames();
+  const r = await c.ev(LAYOUT_READ);
+  judge(r.marks.length > 0 && r.inside, `${label}  B8: ${r.marks.length} marks, each a non-zero box inside the answer (${r.marks.map((m) => `${m.n}:${m.box ? `${m.box.width}x${m.box.height}` : 'none'}`).join(' ')}); "${r.layout}"`);
+  judge(r.list, `${label}  B8: the list is present`);
+  if (w === SIZES.phone[0]) judge(r.scrollWidth <= r.vw, `${label}  B8: nothing overflows at 390 (scrollWidth ${r.scrollWidth}, viewport ${r.vw})`);
+  if (shots) await c.shot(shots(`check11-${label.replace(/[^a-z0-9@-]+/gi, '-')}`));
+  const firstMark = `document.querySelector('[data-part="answer"] [data-part="cited-mark"]:not([style*="display: none"])')`;
+  await c.click(firstMark, 'the first mark');
+  await c.frames();
+  const move = `document.querySelector('[data-part="answer"] [data-part="cited-detail"] [data-part="cited-move"]')`;
+  await c.until(`Boolean(${move})`, 5000, 'the detail\'s "Show …" button');
+  const moveLabel = await c.ev(`${move}.textContent`);
+  await c.click(move, moveLabel);
+  await c.frames();
+  await sleep(300);
+  const m = await c.ev(MOVE_READ);
+  const inView = !!m.box && m.box.top >= -0.5 && m.box.bottom <= m.vh + 0.5;
+  judge(m.marked === 1 && m.focused && inView && m.text.includes(expectText),
+    `${label}  B1: "${moveLabel}" marks one row (${m.marked}), focused (${m.focused}), inside the viewport (${m.box ? `top ${m.box.top} bottom ${m.box.bottom} of ${m.vh}` : 'none'}), reading "${m.text.slice(0, 80)}"`);
+  if (shots) await c.shot(shots(`check11-${label.replace(/[^a-z0-9@-]+/gi, '-')}-moved`));
+  data.push({ label, read: r, moveLabel, move: m });
+}
+
+export async function check11(ctx) {
+  const lines = []; const data = []; let pass = true;
+  const judge = (ok, text) => { pass = pass && ok; lines.push(`${text}  ${verdict(ok)}`); };
+  const { cited } = citedFiles(ctx.events.chatPlain);
+  for (const layout of ['answer-first@2', 'envelope-order@2']) {
+    for (const size of [SIZES.phone, SIZES.laptop]) {
+      const w = size[0];
+      let c;
+      try {
+        c = await load(ctx, `11 live ${layout}@${w}`, size, '/', { mode: 'standard', answer: answerOf(cited), layout });
+        await finishedRun(c, cited);
+        await c.until(`Boolean(document.querySelector('[data-part="cited-mark"]'))`, 10000, 'the marks');
+        await layoutAndMove(c, judge, `live ${layout} ${w}`, w, '3 rows', data, ctx.shots, ctx.plant);
+      } finally { await closeAll(c); }
+    }
+  }
+  if (ctx.records && ctx.records['cv3a-inline']) {
+    for (const layout of ['answer-first@2', 'envelope-order@2']) {
+      for (const size of [SIZES.phone, SIZES.laptop]) {
+        const w = size[0];
+        let c;
+        try {
+          c = await ctx.openOnlyOrigin(`11 published ${layout}@${w}`, `window.sessionStorage.setItem('civicaitools.answerLayout', ${JSON.stringify(layout)});`);
+          await c.size(...size);
+          await c.go(`${ctx.origin}/records/cv3a-inline`, `Boolean(document.querySelector('[data-part="cited-mark"]'))`, `the record page at ${w}`);
+          // The record's first call returned 2 rows (check 10's fixture): its step's outcome says so.
+          await layoutAndMove(c, judge, `published ${layout} ${w}`, w, '2 rows', data, ctx.shots, ctx.plant);
+        } finally { await closeAll(c); }
+      }
+    }
+  } else {
+    lines.push('published page: not measured (no --fixtures)  (reported)');
+  }
+  return { id: '11', title: 'CV3b: the marks under both layouts at 390 and 1,280, and the move from a mark to its call', sizes: '390x844, 1280x720; answer-first and envelope-order; the home page (chat path) and, with --fixtures, /records/cv3a-inline', pass, lines, data };
+}
+
+export const CHECKS = { 1: check1, 2: check2, 3: check3, 4: check4, 5: check5, 6: check6, 7: check7, 8: check8, 9: check9, 10: check10, 11: check11 };

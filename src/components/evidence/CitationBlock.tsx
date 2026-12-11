@@ -26,10 +26,14 @@
  */
 import { useState } from 'react';
 import { buildRecordCitations, type RecordCitationInput } from '@/lib/evidence/record-citation';
+import { useCitedValuesSetting } from '@/components/CitedValuesSettingProvider';
+import { citedWord } from '@/lib/cited-values/words';
 
 export default function CitationBlock(props: RecordCitationInput) {
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const citations = buildRecordCitations(props);
+  // CV3b (website #837; contract Q2, W2_heading = A): renamed with the cited-values setting on, the base's word off.
+  const renamed = useCitedValuesSetting();
 
   const handleCopy = async (text: string, idx: number) => {
     try {
@@ -45,7 +49,7 @@ export default function CitationBlock(props: RecordCitationInput) {
   return (
     <section data-part="citation" style={{ marginBottom: '32px' }}>
       <h3 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '10px', color: 'var(--text-primary)' }}>
-        Citation
+        {renamed ? citedWord('W2.heading') : 'Citation'}
       </h3>
       <details>
         <summary style={{

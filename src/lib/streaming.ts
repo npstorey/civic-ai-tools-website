@@ -14,6 +14,7 @@ import { MAP_COMPARE_REASON, MAP_STEP_RUNNING, mapSummaryClause } from './output
 import { searchProgressLine, searchResultLine } from './flows/search-words.ts';
 import type { WhereItWentModel } from './flows/where-it-went.ts';
 import type { CitedValueEntry } from './cited-values/entry.ts';
+import { citedWord } from './cited-values/words.ts';
 export type StreamEventType = 'progress' | 'token' | 'complete' | 'error' | 'trace';
 export type PanelType = 'withMcp' | 'withoutMcp';
 
@@ -133,6 +134,8 @@ export interface CompleteEvent extends StreamEvent {
       reason?: string;
       failed?: boolean;
       failureKind?: ToolFailureKind;
+      /** CV2a (website #837): how a citing call ended, on a `cite_values` call only; read by its step line (CV3b). */
+      citeOutcome?: string;
     }[];
     /**
      * R6 W4 (C3): where the question went, built by the route from the run's
@@ -1322,6 +1325,9 @@ export function formatToolProgress(
     case 'present_result':
       // OF3b (website #810; W10): the site's own step in a map format; no source is asked anything.
       return MAP_STEP_RUNNING;
+    case 'cite_values':
+      // CV3b (website #837): the citing step, the site's own; no source is asked anything (drafted from S4.b and S5.b).
+      return citedWord('S1.progress');
     default:
       // `fetch` derives to no operation type by design (see
       // mcp/operation-types.ts): the identifier's shape decides, server-side,

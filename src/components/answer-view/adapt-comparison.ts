@@ -79,6 +79,8 @@ export interface ComparisonAdapterInput {
    * content is shown as handed.
    */
   linkAnswer?: (markdown: string) => string;
+  /** CV3b (contract Q2): the cited-values setting is on (`useCitedValuesSetting`), so the citation reads W2's rename. */
+  citedValuesSetting?: boolean;
 }
 
 // --- Reading the trace ------------------------------------------------------------
@@ -264,6 +266,7 @@ export function adaptComparison(input: ComparisonAdapterInput): AnswerViewModel 
       resultRowsOf: (call) => calls[call - 1]?.resultSummary?.rows ?? null,
       callRefOf: roundCallRefs(roundCalls),
       ...(input.linkAnswer ? { transform: input.linkAnswer } : {}),
+      author: { modelName, instance: input.instance },
     },
   );
 
@@ -271,7 +274,7 @@ export function adaptComparison(input: ComparisonAdapterInput): AnswerViewModel 
     status,
     answer,
     citation: tracesRun(input) && input.isComplete
-      ? { prompt: input.queryText ?? '', executedAt: null, statesExecution: false, structuredSummary: null, author: AUTHOR.citation(input.instance) }
+      ? { prompt: input.queryText ?? '', executedAt: null, statesExecution: false, structuredSummary: null, author: AUTHOR.citation(input.instance, input.citedValuesSetting === true) }
       : null,
     steps: hasSteps
       ? {

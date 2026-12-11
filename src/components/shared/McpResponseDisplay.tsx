@@ -14,6 +14,7 @@ import { useSession, signIn } from 'next-auth/react';
 import { useHostLinks } from '@/components/HostLinksProvider';
 import { useSignInOptions } from '@/components/SignInOptionsProvider';
 import { useInstanceAttribution } from '@/components/EvidenceOriginProvider';
+import { useCitedValuesSetting } from '@/components/CitedValuesSettingProvider';
 import { resolveSignInAffordance } from '@/lib/auth-provider-options';
 import PublishEvidenceDialog from '@/components/PublishEvidenceDialog';
 
@@ -385,6 +386,8 @@ export default function McpResponseDisplay({
   // EvidenceOriginProvider (server-resolved; env never reaches this bundle).
   // Null members mean "not configured": attribution is then omitted.
   const instanceAttribution = useInstanceAttribution();
+  // CV3b (website #837; contract Q2): the citation's words follow the cited-values setting.
+  const citedValuesSetting = useCitedValuesSetting();
   const attributionHost = instanceAttribution.host;
 
   // Use parent-controlled state if provided, otherwise local
@@ -741,6 +744,7 @@ export default function McpResponseDisplay({
               evidenceTrace,
               instance: attributionHost,
               flows,
+              citedValuesSetting,
             })}
             notices={showIncompleteBanner ? incompleteBanner : undefined}
             disclosureExtras={toolsCalled.length > 0 ? <SkillPromptDisclosure /> : undefined}

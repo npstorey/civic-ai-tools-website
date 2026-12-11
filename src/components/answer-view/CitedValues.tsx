@@ -8,18 +8,23 @@
  *
  * THE MARKS. The adapter replaced each marked place's `shown` with a token before the markdown is parsed
  * (`placeMarks`); `rehypeCitedMarks` swaps each token, after parsing, for an element this file draws as the mark: a
- * button holding `shown` as text and its number, named by M1.a. A token inside a link is written back as `shown`, plain,
- * since a button cannot sit in a link; one inside raw HTML or an attribute is written back as `shown`, which the
- * markdown renderer shows as text. So nothing from the record becomes an element (B5).
+ * button holding `shown` as text and its number, named by M1.a. One inside raw HTML or an attribute is written back as
+ * `shown`, which the markdown renderer shows as text. So nothing from the record becomes an element (B5).
+ *
+ * A FIGURE INSIDE A LINK (CV3b, CV3a's flag 6). A button cannot sit in a link, so inside one the token is written back
+ * as `shown`, plain, and the mark is drawn directly after the link: a button holding only the number, named by M1.a as
+ * every mark is. The figure keeps the link's own look, the reader gets a mark to choose, and no button is nested in an
+ * `<a>`.
  *
  * CHOOSING. A mark is a native button: a pointer, Enter and Space each open the detail below the answer, and choosing it
  * again closes it. The list's entries are buttons too, so each is reached by Tab, and each opens the same detail under
- * itself. The move to the step is CV3b's.
+ * itself. The detail's "Show …" button moves to the call in the steps (CV3b, `cited-move.tsx`).
  */
 import { useId, useState, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { withImageLinks } from '@/components/shared/markdown-image-links';
+import { useCitedMove } from '@/components/answer-view/cited-move';
 import {
   countLine,
   detailLines,
@@ -27,6 +32,8 @@ import {
   listLine,
   listToggle,
   markName,
+  moveLabel,
+  outputsLine,
   unmarkedLine,
   type CitedValueView,
   type CitedValuesPart,
@@ -46,9 +53,14 @@ interface HastNode {
 const TOKEN_SPLIT = /(\d+)/;
 const TOKEN_ALL = /(\d+)/g;
 
-/** The rehype plugin: each token becomes a mark element (`span` with `data-cited-n`), or `shown` as text where a mark cannot stand. */
+/**
+ * The rehype plugin: each token becomes a mark element (`span` with `data-cited-n`), or `shown` as text where a mark
+ * cannot stand. A token inside a link is written back as text, and its mark (`data-cited-after-link`) follows the link.
+ */
 export function rehypeCitedMarks(shownOf: ReadonlyMap<number, string>) {
   const restore = (text: string) => text.replace(TOKEN_ALL, (_whole, n: string) => shownOf.get(Number(n)) ?? '');
+  /** The numbers written back as text inside the link being walked, for the marks after it. */
+  let inLinkMarks: number[] = [];
   const walk = (node: HastNode, inLink: boolean): void => {
     if (!node.children) return;
     const out: HastNode[] = [];
@@ -62,6 +74,7 @@ export function rehypeCitedMarks(shownOf: ReadonlyMap<number, string>) {
           }
           const n = Number(part);
           const shown = shownOf.get(n) ?? '';
+          if (inLink) inLinkMarks.push(n);
           out.push(inLink ? { type: 'text', value: shown } : { type: 'element', tagName: 'span', properties: { dataCitedN: String(n) }, children: [] });
         });
       } else if (child.type === 'raw' && typeof child.value === 'string') {
@@ -72,8 +85,16 @@ export function rehypeCitedMarks(shownOf: ReadonlyMap<number, string>) {
             if (typeof value === 'string' && TOKEN_SPLIT.test(value)) child.properties[key] = restore(value);
           }
         }
-        walk(child, inLink || (child.type === 'element' && child.tagName === 'a'));
+        const opensLink = !inLink && child.type === 'element' && child.tagName === 'a';
+        if (opensLink) inLinkMarks = [];
+        walk(child, inLink || opensLink);
         out.push(child);
+        if (opensLink) {
+          for (const n of inLinkMarks) {
+            out.push({ type: 'element', tagName: 'span', properties: { dataCitedN: String(n), dataCitedAfterLink: 'true' }, children: [] });
+          }
+          inLinkMarks = [];
+        }
       }
     }
     node.children = out;
@@ -94,6 +115,8 @@ const LINE_STYLE: React.CSSProperties = { margin: '0 0 6px', fontSize: '13px', l
 /** The detail a mark or a list entry opens: D1.a, D3, D2.a.*, D5.A, D6.*, D9.b. Text only. */
 export function CitedDetail({ id, entry, surface }: { id: string; entry: CitedValueView; surface: CitedValuesPart['surface'] }) {
   const lines = detailLines(entry, surface);
+  // CV3b: the move to the call, where the view has steps to move to (`CitedMoveProvider`).
+  const move = useCitedMove();
   return (
     <div id={id} role="region" aria-label={lines.heading} data-part="cited-detail" data-cited-n={entry.n} style={{
       margin: '12px 0', padding: '10px 14px', border: '1px solid var(--border-color)', borderLeft: '3px solid var(--accent)',
@@ -104,24 +127,39 @@ export function CitedDetail({ id, entry, surface }: { id: string; entry: CitedVa
       <p data-part="cited-detail-where" style={LINE_STYLE}>{lines.where}</p>
       <p data-part="cited-detail-kept" style={LINE_STYLE}>{lines.kept}</p>
       {lines.again.map((line) => <p key={line} data-part="cited-detail-again" style={LINE_STYLE}>{line}</p>)}
-      <p data-part="cited-detail-states" style={{ ...LINE_STYLE, margin: 0, color: 'var(--text-muted)' }}>{lines.states}</p>
+      <p data-part="cited-detail-states" style={{ ...LINE_STYLE, margin: move !== null ? '0 0 8px' : 0, color: 'var(--text-muted)' }}>{lines.states}</p>
+      {move !== null && (
+        <button
+          type="button"
+          data-part="cited-move"
+          data-cited-n={entry.n}
+          onClick={() => move.moveTo(entry.call, entry.callRef)}
+          style={{
+            font: 'inherit', fontSize: '13px', color: 'var(--accent)', background: 'none', padding: '2px 0',
+            border: 'none', textDecoration: 'underline', textUnderlineOffset: '2px', cursor: 'pointer', textAlign: 'left',
+          }}
+        >
+          {moveLabel(entry.callRef)}
+        </button>
+      )}
     </div>
   );
 }
 
-function CitedMark({ entry, open, detailId, onChoose }: { entry: CitedValueView; open: boolean; detailId: string; onChoose: () => void }) {
+function CitedMark({ entry, open, detailId, onChoose, afterLink = false }: { entry: CitedValueView; open: boolean; detailId: string; onChoose: () => void; afterLink?: boolean }) {
   return (
     <button
       type="button"
       data-part="cited-mark"
       data-cited-n={entry.n}
+      {...(afterLink ? { 'data-cited-after-link': 'true' } : {})}
       aria-label={markName(entry)}
       aria-expanded={open}
       {...(open ? { 'aria-controls': detailId } : {})}
       onClick={onChoose}
-      style={MARK_STYLE}
+      style={afterLink ? { ...MARK_STYLE, borderBottom: 'none', marginLeft: '1px' } : MARK_STYLE}
     >
-      {entry.shown}
+      {afterLink ? null : entry.shown}
       <sup data-part="cited-mark-number" aria-hidden="true" style={NUMBER_STYLE}>{entry.n}</sup>
     </button>
   );
@@ -135,12 +173,20 @@ export function CitedMarkdown({ markdown, part, components }: { markdown: string
   const detailId = `${useId()}-cited-detail`;
   const byN = new Map(part.entries.map((e) => [e.n, e]));
   const shownOf = new Map(part.entries.filter((e) => e.marked).map((e) => [e.n, e.shown]));
-  const span = ({ node, children, ...props }: React.ComponentPropsWithoutRef<'span'> & { node?: unknown; 'data-cited-n'?: string }) => {
+  const span = ({ node, children, ...props }: React.ComponentPropsWithoutRef<'span'> & { node?: unknown; 'data-cited-n'?: string; 'data-cited-after-link'?: string }) => {
     void node;
     const n = props['data-cited-n'];
     const entry = n === undefined ? undefined : byN.get(Number(n));
     if (entry === undefined) return <span {...props}>{children}</span>;
-    return <CitedMark entry={entry} open={chosen === entry.n} detailId={detailId} onChoose={() => setChosen((c) => (c === entry.n ? null : entry.n))} />;
+    return (
+      <CitedMark
+        entry={entry}
+        open={chosen === entry.n}
+        detailId={detailId}
+        onChoose={() => setChosen((c) => (c === entry.n ? null : entry.n))}
+        afterLink={props['data-cited-after-link'] === 'true'}
+      />
+    );
   };
   const open = chosen === null ? undefined : byN.get(chosen);
   return (
@@ -184,9 +230,14 @@ export function CitedValuesList({ part, heading }: { part: CitedValuesPart; head
   entries = <ol data-part="cited-list-entries" style={{ listStyle: 'none', margin: '8px 0 0', padding: 0 }}>{entries}</ol>;
   return (
     <div data-part="cited-values" style={{ margin: '0 0 24px', fontSize: '13px', color: 'var(--text-secondary)' }}>
-      <p data-part="cited-count" style={{ margin: '0 0 6px', lineHeight: 1.5 }}>{countLine(count)}</p>
-      {part.surface === 'published' && part.unmarked > 0 && (
+      <p data-part="cited-count" style={{ margin: '0 0 6px', lineHeight: 1.5 }}>{countLine(count, part.surface)}</p>
+      {/* CV3b (CV3a's flag 5): S9 wherever marks are drawn and an entry could not be marked, a run's surface included. */}
+      {part.marksDrawn && part.unmarked > 0 && (
         <p data-part="cited-unmarked" style={{ margin: '0 0 6px', lineHeight: 1.5 }}>{unmarkedLine(part.unmarked)}</p>
+      )}
+      {/* CV3b (B9, W18 = B): an answer shown as a cell's outputs draws no mark; S11 says so, over the list. */}
+      {!part.marksDrawn && (
+        <p data-part="cited-outputs" style={{ margin: '0 0 6px', lineHeight: 1.5 }}>{outputsLine(count)}</p>
       )}
       <details data-part="cited-list">
         <summary style={{ cursor: 'pointer', color: 'var(--accent)', fontSize: '13px', padding: '4px 0' }}>{listToggle(count)}</summary>

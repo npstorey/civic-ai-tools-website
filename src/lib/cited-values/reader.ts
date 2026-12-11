@@ -122,13 +122,23 @@ export type CallRef =
   | { kind: 'step'; call: number }
   /** A run, where a step is a round that can hold several calls (N1.round.b). */
   | { kind: 'round'; round: number; place: number }
-  /** A call whose step the run did not record (N1.unplaced). */
-  | { kind: 'unplaced' };
+  /**
+   * A call whose step the run did not record (N1.unplaced). `index`: its place in the list after the steps, where the
+   * surface draws one (a Sandbox session's step view); absent where it draws none (the live answer).
+   */
+  | { kind: 'unplaced'; index?: number };
 
 export function callRefText(ref: CallRef): string {
   if (ref.kind === 'step') return citedWord('N1.call', { call: ref.call });
   if (ref.kind === 'round') return citedWord('N1.round.b', { place: ref.place, round: ref.round });
   return citedWord('N1.unplaced');
+}
+
+/** CV3b: the detail's move to the call (D7.call, D7.round.b, D7.unplaced), named as `callRefText` names the call. */
+export function moveLabel(ref: CallRef): string {
+  if (ref.kind === 'step') return citedWord('D7.call', { call: ref.call });
+  if (ref.kind === 'round') return citedWord('D7.round.b', { place: ref.place, round: ref.round });
+  return citedWord('D7.unplaced');
 }
 
 /** One entry as the reader meets it. */
@@ -189,9 +199,11 @@ export function buildCitedValuesPart(args: {
  * Each call position of a run whose steps are rounds, named by its round and its place in the round: `groupCalls[g]` is
  * the call positions round `g + 1` holds, in order. A position no round holds is unplaced.
  */
-export function roundCallRefs(groupCalls: readonly (readonly number[])[]): (call: number) => CallRef {
+export function roundCallRefs(groupCalls: readonly (readonly number[])[], unplacedCalls?: readonly number[]): (call: number) => CallRef {
   const at = new Map<number, CallRef>();
   groupCalls.forEach((calls, g) => calls.forEach((call, i) => at.set(call, { kind: 'round', round: g + 1, place: i + 1 })));
+  // CV3b: a call the surface lists after its steps, by its place in that list.
+  unplacedCalls?.forEach((call, index) => { if (!at.has(call)) at.set(call, { kind: 'unplaced', index }); });
   return (call) => at.get(call) ?? { kind: 'unplaced' };
 }
 
@@ -234,8 +246,11 @@ export function listLine(e: CitedValueView): string {
   return e.places > 1 ? `${line} · ${citedWord('L4', { p: e.places })}` : line;
 }
 
-/** The count line (C1.a.*): the list's distinct entries (W4_same_cell = A). */
-export const countLine = (count: number): string => (count === 1 ? citedWord('C1.a.one') : citedWord('C1.a.many', { count }));
+/** The count line (C1.a.*): the list's distinct entries (W4_same_cell = A), in the surface's form (W16 = B). */
+export const countLine = (count: number, surface: CitedValuesPart['surface'] = 'run'): string =>
+  (count === 1 ? citedWord('C1.a.one', {}, surface) : citedWord('C1.a.many', { count }, surface));
+/** CV3b: the line over the list where the answer is a notebook cell's outputs, so no mark is drawn (S11.*, W18 = B). */
+export const outputsLine = (count: number): string => (count === 1 ? citedWord('S11.one') : citedWord('S11.many', { count }));
 /** The list's disclosure (L3.*). */
 export const listToggle = (count: number): string => (count === 1 ? citedWord('L3.one') : citedWord('L3.many', { count }));
 /** The list's heading (L1.a). */

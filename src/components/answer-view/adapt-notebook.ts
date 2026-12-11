@@ -91,18 +91,22 @@ export interface NotebookAdapterInput {
   progressLog?: ProgressLogEntry[];
   /** CV3a (website #837): the answer event's `cited_values`, as the route sent it; absent, no cited values. */
   citedValues?: unknown;
+  /** CV3b (contract Q2): the cited-values setting is on (`useCitedValuesSetting`), so the citation reads W2's rename. */
+  citedValuesSetting?: boolean;
 }
 
 /**
  * CV3a: each call position of the executed run named by its step and its place there, as the step view places it
  * (`pairCallsToSteps`, which `buildRunStepView` reads); a call the view lists after the steps is unplaced. With the
- * citing step on, every call is sent at its position (D10 = (a)), so position N is the Nth captured call.
+ * citing step on, every call is sent at its position (D10 = (a)), so position N is the Nth captured call, a repeated
+ * call included: each position is its own row, and a citation to a position leads to that row (contract §5 item 10).
+ * CV3b: a call listed after the steps is named by its place in that list, so the move can mark it there.
  */
 function notebookCallRefs(stepGroups: ProgressGroup[] | undefined, toolCalls: CapturedToolCall[]): (call: number) => CallRef {
   if (stepGroups === undefined) return () => ({ kind: 'unplaced' });
   const positioned = toolCalls.map((c, i) => ({ ...asStepCall(c), position: i + 1 }));
   const pairing = pairCallsToSteps(stepGroups, positioned);
-  return roundCallRefs(pairing.placed.map((calls) => calls.map((c) => c.position)));
+  return roundCallRefs(pairing.placed.map((calls) => calls.map((c) => c.position)), pairing.unplaced.map((c) => c.position));
 }
 
 /** A rendering cell's outputs that are ONE markdown block are a markdown answer. */
@@ -284,6 +288,7 @@ export function adaptNotebook(input: NotebookAdapterInput): AnswerViewModel {
       list: input.citedValues,
       resultRowsOf: (call) => input.toolCalls[call - 1]?.resultSummary?.rows ?? null,
       callRefOf: notebookCallRefs(input.stepGroups, input.toolCalls),
+      author: { modelName, instance: input.instance },
     }),
     citation: {
       prompt: view.prompt,
@@ -292,7 +297,7 @@ export function adaptNotebook(input: NotebookAdapterInput): AnswerViewModel {
       // reading is that it ran (the W3 fix, criterion 3).
       statesExecution: reading.state === 'executed',
       structuredSummary: view.structuredSummary,
-      author: AUTHOR.citation(input.instance),
+      author: AUTHOR.citation(input.instance, input.citedValuesSetting === true),
     },
     steps: notebookSteps(input.stepGroups, input.toolCalls, input.closingPhases, view.executionDurationMs, input.instance, input.progressLog),
     sources,

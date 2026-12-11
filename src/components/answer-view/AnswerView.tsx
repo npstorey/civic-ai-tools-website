@@ -73,6 +73,7 @@ import { useAnswerLayouts } from '@/components/answer-view/AnswerLayoutsProvider
 import WhereItWent from '@/components/answer-view/WhereItWent';
 import MapPart from '@/components/answer-view/MapPart';
 import { CitedMarkdown, CitedValuesList } from '@/components/answer-view/CitedValues';
+import { CitedMoveProvider, isStepRowTarget, isUnplacedRowTarget, markedRowProps, useCitedMove, type CitedMove } from '@/components/answer-view/cited-move';
 import { LAYOUT_STORAGE_KEY } from '@/lib/query-presentation';
 import {
   disclosureOrder,
@@ -252,11 +253,17 @@ function AnswerAuthors({ answer }: { answer: AnswerPart }) {
  * within a step a reason shared by consecutive calls is printed once
  * (`reasonLines`).
  */
-function StepCallRow({ call, line }: { call: StepViewCall; line?: string | null }) {
+function StepCallRow({ call, line, marked = null }: { call: StepViewCall; line?: string | null; marked?: CitedMove | null }) {
   // `line` absent: the call's own sentence; null: no line (a shared reason printed above).
   const sentence = line === undefined ? call.sentence : line ?? undefined;
+  // CV3b: the call a cited value's "Show …" moved to (`cited-move.tsx`); every other row renders as before.
+  const target = marked !== null ? markedRowProps(marked) : null;
   return (
-    <div data-part="step-call" style={{ marginTop: '6px', paddingLeft: '20px', fontSize: '13px', lineHeight: 1.5 }}>
+    <div
+      data-part="step-call"
+      {...(target !== null ? { 'data-cited-target': target['data-cited-target'], tabIndex: target.tabIndex } : {})}
+      style={{ marginTop: '6px', paddingLeft: '20px', fontSize: '13px', lineHeight: 1.5, ...(target?.style ?? {}) }}
+    >
       {sentence !== undefined && (
         <div data-part="step-sentence" style={{ fontStyle: 'italic', color: 'var(--text-muted)' }}>{sentence}</div>
       )}
@@ -286,6 +293,8 @@ function reasonLines(calls: StepViewCall[]): Array<string | null> {
 
 /** The steps part, under its one author line. Also rendered by the executed run while it is under way. */
 export function StepsPartView({ steps }: { steps: StepsPart }) {
+  // CV3b: null outside an answer with cited values, so no row is marked and the markup is the base's.
+  const move = useCitedMove();
   return (
     <div data-part="steps" style={{ margin: '16px 0 8px' }}>
       {steps.author !== null && (
@@ -314,7 +323,9 @@ export function StepsPartView({ steps }: { steps: StepsPart }) {
                 </div>
                 {(() => {
                   const lines = reasonLines(step.calls);
-                  return step.calls.map((call, j) => <StepCallRow key={j} call={call} line={lines[j]} />);
+                  return step.calls.map((call, j) => (
+                    <StepCallRow key={j} call={call} line={lines[j]} marked={move !== null && isStepRowTarget(move.target, i, j) ? move : null} />
+                  ));
                 })()}
               </div>
             ))}
@@ -324,7 +335,9 @@ export function StepsPartView({ steps }: { steps: StepsPart }) {
           {steps.view.unplaced.length > 0 && (
             <div data-part="steps-unplaced" style={{ marginTop: '8px', fontSize: '12px', color: 'var(--text-muted)' }}>
               <p style={{ margin: 0 }}>{UNPLACED_CALLS_LINE}</p>
-              {steps.view.unplaced.map((call, j) => <StepCallRow key={j} call={call} />)}
+              {steps.view.unplaced.map((call, j) => (
+                <StepCallRow key={j} call={call} marked={move !== null && isUnplacedRowTarget(move.target, j) ? move : null} />
+              ))}
             </div>
           )}
           {steps.closing.map((row) => (
@@ -890,11 +903,14 @@ export default function AnswerView({
       </div>
     ),
   };
-  return (
+  const view = (
     <div style={{ maxWidth: '900px', margin: '0 auto' }}>
       {pageOrder(layout).order.map((name) => <Fragment key={name}>{parts[name]}</Fragment>)}
 
       <LayoutFoot layout={layout} layouts={layouts} onChoose={choose} published={model.publishedLayout} />
     </div>
   );
+  // CV3b (website #837): an answer with cited values and steps carries the move from a value to its call; any other
+  // answer renders exactly as before (B7).
+  return model.answer.cited !== undefined && model.steps !== null ? <CitedMoveProvider>{view}</CitedMoveProvider> : view;
 }

@@ -32,6 +32,9 @@ import { SEARCH_OPERATION, searchQueryOf, searchStepOutcome, type SearchReading 
 import { loadAliasReaderName } from '../flows/source-chooser.ts';
 import { MAP_STEP_RUNNING } from '../output-format/map-words.ts';
 import { PRESENT_STEP_NAME } from '../output-format/attribute-names.ts';
+import { citedWord } from '../cited-values/words.ts';
+import { citeStepLine, isCitingCall } from '../cited-values/step-line.ts';
+import { CITE_VALUES_TOOL_NAME } from '../cited-values/entry.ts';
 // Type-only: erased at compile time. The kind vocabulary is declared once,
 // beside the table that turns it into reader-facing copy.
 import type { ToolFailureKind } from '../notebook-author/tool-to-cell.ts';
@@ -83,6 +86,11 @@ export interface StepCall {
   failed?: boolean;
   /** Why it failed, when `failed` is true. Absent is read as `unknown`. */
   failureKind?: ToolFailureKind;
+  /**
+   * How a citing call ended (CV2a, website #837): the loop sets it on a `cite_values` call, and the run's wire carries it
+   * (`tools_called`; the Sandbox route's tool-call event since CV3b). The step line reads it (`citeStepLine`).
+   */
+  citeOutcome?: string;
 }
 
 /**
@@ -248,6 +256,8 @@ const OPERATION_WORDS: Readonly<Record<string, string>> = {
   metrics: 'Checking dataset statistics',
   // The in-loop load step reads `loadStepLabel` below (R10 P1), which names
   // the source; it replaced R8 W2's "Loading a data source".
+  // CV3b (website #837): the citing step, the site's own, by its ruled label (N_S1 = B).
+  [CITE_VALUES_TOOL_NAME]: citedWord('S1.b'),
 };
 
 /** The operation type of an in-loop load (`LOAD_SOURCE_OPERATION_TYPE` in the loop core). */
@@ -281,6 +291,8 @@ export function openStepLabel(entries: ProgressLogEntry[]): string {
   if (first !== undefined && entryOperationType(first) === SEARCH_OPERATION) return FIND_SOURCE_WORDS.stepLabel;
   // OF3b (W10): the map format's own step, while it runs.
   if (first !== undefined && entryOperationType(first) === PRESENT_STEP_NAME) return MAP_STEP_RUNNING;
+  // CV3b: the citing step's own label while it runs, as once it closes (S1.b).
+  if (first !== undefined && entryOperationType(first) === CITE_VALUES_TOOL_NAME) return citedWord('S1.b');
   return OPEN_STEP_LABEL;
 }
 
@@ -771,6 +783,11 @@ function viewCall(call: StepCall): StepViewCall {
         : undefined;
     return { sentence: stepSentence(call), outcome: searchStepOutcome(reading), failed: false };
   }
+  // CV3b: the citing step's line by its outcome, counted from its request (D8 = A); a run's steps are rounds.
+  if (isCitingCall(call)) {
+    const line = citeStepLine(call.args, call.citeOutcome, 'run', true);
+    if (line !== null) return { sentence: stepSentence(call), outcome: line, failed: false };
+  }
   const outcome = describeQueryOutcome({
     failed: call.failed,
     failureKind: call.failureKind,
@@ -852,6 +869,8 @@ export function buildRecordStepView(
   searches: ReadonlyMap<number, SearchReading> = new Map(),
   /** OF3b (W10): what a map step states, from the record's format extension; absent, a map step states nothing more. */
   mapLine?: string,
+  /** CV3b: each citing call's outcome as the record's trace states it, by position (`citeOutcomesOfTrace`). */
+  citeOutcomes: ReadonlyMap<number, string> = new Map(),
 ): StepView {
   const calls: StepCall[] = queries.map((q) => ({
     name: q.tool,
@@ -866,6 +885,11 @@ export function buildRecordStepView(
     }
     if (queries[i].operationType === SEARCH_OPERATION) {
       return { sentence: stepSentence(call), outcome: searchStepOutcome(searches.get(i)), failed: false };
+    }
+    // CV3b: the citing step's line, on a published page (W16 = B), where each step is one call.
+    if (isCitingCall(queries[i])) {
+      const line = citeStepLine(queries[i].arguments, citeOutcomes.get(i), 'published', false);
+      if (line !== null) return { sentence: stepSentence(call), outcome: line, failed: false };
     }
     const outcome = describeQueryOutcome(queries[i], { refusedInTrace: refused.has(i) });
     return { sentence: stepSentence(call), outcome: outcome.text, failed: outcome.kind === 'failed' };

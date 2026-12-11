@@ -35,9 +35,12 @@
 //      beside that file), in a session that fails every request to any origin but the page's own: the marks, the list,
 //      the count line and S9 as expected, a mark's detail opens, and the page asks no origin the page of the record
 //      with no cited values does not (B4).
+//  11  CV3b: under answer-first and envelope-order at 390 and 1,280, check 9's cited answer and, with `--fixtures`, check
+//      10's cited record: each mark a non-zero box inside the answer, the list present, nothing wider than 390 at 390;
+//      and a mark's "Show …" marks its call in the steps, focused and inside the viewport (B8; B1's move and B2).
 // `--plant 7` adds an image from another host to the map part, so check 7's host comparison must read FAIL. `--plant 9`
 // adds one beside a cited answer's list, and `--plant 10` makes a cited record's page fetch from another host, so checks
-// 9 and 10 must read FAIL.
+// 9 and 10 must read FAIL. `--plant 11` hides the first mark, so check 11's B8 must read FAIL.
 // `--plant <1|2|3|4|5>` injects that check's planted defect into the page under test (5: a scroll at the arrival, for
 // the pin); `--plant guard` switches off the page's answer for the run routes, so the run must read VOID. `--out
 // <dir>` writes the full record (JSON) and a screenshot per measured state.

@@ -30,6 +30,14 @@ key: never an empty list.
 The answer text reads as a normal answer. The site wrote each cited value into it where the AI placed a reference, so
 the text holds the values themselves and no reference marks.
 
+### The citing call's outcome
+
+With the setting on, a run's citing call (`cite_values`, the site's own step) states how it ended in `citeOutcome`:
+`accepted` (every location the AI named was read), `partly-accepted` (some were) or `refused` (none were). It is on
+the call's entry in `tools_called` on the two comparison routes, and on the call's `phase_a_tool_call` event on the
+Sandbox route. No other call carries the key, so with the setting off no event or body has it. It states no counts: a
+page that says how many locations the AI named counts them from the call's own arguments.
+
 ### An entry
 
 `cited_values` is a list of entries, each an object with exactly these keys, in this order:

@@ -24,6 +24,7 @@ import AnswerView from '@/components/answer-view/AnswerView';
 import { adaptNotebook, type NotebookAdapterInput } from '@/components/answer-view/adapt-notebook';
 import { useSocrataMcpUrl } from '@/components/McpRoutingProvider';
 import { useInstanceAttribution } from '@/components/EvidenceOriginProvider';
+import { useCitedValuesSetting } from '@/components/CitedValuesSettingProvider';
 import type { Notebook } from '@/lib/notebook-author';
 import type { CapturedToolCall } from '@/hooks/useNotebookStream';
 import type { ProgressGroup, ReportedPhase } from '@/lib/answer-view/steps';
@@ -66,6 +67,8 @@ export default function ChatNotebookOutput({ actions, ...run }: ChatNotebookOutp
   // declared, those lines are omitted. #258 C5: the server-resolved
   // SOCRATA_MCP_URL — null (not configured) leaves the "MCP servers" item out.
   const instance = useInstanceAttribution().host;
+  // CV3b (website #837; contract Q2): the citation's words follow the cited-values setting.
+  const citedValuesSetting = useCitedValuesSetting();
   const socrataMcpUrl = useSocrataMcpUrl();
-  return <AnswerView model={adaptNotebook({ ...run, instance, socrataMcpUrl })} actions={actions} />;
+  return <AnswerView model={adaptNotebook({ ...run, instance, socrataMcpUrl, citedValuesSetting })} actions={actions} />;
 }

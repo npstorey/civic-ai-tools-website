@@ -234,6 +234,13 @@ const TOOL_OPERATION_TYPES: Record<string, string> = {
   // value the harness reads a present span by, and every renderer that switches on the type has a case for it. A
   // source's tool of that name is refused when a map run's tools are composed (`present-step.ts`).
   present_result: 'present_result',
+  //
+  // `cite_values`, the citing step (CV2a, website #837, harness 0.17.0), is the instance's own step as the three above
+  // are: no source answers it and it reads no data from one. Its operation type is its own name, the value the loop
+  // records on the call and the harness reads a citing span by (`tool.operation_type`), and every renderer that switches
+  // on the type has a case for it (CV3b: the step label S1.b, the progress line, the step line). A source's tool of that
+  // name is refused when a run's tools are composed (`withCiteTool`).
+  cite_values: 'cite_values',
 };
 
 /**

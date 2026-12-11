@@ -52,6 +52,8 @@ export interface CapturedToolCall {
    *  Absent means not recorded as failed. */
   failed?: boolean;
   failureKind?: PhaseAToolCall['failureKind'];
+  /** CV3b (website #837): how a citing call ended, off the event; read by its step line. Never posted to publish. */
+  citeOutcome?: string;
 }
 
 export interface NotebookStreamState {
@@ -291,6 +293,8 @@ export function useNotebookStream() {
                 // absent.
                 ...(failed !== undefined ? { failed } : {}),
                 ...(failureKind !== undefined ? { failureKind } : {}),
+                // CV3b (website #837): a citing call's outcome, for its step line; absent on every other call.
+                ...(typeof raw.citeOutcome === 'string' ? { citeOutcome: raw.citeOutcome } : {}),
               },
             ],
           }));

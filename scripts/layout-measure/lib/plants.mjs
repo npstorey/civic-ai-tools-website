@@ -35,4 +35,6 @@ export const PLANTS = {
 // 10: a request to another host from the record page, installed before the page's own scripts (CV3a, B4); beside the
 // check (`checks.mjs`, PLANT_10).
 
-export const PLANT_NAMES = ['1', '2', '3', '4', '5', '7', '9', '10', 'guard'];
+// 11: the first mark hidden before check 11's layout read (CV3b, B8); beside the check (`checks.mjs`, PLANT_11).
+
+export const PLANT_NAMES = ['1', '2', '3', '4', '5', '7', '9', '10', '11', 'guard'];

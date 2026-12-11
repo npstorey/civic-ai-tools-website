@@ -4,6 +4,7 @@ import { useState } from 'react';
 import SoqlDisplay from './SoqlDisplay';
 import { generatePlainEnglishQuery, reasonWithoutIdentifier } from '@/lib/streaming';
 import { describeQueryOutcome } from '@/lib/evidence/query-step';
+import { citeStepLine, isCitingCall } from '@/lib/cited-values/step-line';
 import type { StepCall } from '@/lib/answer-view/steps';
 import { OP_BADGE_COLORS, OP_BADGE_TOOLTIPS } from './tool-badges';
 import { upstreamToolName } from '@/lib/mcp/operation-types';
@@ -77,16 +78,22 @@ export default function ToolCallCard({
   reason,
   failed,
   failureKind,
+  citeOutcome,
 }: ToolCallCardProps) {
   const [expanded, setExpanded] = useState(false);
   // What the call returned, in the one outcome formatter's words: a
-  // rejection, a row count, or nothing recorded (#384 P8, F2).
-  const outcome = describeQueryOutcome({
-    failed,
-    failureKind,
-    resultRows: resultSummary?.rows,
-    resultColumns: resultSummary?.columns,
-  });
+  // rejection, a row count, or nothing recorded (#384 P8, F2). A citing call
+  // states its step line instead (CV3b, website #837; W17 = B): a live run's
+  // steps are rounds, so what the AI named is a request.
+  const citeLine = isCitingCall({ name, operationType }) ? citeStepLine(args, citeOutcome, 'run', true) : null;
+  const outcome = citeLine !== null
+    ? { kind: 'returned' as const, text: citeLine }
+    : describeQueryOutcome({
+      failed,
+      failureKind,
+      resultRows: resultSummary?.rows,
+      resultColumns: resultSummary?.columns,
+    });
   // The recorded operation type, else `args.type` (only `get_data` carries
   // it); nothing for a call the record does not type (`fetch`, by design).
   const opType = operationType || (args.type as string | undefined) || undefined;

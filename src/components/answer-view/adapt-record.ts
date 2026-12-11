@@ -78,6 +78,7 @@ import { withCurrentLoadAliases } from '../../lib/flows/recorded-alias.ts';
 import { CONTENT_SHAPE } from '../../lib/sources/copy.ts';
 import { CITED_VALUES_EXTENSION_KEY } from '../../lib/cited-values/record.ts';
 import { citeAnswer } from './cited-part.ts';
+import { citeOutcomesOfTrace, citeStepLine, isCitingCall } from '../../lib/cited-values/step-line.ts';
 
 /** What the page resolved before rendering (`resolvePackageForRender`). */
 export interface ResolvedPackageData {
@@ -127,6 +128,8 @@ export interface RecordAdapterInput {
    * hash reads its kept-by lines from it; any other record says "not recorded".
    */
   servedStatement?: FlowsStatement | null;
+  /** CV3b (contract Q2): the cited-values setting is on (`citedValuesSettingOn`), so the citation reads W2's rename. */
+  citedValuesSetting?: boolean;
 }
 
 /**
@@ -236,8 +239,8 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
       : []),
   ];
 
-  // The citation is the page's block, under this instance's line.
-  const recordCitation = { author: AUTHOR.citation(instance) };
+  // The citation is the page's block, under this instance's line (renamed with the cited-values setting on, CV3b).
+  const recordCitation = { author: AUTHOR.citation(instance, input.citedValuesSetting === true) };
 
   if (pkg === null) {
     // No package to load: the parts that need none — the status links, the
@@ -268,7 +271,9 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
   // `boston` loaded Boston OpenContext, whose alias the Boston pack now has.
   // OF3b (website #810; W11): the format the record states, read from its bytes; none for a record with no key.
   const map = mapPartFromRecord(pkg as unknown as Parameters<typeof mapPartFromRecord>[0]);
-  const stepView = buildRecordStepView(withCurrentLoadAliases(pkg.queries, pkg), fromTrace.refused, searches, map?.stepLine);
+  // CV3b (website #837): each citing call's outcome as the trace states it, for its step line (D8 = A).
+  const citeOutcomes = citeOutcomesOfTrace(pkg.queries, pkg.trace);
+  const stepView = buildRecordStepView(withCurrentLoadAliases(pkg.queries, pkg), fromTrace.refused, searches, map?.stepLine, citeOutcomes);
   const steps: StepsPart | null = stepView.steps.length > 0
     ? { kind: 'step-view', author: stepsAuthorLine(instance), view: stepView, closing: [] }
     : null;
@@ -330,8 +335,12 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
   // the trace as the refused line does. The signed duration is shown raw only
   // when the outcome sentence does not state it (LAYOUT-W1 P3, #413).
   const recordTrace: RecordTraceEntry[] = pkg.queries.map((q, i) => {
+    // CV3b: the citing step's line, as its step reads it (W16 = B on this page); null where its outcome is not stated.
+    const citeLine = isCitingCall(q) ? citeStepLine(q.arguments, citeOutcomes.get(i), 'published', false) : null;
     // A search is the instance's own step (S3-B W2): its words, never "No result summary was recorded".
-    const outcome = q.operationType === SEARCH_OPERATION
+    const outcome = citeLine !== null
+      ? { kind: 'answered-by-site' as const, text: citeLine }
+      : q.operationType === SEARCH_OPERATION
       ? { kind: 'answered-by-site' as const, text: searchStepOutcome(searches.get(i)) }
       // OF3b (W10): the map format's step is the site's own; its outcome is the map's step line, never "no summary".
       : q.operationType === PRESENT_STEP_NAME && map?.stepLine !== undefined
@@ -365,6 +374,8 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
       list: (pkg.extensions?.[CITED_VALUES_EXTENSION_KEY] as { values?: unknown } | null | undefined)?.values,
       resultRowsOf: (call) => pkg.queries[call - 1]?.resultRows ?? null,
       callRefOf: (call) => ({ kind: 'step', call }),
+      // CV3b: S7.b names this instance only for a record its own chat flow captured, as B's line does.
+      author: { modelName, instance: captureMethod === 'chat-flow-stream' ? instance : null },
     }),
     citation: null,
     recordCitation,
