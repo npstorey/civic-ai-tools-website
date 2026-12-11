@@ -231,11 +231,11 @@ const BANNER = 'This analysis was withdrawn by the author on';
 /** S1 and S2 as ruled (G0b, the owner's OA-1703); S2's first sentence links to the privacy page's statement about the send. */
 const RULED_BUTTON = 'Open this map on Squidmaps';
 const RULED_SEND = 'This sends Squidmaps the points and labels shown here, not the question.';
-const RULED_LIFETIME = 'The map there is temporary unless you save it to an account on Squidmaps. Squidmaps sets how long it lasts.';
+const RULED_LIFETIME = 'The map there is temporary unless you save it to an account on Squidmaps. Squidmaps sets how long it lasts. Anyone with the Squidmaps link can see the map until it expires.';
 function words(): { button: string; send: string; line: string } {
   assert.equal(WORDS.MAP_OPEN_BUTTON, RULED_BUTTON, 'map-words.ts does not hold S1 as ruled');
   assert.equal(WORDS.MAP_OPEN_LINE_SEND, RULED_SEND, 'map-words.ts does not hold S2\'s first sentence as ruled');
-  assert.equal(WORDS.MAP_OPEN_LINE_LIFETIME, RULED_LIFETIME, 'map-words.ts does not hold S2\'s other two sentences as ruled');
+  assert.equal(WORDS.MAP_OPEN_LINE_LIFETIME, RULED_LIFETIME, 'map-words.ts does not hold S2\'s other three sentences as ruled');
   return { button: RULED_BUTTON, send: RULED_SEND, line: `<a href="/privacy#recipient-map-provider">${esc(RULED_SEND)}</a> ${esc(RULED_LIFETIME)}` };
 }
 

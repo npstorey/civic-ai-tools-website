@@ -133,10 +133,10 @@ test('OF4 G0b: S1 to S6, S11 and S12 as ruled, and S2\'s first sentence links to
   assert.equal(W().MAP_PROVIDER_NAME, 'Squidmaps');
   assert.equal(W().MAP_OPEN_BUTTON, 'Open this map on Squidmaps');
   assert.equal(W().MAP_OPEN_LINE_SEND, 'This sends Squidmaps the points and labels shown here, not the question.');
-  assert.equal(W().MAP_OPEN_LINE_LIFETIME, 'The map there is temporary unless you save it to an account on Squidmaps. Squidmaps sets how long it lasts.');
+  assert.equal(W().MAP_OPEN_LINE_LIFETIME, 'The map there is temporary unless you save it to an account on Squidmaps. Squidmaps sets how long it lasts. Anyone with the Squidmaps link can see the map until it expires.');
   assert.equal(
     W().MAP_OPEN_LINE,
-    'This sends Squidmaps the points and labels shown here, not the question. The map there is temporary unless you save it to an account on Squidmaps. Squidmaps sets how long it lasts.',
+    'This sends Squidmaps the points and labels shown here, not the question. The map there is temporary unless you save it to an account on Squidmaps. Squidmaps sets how long it lasts. Anyone with the Squidmaps link can see the map until it expires.',
   );
   assert.equal(W().MAP_OPENING, 'Opening…');
   assert.equal(W().MAP_OPEN_BUSY, 'Squidmaps cannot make another map for this site right now. Try again later.');

@@ -672,8 +672,8 @@ const MAP_SEND_TRACES: Trace[] = [
 ];
 
 /**
- * S10, "Who receives what": what a click sends, how long the map lasts there (card 6 = A, S2's two sentences), who
- * receives it (card 5 = A, the host shown as code as its neighbours show theirs), who sees the reader once the map opens,
+ * S10, "Who receives what": what a click sends, how long the map lasts there (card 6 = A, S2's two sentences), who can
+ * see it meanwhile (OA-1704 and OA-1709, S2's fourth sentence word for word), who receives it (card 5 = A, the host shown as code as its neighbours show theirs), who sees the reader once the map opens,
  * and why the provider is not among the recipients a reader is asked about (card 7 = A). The text before the host, and
  * the text after it; the statement is `[MAP_SEND_RECIPIENT_LEAD, { code: hostOf(MAP_PROVIDER_BASE) }, MAP_SEND_RECIPIENT_REST]`.
  */
@@ -682,6 +682,7 @@ export const MAP_SEND_RECIPIENT_LEAD =
   `It sends the map's points, each point's label and its title, never your question. ` +
   `The map there is temporary unless you save it to an account on ${MAP_PROVIDER_NAME}. ` +
   `${MAP_PROVIDER_NAME} sets how long it lasts. ` +
+  `Anyone with the ${MAP_PROVIDER_NAME} link can see the map until it expires. ` +
   `${MAP_PROVIDER_NAME}, a map service at `;
 export const MAP_SEND_RECIPIENT_REST =
   ', receives it from this site, not from you. ' +

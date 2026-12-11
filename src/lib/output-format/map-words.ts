@@ -192,10 +192,13 @@ export const MAP_OPENING = 'Opening…';
  */
 export const MAP_OPEN_LINE_SEND = `This sends ${MAP_PROVIDER_NAME} the points and labels shown here, not the question.`;
 
-/** S2's second and third sentences (G0B_S2_LIFETIME = B): how long the map lasts there. */
-export const MAP_OPEN_LINE_LIFETIME = `The map there is temporary unless you save it to an account on ${MAP_PROVIDER_NAME}. ${MAP_PROVIDER_NAME} sets how long it lasts.`;
+/**
+ * S2's second to fourth sentences: how long the map lasts there (G0B_S2_LIFETIME = B), then who can see it meanwhile
+ * (the owner's OA-1704, worded by OA-1709).
+ */
+export const MAP_OPEN_LINE_LIFETIME = `The map there is temporary unless you save it to an account on ${MAP_PROVIDER_NAME}. ${MAP_PROVIDER_NAME} sets how long it lasts. Anyone with the ${MAP_PROVIDER_NAME} link can see the map until it expires.`;
 
-/** S2 whole, as a reader reads it: the linked sentence, then the other two. */
+/** S2 whole, as a reader reads it: the linked sentence, then the other three. */
 export const MAP_OPEN_LINE = `${MAP_OPEN_LINE_SEND} ${MAP_OPEN_LINE_LIFETIME}`;
 
 /**

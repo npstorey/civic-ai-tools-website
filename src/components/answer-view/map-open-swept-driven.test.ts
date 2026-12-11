@@ -27,7 +27,7 @@ const { mapPartFromTrace } = await import('@/lib/output-format/map-part');
 
 /** G0b's ruled words this file reads, byte for byte (S1, S2, S4, S5, S6). */
 const BUTTON = 'Open this map on Squidmaps';
-const S2 = 'This sends Squidmaps the points and labels shown here, not the question. The map there is temporary unless you save it to an account on Squidmaps. Squidmaps sets how long it lasts.';
+const S2 = 'This sends Squidmaps the points and labels shown here, not the question. The map there is temporary unless you save it to an account on Squidmaps. Squidmaps sets how long it lasts. Anyone with the Squidmaps link can see the map until it expires.';
 const BUSY = 'Squidmaps cannot make another map for this site right now. Try again later.';
 const FAILED = 'The map could not be opened on Squidmaps. Try again later.';
 const SWEPT = 'This site no longer keeps a copy of this map to send to Squidmaps.';

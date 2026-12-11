@@ -48,12 +48,13 @@ async function readPage(config: Record<string, string>): Promise<Read[]> {
 
 const ON = { SITE_OUTPUT_FORMAT: 'on', PUBLISHER_SITE_ORIGIN: 'https://maps-site.example.test', CRON_SECRET: 'fixture' };
 const P = 'Squidmaps';
-/** S10's eight sentences, in the ruled order. */
+/** S10's nine sentences, in the ruled order. */
 const SEND = [
   'If you choose to open a map on Squidmaps, this site\'s server sends Squidmaps that map.',
   'It sends the map\'s points, each point\'s label and its title, never your question.',
   'The map there is temporary unless you save it to an account on Squidmaps.',
   'Squidmaps sets how long it lasts.',
+  'Anyone with the Squidmaps link can see the map until it expires.',
   'Squidmaps, a map service at squidmaps.io, receives it from this site, not from you.',
   'When the map opens in your browser, Squidmaps sees your IP address and browser, as any website you visit does.',
   'So do its network provider and its map-tile host.',

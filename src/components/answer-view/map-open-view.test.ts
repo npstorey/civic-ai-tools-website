@@ -91,7 +91,7 @@ const WORDS = (await import('@/lib/output-format/map-words')) as unknown as Mod;
 const RULED = {
   button: 'Open this map on Squidmaps',
   send: 'This sends Squidmaps the points and labels shown here, not the question.',
-  lifetime: 'The map there is temporary unless you save it to an account on Squidmaps. Squidmaps sets how long it lasts.',
+  lifetime: 'The map there is temporary unless you save it to an account on Squidmaps. Squidmaps sets how long it lasts. Anyone with the Squidmaps link can see the map until it expires.',
   opening: 'Opening…',
   busy: 'Squidmaps cannot make another map for this site right now. Try again later.',
   failed: 'The map could not be opened on Squidmaps. Try again later.',
@@ -106,7 +106,7 @@ function words(): typeof RULED & { line: string } {
   };
   assert.deepEqual(read, RULED, 'map-words.ts does not hold the ruled words');
   assert.equal(WORDS.MAP_SEND_PRIVACY_HREF, PRIVACY_HREF, 'S2 does not link to the privacy page\'s statement about the send');
-  // S2 as rendered: its first sentence a link to S10, then its other two sentences.
+  // S2 as rendered: its first sentence a link to S10, then its other three sentences.
   return { ...RULED, line: `<a href="${PRIVACY_HREF}">${esc(RULED.send)}</a> ${esc(RULED.lifetime)}` };
 }
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/'/g, '&#x27;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
