@@ -12,12 +12,19 @@
 // every state, so the swept drive fails at its assertions that they are gone; the busy and failed drives pin that they
 // stay.
 //
+// FOCUS IN THE SWEPT STATE (the seat's 7624065903, as corrected by 7625233430). When the click ends swept, the button
+// that held focus is removed, so S6's line takes `tabindex="-1"` and receives focus as it replaces the button. The
+// harness models no focus and attaches no refs, so this file reads the half it can see: after the swept click, S6's line
+// carries `tabindex="-1"`, and the busy and failed status lines carry none. Where focus goes is read in a real browser
+// (`document.activeElement` after a click that ends swept), outside this suite. At the build before the fix the status
+// line carried no `tabindex` in any state, so the swept drive fails at that assertion.
+//
 // Run with: npm test
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { h, mount, registerSurfaceHooks, type Surface } from '../sources/surface-test-harness.ts';
-import { byPart, readText } from '../ui/ui-test-helpers.ts';
+import { attr as attrOf, byPart, readText } from '../ui/ui-test-helpers.ts';
 
 registerSurfaceHooks();
 
@@ -97,6 +104,15 @@ test('OF4 G0b card 4 = A (red): after a click answered "not kept", S6 shows, and
   surface.unmount();
 });
 
+test('OF4 focus in the swept state (red): after a click answered "not kept", S6\'s line takes tabindex="-1", so it can receive focus as it replaces the button', async () => {
+  const { surface } = await clickTo(404, 'not-kept');
+  const outcome = byPart(surface, 'map-open-outcome');
+  assert.equal(outcome.length, 1, `S6 is not shown: ${surface.markup()}`);
+  assert.equal(readText(outcome[0]), SWEPT, 'premise: the line is S6');
+  assert.equal(attrOf(outcome[0], 'tabindex'), '-1', `S6's line carries no tabindex="-1": ${surface.markup()}`);
+  surface.unmount();
+});
+
 for (const [name, status, answer, line] of [
   ['the provider\'s limit', 429, 'busy', BUSY],
   ['any other failure', 502, 'failed', FAILED],
@@ -106,6 +122,8 @@ for (const [name, status, answer, line] of [
     assert.equal(readText(surface.button(BUTTON)), BUTTON, 'the button left');
     assert.equal(readText(byPart(surface, 'map-open-line')[0]), S2, 'S2 left');
     assert.equal(readText(byPart(surface, 'map-open-outcome')[0]), line);
+    // Focus in the swept state (pin): the button stays here, so the status line takes no tabindex.
+    assert.equal(attrOf(byPart(surface, 'map-open-outcome')[0], 'tabindex'), null, `the ${answer} status line carries a tabindex: ${surface.markup()}`);
     surface.unmount();
   });
 }
