@@ -125,7 +125,8 @@ const OUTCOME_LINE: Partial<Record<MapOpenState, string>> = { busy: MAP_OPEN_BUS
 /**
  * OF4 (website #810, criteria 1 and 3): the button that opens the drawn map on the map provider's site, and the line
  * beside it saying what a click sends. While a send is open the button reads "Opening…" and is disabled; when one ends
- * other than opened, its line shows under the first (`role="status"`, so a screen reader hears it). The plot, the count
+ * other than opened, its line shows under the first (`role="status"`, so a screen reader hears it), except that a swept
+ * map's line (S6) shows in place of the button and its line (card 4 = A). The plot, the count
  * line and the table are the map part's own and never change with it. Words: `map-words.ts` (G0b's ruled S1 to S6).
  * The line's first sentence links to the privacy page's statement about this send (S10), a plain `<a>` to a path on
  * this site, as the answer view's other privacy links are.
@@ -133,22 +134,30 @@ const OUTCOME_LINE: Partial<Record<MapOpenState, string>> = { busy: MAP_OPEN_BUS
 export function MapOpen({ state, onOpen }: { state: MapOpenState; onOpen: () => void }) {
   const sending = state === 'sending';
   const outcome = OUTCOME_LINE[state];
+  // G0b card 4 = A (the owner's OA-1703): a live answer whose kept map the site no longer holds can never be sent, so the
+  // button and its line give way to S6. Busy and failed keep both: a later click can succeed there. The status line
+  // stays in place, so the element a screen reader hears is the one that was there before the click.
+  const swept = state === 'swept';
   return (
     <div data-part="map-open-block" style={{ marginTop: '10px' }}>
-      <button
-        type="button"
-        data-part="map-open"
-        onClick={onOpen}
-        disabled={sending}
-        aria-busy={sending || undefined}
-        style={{ ...ACTION_STYLE, marginTop: 0, ...(sending ? { cursor: 'default', color: 'var(--text-muted)' } : {}) }}
-      >
-        {sending ? MAP_OPENING : MAP_OPEN_BUTTON}
-      </button>
-      <p data-part="map-open-line" style={{ ...LINE_STYLE, margin: '6px 0 0', fontSize: '12px' }}>
-        <a href={MAP_SEND_PRIVACY_HREF}>{MAP_OPEN_LINE_SEND}</a> {MAP_OPEN_LINE_LIFETIME}
-      </p>
-      <p role="status" data-part={outcome !== undefined ? 'map-open-outcome' : 'map-open-status'} style={{ ...LINE_STYLE, margin: outcome !== undefined ? '6px 0 0' : 0, fontSize: '12px', color: 'var(--text-primary)' }}>
+      {!swept && (
+        <button
+          type="button"
+          data-part="map-open"
+          onClick={onOpen}
+          disabled={sending}
+          aria-busy={sending || undefined}
+          style={{ ...ACTION_STYLE, marginTop: 0, ...(sending ? { cursor: 'default', color: 'var(--text-muted)' } : {}) }}
+        >
+          {sending ? MAP_OPENING : MAP_OPEN_BUTTON}
+        </button>
+      )}
+      {!swept && (
+        <p data-part="map-open-line" style={{ ...LINE_STYLE, margin: '6px 0 0', fontSize: '12px' }}>
+          <a href={MAP_SEND_PRIVACY_HREF}>{MAP_OPEN_LINE_SEND}</a> {MAP_OPEN_LINE_LIFETIME}
+        </p>
+      )}
+      <p role="status" data-part={outcome !== undefined ? 'map-open-outcome' : 'map-open-status'} style={{ ...LINE_STYLE, margin: outcome !== undefined && !swept ? '6px 0 0' : 0, fontSize: '12px', color: 'var(--text-primary)' }}>
         {outcome ?? ''}
       </p>
     </div>

@@ -217,7 +217,7 @@ export const MAP_OPEN_BUSY = `${MAP_PROVIDER_NAME} cannot make another map for t
 /** S5, beside the button after any other failure. */
 export const MAP_OPEN_FAILED = `The map could not be opened on ${MAP_PROVIDER_NAME}. Try again later.`;
 
-/** S6, a live answer whose kept map the site no longer holds. */
+/** S6, a live answer whose kept map the site no longer holds. In that state it stands in for the button and S2 (card 4 = A). */
 export const MAP_OPEN_SWEPT = `This site no longer keeps a copy of this map to send to ${MAP_PROVIDER_NAME}.`;
 
 // --- The menu's reason lines (C3 = A, K3 = A; the seat's 7172716367) --------------------------------------------------
