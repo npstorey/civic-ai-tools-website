@@ -145,6 +145,7 @@ export function useLiveTrace(): UseLiveTraceReturn {
     operationType: string | undefined,
     failed?: boolean,
     failureKind?: ToolFailureKind,
+    citedValuesRead?: boolean,
   ) => {
     // The rejection the wire carried, if any (#384 P8, F2); absent stays absent.
     const failure = {
@@ -161,6 +162,10 @@ export function useLiveTrace(): UseLiveTraceReturn {
       toolName,
       operationType,
       ...failure,
+      // CV3c2 (Q-A = A2): on the held line's event only, as the wire carries it, so `ProgressLog` stands the held
+      // annotation under the held line where the citing step read a value, as `applyProgressEvent` does for the
+      // comparison (`steps.ts`). Absent stays absent.
+      ...(citedValuesRead !== undefined ? { citedValuesRead } : {}),
     };
 
     if (phase === 'tool_complete' && iteration !== undefined) {
@@ -390,12 +395,14 @@ export function useLiveTrace(): UseLiveTraceReturn {
           // The rejection the wire carried, if any (#384 P8, F2).
           const failed = eventData.failed as boolean | undefined;
           const failureKind = eventData.failureKind as ToolFailureKind | undefined;
+          // CV3c2: whether the run's citing step read a value, on the held line's event only (the setting on).
+          const citedValuesRead = eventData.citedValuesRead as boolean | undefined;
 
           // Record for trace capture
           traceCaptureRef.current?.recordEvent({ phase, message, iteration, args, duration_ms, resultSummary, toolName, operationType, failed, failureKind });
 
           // Build progress log entries (same as home page)
-          handleProgressEvent(phase, message, iteration, args, duration_ms, toolName, operationType, failed, failureKind);
+          handleProgressEvent(phase, message, iteration, args, duration_ms, toolName, operationType, failed, failureKind, citedValuesRead);
 
           if (iteration !== undefined) {
             setCurrentIteration(iteration);
