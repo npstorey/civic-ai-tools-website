@@ -799,7 +799,8 @@ export async function check10(ctx) {
       judge(r.answer && JSON.stringify(r.marks) === JSON.stringify(expect.marks) && r.boxes.every((b) => b && b.width > 0),
         `${slug}  B4: the marks ${JSON.stringify(r.marks)} in document order (expected ${JSON.stringify(expect.marks)}), each with a box`);
       judge(r.entries === expect.entries, `${slug}  B4: the list holds ${r.entries} entries (expected ${expect.entries})`);
-      judge(expect.entries === 0 ? r.count === '' : r.count === (expect.entries === 1 ? citedWord('C1.a.one') : citedWord('C1.a.many', { count: expect.entries })), `${slug}  B4: the count line "${r.count}"`);
+      // CV3b (W16 = B): a published analysis's page reads the count line's published form.
+      judge(expect.entries === 0 ? r.count === '' : r.count === (expect.entries === 1 ? citedWord('C1.a.one', {}, 'published') : citedWord('C1.a.many', { count: expect.entries }, 'published')), `${slug}  B4: the count line "${r.count}"`);
       judge(expect.s9 === 0 ? r.unmarked === '' : r.unmarked === (expect.s9 === 1 ? citedWord('S9.one') : citedWord('S9.many', { j: expect.s9 })), `${slug}  B4, S9: "${r.unmarked}"`);
       judge(!r.unknownExtension && r.markupElements === 0, `${slug}  the key is not listed as an unknown extension (${r.unknownExtension}); elements from markup in the answer: ${r.markupElements}`);
       if (expect.marks.length > 0) {
@@ -836,9 +837,12 @@ export async function check10(ctx) {
 //       count, 3 rows); on the record page the step that is the call.
 // `--plant 11` hides the first mark before the read, so B8 must read FAIL.
 
-const PLANT_11 = `(() => { const m = document.querySelector('[data-part="answer"] [data-part="cited-mark"]'); if (!m) return false; m.style.display = 'none'; return true; })()`;
+// The answer a reader sees: the first answer element outside a closed disclosure (envelope-order places the disclosure,
+// and F, the answer again, first).
+const SHOWN_ANSWER = `[...document.querySelectorAll('[data-part="answer"]')].find((a) => !a.closest('details:not([open])'))`;
+const PLANT_11 = `(() => { const a = ${SHOWN_ANSWER}; const m = a && a.querySelector('[data-part="cited-mark"]'); if (!m) return false; m.style.display = 'none'; return true; })()`;
 const LAYOUT_READ = `(() => {${LIB}
-  const answer = document.querySelector('[data-part="answer"]');
+  const answer = ${SHOWN_ANSWER};
   const a = R(answer);
   const marks = answer ? [...answer.querySelectorAll('[data-part="cited-mark"]')].map((m) => ({ n: Number(m.getAttribute('data-cited-n')), box: R(m) })) : [];
   return {
@@ -864,10 +868,10 @@ async function layoutAndMove(c, judge, label, w, expectText, data, shots, plant)
   judge(r.list, `${label}  B8: the list is present`);
   if (w === SIZES.phone[0]) judge(r.scrollWidth <= r.vw, `${label}  B8: nothing overflows at 390 (scrollWidth ${r.scrollWidth}, viewport ${r.vw})`);
   if (shots) await c.shot(shots(`check11-${label.replace(/[^a-z0-9@-]+/gi, '-')}`));
-  const firstMark = `document.querySelector('[data-part="answer"] [data-part="cited-mark"]:not([style*="display: none"])')`;
+  const firstMark = `[...(${SHOWN_ANSWER}).querySelectorAll('[data-part="cited-mark"]')].find((m) => m.style.display !== 'none')`;
   await c.click(firstMark, 'the first mark');
   await c.frames();
-  const move = `document.querySelector('[data-part="answer"] [data-part="cited-detail"] [data-part="cited-move"]')`;
+  const move = `(${SHOWN_ANSWER}).querySelector('[data-part="cited-detail"] [data-part="cited-move"]')`;
   await c.until(`Boolean(${move})`, 5000, 'the detail\'s "Show …" button');
   const moveLabel = await c.ev(`${move}.textContent`);
   await c.click(move, moveLabel);
