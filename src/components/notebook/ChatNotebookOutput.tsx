@@ -55,6 +55,8 @@ interface ChatNotebookOutputProps {
   evidenceTrace?: NotebookAdapterInput['evidenceTrace'];
   /** The run's flat progress log: its consent steps stay on the finished run (#667). */
   progressLog?: NotebookAdapterInput['progressLog'];
+  /** CV3a (website #837): the answer event's `cited_values`; the spread below carries it to the adapter. */
+  citedValues?: unknown;
   /** The wrapper's controls (the Publish button), placed by the view after the disclosure. */
   actions?: ReactNode;
 }

@@ -34,6 +34,8 @@ interface StreamingPanelState {
   tools_called?: ToolCall[];
   /** R6 W4: the completion's `flows`, forwarded to the with-data panel. */
   flows?: WhereItWentModel;
+  /** CV3a (website #837): the completion's `cited_values`, forwarded to the with-data panel. */
+  cited_values?: unknown;
   error?: string;
 }
 
@@ -143,6 +145,7 @@ export default function ComparisonDisplay({
       token_limit_exceeded={isStreaming ? streamingWithMcp?.token_limit_exceeded : undefined}
       tools_called={isStreaming ? streamingWithMcp?.tools_called : withMcp?.tools_called}
       flows={isStreaming ? streamingWithMcp?.flows : undefined}
+      citedValues={isStreaming ? streamingWithMcp?.cited_values : undefined}
       isLoading={isLoading && !isStreaming}
       variant="with-mcp"
       error={isStreaming ? streamingWithMcp?.error : undefined}

@@ -47,7 +47,7 @@ export function emptyGuard() {
  * before the page's own scripts on every document. `protectionCookie`, when given, is set on the origin's host by CDP
  * and is never printed or written.
  */
-export async function openSession({ label, origin, guard, initScript, protectionCookie, sessionCookie, profileRoot }) {
+export async function openSession({ label, origin, guard, initScript, protectionCookie, sessionCookie, profileRoot, onlyOrigin = false }) {
   const root = profileRoot ?? os.tmpdir();
   const profile = fs.mkdtempSync(path.join(root, 'layout-measure-chrome-'));
   const chrome = spawn(CHROME_PATH, [
@@ -60,7 +60,8 @@ export async function openSession({ label, origin, guard, initScript, protection
   const pending = new Map();
   const listeners = [];
   let buf = '';
-  const notes = { exceptions: [], consoleErrors: [], loads: 0, requests: [] };
+  // `refused`: with `onlyOrigin`, every request to another origin, failed by the session and recorded (CV3a, B4).
+  const notes = { exceptions: [], consoleErrors: [], loads: 0, requests: [], refused: [] };
   fromChrome.on('data', (chunk) => {
     buf += chunk.toString('utf8');
     let i;
@@ -120,6 +121,16 @@ export async function openSession({ label, origin, guard, initScript, protection
     if (m.method === 'Fetch.requestPaused') {
       const u = new URL(m.params.request.url);
       const method = m.params.request.method;
+      // CV3a (B4): with `onlyOrigin`, a request to any other origin is failed and recorded, never sent.
+      if (onlyOrigin && u.origin !== new URL(origin).origin) {
+        notes.refused.push({ host: u.host, scheme: u.protocol.replace(':', ''), path: u.pathname.slice(0, 120), method });
+        send('Fetch.failRequest', { requestId: m.params.requestId, errorReason: 'BlockedByClient' }, s).catch(() => {});
+        return;
+      }
+      if (onlyOrigin && !u.pathname.startsWith('/api/')) {
+        send('Fetch.continueRequest', { requestId: m.params.requestId }, s).catch(() => {});
+        return;
+      }
       const verdict = classify(u.pathname, method);
       if (verdict === null) {
         send('Fetch.continueRequest', { requestId: m.params.requestId }, s).catch(() => {});
@@ -130,7 +141,7 @@ export async function openSession({ label, origin, guard, initScript, protection
     }
   });
   for (const d of ['Page', 'Runtime', 'Network']) await send(`${d}.enable`, {}, s);
-  await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/*', requestStage: 'Request' }] }, s);
+  await send('Fetch.enable', { patterns: [{ urlPattern: onlyOrigin ? '*' : '*/api/*', requestStage: 'Request' }] }, s);
   if (sessionCookie) {
     // OF3b: a local build's session, minted for that build's own throwaway secret, so `/ask` renders signed in.
     await send('Network.setCookie', { name: 'next-auth.session-token', value: sessionCookie, domain: new URL(origin).hostname, path: '/', httpOnly: true, sameSite: 'Lax' }, s);
@@ -204,7 +215,7 @@ export async function openSession({ label, origin, guard, initScript, protection
     return c[2];
   };
   const key = async (k) => {
-    const map = { Enter: [13, 'Enter', '\r'], Escape: [27, 'Escape'], End: [35, 'End'], Tab: [9, 'Tab'] };
+    const map = { Enter: [13, 'Enter', '\r'], Escape: [27, 'Escape'], End: [35, 'End'], Tab: [9, 'Tab'], ' ': [32, 'Space', ' '] };
     const [vk, code, text] = map[k];
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, ...(text ? { text } : {}) }, s);
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk }, s);

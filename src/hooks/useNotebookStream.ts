@@ -128,6 +128,8 @@ export interface NotebookStreamState {
   errorKind?: StreamErrorKind | null;
   /** R6 W4: where the question went, from the `complete` phase's `flows`; absent until then. */
   flows?: WhereItWentModel;
+  /** CV3a (website #837): the answer event's `cited_values`, as sent; absent when the answer cites nothing. */
+  citedValues?: unknown;
 }
 
 const NO_STEPS: StepLog = { progressLog: [], progressGroups: [] };
@@ -299,7 +301,8 @@ export function useNotebookStream() {
           // it here as the package `output` for the publish path (#112).
           const content = raw.content as string | undefined;
           if (typeof content === 'string') {
-            setState((prev) => ({ ...prev, answerContent: content }));
+            // CV3a: the list beside the answer, only when the event carries it.
+            setState((prev) => ({ ...prev, answerContent: content, ...(raw.cited_values !== undefined ? { citedValues: raw.cited_values } : {}) }));
           }
           break;
         }

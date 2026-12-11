@@ -76,6 +76,8 @@ import { SEARCH_OPERATION, searchReadingsByQuery, searchStepOutcome } from '../.
 import { chooserCardItems, chooserFromPackage } from '../../lib/flows/source-chooser.ts';
 import { withCurrentLoadAliases } from '../../lib/flows/recorded-alias.ts';
 import { CONTENT_SHAPE } from '../../lib/sources/copy.ts';
+import { CITED_VALUES_EXTENSION_KEY } from '../../lib/cited-values/record.ts';
+import { citeAnswer } from './cited-part.ts';
 
 /** What the page resolved before rendering (`resolvePackageForRender`). */
 export interface ResolvedPackageData {
@@ -354,7 +356,16 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
       refused: describeRefusedRequests(pkg.queries, fromTrace.refused),
       unrecorded: describeUnrecordedOutcomes(pkg),
     },
-    answer: recordAnswer(pkg, notebook, modelName, input.resolution),
+    // CV3a (website #837): the record's cited values, from its own bytes, whatever the setting reads now. Each place is
+    // checked against the answer text drawn (for a BlobRef output, the text fetched and verified: the packager checked
+    // none, contract §5 item 6); a record whose answer is not shown shows none of its cited values (A14). On this page a
+    // step is a call (`buildRecordStepView`).
+    answer: citeAnswer(recordAnswer(pkg, notebook, modelName, input.resolution), {
+      surface: 'published',
+      list: (pkg.extensions?.[CITED_VALUES_EXTENSION_KEY] as { values?: unknown } | null | undefined)?.values,
+      resultRowsOf: (call) => pkg.queries[call - 1]?.resultRows ?? null,
+      callRefOf: (call) => ({ kind: 'step', call }),
+    }),
     citation: null,
     recordCitation,
     steps,

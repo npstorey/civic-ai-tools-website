@@ -603,4 +603,225 @@ export async function check8(ctx) {
   return { id: '8', title: 'OF3b: "Map" in the menu on /ask, and Compare and Sandbox beside it', sizes: '1280x720; /ask signed in (a local session), Standard, Compare On', pass, lines, data };
 }
 
-export const CHECKS = { 1: check1, 2: check2, 3: check3, 4: check4, 5: check5, 6: check6, 7: check7, 8: check8 };
+// --- 9. CV3a (website #837): a cited answer on the live surface (B1, B3, B5, B6) ------------------------------------------
+//
+// On the home page's surface in Standard, two runs of the same answer: one whose completion carries `cited_values` and
+// one whose does not (the base's answer, uncited). The cited run's answer puts a figure after a multi-byte character and
+// in bold, one in a table cell, the same cell again later, and a value carrying markup. Then:
+//   B1  each place is one mark with a box; a pointer's click on one opens its detail (D1.a); Enter on another, focused,
+//       opens its; Space on a third opens its;
+//   B3  the list's disclosure opens by Enter from its summary, and Tab then reaches each entry in turn;
+//   B5  no element is made from the value with markup, in the answer, the detail or the list;
+//   B6  every host the cited run's page contacted is one the uncited run's page contacted.
+// `--plant 9` adds an image from another host beside the list before the hosts are read, so B6 must read FAIL.
+
+const CITED_PLANT_HOST = 'plant.layout-measure.invalid';
+const PLANT_9 = `(() => { const m = document.querySelector('[data-part="cited-values"]'); if (!m) return false; const i = document.createElement('img'); i.src = 'https://${CITED_PLANT_HOST}/p.png'; i.alt = ''; m.append(i); return true; })()`;
+const CITED_ANSWER = [
+  'Ñandú café — the Bronx had **1,694,251** complaints.',
+  '',
+  '| Borough | Count |',
+  '|---|---|',
+  '| Staten Island | 581,937 |',
+  '',
+  '- A name the source returned: <b>Bold</b>',
+  '',
+  'Again, Staten Island had 581,937.',
+];
+
+/** The cited run's file: the base's (`chat-plain`) with a data call, and its answer's list on the completion. */
+function citedFiles(plain) {
+  const answer = CITED_ANSWER.join('\n');
+  const at = (shown, k = 0) => {
+    let i = -1;
+    for (let j = 0; j <= k; j++) i = answer.indexOf(shown, i + 1);
+    const s = Buffer.byteLength(answer.slice(0, i), 'utf8');
+    return [s, s + Buffer.byteLength(shown, 'utf8')];
+  };
+  const list = [
+    { n: 1, value: 1694251, shown: '1,694,251', call: 2, row: 2, column: 'count', places: [at('1,694,251')] },
+    { n: 2, value: '581937', shown: '581,937', call: 2, row: 1, column: 'count', places: [at('581,937'), at('581,937', 1)] },
+    { n: 3, value: '<b>Bold</b>', shown: '<b>Bold</b>', call: 2, row: 3, column: 'name', places: [at('<b>Bold</b>')] },
+  ];
+  const getData = { type: 'query', dataset_id: 'cnt1-0001', query: 'SELECT *' };
+  const dataLines = [
+    { type: 'progress', panel: 'withMcp', message: 'Querying the data', phase: 'tool_start', iteration: 2, args: getData, toolName: 'socrata__get_data', operationType: 'query' },
+    { type: 'progress', panel: 'withMcp', message: 'Querying the data', phase: 'tool_complete', iteration: 2, args: getData, toolName: 'socrata__get_data', operationType: 'query', duration_ms: 300 },
+  ];
+  const calls = [
+    { name: 'load_source', operationType: 'load_source', args: { alias: 'socrata' } },
+    { name: 'socrata__get_data', operationType: 'query', args: getData, resultSummary: { rows: 3, columns: 2 } },
+  ];
+  const build = (cited) => {
+    const events = [];
+    for (const e of plain.events) {
+      if (e.type === 'complete' && e.panel === 'withMcp') {
+        events.push(...dataLines);
+        events.push({ ...e, data: { ...e.data, tools_called: calls, ...(cited ? { cited_values: list } : {}) } });
+      } else events.push(e);
+    }
+    return { ...plain, name: cited ? 'chat-cited' : 'chat-uncited', answerMarker: 'Ñandú', answer: CITED_ANSWER, events };
+  };
+  return { cited: build(true), uncited: build(false), list };
+}
+
+const CITED_READ = `(() => {${LIB}
+  const answer = document.querySelector('[data-part="answer"]');
+  const marks = answer ? [...answer.querySelectorAll('[data-part="cited-mark"]')] : [];
+  const detail = document.querySelector('[data-part="answer"] [data-part="cited-detail"]');
+  const parts = [...document.querySelectorAll('[data-part="answer"], [data-part="cited-values"]')];
+  return {
+    marks: marks.map((m) => ({ n: Number(m.getAttribute('data-cited-n')), box: R(m), tag: m.tagName.toLowerCase(), type: m.getAttribute('type'), name: m.getAttribute('aria-label'), expanded: m.getAttribute('aria-expanded'), text: m.firstChild ? m.firstChild.textContent : null })),
+    detail: detail ? { n: Number(detail.getAttribute('data-cited-n')), heading: T(detail.querySelector('[data-part="cited-detail-heading"]')), value: T(detail.querySelector('[data-part="cited-detail-value"]')) } : null,
+    markupElements: parts.reduce((k, p) => k + p.querySelectorAll('b, img, a[href*="evil"]').length, 0),
+    count: T(document.querySelector('[data-part="cited-count"]')),
+  };
+})()`;
+const ACTIVE = `(() => { const a = document.activeElement; return a ? { part: a.getAttribute('data-part'), n: a.getAttribute('data-cited-n'), tag: a.tagName.toLowerCase() } : null; })()`;
+const markAt = (n) => `document.querySelector('[data-part="answer"] [data-part="cited-mark"][data-cited-n="${n}"]')`;
+
+export async function check9(ctx) {
+  const lines = []; const data = []; let pass = true;
+  const judge = (ok, text) => { pass = pass && ok; lines.push(`${text}  ${verdict(ok)}`); };
+  const { citedWord } = await import('../../../src/lib/cited-values/words.ts');
+  const { cited, uncited, list } = citedFiles(ctx.events.chatPlain);
+  for (const size of [SIZES.phone, SIZES.laptop]) {
+    const w = size[0];
+    let base; let c;
+    try {
+      base = await load(ctx, `9 uncited@${w}`, size, '/', { mode: 'standard', answer: answerOf(uncited) });
+      await finishedRun(base, uncited);
+      await base.until(`Boolean(document.querySelector('[data-part="answer"]'))`, 10000, 'the uncited answer');
+      await base.settle();
+      const baseRead = await base.ev(CITED_READ);
+      const baseHosts = hostsOf(base.notes);
+
+      c = await load(ctx, `9 cited@${w}`, size, '/', { mode: 'standard', answer: answerOf(cited) });
+      await finishedRun(c, cited);
+      await c.until(`Boolean(document.querySelector('[data-part="cited-mark"]'))`, 10000, 'the marks');
+      await c.settle();
+      const r0 = await c.ev(CITED_READ);
+      const places = list.reduce((k, e) => k + e.places.length, 0);
+      judge(baseRead.marks.length === 0, `${w}  premise: the uncited answer draws no mark (${baseRead.marks.length})`);
+      judge(r0.marks.length === places && r0.marks.every((m) => m.box && m.box.width > 0 && m.box.height > 0 && m.tag === 'button' && m.type === 'button'),
+        `${w}  B1: ${r0.marks.length} marks for ${places} places, each a button with a box (${r0.marks.map((m) => `${m.n}:${m.box ? `${m.box.width}x${m.box.height}` : 'none'}`).join(' ')})`);
+      judge(list.every((e) => r0.marks.filter((m) => m.n === e.n).every((m) => m.name === citedWord('M1.a', { n: e.n, shown: e.shown }) && m.text === e.shown)),
+        `${w}  B1: each mark holds its shown text and is named by M1.a ("${r0.marks[0]?.name}")`);
+      // Pointer.
+      await c.click(markAt(1), 'mark 1');
+      await c.frames();
+      const r1 = await c.ev(CITED_READ);
+      judge(r1.detail?.n === 1 && r1.detail.heading === citedWord('D1.a', { n: 1 }) && r1.marks.find((m) => m.n === 1)?.expanded === 'true',
+        `${w}  B1 pointer: mark 1 opens "${r1.detail?.heading}" ("${r1.detail?.value}")`);
+      // Enter.
+      await c.ev(`${markAt(2)}.focus()`);
+      await c.key('Enter');
+      await c.frames();
+      const r2 = await c.ev(CITED_READ);
+      judge(r2.detail?.n === 2 && r2.detail.heading === citedWord('D1.a', { n: 2 }), `${w}  B1 Enter: mark 2, focused, opens "${r2.detail?.heading}"`);
+      // Space.
+      await c.ev(`${markAt(3)}.focus()`);
+      await c.key(' ');
+      await c.frames();
+      const r3 = await c.ev(CITED_READ);
+      judge(r3.detail?.n === 3 && r3.detail.value === citedWord('D3', { value: '<b>Bold</b>' }), `${w}  B1 Space: mark 3, focused, opens its detail, its value as text ("${r3.detail?.value}")`);
+      // The list, by keyboard.
+      await c.ev(`document.querySelector('[data-part="cited-list"] summary').focus()`);
+      await c.key('Enter');
+      await c.frames();
+      const reached = [];
+      for (let i = 0; i < list.length; i++) {
+        await c.key('Tab');
+        await c.frames();
+        reached.push(await c.ev(ACTIVE));
+      }
+      judge(reached.every((a, i) => a?.part === 'cited-entry-button' && Number(a.n) === i + 1),
+        `${w}  B3: Enter opens the list; Tab then reaches ${reached.map((a) => `${a?.part}#${a?.n}`).join(', ')}`);
+      const r4 = await c.ev(CITED_READ);
+      judge(r4.markupElements === 0, `${w}  B5: elements made from the value with markup, the detail and the list open: ${r4.markupElements}`);
+      judge(r4.count === citedWord('C1.a.many', { count: list.length }), `${w}  B3: the count line "${r4.count}"`);
+      if (ctx.plant === '9') await c.ev(PLANT_9);
+      await sleep(800);
+      const citedHosts = hostsOf(c.notes);
+      const extra = citedHosts.filter((h) => !baseHosts.includes(h));
+      judge(extra.length === 0, `${w}  B6: hosts the cited answer contacted that the uncited one did not: ${JSON.stringify(extra)} (uncited ${JSON.stringify(baseHosts)}; cited ${JSON.stringify(citedHosts)})`);
+      if (ctx.shots) await c.shot(ctx.shots(`check9-cited-${w}`));
+      data.push({ size, baseRead, r0, r1, r2, r3, reached, r4, baseHosts, citedHosts, extra, requests: { base: base.notes.requests, cited: c.notes.requests } });
+    } finally {
+      await closeAll(base); await closeAll(c);
+    }
+  }
+  return { id: '9', title: 'CV3a: a cited answer marks its figures, opens each by pointer and keyboard, lists them, and contacts no new host', sizes: '390x844, 1280x720; the home page, Standard, the chat path', pass, lines, data };
+}
+
+// --- 10. CV3a (website #837): the record page with every other origin refused (B4) ----------------------------------------
+//
+// Against a real build whose database holds the record fixtures (`--fixtures <expect.json>`, written with them): each
+// record's page, in a session that fails every request to any origin but the page's own. The page draws the marks and
+// the list from the record's bytes: as many marks as places that hold `shown`, the list with every entry, S9 where an
+// entry is not marked (a BlobRef output's included), nothing for a record with no cited values; a mark opens its detail;
+// and the page asked no other origin for anything. `--plant 10` makes the page ask another host, so the check reads FAIL.
+
+const PLANT_10 = `fetch('https://${CITED_PLANT_HOST}/record-page').catch(() => {});`;
+const RECORD_READ = `(() => {${LIB}
+  const answer = document.querySelector('[data-part="answer"]');
+  const marks = answer ? [...answer.querySelectorAll('[data-part="cited-mark"]')] : [];
+  return {
+    answer: !!answer,
+    marks: marks.map((m) => Number(m.getAttribute('data-cited-n'))),
+    boxes: marks.map((m) => R(m)),
+    entries: document.querySelectorAll('[data-part="cited-entry-button"]').length,
+    count: T(document.querySelector('[data-part="cited-count"]')),
+    unmarked: T(document.querySelector('[data-part="cited-unmarked"]')),
+    unknownExtension: [...document.querySelectorAll('li')].some((li) => li.textContent === 'org.civicaitools.cited-values'),
+    markupElements: answer ? answer.querySelectorAll('b, img').length : null,
+  };
+})()`;
+
+export async function check10(ctx) {
+  const lines = []; const data = []; let pass = true;
+  const judge = (ok, text) => { pass = pass && ok; lines.push(`${text}  ${verdict(ok)}`); };
+  if (!ctx.records) return { id: '10', title: 'CV3a: the record page', sizes: '', pass: null, lines: ['ERROR: no --fixtures <expect.json>: the build\'s database needs the record fixtures'], data };
+  const { citedWord } = await import('../../../src/lib/cited-values/words.ts');
+  // The base: the record with no cited values, read first. Its page's own requests to other origins (refused here as
+  // every other origin is) are the base's; a cited record's page may ask no origin the base's does not.
+  const entries = Object.entries(ctx.records).sort(([, a], [, b]) => a.entries - b.entries);
+  let baseRefused = null;
+  for (const [slug, expect] of entries) {
+    let c;
+    try {
+      const isBase = expect.entries === 0;
+      c = await ctx.openOnlyOrigin(`10 ${slug}`, ctx.plant === '10' && !isBase ? PLANT_10 : undefined);
+      await c.size(...SIZES.laptop);
+      await c.go(`${ctx.origin}/records/${slug}`, `Boolean(document.querySelector('[data-part="answer"]'))`, `the record page for ${slug}`);
+      await c.settle();
+      const r = await c.ev(RECORD_READ);
+      judge(r.answer && JSON.stringify(r.marks) === JSON.stringify(expect.marks) && r.boxes.every((b) => b && b.width > 0),
+        `${slug}  B4: the marks ${JSON.stringify(r.marks)} in document order (expected ${JSON.stringify(expect.marks)}), each with a box`);
+      judge(r.entries === expect.entries, `${slug}  B4: the list holds ${r.entries} entries (expected ${expect.entries})`);
+      judge(expect.entries === 0 ? r.count === '' : r.count === (expect.entries === 1 ? citedWord('C1.a.one') : citedWord('C1.a.many', { count: expect.entries })), `${slug}  B4: the count line "${r.count}"`);
+      judge(expect.s9 === 0 ? r.unmarked === '' : r.unmarked === (expect.s9 === 1 ? citedWord('S9.one') : citedWord('S9.many', { j: expect.s9 })), `${slug}  B4, S9: "${r.unmarked}"`);
+      judge(!r.unknownExtension && r.markupElements === 0, `${slug}  the key is not listed as an unknown extension (${r.unknownExtension}); elements from markup in the answer: ${r.markupElements}`);
+      if (expect.marks.length > 0) {
+        await c.click(markAt(expect.marks[0]), `mark ${expect.marks[0]}`);
+        await c.frames();
+        const heading = await c.ev(`(() => { const d = document.querySelector('[data-part="answer"] [data-part="cited-detail-heading"]'); return d ? d.textContent : null; })()`);
+        judge(heading === citedWord('D1.a', { n: expect.marks[0] }), `${slug}  B4: a mark opens "${heading}", every other origin refused`);
+      }
+      await sleep(800);
+      const refused = [...new Set(c.notes.refused.map((x) => `${x.scheme}://${x.host}`))].sort();
+      if (isBase) {
+        baseRefused = refused;
+        lines.push(`${slug}  the base page's own requests to other origins, refused: ${JSON.stringify(c.notes.refused)}  (reported)`);
+      } else {
+        const extra = refused.filter((o) => !(baseRefused ?? []).includes(o));
+        judge(baseRefused !== null && extra.length === 0, `${slug}  B4: origins asked beyond the base page's (${JSON.stringify(baseRefused)}), all refused: ${JSON.stringify(extra)}`);
+      }
+      if (ctx.shots) await c.shot(ctx.shots(`check10-${slug}`));
+      data.push({ slug, expect, read: r, refused: c.notes.refused, requests: c.notes.requests });
+    } finally { await closeAll(c); }
+  }
+  return { id: '10', title: 'CV3a: the record page draws its cited values from its own bytes with every other origin refused', sizes: '1280x720; /records/<slug>, the fixtures of --fixtures', pass, lines, data };
+}
+
+export const CHECKS = { 1: check1, 2: check2, 3: check3, 4: check4, 5: check5, 6: check6, 7: check7, 8: check8, 9: check9, 10: check10 };

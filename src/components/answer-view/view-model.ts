@@ -18,6 +18,7 @@ import { PAGE_PART_VIEWS, type PagePartView } from '../../lib/answer-layout/inde
 import type { PublishedLayout } from '../../lib/answer-layout/published-line.ts';
 import type { WhereItWentModel } from '../../lib/flows/where-it-went.ts';
 import type { MapPartModel } from '../../lib/output-format/map-part.ts';
+import type { CitedValuesPart } from '../../lib/cited-values/reader.ts';
 
 // --- The order -------------------------------------------------------------------
 
@@ -112,6 +113,12 @@ export interface AnswerPart {
   authors: Array<{ key: 'answer' | 'computed'; text: string }>;
   /** The answer is still streaming: the view draws a cursor after it. */
   streaming: boolean;
+  /**
+   * CV3a (website #837): the values the site wrote into the answer, from the run's or the record's list, never from the
+   * text. A markdown answer's text then holds a token at each marked place (`placeMarks`), which the view draws as the
+   * mark; the list and the count line are drawn under the answer. Absent when the answer cites nothing.
+   */
+  cited?: CitedValuesPart;
 }
 
 /** Part 3: the pre-publication citation (`ChatCitationPreview`). */

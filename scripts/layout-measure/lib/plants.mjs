@@ -31,4 +31,8 @@ export const PLANTS = {
 
 // 7: an image from another host in the map part (OF3b); it lives beside the check (`checks.mjs`, PLANT_7).
 
-export const PLANT_NAMES = ['1', '2', '3', '4', '5', '7', 'guard'];
+// 9: an image from another host beside a cited answer's list (CV3a, B6); beside the check (`checks.mjs`, PLANT_9).
+// 10: a request to another host from the record page, installed before the page's own scripts (CV3a, B4); beside the
+// check (`checks.mjs`, PLANT_10).
+
+export const PLANT_NAMES = ['1', '2', '3', '4', '5', '7', '9', '10', 'guard'];

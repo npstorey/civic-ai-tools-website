@@ -72,6 +72,7 @@ import { useSessionChoice } from '@/hooks/useSessionChoice';
 import { useAnswerLayouts } from '@/components/answer-view/AnswerLayoutsProvider';
 import WhereItWent from '@/components/answer-view/WhereItWent';
 import MapPart from '@/components/answer-view/MapPart';
+import { CitedMarkdown, CitedValuesList } from '@/components/answer-view/CitedValues';
 import { LAYOUT_STORAGE_KEY } from '@/lib/query-presentation';
 import {
   disclosureOrder,
@@ -219,6 +220,9 @@ export function AnswerBody({ answer }: { answer: AnswerPart }) {
       ) : content.kind === 'unavailable' ? (
         // The site's own words, under no author line: nothing the model wrote is shown.
         <em data-part="answer-unavailable" style={{ color: 'var(--text-muted)' }}>{content.text}</em>
+      ) : content.kind === 'markdown' && answer.cited !== undefined ? (
+        // CV3a: the marks, from the part; an answer with no part renders below exactly as before.
+        <CitedMarkdown markdown={content.markdown} part={answer.cited} components={withImageLinks(MARKDOWN_COMPONENTS)} />
       ) : content.kind === 'markdown' ? (
         <ReactMarkdown remarkPlugins={[remarkGfm]} components={withImageLinks(MARKDOWN_COMPONENTS)}>{content.markdown}</ReactMarkdown>
       ) : (
@@ -807,6 +811,10 @@ export default function AnswerView({
             {answerElement}
           </div>
         )}
+
+        {/* CV3a (website #837): the count line and the list, directly after the answer, wherever a layout places it;
+            built from the run's or the record's list, never from the text. Not repeated under F. */}
+        {model.answer.cited !== undefined && <CitedValuesList part={model.answer.cited} heading={sectionHeading === 'h2' ? 'h3' : 'h4'} />}
 
         {/* OF3b (website #810): the map part, directly after the answer, wherever a layout places the answer: a
             reader's layout choice does not hide the map (fold 5, flag 6). The answer above is placed whatever the map

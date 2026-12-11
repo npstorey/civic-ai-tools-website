@@ -58,6 +58,7 @@ import { resolveBlobText } from '@/lib/evidence/blob-text';
 // under a key no producer wrote. `notebook-extension-key.test.ts` holds the
 // tree to that. Read here by Additional Artifacts, which lists every other key.
 import { NOTEBOOK_EXTENSION_KEY } from '@/lib/notebook-author/notebook-provenance-reading';
+import { CITED_VALUES_EXTENSION_KEY } from '@/lib/cited-values/record';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -517,7 +518,8 @@ export default async function EvidencePage({ params }: PageProps) {
             // Unknown extensions — graceful fallback for other adopters' artifacts
             'additional-artifacts': (() => {
               if (!renderPkg?.extensions) return null;
-              const unknown = Object.keys(renderPkg.extensions).filter(k => k !== NOTEBOOK_EXTENSION_KEY);
+              // CV3a (website #837): the cited values are drawn with the answer, so they are not an unknown extension.
+              const unknown = Object.keys(renderPkg.extensions).filter(k => k !== NOTEBOOK_EXTENSION_KEY && k !== CITED_VALUES_EXTENSION_KEY);
               if (unknown.length === 0) return null;
               return (
                 <Section title="Additional Artifacts">

@@ -52,6 +52,8 @@ interface McpResponseDisplayProps {
   toolsCalled?: ToolCall[];
   /** R6 W4: where the question went, forwarded unchanged to the comparison adapter. */
   flows?: WhereItWentModel;
+  /** CV3a (website #837): the completion's `cited_values`, forwarded unchanged to the comparison adapter. */
+  citedValues?: unknown;
   duration_ms?: number;
   tokens_used?: number;
   prompt_tokens?: number;
@@ -348,6 +350,7 @@ export default function McpResponseDisplay({
   progressGroups = [],
   toolsCalled = [],
   flows,
+  citedValues,
   duration_ms,
   tokens_used,
   prompt_tokens,
@@ -721,7 +724,11 @@ export default function McpResponseDisplay({
         {showContent && (
           <AnswerView
             model={adaptComparison({
-              content: processedContent,
+              // CV3a (website #837): with cited values, the adapter places the marks on the text the route delivered
+              // and links the dataset ids after, so a place is checked against the bytes it was written for.
+              ...(citedValues !== undefined
+                ? { content, citedValues, linkAnswer: (markdown: string) => linkDatasetIds(markdown, toolsCalled) }
+                : { content: processedContent }),
               isComplete: !!isComplete,
               isActive: !!isActive,
               queryText,
