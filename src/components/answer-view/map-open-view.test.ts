@@ -180,3 +180,25 @@ test('OF4 criterion 1 (red): the run\'s trace event states the kept map, and the
   handleComparisonEvent({ type: 'trace', panel: 'withMcp', data: mapTrace(DRAWN) }, setState);
   assert.equal(state.withMcp.keptMap, undefined, 'a trace that states no kept map left an earlier one');
 });
+
+// --- Criterion 3 (red), the page half: each state of the button and its line ----------------------------------------------
+
+const mapOpenModule = await import(pathToFileURL(path.join(SRC, 'components/answer-view/MapPart.tsx')).href) as Mod;
+for (const [state, expect] of [
+  ['sending', (w: ReturnType<typeof words>) => ({ button: w.opening, disabled: true, line: null })],
+  ['busy', (w: ReturnType<typeof words>) => ({ button: w.button, disabled: false, line: w.busy })],
+  ['failed', (w: ReturnType<typeof words>) => ({ button: w.button, disabled: false, line: w.failed })],
+  ['swept', (w: ReturnType<typeof words>) => ({ button: w.button, disabled: false, line: w.swept })],
+] as const) {
+  test(`OF4 criterion 3 (red): while ${state}, the button and the line beside it`, () => {
+    const w = words();
+    assert.equal(typeof mapOpenModule.MapOpen, 'function', 'MapPart.tsx exports no MapOpen');
+    const html = renderToStaticMarkup(createElement(mapOpenModule.MapOpen as AnyComponent, { state, onOpen: () => {} }));
+    const e = expect(w);
+    assert.match(html, new RegExp(`<button[^>]*data-part="map-open"[^>]*>${esc(e.button)}</button>`), html);
+    assert.equal(/<button[^>]*disabled=""/.test(html), e.disabled, `disabled: ${html}`);
+    assert.ok(html.includes(`>${esc(w.line)}<`), 'the line beside the button left');
+    if (e.line !== null) assert.match(html, new RegExp(`data-part="map-open-outcome"[^>]*>${esc(e.line)}<`), html);
+    else assert.ok(!html.includes('data-part="map-open-outcome"'), html);
+  });
+}
