@@ -110,7 +110,7 @@ const STUB_SOURCE: Record<string, string> = {
     export async function putPackage(hash, pkg) { globalThis.__of4f1.stored.push(JSON.stringify(pkg)); return 'https://storage.invalid/pkg.json'; }
     export async function putCommittedPackage(pkg) { globalThis.__of4f1.stored.push(JSON.stringify(pkg)); return 'https://storage.invalid/sealed.json'; }
     export async function findBlob() { return null; }
-    export async function putBlob() { return 'https://storage.invalid/blob'; }
+    export async function putBlob(pathname, body) { globalThis.__of4f1.blobs.set(pathname, body); return 'https://storage.invalid/blob'; }
     export async function getBlobText() { return null; }
     export async function listBlobs() { return { items: [], hasMore: false }; }
     export async function deleteBlob() {}`,
@@ -174,8 +174,8 @@ registerHooks({
   },
 });
 
-interface Of4F1Globals { stored: string[]; requester: number }
-const GLOBALS: Of4F1Globals = { stored: [], requester: 0 };
+interface Of4F1Globals { stored: string[]; requester: number; blobs: Map<string, string> }
+const GLOBALS: Of4F1Globals = { stored: [], requester: 0, blobs: new Map() };
 (globalThis as unknown as { __of4f1: Of4F1Globals }).__of4f1 = GLOBALS;
 
 const { consentCookieForTests } = (await import('../../lib/sources/consent-cookie-for-tests.ts')) as typeof import('../../lib/sources/consent-cookie-for-tests.ts');
@@ -385,12 +385,15 @@ function liveModel() {
     if (typeof event.type !== 'string' || (event.panel !== undefined && event.panel !== 'withMcp')) continue;
     handleComparisonEvent({ ...event, panel: 'withMcp' } as HookEvent, setState);
   }
-  const live = state.withMcp as HookState['withMcp'] & { tools_called?: unknown[]; duration_ms?: number; flows?: unknown };
+  const live = state.withMcp as HookState['withMcp'] & { tools_called?: unknown[]; duration_ms?: number; flows?: unknown; keptMap?: string };
   assert.ok(live.isComplete, 'premise: the live panel completed');
+  // OF4 criterion 1: the kept map the run stated, as the panel hands it to the view (absent at a base with none).
+  const kept: object = live.keptMap !== undefined ? { keptMap: live.keptMap } : {};
   return adaptComparison({
     content: live.content, isComplete: true, isActive: false, queryText: QUESTION, toolsCalled: (live.tools_called ?? []) as never,
     progressGroups: live.progressGroups, progressLog: live.progressLog, duration_ms: live.duration_ms, model: 'fixture-fast', portal: PORTAL,
     evidenceTrace: state.evidenceTrace, instance: null, flows: live.flows as never,
+    ...kept,
   });
 }
 const recordModel = async () => adaptRecord({ stored: (await recordOf()) as never, resolution: null, row: { slug: 'of4-f1', summary: 'S', contentProfile: 'default', captureMethod: 'chat-flow-stream' }, instance: null, servedStatement: null });
@@ -444,4 +447,26 @@ test('OF4 criterion 6 (red): section D states each map choice\'s own outcome', a
 test('OF4 criterion 6 (pin): the summary clause names the record\'s choice, as at the base', () => {
   const summary = buildNarrativeSummary(toolCallsOf() as never);
   assert.ok(summary.endsWith(`, then chose rows from dataset ${THREE_DATASET} for this site to map.`), summary);
+});
+
+// --- OF4 criteria 1 and 2 (red): the run keeps the map it drew, and says so; both views name what a click sends -----------
+//
+// This file holds the one drive of the real route with a Map run, so the kept map is read here: the store (the stub)
+// holds the record's own map bytes under their hash's key, the trace event states that hash beside the trace (never in
+// it: the trace is what a record signs), and the live view and the record page each name what the button sends.
+
+test('OF4 criterion 2 (red): the run keeps its map by the hash of its bytes, and the trace event states that hash beside the trace', async () => {
+  const ext = ((await recordOf()).extensions as Json)[KEY] as Json;
+  const bytes = JSON.stringify(ext.map);
+  const hash = nodeCrypto.createHash('sha256').update(bytes, 'utf8').digest('hex');
+  const event = events().find((e) => e.type === 'trace');
+  assert.equal(event?.keptMap, hash, `the trace event states ${JSON.stringify(event?.keptMap)}`);
+  assert.equal(GLOBALS.blobs.get(`evidence-refs/${hash}.map.json`), bytes, 'the store does not hold the map\'s bytes under its key');
+  assert.ok(!JSON.stringify(event?.data).includes(hash), 'the trace itself carries the kept map\'s hash');
+});
+
+test('OF4 criterion 1 (red): the live view names the kept map, and the record page names the record, for the button', async () => {
+  const hash = events().find((e) => e.type === 'trace')?.keptMap;
+  assert.deepEqual((liveModel() as { mapSend?: unknown }).mapSend, { run: hash });
+  assert.deepEqual(((await recordModel()) as { mapSend?: unknown }).mapSend, { record: 'of4-f1' });
 });
