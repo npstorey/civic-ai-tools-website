@@ -13,6 +13,7 @@ import { FIND_SOURCE_WORDS } from './sources/copy.ts';
 import { MAP_COMPARE_REASON, MAP_STEP_RUNNING, mapSummaryClause } from './output-format/map-words.ts';
 import { searchProgressLine, searchResultLine } from './flows/search-words.ts';
 import type { WhereItWentModel } from './flows/where-it-went.ts';
+import type { CitedValueEntry } from './cited-values/entry.ts';
 export type StreamEventType = 'progress' | 'token' | 'complete' | 'error' | 'trace';
 export type PanelType = 'withMcp' | 'withoutMcp';
 
@@ -139,6 +140,12 @@ export interface CompleteEvent extends StreamEvent {
      * no publish body and no package carries it. Absent on the without-data panel.
      */
     flows?: WhereItWentModel;
+    /**
+     * CV3a (website #837; Q7): the values the site wrote into `content`, the list the run's root span states as
+     * `analysis.cited_values`, on the with-data panel only. Absent when the answer cites nothing, and always with the
+     * cited-values setting off (`docs/api/answers.md`).
+     */
+    cited_values?: CitedValueEntry[];
   };
 }
 

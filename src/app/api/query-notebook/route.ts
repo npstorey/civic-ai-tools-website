@@ -59,7 +59,7 @@ import { executeNotebook, NotebookExecutionError } from '@/lib/sandbox';
 import { notebookRouteRefusal } from '@/lib/notebook-availability';
 import { startUsageCount, type UsageOutcome } from '@/lib/usage/count';
 import { citedValuesSettingOn } from '@/lib/cited-values/setting';
-import { createCiteStep, withCitedValuesGuidance, withCiteTool, type RunCiteStep } from '@/lib/cited-values/step';
+import { createCiteStep, withCitedValuesGuidance, withCiteTool, type CitedValueEntry, type RunCiteStep } from '@/lib/cited-values/step';
 import { citedValuesAttributes } from '@/lib/cited-values/record';
 
 interface QueryNotebookRequest {
@@ -77,7 +77,8 @@ type NotebookEvent =
   | { type: 'phase'; name: 'A' | 'B' | 'C' | 'D' | 'complete'; message: string; flows?: WhereItWentModel }
   | { type: 'phase_a_progress'; message: string; phase?: string; iteration?: number; toolName?: string; operationType?: string; failed?: boolean; failureKind?: PhaseAToolCall['failureKind']; pause?: ConsentPausePayload }
   | { type: 'phase_a_tool_call'; name: string; operationType?: string; reason?: string; resultSummary?: { rows: number; columns: number }; args?: Record<string, unknown>; duration_ms?: number; failed?: boolean; failureKind?: PhaseAToolCall['failureKind'] }
-  | { type: 'phase_a_answer'; content: string }
+  // CV3a (website #837; Q7): `cited_values` after `content`, the citing step's list; absent when nothing is cited.
+  | { type: 'phase_a_answer'; content: string; cited_values?: CitedValueEntry[] }
   // `signingKeyId` is null when this instance has declared no PUBLISHER_KEY_ID:
   // the Signers section then shows honest absence rather than some other
   // deployment's kid. This is a DISPLAY surface, so it reads the non-throwing
@@ -813,7 +814,9 @@ async function runPhaseA(args: {
             ...(call.failureKind !== undefined ? { failureKind: call.failureKind } : {}),
           });
         }
-        void emit({ type: 'phase_a_answer', content: result.content });
+        // CV3a: the list the root span will state (`citedValuesAttributes` at the run's end reads the same step).
+        const cited = citeStep ? citeStep.citedValues() : [];
+        void emit({ type: 'phase_a_answer', content: result.content, ...(cited.length > 0 ? { cited_values: cited } : {}) });
       },
       onError: (panel, message, code) => {
         if (panel !== 'withMcp') return;
