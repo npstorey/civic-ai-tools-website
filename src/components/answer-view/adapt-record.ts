@@ -125,6 +125,12 @@ export interface RecordAdapterInput {
    * hash reads its kept-by lines from it; any other record says "not recorded".
    */
   servedStatement?: FlowsStatement | null;
+  /**
+   * OF4 (the seat's R2): the record is withdrawn, as the page's lifecycle read decides it
+   * (`resolveRecordAttestations(...).lifecycle.status === 'withdrawn'`, `src/lib/evidence/lifecycle.ts`). Its map
+   * stays, and no button offers to send it to the map provider.
+   */
+  withdrawn?: boolean;
 }
 
 /**
@@ -388,7 +394,8 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
     ...(whereItWent !== null ? { whereItWent } : {}),
     ...(map !== null ? { map } : {}),
     // OF4 (criterion 1): what the map's button sends, for a drawn map: the record, which the server reads itself.
-    ...(map?.outcome?.kind === 'drawn' ? { mapSend: { record: row.slug } } : {}),
+    // Nothing for a withdrawn record (R2); the map-send route refuses one on the same lifecycle read.
+    ...(map?.outcome?.kind === 'drawn' && input.withdrawn !== true ? { mapSend: { record: row.slug } } : {}),
   };
 }
 
