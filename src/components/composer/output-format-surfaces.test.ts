@@ -403,7 +403,7 @@ test('W1 and W3 (red): Auto\'s option reads the ruled label and line, "the AI", 
 
 const MAP = {
   label: 'Map',
-  line: 'This site maps rows the AI chose from the data. No map service receives anything.',
+  line: 'This site maps rows the AI chose from the data. Nothing is sent to a map service unless you choose to open the map there.',
   cap: 'The map shows at most 1,000 points.',
   compareReason: 'Not offered while a map format is chosen. Switch Output format to Auto to compare.',
   sandboxReason: 'Not offered in a Sandbox session. Switch Session type to Standard to use a map.',

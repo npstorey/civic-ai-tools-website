@@ -20,6 +20,8 @@ interface ResponsePanelProps {
   tools_called?: ToolCall[];
   /** R6 W4: where the question went, forwarded unchanged to the with-data display. */
   flows?: WhereItWentModel;
+  /** OF4 (website #810): the hash the site kept the run's map under; absent when none was kept. */
+  keptMap?: string;
   isLoading?: boolean;
   variant: 'without-mcp' | 'with-mcp';
   /** Friendly error copy for this panel (already mapped via friendlyStreamError). */
@@ -50,6 +52,7 @@ export default function ResponsePanel({
   token_limit_exceeded,
   tools_called,
   flows,
+  keptMap,
   isLoading,
   variant,
   error,
@@ -165,6 +168,7 @@ export default function ResponsePanel({
           progressGroups={progressGroups}
           toolsCalled={tools_called}
           flows={flows}
+          keptMap={keptMap}
           duration_ms={duration_ms}
           tokens_used={tokens_used}
           prompt_tokens={prompt_tokens}

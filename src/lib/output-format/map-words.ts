@@ -174,6 +174,33 @@ export function recordFormatLine(label: string): string {
   return `Output format: ${label}`;
 }
 
+// --- OF4: the button that opens the map on the map provider's site (website #810; contract section 5) ------------------
+//
+// Every sentence below is a G0B-DRAFT: the ORCH's draft, written for the research check and the owner's words memo,
+// and replaced byte for byte by G0b's ruled text. Whether and where the provider's name shows is G0b's too.
+
+/** The map provider's name, where the reader reads it. G0B-DRAFT (contract section 5: "`{provider}` is the provider's
+ *  name; whether and where the name shows is G0b's too"). */
+export const MAP_PROVIDER_NAME = 'Squidmaps';
+
+/** The button. G0B-DRAFT (contract section 5, "The button"). */
+export const MAP_OPEN_BUTTON = `Open this map on ${MAP_PROVIDER_NAME}`;
+
+/** The button while a send is open, disabled. G0B-DRAFT (contract section 5, "While sending"). */
+export const MAP_OPENING = 'Opening…';
+
+/** The line beside the button: what a click sends. G0B-DRAFT (contract section 5, "The line beside it"). */
+export const MAP_OPEN_LINE = `This sends ${MAP_PROVIDER_NAME} the points and labels shown here, not your question. The map there is temporary unless you save it to an account on ${MAP_PROVIDER_NAME}.`;
+
+/** The provider refused for its limit. G0B-DRAFT (contract section 5, "The busy line (the cap)"). */
+export const MAP_OPEN_BUSY = `${MAP_PROVIDER_NAME} can't make another map for this site right now. Try again later.`;
+
+/** Any other outcome but an opened map. G0B-DRAFT (contract section 5, "The failure line"). */
+export const MAP_OPEN_FAILED = `The map could not be opened on ${MAP_PROVIDER_NAME}. Try again later.`;
+
+/** A live run's kept map the sweep has removed. G0B-DRAFT (contract section 5, "The swept map"; ruling 4). */
+export const MAP_OPEN_SWEPT = `This site no longer keeps a copy of this map to send to ${MAP_PROVIDER_NAME}.`;
+
 // --- The menu's reason lines (C3 = A, K3 = A; the seat's 7172716367) --------------------------------------------------
 
 /** Compare's reason while a map format is chosen; the compare route's refusal says the same (`streaming.ts`). */

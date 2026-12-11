@@ -69,6 +69,8 @@ export interface ComparisonAdapterInput {
   instance: string | null;
   /** R6 W4: where the question went, from the completion's `flows`; absent, no section. */
   flows?: WhereItWentModel | null;
+  /** OF4 (website #810): the hash the site kept the run's map under (the `trace` event); absent when none was kept. */
+  keptMap?: string;
 }
 
 // --- Reading the trace ------------------------------------------------------------
@@ -268,5 +270,7 @@ export function adaptComparison(input: ComparisonAdapterInput): AnswerViewModel 
     },
     ...(input.flows ? { whereItWent: chooser ? { ...input.flows, chooser } : input.flows } : {}),
     ...(map !== null ? { map } : {}),
+    // OF4 (criterion 1): what the map's button sends, only for a drawn map the site kept.
+    ...(map?.outcome?.kind === 'drawn' && input.keptMap !== undefined ? { mapSend: { run: input.keptMap } } : {}),
   };
 }

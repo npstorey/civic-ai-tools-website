@@ -387,6 +387,8 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
     ...(input.publishedLayout !== undefined ? { publishedLayout: input.publishedLayout } : {}),
     ...(whereItWent !== null ? { whereItWent } : {}),
     ...(map !== null ? { map } : {}),
+    // OF4 (criterion 1): what the map's button sends, for a drawn map: the record, which the server reads itself.
+    ...(map?.outcome?.kind === 'drawn' ? { mapSend: { record: row.slug } } : {}),
   };
 }
 

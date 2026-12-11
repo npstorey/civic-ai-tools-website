@@ -577,7 +577,7 @@ export async function check8(ctx) {
     const COMPARE = 'Compare with a second harness';
     const compare0 = await row(COMPARE);
     const map0 = await row('Map', 'Output format');
-    judge(!!map0 && !map0.disabled && map0.description === 'This site maps rows the AI chose from the data. No map service receives anything. The map shows at most 1,000 points.', `7: "Map" under Output format, its lines "${map0?.description}"`);
+    judge(!!map0 && !map0.disabled && map0.description === 'This site maps rows the AI chose from the data. Nothing is sent to a map service unless you choose to open the map there. The map shows at most 1,000 points.', `7: "Map" under Output format, its lines "${map0?.description}"`);
     judge(compare0?.value === 'On' && !compare0.disabled, `premise: Compare reads ${compare0?.value} before a map is chosen`);
     const dialogs0 = await c.ev(`document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length`);
     await choose('Output format', 'Map');

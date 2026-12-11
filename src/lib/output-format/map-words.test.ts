@@ -107,7 +107,9 @@ test('W11: the record page\'s format line; the line saying it draws no map is go
 test('the menu (C3 = C, the seat\'s 7175128278 and 7172716367): the format\'s line, its cap line, and the two reason lines', () => {
   const map = registry.PLAIN_MAP_FORMAT;
   assert.equal(map.label, 'Map');
-  assert.equal(map.description, 'This site maps rows the AI chose from the data. No map service receives anything.');
+  // OF4 (website #810): the line's second sentence is a G0B-DRAFT, since a button that sends on a click makes "No map
+  // service receives anything." untrue as written (contract section 5).
+  assert.equal(map.description, 'This site maps rows the AI chose from the data. Nothing is sent to a map service unless you choose to open the map there.');
   assert.equal(map.capLine, 'The map shows at most 1,000 points.');
   assert.equal(map.offered, true, 'the plain map is not offered');
   assert.equal(W().MAP_COMPARE_REASON, 'Not offered while a map format is chosen. Switch Output format to Auto to compare.');
@@ -119,7 +121,7 @@ test('the offered list carries the format\'s cap line and kind, with the setting
   const map = offered.find((f) => f.id === 'plain-map');
   assert.deepEqual(map, {
     id: 'plain-map', version: '1', label: 'Map',
-    description: 'This site maps rows the AI chose from the data. No map service receives anything.',
+    description: 'This site maps rows the AI chose from the data. Nothing is sent to a map service unless you choose to open the map there.',
     capLine: 'The map shows at most 1,000 points.', kind: 'map',
   });
   assert.equal(registry.offeredOutputFormats({}), null);

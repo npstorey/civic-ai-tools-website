@@ -19,9 +19,10 @@
  * NOTHING HERE RENDERS MARKUP FROM THE DATA: every value is a React text child or an attribute, so a row's name that
  * carries markup shows as text.
  */
-import type { MapPartModel, MapPoint } from '@/lib/output-format/map-part';
-import { MAP_DATA_DOWNLOAD, MAP_TABLE_HEADINGS, MAP_VALUE_NOT_STATED } from '@/lib/output-format/map-words';
+import type { MapPartModel, MapPoint, MapSendTarget } from '@/lib/output-format/map-part';
+import { MAP_DATA_DOWNLOAD, MAP_OPEN_BUTTON, MAP_OPEN_LINE, MAP_TABLE_HEADINGS, MAP_VALUE_NOT_STATED } from '@/lib/output-format/map-words';
 import { saveBlobAsFile } from '@/lib/evidence/package-download';
+import { useOfferedOutputFormats } from '@/components/OutputFormatProvider';
 
 const VIEW_WIDTH = 640;
 const PAD = 16;
@@ -100,9 +101,35 @@ function Table({ points, caption }: { points: MapPoint[]; caption: string }) {
 }
 
 const LINE_STYLE: React.CSSProperties = { margin: '0 0 8px', fontSize: '13px', lineHeight: 1.5, color: 'var(--text-secondary)' };
+const ACTION_STYLE: React.CSSProperties = { marginTop: '10px', padding: '6px 12px', fontSize: '13px', border: '1px solid var(--border-color)', borderRadius: '4px', background: 'none', color: 'var(--text-primary)', cursor: 'pointer' };
 
-export default function MapPart({ map }: { map: MapPartModel }) {
+/**
+ * OF4 (website #810, criterion 1): the button that opens the drawn map on the map provider's site, and the line beside
+ * it saying what a click sends. Words: `map-words.ts` (G0B-DRAFTs).
+ */
+export function MapOpen({ onOpen }: { onOpen: () => void }) {
+  return (
+    <div data-part="map-open-block" style={{ marginTop: '10px' }}>
+      <button type="button" data-part="map-open" onClick={onOpen} style={{ ...ACTION_STYLE, marginTop: 0 }}>{MAP_OPEN_BUTTON}</button>
+      <p data-part="map-open-line" style={{ ...LINE_STYLE, margin: '6px 0 0', fontSize: '12px' }}>{MAP_OPEN_LINE}</p>
+    </div>
+  );
+}
+
+/**
+ * Whether the map part offers the button (criterion 1): an instance that offers it (the map format carries `mapSend`
+ * in the root layout's provider: the setting on and a site origin set), something to name (`send`: a live run's kept
+ * map, or a record), and a drawn map with a point to plot.
+ */
+function useMapOpenOffered(map: MapPartModel, send: MapSendTarget | undefined): boolean {
+  const offered = useOfferedOutputFormats();
+  const instanceOffers = offered?.some((f) => f.kind === 'map' && f.mapSend === true) ?? false;
+  return instanceOffers && send !== undefined && map.outcome?.kind === 'drawn' && map.outcome.points.length > 0;
+}
+
+export default function MapPart({ map, send }: { map: MapPartModel; send?: MapSendTarget }) {
   const outcome = map.outcome;
+  const openOffered = useMapOpenOffered(map, send);
   if (map.surface === 'run' && outcome === undefined) return null;
   const download = map.download;
   return (
@@ -124,11 +151,13 @@ export default function MapPart({ map }: { map: MapPartModel }) {
               type="button"
               data-part="map-download"
               onClick={() => saveBlobAsFile(new Blob([download.json], { type: 'application/json' }), download.fileName)}
-              style={{ marginTop: '10px', padding: '6px 12px', fontSize: '13px', border: '1px solid var(--border-color)', borderRadius: '4px', background: 'none', color: 'var(--text-primary)', cursor: 'pointer' }}
+              style={ACTION_STYLE}
             >
               {MAP_DATA_DOWNLOAD}
             </button>
           )}
+          {/* OF4 (criterion 1): open the map on the map provider's site; the click is the only send. */}
+          {openOffered && <MapOpen onOpen={() => {}} />}
         </>
       )}
       {outcome?.kind === 'none' && <p data-part="map-none" style={LINE_STYLE}>{outcome.sentence}</p>}

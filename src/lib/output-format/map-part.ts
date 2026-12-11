@@ -88,6 +88,9 @@ export interface MapPartModel {
   stepLines?: string[];
 }
 
+/** OF4 (website #810): what the map's button names to the site's route: a live run's kept map, or a record. */
+export type MapSendTarget = { run: string } | { record: string };
+
 /** A call as both a run and a record state it, for the dataset reading. */
 interface CallLike {
   name?: string;
