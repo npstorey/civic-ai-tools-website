@@ -2,12 +2,12 @@
  * The words of the reader's view of cited values (CV3a, Sprint CV-1, website #837): every reader-facing string the
  * marks, the detail, the list, the count line and the record page's mismatch line draw, in one table, keyed by the ids of
  * the ruled words (the owner's rulings of 2026-12-04/05 and the follow-up of 2026-12-06; W1 = B applied, C1.a's research
- * check rewrite applied).
+ * check rewrite applied), and of G0b's rulings (OA-1708: W20 to W28), folded in by CV3c.
  *
- * `ruled: true` is a string the owner ruled, its text as ruled. `ruled: false` is a string no card asked about (the
- * contract's §4.9 "no card" rows), its text as drafted, to be pictured and ruled at G0b; the fold changes this file
- * alone. A component never writes one of these strings itself: it calls `citedWord`, so a string that is not here cannot
- * be drawn.
+ * `ruled: true` is a string the owner ruled, its text as ruled. After CV3c's fold every string here is ruled
+ * (`UNRULED_WORD_IDS` is empty), and `words-fold.test.ts` pins each id to its ruled text beside its ruling's key. A
+ * component never writes one of these strings itself: it calls `citedWord`, so a string that is not here cannot be
+ * drawn.
  *
  * A placeholder is `{name}`; `citedWord` fills each from the values handed to it, and a placeholder with no value is an
  * error, never an empty gap.
@@ -33,8 +33,11 @@ export const CITED_WORDS = {
 
   /** The detail's heading (N_D1 = A). */
   'D1.a': { text: 'Cited value {n}', ruled: true },
-  /** The detail: the value as returned. */
-  D3: { text: 'As the data source returned it: {value}', ruled: false },
+  /**
+   * The detail: the value as returned (W24 = C). Drawn only where the value's text differs from the text shown where the
+   * detail opened: the mark's text from a mark, the list line's text (cut at 120 characters, L5) from the list (Q-B = B2).
+   */
+  D3: { text: 'The value the data source returned: {value}', ruled: true },
   /** The detail: where the value is (F_W6 = A). By the call's row count: many, one, or not recorded. */
   'D2.a.many': { text: 'This value is in row {row} of the {resultRows} rows returned by {callRef}, in the column named {column}.', ruled: true },
   'D2.a.one': { text: 'This value is in the one row returned by {callRef}, in the column named {column}.', ruled: true },
@@ -55,12 +58,12 @@ export const CITED_WORDS = {
     ruled: true,
   },
 
-  /** A call named in the detail and the list: on the record page, one step per call. */
-  'N1.call': { text: 'step {call}', ruled: false },
+  /** A call named in the detail and the list: on the record page, one step per call (W28 = A). */
+  'N1.call': { text: 'step {call}', ruled: true },
   /** ...on a run, where a step is a round that can hold several calls (W15 = B). */
   'N1.round.b': { text: 'request {place} of step {round}', ruled: true },
-  /** ...a call whose step the run did not record. */
-  'N1.unplaced': { text: 'a request listed after the steps', ruled: false },
+  /** ...a call whose step the run did not record (W23 = B). */
+  'N1.unplaced': { text: 'a request with no recorded step', ruled: true },
 
   /** The list's heading (N_L1 = A). */
   'L1.a': { text: 'Cited values', ruled: true },
@@ -70,10 +73,10 @@ export const CITED_WORDS = {
   /** The disclosure the list sits behind (W7 = C). */
   'L3.many': { text: 'Show {count} cited values', ruled: true },
   'L3.one': { text: 'Show 1 cited value', ruled: true },
-  /** An entry with several places. */
-  L4: { text: 'shown {p} times in the answer', ruled: false },
-  /** A long value, cut. */
-  L5: { text: '… cut at 120 characters', ruled: false },
+  /** An entry marked at several places (W27 = B: on a marked entry only). */
+  L4: { text: 'shown {p} times in the answer', ruled: true },
+  /** A long value, cut (W28 = A). */
+  L5: { text: '… cut at 120 characters', ruled: true },
 
   /** The count line (F_W3 = A; OA-1558 = B). */
   'C1.a.many': {
@@ -87,34 +90,35 @@ export const CITED_WORDS = {
     published: '1 value in this answer is cited. The AI named a row and a column, and the site that ran this question wrote what was there.',
   },
 
-  /** Values whose places do not hold `shown` in the answer text (contract §5 items 5 and 6; CV3b: every surface that draws marks). */
-  'S9.many': { text: '{j} cited values in this analysis do not match its answer text, so they are not marked.', ruled: false },
-  'S9.one': { text: '1 cited value in this analysis does not match its answer text, so it is not marked.', ruled: false },
+  /** Values whose places do not hold `shown` in the answer text (contract §5 items 5 and 6; CV3b: every surface that draws marks; W22 = C). */
+  'S9.many': { text: '{j} cited values are not marked in the answer text.', ruled: true },
+  'S9.one': { text: '1 cited value is not marked in the answer text.', ruled: true },
   /** A Sandbox answer shown as a cell's outputs: no marks, the list (W18 = B). */
   'S11.many': { text: 'This answer is shown as the notebook\'s output, so its {count} cited values are not marked. They are listed here.', ruled: true },
   'S11.one': { text: 'This answer is shown as the notebook\'s output, so its 1 cited value is not marked. It is listed here.', ruled: true },
 
   // --- CV3b: the move to the step ------------------------------------------------------------------------------------
-  /** The detail's move, on the record page: one step per call. */
-  'D7.call': { text: 'Show step {call}', ruled: false },
+  /** The detail's move, on the record page: one step per call (W28 = A). */
+  'D7.call': { text: 'Show step {call}', ruled: true },
   /** ...on a run, where a step is a round that can hold several calls (W15 = B). */
   'D7.round.b': { text: 'Show request {place} of step {round}', ruled: true },
-  /** ...a call whose step the run did not record. */
-  'D7.unplaced': { text: 'Show this request (listed after the steps)', ruled: false },
+  /** ...a call whose step the run did not record (W23 = B). */
+  'D7.unplaced': { text: 'Show this request', ruled: true },
   /**
    * The finished live answer's steps, when the answer has cited values (CV3a's flag 4): each step a round, headed as the
-   * running step list heads it, so "request {place} of step {round}" names a step the reader sees. The base's label.
+   * running step list heads it, so "request {place} of step {round}" names a step the reader sees. The base's label
+   * (W28 = A).
    */
-  'N2.step': { text: 'Step {round}', ruled: false },
-  /** ...and the finished card's refinement lines in the same numbering (the base's words, the step named by N1.*). */
-  'N2.refined': { text: 'Refined from {callRef}', ruled: false },
-  'N2.refined.long': { text: 'Refined from {callRef} — the AI is iterating on its query to get better data', ruled: false },
+  'N2.step': { text: 'Step {round}', ruled: true },
+  /** ...and the finished card's refinement lines in the same numbering (the step named by N1.*; W28 = A, W26 = B). */
+  'N2.refined': { text: 'Refined from {callRef}', ruled: true },
+  'N2.refined.long': { text: 'Refined from {callRef} — the AI is iterating on its request to get better data', ruled: true },
 
   // --- CV3b: the citing step's own words ---------------------------------------------------------------------------
   /** The citing call's step label (N_S1 = B). */
   'S1.b': { text: 'Naming the values to cite', ruled: true },
-  /** The citing call's streaming progress line (contract §4.9: drafted from S4.b and S5.b; it was the default). */
-  'S1.progress': { text: 'Naming values in the data for this site to write into the answer', ruled: false },
+  /** The citing call's streaming progress line (contract §4.9: drafted from S4.b and S5.b; W28 = A). */
+  'S1.progress': { text: 'Naming values in the data for this site to write into the answer', ruled: true },
   /** The citing step's line by its outcome (W10 = A, F_W10 = B; W17 = B on a finished live card). */
   'X1.a.all.many': {
     text: 'This site read {k} values from the data returned.',
@@ -126,24 +130,25 @@ export const CITED_WORDS = {
     ruled: true,
     published: 'The site that ran this question read 1 value from the data returned.',
   },
+  /** ...refused (W20 = B). */
   'X1.a.none.b': {
-    text: 'No value is cited: this site could not read any row and column the AI named, since none was there to read.',
+    text: 'No value is cited: this site could not read any row and column the AI named.',
     ruled: true,
-    published: 'No value is cited: the site that ran this question could not read any row and column the AI named, since none was there to read.',
+    published: 'No value is cited: the site that ran this question could not read any row and column the AI named.',
   },
   /**
    * A partly-accepted step (D8 = A: the record states the outcome and no counts, so {k} and {j} are not known; the
-   * page counts {m} from the request the record keeps). Drafted from X1.a.some.*, the read count left out.
+   * page counts {m} from the request the record keeps; W21 = B).
    */
   'X1.a.part.many': {
-    text: 'This site read some of the {m} values the AI named, not all. It could not read the others: the step, row or column named for each was not there to read.',
-    ruled: false,
-    published: 'The site that ran this question read some of the {m} values the AI named, not all. It could not read the others: the step, row or column named for each was not there to read.',
+    text: 'This site read some of the {m} values the AI named, not all. It could not read the others.',
+    ruled: true,
+    published: 'The site that ran this question read some of the {m} values the AI named, not all. It could not read the others.',
   },
-  /** ...where a step is a round, so what the AI names is a request (X1.a.some.*.round's wording). */
+  /** ...where a step is a round, on a run's surfaces only (W21 = B). */
   'X1.a.part.many.round': {
-    text: 'This site read some of the {m} values the AI named, not all. It could not read the others: the request, row or column named for each was not there to read.',
-    ruled: false,
+    text: 'This site read some of the {m} values the AI named, not all. It could not read the others.',
+    ruled: true,
   },
 
   /** The answer's author line when it has cited values (W8 = B, C_W8 = A). */
@@ -185,11 +190,23 @@ export const CITED_WORDS = {
   /** The citation block, renamed with the setting on (W2_heading = A, contract Q2). */
   'W2.author': { text: 'Analysis citation, assembled by {instance}', ruled: true },
   'W2.heading': { text: 'Analysis citation', ruled: true },
+
+  // --- CV3c: the hold (W25) ----------------------------------------------------------------------------------------
+  /**
+   * The progress line while the answering turn is held under the citing step (CV2; the seat's 7599135226), moved into
+   * this table with its bytes unchanged (W25, either option). `HELD_ANSWER_PROGRESS` reads it from here.
+   */
+  'held.line': { text: 'Writing the answer…', ruled: true },
+  /**
+   * The annotation under the held line (W25 = B), where the run's citing step read at least one value before the
+   * answering turn (the seat's Q-A = A2); the base's annotation stands under the held line otherwise.
+   */
+  'held.annotation': { text: 'The AI is writing its answer. This site then writes in the cited values.', ruled: true },
 } as const satisfies Record<string, CitedWord>;
 
 export type CitedWordId = keyof typeof CITED_WORDS;
 
-/** The ids no card asked about: their text is the draft's, to be ruled at G0b. */
+/** The ids no card ruled: empty after CV3c's fold, and `words-fold.test.ts` keeps it so. */
 export const UNRULED_WORD_IDS: readonly CitedWordId[] = (Object.keys(CITED_WORDS) as CitedWordId[]).filter((id) => !CITED_WORDS[id].ruled);
 
 /**

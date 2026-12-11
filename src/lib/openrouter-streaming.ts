@@ -5,6 +5,7 @@ import { formatConsentPause, formatToolProgress, formatToolResult, classifyStrea
 import { runToolLoop, type CiteStep, type LoadStep, type LoopEvent, type PresentStep, type SearchStep, type ToolCallRecord, type TraceContext } from './model-loop/run-tool-loop.ts';
 import { describeQueryOutcome } from './evidence/query-step.ts';
 import type { ToolFailureKind } from './notebook-author/tool-to-cell.ts';
+import { citedWord } from './cited-values/words.ts';
 
 /**
  * The tool-calling loop itself lives in `model-loop/run-tool-loop.ts` (#345):
@@ -174,9 +175,9 @@ function toolIdentity(call: ToolCallRecord): Pick<ProgressOpts, 'toolName' | 'op
  * The progress line a reader sees while the answering turn is held (CV2, website #837; D6 = A, and the seat's
  * 7599135226): under the citing step the turn's text is held whole until the writer has run, so no text streams, and
  * this line stands in for the base's "Generating final response..." for the length of the hold. With the setting off
- * nothing is held and the base's line is written. Its words check is CV3's.
+ * nothing is held and the base's line is written. CV3c: its words are the table's (`held.line`, W25).
  */
-export const HELD_ANSWER_PROGRESS = 'Writing the answer…';
+export const HELD_ANSWER_PROGRESS = citedWord('held.line');
 
 function reportLoopEvent(panel: PanelType, event: LoopEvent, callbacks: StreamCallbacks, held = false): void {
   switch (event.type) {
