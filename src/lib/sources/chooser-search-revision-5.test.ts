@@ -14,6 +14,11 @@
 // The site sets the query off with “ ” and closes the query's sentence with a period, which the bundle's "set off as a
 // quotation" leaves to the host.
 //
+// READ AGAIN AT REVISION 6 (Sprint CV-1, website #837; verify-core 0.16.1; the tag `v0.1.19-typed-standards-spec`):
+// `skillMetadata.skillText` (now :556), `composition.considered` (:106) and `trace.searchSpan`'s four rows (now :259,
+// :268, :277, :286) are byte-equal to revision 5's, so every word pinned here is revision 6's too, and the pin names
+// revision 6's digest. The line numbers above are revision 5's.
+//
 // RED at 2d649c4: the installed bundle is revision 4's, `manyPrompts` says "as it loaded data sources", and the chooser
 // has no words for a search.
 //
@@ -28,8 +33,9 @@ import { chooserFromPackage, chooserLines } from '../flows/source-chooser.ts';
 type Loose = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const C = copy as unknown as Loose;
 
-/** The digest of the bundle these words were read from: verify-core 0.15.4's row, revision 5. */
-const BUNDLE_SHA256_OF_THESE_WORDS = '9946c58f2a4e800388b10f31a43a099c5a1d97b4f5084dbbff8351480d9223d5';
+/** The digest of the bundle these words were read from: verify-core 0.16.1's row, revision 6 (read again; see the
+ *  header). Revision 5's was 9946c58f…23d5. */
+const BUNDLE_SHA256_OF_THESE_WORDS = 'e1f6ddf5255f7cc9b172ac9077457df93624f37c2224b7a0a61d82fc0f128a19';
 
 test('S3-B W2: the installed producer-profile bundle is the one the search words were read from', () => {
   const row = (PRODUCER_PROFILE_SUBTYPES as Record<string, { bundle?: { url: string; sha256: string } }>)['ai-assisted-analysis/civicaitools-v1']?.bundle;

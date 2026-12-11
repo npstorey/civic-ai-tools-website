@@ -48,6 +48,7 @@ import { recipientWhere, roleLabel } from '../sources/source-name.ts';
 import { WHERE_IT_WENT_REASONS } from '../sources/copy.ts';
 import { SEARCH_OPERATION } from './search-words.ts';
 import { PRESENT_STEP_NAME } from '../output-format/attribute-names.ts';
+import { CITE_VALUES_TOOL_NAME } from '../cited-values/entry.ts';
 import { NOTEBOOK_EXTENSION_KEY, readNotebookProvenanceOfNotebook } from '../notebook-author/notebook-provenance-reading.ts';
 import { CIVIC_MANIFEST, civicRouter, retiredPack } from '@typedstandards/civic-typed-router';
 import { aliasOf, attributesOf, chooserFromPackage, NOT_RECEIVED, sourceReaderName, spansOfTrace, type SourceChooser } from './source-chooser.ts';
@@ -381,6 +382,8 @@ function readSpans(spans: readonly unknown[]): { contacts: Contact[]; model: str
       if (attrs.get('tool.operation_type') === SEARCH_OPERATION) continue;
       // OF3b (website #810): the map format's step is the site's own; no source saw it, so it is no contact.
       if (attrs.get('tool.operation_type') === PRESENT_STEP_NAME) continue;
+      // CV2 (website #837): nor is the citing step, the site's own; it reads only results the run already holds.
+      if (attrs.get('tool.operation_type') === CITE_VALUES_TOOL_NAME) continue;
       if (attrs.get('tool.operation_type') === LOAD_OPERATION) {
         // `tool.load_asked` (G0-B2 A): whether a question was put about the source; absent on an older record.
         const asked = attrs.get('tool.load_asked');
@@ -443,8 +446,9 @@ export function whereItWentFromCalls(input: {
   noPause?: boolean;
 }): WhereItWentModel {
   // A search (S3-B W2) is no contact with any source, whatever the resolver would make of its name.
-  // OF3b: nor is the map format's step, the site's own (`present_result`).
-  const contacts: Contact[] = input.toolCalls.filter((call) => call.operationType !== SEARCH_OPERATION && call.operationType !== PRESENT_STEP_NAME).map((call): Contact =>
+  // OF3b: nor is the map format's step, the site's own (`present_result`). CV2 (website #837): nor is the citing step.
+  const SITE_STEPS = [SEARCH_OPERATION, PRESENT_STEP_NAME, CITE_VALUES_TOOL_NAME];
+  const contacts: Contact[] = input.toolCalls.filter((call) => !SITE_STEPS.includes(call.operationType ?? '')).map((call): Contact =>
     call.operationType === LOAD_OPERATION
       ? {
         kind: 'load', alias: text(call.args?.alias), outcome: call.loadOutcome ?? '',

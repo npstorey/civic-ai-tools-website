@@ -7,6 +7,10 @@
 // only in its `not-offered` clause (U1: "which was not on its list of sources at the time"), which this site does
 // not copy; the three reasons pinned here are byte-equal, so the pin names revision 5's digest (verify-core 0.15.4).
 //
+// READ AGAIN AT REVISION 6 (Sprint CV-1, website #837): `trace.loadSpan.loadOutcome`'s sentence (:241) is byte-equal
+// to revision 5's, so the three reasons are revision 6's words too, and the pin names revision 6's digest (verify-core
+// 0.16.1).
+//
 // The bundle the installed verify-core names for this site's producer profile
 // (`PRODUCER_PROFILE_SUBTYPES['ai-assisted-analysis/civicaitools-v1'].bundle`) states, at its `:142`
 // (`trace.loadSpan.loadOutcome`'s sentence), the reason the chooser sentence gives for a source requested and
@@ -27,9 +31,9 @@ import assert from 'node:assert/strict';
 import { PRODUCER_PROFILE_SUBTYPES } from '@typedstandards/verify-core';
 import { CHOOSER_REASONS } from './copy.ts';
 
-/** The digest of the bundle these words were read from: verify-core 0.15.4's row, revision 5 (S3-B W2, read again;
- *  see the header). Revision 4's was 4c623892…5c81. */
-const BUNDLE_SHA256_OF_THESE_WORDS = '9946c58f2a4e800388b10f31a43a099c5a1d97b4f5084dbbff8351480d9223d5';
+/** The digest of the bundle these words were read from: verify-core 0.16.1's row, revision 6 (CV-1, read again; see
+ *  the header). Revision 5's was 9946c58f…23d5, revision 4's 4c623892…5c81. */
+const BUNDLE_SHA256_OF_THESE_WORDS = 'e1f6ddf5255f7cc9b172ac9077457df93624f37c2224b7a0a61d82fc0f128a19';
 
 test('S2-B W9: the installed producer-profile bundle is the one the chooser reasons were read from', () => {
   const row = (PRODUCER_PROFILE_SUBTYPES as Record<string, { bundle?: { url: string; sha256: string } }>)['ai-assisted-analysis/civicaitools-v1']?.bundle;

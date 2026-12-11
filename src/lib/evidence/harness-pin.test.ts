@@ -3,7 +3,33 @@
 // C4; Wave N10 #409, criterion 6; Wave N12 #470, criteria 7-9; sprint R2 #599
 // W4; sprint R6 #632 W2; sprint R8 #644 W1; sprint R10 civic-ai-tools#289 P5;
 // sprint S2-B, npstorey/civic-ai-tools#309; S2-B P3R, the same issue; S3-B W2, npstorey/civic-ai-tools#318;
-// CKAN-2-WEB P1, npstorey/civic-ai-tools#329; Sprint OF-1 OF3a, website #810).
+// CKAN-2-WEB P1, npstorey/civic-ai-tools#329; Sprint OF-1 OF3a, website #810; Sprint CV-1 CV2a and the core move,
+// website #837).
+//
+// WHAT THE PIN PROTECTS, PART FOURTEEN — 0.17.1, and why the floor moved to it (Sprint CV-1, the core move, website
+// #837; its CHANGELOG entry of 2026-12-10, read before the move). A patch, and the first whose own dependency range
+// admits produce-core 0.10: `^0.9.0 || ^0.10.0`, where 0.17.0 declared `^0.9.0`. This instance's three pins move
+// together with it: produce-core `^0.10.0`, which declares verify-core `^0.16.0`, and verify-core `^0.16.1`, whose
+// `ai-assisted-analysis/civicaitools-v1` row pins revision 6 of the guidance bundle (the rows a record with cited
+// values reads true against; `producer-profile-label.test.ts` and the chooser tests read it). Beside produce-core
+// 0.10.0, harness 0.17.0 nests a second produce-core under itself, and a second verify-core under that (the seat's
+// ruling 7596389548, rider 1; measured on the packed harness in the hub's CV2-H phase), which the last test below
+// refuses; so the floor is 0.17.1, not 0.17.0. 0.17.1 changes nothing the harness emits (its CHANGELOG: no export added,
+// removed or retyped; every golden byte-compat test passes unchanged), and produce-core 0.10.0 adds exports only
+// (`buildHostNode` and its types), none of which this instance reads, so a record's bytes do not move with it.
+//
+// WHAT THE PIN PROTECTS, PART THIRTEEN — 0.17.0, and why the range moved to it (CV2a, Sprint CV-1, website #837; hub
+// ADR-0033 amendment 7; its CHANGELOG entry of 2026-12-04, read before the move). One thing this instance now relies on:
+// a citing span (`tool.operation_type` `cite_values`, the site's own step in a run that offers cited values) is read as
+// a load, a search and a present span are: no source agent, no data-response entity, no `dataSources` entry, the
+// platform's activity with no `civic:sourceId`, and `civic:citeOutcome` from `tool.cite_outcome`; and `CitingSpanError`
+// refuses, when the graph is built, a citing span with no known outcome or one that carries `error: true` or a source's
+// attribute. Below 0.17.0 an untagged citing span is credited to a source named `unknown`. Pinned at CV2a's start, in a
+// commit of its own (the seat's ruling R1 = yes), so the step's tests read it from their first red; driven through this
+// repository's route and packager by the cited-values tests that follow. 0.17.0 keeps produce-core `^0.9.0`, so
+// the core floors stay; a trace with no citing span gives 0.16.0's graph and `dataSources[]` (the CHANGELOG's own
+// statement, and `src/app/api/cited-values-setting-off-driven.test.ts` measures it: its record digests, taken at
+// 0.16.0, hold at 0.17.0).
 //
 // WHAT THE PIN PROTECTS, PART TWELVE — 0.16.0, and why the range moved to it (OF3a, Sprint OF-1, website #810; hub
 // ADR-0033 amendment 6; its CHANGELOG entry of 2026-11-25, read before the move). One thing this instance now relies
@@ -354,19 +380,20 @@ const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 
 const HARNESS = '@typedstandards/civic-typed-harness';
 const HARNESS_DIR = path.join(REPO_ROOT, 'node_modules', ...HARNESS.split('/'));
 
-/** The lowest version carrying ALL TWELVE sets of fixes this file names: the
+/** The lowest version carrying ALL THIRTEEN sets of fixes this file names: the
  *  0.3.1 graph-builder fixes, the 0.4.0 data-source fix, the 0.5.0
  *  configured-server fixes, 0.7.0's record fields, 0.9.0's two reasons and
  *  flows-statement reference, 0.10.0's routing statement and load span, and
  *  0.11.0's subtype constant, 0.12.0's `civic:packId`, 0.13.0's reported
  *  keys and evaluator words, 0.14.0's search span and routing
- *  configuration, 0.15.0's per-portal source, and 0.16.0's present span above. */
-const FLOOR = '0.16.0';
+ *  configuration, 0.15.0's per-portal source, 0.16.0's present span, and 0.17.0's citing span above, AND whose
+ *  own range admits the produce-core 0.10.0 this repository pins (0.17.1, part fourteen). */
+const FLOOR = '0.17.1';
 /** Exclusive ceiling: under semver a 0.x MINOR bump is a breaking change, so
- *  the pin admits later 0.16.x PATCHES (a fix that is still this behaviour)
- *  and refuses 0.17.0, which would be a contract this test has not read. The
- *  assertion is therefore a RANGE (`>=0.16.0 <0.17.0`) rather than equality to
- *  `0.16.0`: pinning the exact string would turn red on a patch release that
+ *  the pin admits later 0.17.x PATCHES (a fix that is still this behaviour)
+ *  and refuses 0.18.0, which would be a contract this test has not read. The
+ *  assertion is therefore a RANGE (`>=0.17.1 <0.18.0`) rather than equality to
+ *  `0.17.1`: pinning the exact string would turn red on a patch release that
  *  changed nothing this file cares about, which is a criterion that fails for
  *  the wrong reason.
  *
@@ -388,12 +415,16 @@ const FLOOR = '0.16.0';
  *  no dependency change, so the core floors stay), and `>=0.14.0 <0.15.0`
  *  until CKAN-2-WEB P1, which read 0.15.0's entry (the per-portal source,
  *  `portalArgument`; no dependency change, so the core floors stay), and `>=0.15.0 <0.16.0` until OF3a, which
- *  read 0.16.0's entry (the present span; no dependency change, so the core floors stay). Each ceiling did its
+ *  read 0.16.0's entry (the present span; no dependency change, so the core floors stay), and `>=0.16.0 <0.17.0`
+ *  until CV2a, which read 0.17.0's entry (the citing span; no dependency change, so the core floors stay), and
+ *  `>=0.17.0 <0.18.0` until the core move of Sprint CV-1, which read 0.17.1's entry: a patch, so the CEILING stays
+ *  and the FLOOR alone moves, because 0.17.0's range nests a second copy of each core beside the produce-core 0.10.0
+ *  this repository now pins (part fourteen). Each ceiling did its
  *  job: it held the next minor out until someone read the new contract and
  *  said what changed. Both numbers move together, in one commit, with the
  *  paragraph above rewritten — a floor raised without its ceiling would
  *  silently readmit the next unread minor. */
-const CEILING = '0.17.0';
+const CEILING = '0.18.0';
 
 type Semver = [number, number, number];
 
@@ -428,7 +459,7 @@ function readJson(file: string): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
 }
 
-test('harness pin: the INSTALLED civic-typed-harness satisfies >=0.16.0 <0.17.0 (it carries all twelve sets of signed-surface fixes)', () => {
+test('harness pin: the INSTALLED civic-typed-harness satisfies >=0.17.1 <0.18.0 (it carries all thirteen sets of signed-surface fixes, and its range admits produce-core 0.10)', () => {
   const pkgJson = path.join(HARNESS_DIR, 'package.json');
   assert.ok(fs.existsSync(pkgJson), `${HARNESS} is not installed at ${pkgJson} — run npm ci`);
 
@@ -438,7 +469,11 @@ test('harness pin: the INSTALLED civic-typed-harness satisfies >=0.16.0 <0.17.0 
   const installed = parseSemver(version as string, `installed ${HARNESS}`);
   assert.ok(
     compareSemver(installed, parseSemver(FLOOR, 'floor')) >= 0,
-    `installed ${HARNESS} is ${version as string}; ${FLOOR} is the first release that ` +
+    `installed ${HARNESS} is ${version as string}; ${FLOOR} is the first release whose own range admits ` +
+      'produce-core 0.10 (`^0.9.0 || ^0.10.0`), so one copy of each core serves it beside this repository\'s ' +
+      'produce-core 0.10.0 and verify-core 0.16.1 (website #837, the core move). 0.17.0 is the floor that ' +
+      'reads a `cite_values` span as the site\'s own step, crediting no source with it (`civic:citeOutcome`, ' +
+      '`CitingSpanError`; hub ADR-0033 amendment 7; website #837, CV2a). 0.16.0 is the floor that ' +
       'reads a `present_result` span as the site\'s own step, crediting no source with it (`civic:presentOutcome`; ' +
       'hub ADR-0033 amendment 6; website #810, OF3a). 0.15.0 is the floor that ' +
       'mints one `dataSources` entry per portal a per-portal source\'s calls named (`portalArgument`; npstorey/civic-ai-tools#329, ' +
@@ -536,12 +571,33 @@ test('harness pin: exactly one copy of each core — no nested @typedstandards/p
   // `^0.9.0` and nothing else, so neither core pin moves for it; verify-core
   // moved to `^0.15.2` beside it. `npm install --package-lock-only` moved
   // exactly the harness, router and verify-core entries and nested no copy.
+  //
+  // RE-READ AT 0.17.0 (Sprint CV-1 CV2a, website #837). 0.17.0 still declares
+  // produce-core `^0.9.0` and nothing else, so neither core pin moves for it;
+  // the root produce-core 0.9.1 declares verify-core `^0.15.0` and the root
+  // verify-core is 0.15.4. `npm install` moved exactly the harness entry
+  // (version, resolved URL, integrity) and nested no copy. A later move to
+  // produce-core 0.10.0 (which declares verify-core `^0.16.0`) needs a harness
+  // whose range admits it; 0.17.0 beside produce-core 0.10.0 nests a second
+  // produce-core, the case this test exists for.
+  //
+  // RE-READ AT 0.17.1 (Sprint CV-1, the core move, website #837). 0.17.1
+  // declares produce-core `^0.9.0 || ^0.10.0` and nothing else, so all three
+  // pins moved together: harness `^0.17.1`, produce-core `^0.10.0` (which
+  // declares verify-core `^0.16.0`) and verify-core `^0.16.1`. The hub found a
+  // bare `npm install` after a manifest edit keeps the old produce-core and
+  // nests the new verify-core under it; here one `npm install` naming the three
+  // specs moved exactly the three entries (each version, resolved URL and
+  // integrity, the harness's and produce-core's declared ranges) and the root
+  // manifest block, nested no copy, and moved no other entry (`@noble/*` and
+  // `undici` included). The assertions below measure that rather than trusting
+  // the ranges.
   const nested = path.join(HARNESS_DIR, 'node_modules', '@typedstandards', 'produce-core');
   assert.equal(
     fs.existsSync(nested),
     false,
     `a second produce-core is nested at ${nested}; the harness's dependency range must admit the ` +
-      "root copy (0.12.0 declares '^0.9.0'), so npm install resolves one.",
+      "root copy (0.17.1 declares '^0.9.0 || ^0.10.0', 0.17.0 declared '^0.9.0'), so npm install resolves one.",
   );
   const PRODUCE_DIR = path.join(REPO_ROOT, 'node_modules', '@typedstandards', 'produce-core');
   for (const owner of [HARNESS_DIR, PRODUCE_DIR]) {
@@ -550,7 +606,7 @@ test('harness pin: exactly one copy of each core — no nested @typedstandards/p
       fs.existsSync(nestedVerify),
       false,
       `a second verify-core is nested at ${nestedVerify}; this repository's verify-core range must admit ` +
-        "the one produce-core declares (produce-core 0.9.1 declares '^0.15.0'), so npm install resolves one.",
+        "the one produce-core declares (produce-core 0.10.0 declares '^0.16.0'), so npm install resolves one.",
     );
   }
 });

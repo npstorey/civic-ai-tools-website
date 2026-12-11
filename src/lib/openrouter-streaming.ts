@@ -2,7 +2,7 @@ import type { ChatCompletionMessageParam, ChatCompletionTool } from 'openai/reso
 import { getModelClient, classifyModelError, includeStreamUsage, getModelApiKind } from './model-client.ts';
 import { modelRequestParameters, type ModelIdentity } from './model-catalog.ts';
 import { formatConsentPause, formatToolProgress, formatToolResult, classifyStreamError, errorLogFacts, streamErrorPayload, type ConsentPausePayload, type PanelType, type ProgressPhase, type StreamErrorCode, type StreamErrorKind } from './streaming.ts';
-import { runToolLoop, type LoadStep, type LoopEvent, type PresentStep, type SearchStep, type ToolCallRecord, type TraceContext } from './model-loop/run-tool-loop.ts';
+import { runToolLoop, type CiteStep, type LoadStep, type LoopEvent, type PresentStep, type SearchStep, type ToolCallRecord, type TraceContext } from './model-loop/run-tool-loop.ts';
 import { describeQueryOutcome } from './evidence/query-step.ts';
 import type { ToolFailureKind } from './notebook-author/tool-to-cell.ts';
 
@@ -170,7 +170,15 @@ function toolIdentity(call: ToolCallRecord): Pick<ProgressOpts, 'toolName' | 'op
  * reports structurally and knows nothing about panels; the copy and the
  * formatters live here, on the side that has a reader.
  */
-function reportLoopEvent(panel: PanelType, event: LoopEvent, callbacks: StreamCallbacks): void {
+/**
+ * The progress line a reader sees while the answering turn is held (CV2, website #837; D6 = A, and the seat's
+ * 7599135226): under the citing step the turn's text is held whole until the writer has run, so no text streams, and
+ * this line stands in for the base's "Generating final response..." for the length of the hold. With the setting off
+ * nothing is held and the base's line is written. Its words check is CV3's.
+ */
+export const HELD_ANSWER_PROGRESS = 'Writing the answer…';
+
+function reportLoopEvent(panel: PanelType, event: LoopEvent, callbacks: StreamCallbacks, held = false): void {
   switch (event.type) {
     case 'tool_start':
       callbacks.onProgress(
@@ -234,7 +242,10 @@ function reportLoopEvent(panel: PanelType, event: LoopEvent, callbacks: StreamCa
       );
       return;
     case 'answering_turn':
-      if (!event.tokenLimitExceeded) {
+      // A held turn (CV2) says so whether or not the token limit sent the run here; a turn that streams says what it did.
+      if (held) {
+        callbacks.onProgress(panel, HELD_ANSWER_PROGRESS, { phase: 'synthesize' });
+      } else if (!event.tokenLimitExceeded) {
         callbacks.onProgress(panel, 'Generating final response...', { phase: 'synthesize' });
       }
       return;
@@ -351,6 +362,8 @@ export type McpToolTransport =
       searchStep?: SearchStep;
       /** The present step (OF3a, website #810), in a run asked in a map format; absent under "Auto". */
       presentStep?: PresentStep;
+      /** The citing step (CV2a, website #837), with the cited-values setting on; absent with it off. */
+      citeStep?: CiteStep;
     };
 
 export async function queryWithMcpStreaming(
@@ -371,8 +384,8 @@ export async function queryWithMcpStreaming(
 ): Promise<void> {
   const startTime = Date.now();
   const panel: PanelType = 'withMcp';
-  const { executeToolCall, dispatchTarget, loadStep, searchStep, presentStep } = typeof transport === 'function'
-    ? { executeToolCall: transport, dispatchTarget: undefined, loadStep: undefined, searchStep: undefined, presentStep: undefined }
+  const { executeToolCall, dispatchTarget, loadStep, searchStep, presentStep, citeStep } = typeof transport === 'function'
+    ? { executeToolCall: transport, dispatchTarget: undefined, loadStep: undefined, searchStep: undefined, presentStep: undefined, citeStep: undefined }
     : transport;
 
   try {
@@ -407,6 +420,9 @@ export async function queryWithMcpStreaming(
       // The present step (OF3a), answered before and outside the transport as a load is; in a map format only, and
       // undefined under "Auto", so the loop keeps no result.
       presentStep,
+      // The citing step (CV2a), answered before and outside the transport as the present step is; undefined with the
+      // setting off, so the loop keeps no result, numbers no row and writes nothing.
+      citeStep,
       maxIterations: MAX_ITERATIONS,
       maxTokens: MAX_TOKENS_PER_RESPONSE,
       maxCumulativeTokens: MAX_TOKENS_PER_REQUEST,
@@ -414,7 +430,8 @@ export async function queryWithMcpStreaming(
       finalTurn: 'stream',
       passThroughDelivery: PASS_THROUGH_DELIVERY,
       onDelta: (delta) => callbacks.onToken(panel, delta),
-      onEvent: (event) => reportLoopEvent(panel, event, callbacks),
+      // Held (CV2): under the citing step the answering turn's text is held until the writer has run (D6 = A).
+      onEvent: (event) => reportLoopEvent(panel, event, callbacks, citeStep !== undefined),
       trace,
       logContext: panel,
     });

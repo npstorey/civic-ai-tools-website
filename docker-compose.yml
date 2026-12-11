@@ -454,6 +454,8 @@ services:
       SITE_DEFAULT_PORTAL:
       SITE_PORTAL_LOCKED:
       SITE_OUTPUT_FORMAT:
+      # The cited-values switch (website #837): read at run time only, so no build argument.
+      SITE_CITED_VALUES:
       ANSWER_LAYOUT:
       ANSWER_LAYOUT_PATH:
       ANSWER_LAYOUT_URL:

@@ -23,6 +23,9 @@ import { TraceBuilder, hash, CIVICAITOOLS_TRACE_CONFIG, outputFormatAttributes, 
 import { isMapFormat, outputFormatFromBody, outputFormatRefusalPayload } from '@/lib/output-format/registry';
 import { createPresentStep, withOutputFormatGuidance, withPresentTool } from '@/lib/output-format/present-step';
 import { storeRunPrompt } from '@/lib/evidence/prompt-blob';
+import { citedValuesSettingOn } from '@/lib/cited-values/setting';
+import { createCiteStep, withCitedValuesGuidance, withCiteTool } from '@/lib/cited-values/step';
+import { citedValuesAttributes } from '@/lib/cited-values/record';
 import { startUsageCount, type UsageOutcome } from '@/lib/usage/count';
 
 const SSE_HEADERS = {
@@ -279,6 +282,9 @@ export async function POST(request: NextRequest) {
     }
     // OF3a (website #810): a map format's run carries the site's present step; "Auto" and any other format carry none.
     const presentStep = outputFormat && isMapFormat(outputFormat) ? createPresentStep() : undefined;
+    // CV2a (website #837): with `SITE_CITED_VALUES` on, read per request, the run with data carries the citing step;
+    // off, none, and every byte is the base's.
+    const citeStep = citedValuesSettingOn() ? createCiteStep() : undefined;
 
     // The rate limit counts a request before it checks it (`consumeRateLimit`).
     const rateLimitInfo = await consumeRateLimit(identifier, isAuthenticated);
@@ -336,7 +342,7 @@ export async function POST(request: NextRequest) {
     // A hold ends when its reader is gone (R9 P1, #668): the request's signal, or a cancelled stream.
     const presence = readerGone(request);
     const inLoop = entersInLoop(routingMode, directory)
-      ? await createInLoopRouting({ portal, lockedPortal, configured, directory, searchable: directory, rule: picked ? READER_PICKED_RULE : DIRECTORY_SET_RULE, selection, pause: streamingRoutePause(consent, session, configured, presence.signal), outputFormat, presentStep })
+      ? await createInLoopRouting({ portal, lockedPortal, configured, directory, searchable: directory, rule: picked ? READER_PICKED_RULE : DIRECTORY_SET_RULE, selection, pause: streamingRoutePause(consent, session, configured, presence.signal), outputFormat, presentStep, citeStep })
       : undefined;
     const composition = inLoop
       ? { prompt: inLoop.firstSystemPrompt, assertedDate: inLoop.assertedDate, sourcesOffered: inLoop.sourcesOffered, components: inLoop.components() }
@@ -348,7 +354,7 @@ export async function POST(request: NextRequest) {
     // "Auto" adds nothing.
     const systemPromptWithMcp = inLoop
       ? inLoop.firstSystemPrompt
-      : withOutputFormatGuidance(withPortalLockGuidance(composition.prompt, lockedPortal, configured, selection), outputFormat);
+      : withCitedValuesGuidance(withOutputFormatGuidance(withPortalLockGuidance(composition.prompt, lockedPortal, configured, selection), outputFormat), citeStep);
     const systemPromptHash = hash(systemPromptWithMcp);
     // #411, ruling D3: the HASH, not the text. This span goes inline into the
     // bytes an instance signs, and `skill.text` put the whole composed prompt
@@ -378,7 +384,8 @@ export async function POST(request: NextRequest) {
     // instance configures (sprint 238, D2), narrowed by the selection.
     // OF3a: a map format's run offers `present_result` after every source's tool (in loop, the routing adds it), and a
     // source's tool of that name is refused here; "Auto" offers what it did.
-    const offeredTools = inLoop ? inLoop.firstTools : withPresentTool(offeredMcpTools(mcpToolsFor(lockedPortal), configured, selection), outputFormat);
+    // CV2a: with the setting on, `cite_values` follows every other tool (in loop, the routing adds it).
+    const offeredTools = inLoop ? inLoop.firstTools : withCiteTool(withPresentTool(offeredMcpTools(mcpToolsFor(lockedPortal), configured, selection), outputFormat), citeStep);
 
     // Which source a call went to: the resolver the loop tags each span with,
     // and the one "Where this question went" reads the run's calls through (R6 W4).
@@ -526,6 +533,7 @@ Be honest if you don't have access to current or real-time data.`;
             executeToolCall: (name, args) => callMcpTool(name, args, { selection }),
             dispatchTarget: (name) => dispatchTargetOf(name, configured, selection),
             ...(presentStep ? { presentStep } : {}),
+            ...(citeStep ? { citeStep } : {}),
           },
           systemPromptWithMcp,
           callbacks,
@@ -560,7 +568,12 @@ Be honest if you don't have access to current or real-time data.`;
           if (usageOutcome === 'complete') await storeRunPrompt(inLoop ? inLoop.systemPrompt() : systemPromptWithMcp);
           // OF3a: what a completed map-format run presented, at the root's end; nothing under "Auto", nothing for a run
           // that did not complete (its record then states no outcome).
-          trace.endRoot({ ...runRecord(), ...(presentStep && usageOutcome === 'complete' ? outputFormatResultAttributes(presentStep.presentation()) : {}) });
+          // CV2a (D1): a completed run's cited values, at the root's end; none when the answer cites nothing.
+          trace.endRoot({
+            ...runRecord(),
+            ...(presentStep && usageOutcome === 'complete' ? outputFormatResultAttributes(presentStep.presentation()) : {}),
+            ...(citeStep && usageOutcome === 'complete' ? citedValuesAttributes(citeStep.citedValues()) : {}),
+          });
           const traceJson = trace.finalize();
           stopKeepAlive();
           await writeEvent({ type: 'trace' as StreamEvent['type'], panel: 'withMcp', data: traceJson });

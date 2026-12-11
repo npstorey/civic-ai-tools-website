@@ -24,6 +24,7 @@ import {
 } from '@/lib/evidence/seal-only';
 import { isSealOnly } from '@/lib/site-config';
 import { offeredOutputFormats, outputFormatRefusalPayload } from '@/lib/output-format/registry';
+import { CITED_VALUES_INVALID_CODE, CitedValuesError } from '@/lib/cited-values/record';
 import {
   outputFormatOfTrace,
   OutputFormatAttributeError,
@@ -153,6 +154,8 @@ function receivedValue(value: unknown): string {
 
 /** The reader text of the `output_format_map_invalid` refusal. */
 const OUTPUT_FORMAT_MAP_INVALID_ERROR = 'The map in this analysis does not match the map format\'s schema, so it was not published.';
+/** The reader text of the `cited_values_invalid` refusal (CV2a). */
+const CITED_VALUES_INVALID_ERROR = 'The cited values in this analysis do not match its answer text or its calls, so it was not published.';
 /** The reader text of the `output_format_result_invalid` refusal. */
 const OUTPUT_FORMAT_RESULT_INVALID_ERROR = 'The output format in this analysis, or its result, is not well formed, so it was not published.';
 
@@ -164,6 +167,10 @@ const OUTPUT_FORMAT_RESULT_INVALID_ERROR = 'The output format in this analysis, 
  * Fixed reader text, never the thrown message. Null for any other error.
  */
 function outputFormatRefusal(error: unknown): NextResponse | null {
+  // CV2a (website #837; D1): a cited-values list the packager's check refuses, before anything is stored or signed.
+  if (error instanceof CitedValuesError) {
+    return NextResponse.json({ error: CITED_VALUES_INVALID_ERROR, code: CITED_VALUES_INVALID_CODE }, { status: 400 });
+  }
   if (error instanceof OutputFormatMapError) {
     return NextResponse.json({ error: OUTPUT_FORMAT_MAP_INVALID_ERROR, code: OUTPUT_FORMAT_MAP_INVALID_CODE }, { status: 400 });
   }

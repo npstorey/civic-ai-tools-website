@@ -15,6 +15,7 @@ import { CIVIC_MANIFEST, RETIRED_PACKS } from '@typedstandards/civic-typed-route
 import { upstreamToolName } from '../mcp/operation-types.ts';
 import { FIND_SOURCE_WORDS } from '../sources/copy.ts';
 import { SEARCH_OPERATION, searchNotebookLine, searchQueryOf } from '../flows/search-words.ts';
+import { CITE_VALUES_TOOL_NAME } from '../cited-values/entry.ts';
 import { npmPackageVariants } from '../mcp/registry.ts';
 import { RETIRED_HOSTED_SERVERS, type RetiredHostedServer } from '../mcp/retired-sources.ts';
 import type { NotebookKeyVariable } from '../sandbox/driver.ts';
@@ -1273,7 +1274,9 @@ export function renderDiscoverySummaryCell(
   const loads = calls.filter(isLoadCall);
   const searches = calls.filter(isSearchCall);
   const notes = [...(loads.length > 0 ? [loadNoteLines(loads)] : []), ...(searches.length > 0 ? [searchNoteLines(searches)] : [])];
-  const discoveryCalls = calls.filter(c => !isLoadCall(c) && !isSearchCall(c) && renderFetchToolCell(c, { dataFrameIndex: 0, defaultPortal }) === null);
+  // A citing call (CV2, website #837) is the site's own step too: it asked no source for anything and reads only results
+  // the run already holds, so it is neither a step cell nor a discovery call, and no note states it (its words are CV3's).
+  const discoveryCalls = calls.filter(c => !isLoadCall(c) && !isSearchCall(c) && !isCiteCall(c) && renderFetchToolCell(c, { dataFrameIndex: 0, defaultPortal }) === null);
   if (discoveryCalls.length === 0) return notes.length === 0 ? null : markdownCell(notes.map((lines) => lines.join('\n')).join('\n\n'));
   // The second sentence is a claim about the cells BELOW this one, so it is
   // conditional on there being any. Until #384 P4 it was unconditional, and a
@@ -1309,6 +1312,11 @@ function isLoadCall(call: PhaseAToolCall): boolean {
 /** Whether a call is an in-loop search (S3-B W2): by its name, in either spelling, or by its recorded type. */
 function isSearchCall(call: PhaseAToolCall): boolean {
   return call.operationType === SEARCH_OPERATION || upstreamToolName(call.name) === SEARCH_OPERATION;
+}
+
+/** Whether a call is the citing step (CV2, website #837): by its name, in either spelling, or by its recorded type. */
+function isCiteCall(call: PhaseAToolCall): boolean {
+  return call.operationType === CITE_VALUES_TOOL_NAME || upstreamToolName(call.name) === CITE_VALUES_TOOL_NAME;
 }
 
 /**

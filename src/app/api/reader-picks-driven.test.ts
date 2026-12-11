@@ -591,8 +591,8 @@ function packaged(): { pkg: Json; hash: string } {
   return { pkg: built.pkg as unknown as Json, hash: built.hash };
 }
 
-test('W1-7: the packaged record of the driven picked run verifies at verify-core 0.15.4', async () => {
-  assert.equal(verifyCoreVersion, '0.15.4');
+test('W1-7: the packaged record of the driven picked run verifies at verify-core 0.16.1', async () => {
+  assert.equal(verifyCoreVersion, '0.16.1');
   const { pkg, hash: packageHash } = packaged();
   const seed = Uint8Array.from(Array.from({ length: 32 }, (_unused, i) => (i * 17 + 3) & 0xff));
   const raw = (await import('@noble/curves/ed25519.js')).ed25519.getPublicKey(seed);

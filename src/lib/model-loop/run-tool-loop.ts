@@ -62,7 +62,7 @@ import { BaseChangedError, createBaseCheck, type BaseCheck, type BaseReader } fr
 
 /** The base check's read: the client's `tools/list` read, loaded when a pack call first needs it. */
 const readBase: BaseReader = async (baseSourceId) => (await import('../mcp/client.ts')).readServerTools(baseSourceId);
-import type { LoadOutcome, PresentOutcome, SearchOutcome } from '@typedstandards/civic-typed-harness';
+import type { CiteOutcome, LoadOutcome, PresentOutcome, SearchOutcome } from '@typedstandards/civic-typed-harness';
 
 export interface TraceContext {
   builder: TraceBuilder;
@@ -136,6 +136,11 @@ export interface ToolCallRecord {
    * present call only. A present call is never `failed`: the instance's own step answered it.
    */
   presentOutcome?: PresentOutcome;
+  /**
+   * How a `cite_values` call ended (CV2a, website #837; harness 0.17.0's `CITE_OUTCOMES`), set by the loop on a citing
+   * call only. A citing call is never `failed`: the instance's own step answered it.
+   */
+  citeOutcome?: CiteOutcome;
 }
 
 /** What a search answers (S3-B W2). */
@@ -210,6 +215,79 @@ export interface PresentStep {
  */
 export function callNumberLine(position: number): string {
   return `[call ${position}]\n`;
+}
+
+/** The operation type a citing call is recorded with, and its tool name: the value harness 0.17.0 reads a citing span
+ *  by (ADR-0033 amendment 7; 7464358204). */
+export const CITE_VALUES_OPERATION_TYPE = 'cite_values';
+
+/** What the loop tells the citing step about the run so far: the calls before this one, each one's whole result where
+ *  a source answered it, and how many of its rows the model was shown (`undefined` where the result is not rows). */
+export interface CiteStepContext extends PresentStepContext {
+  shownRows: readonly (number | undefined)[];
+}
+
+/** What the citing step answers (CV2a). */
+export interface CiteStepResult {
+  /** `accepted`, every location read; `partly-accepted`, some; `refused`, none (or none could be read). */
+  outcome: CiteOutcome;
+  /** The tool message the model receives: plain text, one line per location, no JSON. */
+  text: string;
+}
+
+/**
+ * The citing step (CV2a, Sprint CV-1, website #837; harness 0.17.0, ADR-0033 amendment 7), in a run with the
+ * cited-values setting on. A call named `toolName` (`cite_values`) is the instance's own step, as a load, a search and a
+ * present call are: the loop hands its arguments, the run's whole results and the rows the model was shown to `cite`,
+ * outside the per-call bound and never to `executeToolCall`, records it as a tool call and a span at the same position,
+ * and sends the model what it answers. Under the step, a source's result reaches the model as `forModel` writes it (its
+ * rows numbered), and on the ordinary path the delivered answer is what `write` makes of the text as written. Expected
+ * not to throw; a throw is not caught (the step is pure).
+ */
+export interface CiteStep {
+  /** The tool name the loop intercepts: `cite_values`. */
+  toolName: string;
+  /** The text the model receives for a source's whole result, before the bound, and a line for after its call number
+   *  (`''` for none). Never what the record hashes: `tool.response_hash` stays the source's result's. */
+  forModel(result: string): { text: string; note: string };
+  /** Answer a citing call. `args` is the call's argument set, or `undefined` when it did not parse. */
+  cite(args: Record<string, unknown> | undefined, context: CiteStepContext): CiteStepResult;
+  /** The delivered answer, from the answer as the model wrote it (the ordinary path). */
+  write(written: string): string;
+}
+
+/** The rows of a bounded answer the model was shown: all of them when nothing was cut, the kept ones when rows were
+ *  dropped (the loop's own `[Truncated: showing N of M rows]`), none when the text was cut by characters; `undefined`
+ *  when the result is not rows. */
+function rowsShown(bounded: string): number | undefined {
+  const cutByRows = /\n\[Truncated: showing (\d+) of \d+ rows\]$/.exec(bounded);
+  if (cutByRows) return Number(cutByRows[1]);
+  if (/\n\[Truncated: result was \d+ characters\]$/.test(bounded)) return 0;
+  return summarizeToolResult(bounded)?.rows;
+}
+
+/** Whether a tool's name, in either spelling, is the citing step's. */
+function namesCiteValues(tool: ChatCompletionTool): boolean {
+  if (tool.type !== 'function') return false;
+  const name = tool.function.name;
+  return name === CITE_VALUES_OPERATION_TYPE || name.endsWith(`__${CITE_VALUES_OPERATION_TYPE}`);
+}
+
+/**
+ * The loop's guard (CV2a): a tools array that offers a tool named `cite_values`, in either spelling, with no citing step
+ * to answer it, would send the model's call to `executeToolCall` and record it as a source's call; one that offers it
+ * with a step must offer exactly the step's own tool. Refused before any request, and again for a replacement tools
+ * array.
+ */
+function assertCiteAnswered(tools: readonly ChatCompletionTool[], citeStep: CiteStep | undefined): void {
+  const named = tools.filter(namesCiteValues);
+  if (!citeStep) {
+    if (named.length > 0) throw new Error('runToolLoop: the tools array offers a tool named cite_values and no citing step answers it');
+    return;
+  }
+  if (named.length !== 1 || named[0].type !== 'function' || named[0].function.name !== citeStep.toolName) {
+    throw new Error('runToolLoop: a citing step needs exactly one tool named cite_values, its own');
+  }
 }
 
 /** Whether a tool's name, in either spelling, is the present step's. */
@@ -485,6 +563,16 @@ export interface ToolLoopOptions {
    * name, type and arguments, and never `error` or a source's attribute.
    */
   presentStep?: PresentStep;
+  /**
+   * The citing step (CV2a, website #837), in a run with the cited-values setting on. Omitted, no call is a citing
+   * call, no row is numbered, the answer is delivered as written, and a tools array that offers `cite_values` is refused
+   * before any request: every request is the base's. Given, the loop keeps each source call's whole result for the run,
+   * begins every answer with its call's number, hands the model each source result as `citeStep.forModel` writes it,
+   * answers a call named `citeStep.toolName` with `citeStep.cite`, recorded with operation type `cite_values` and
+   * `citeOutcome` and spanned with exactly `tool.cite_outcome` and `tool.duration_ms` beside the call's name, type and
+   * arguments, and on the ordinary path delivers `citeStep.write` of the text as written.
+   */
+  citeStep?: CiteStep;
   /**
    * The base check this run applies before each pack call (S2-B P3R,
    * `../mcp/base-check.ts`). Omitted, the core makes its own for the run, so
@@ -1047,6 +1135,7 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
     loadStep,
     searchStep,
     presentStep,
+    citeStep,
     checkBase = createBaseCheck({ read: readBase }),
     logContext = 'model-loop',
   } = options;
@@ -1060,11 +1149,25 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
   // position `toolCalls.push` returns, so the AI names a call by the number it was shown instead of counting. With no
   // present step every answer is sent as before. A source's result is cut to the bound less the number's line, so the
   // number is never cut and the answer stays within `maxToolResultChars`.
-  const numbered = (position: number, text: string): string => (presentStep ? `${callNumberLine(position)}${text}` : text);
-  const boundedAnswer = (position: number, result: string): string =>
-    presentStep
+  // CV2a (website #837): the citing step numbers calls the same way, one `[call N]` line for both steps.
+  const numberedCalls = Boolean(presentStep || citeStep);
+  const numbered = (position: number, text: string): string => (numberedCalls ? `${callNumberLine(position)}${text}` : text);
+  // Under the citing step the model receives each source result with its rows numbered (`citeStep.forModel`), cut to
+  // the bound less the number's line and the field's note, and the loop keeps how many rows it was shown, by position,
+  // so the step refuses a row number the model was not shown (CV1a-14 = A).
+  const shownRows: (number | undefined)[] = [];
+  const boundedAnswer = (position: number, result: string): string => {
+    if (citeStep) {
+      const { text, note } = citeStep.forModel(result);
+      const head = `${callNumberLine(position)}${note}`;
+      const bounded = truncateToolResult(text, maxToolResultChars - head.length);
+      shownRows[position - 1] = rowsShown(bounded);
+      return `${head}${bounded}`;
+    }
+    return presentStep
       ? numbered(position, truncateToolResult(result, maxToolResultChars - callNumberLine(position).length))
       : truncateToolResult(result, maxToolResultChars);
+  };
   const emit = (event: LoopEvent) => onEvent?.(event);
 
   const messages: ChatCompletionMessageParam[] = [];
@@ -1079,6 +1182,7 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
   let requestTools = tools;
   assertSearchAnswered(tools, searchStep);
   assertPresentAnswered(tools, presentStep);
+  assertCiteAnswered(tools, citeStep);
   const replaceSystemPrompt = (text: string) => {
     if (messages[0]?.role === 'system') messages[0] = { role: 'system', content: text };
     else messages.unshift({ role: 'system', content: text });
@@ -1223,6 +1327,7 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
           if (answer.tools !== undefined) {
             assertSearchAnswered(answer.tools, searchStep);
             assertPresentAnswered(answer.tools, presentStep);
+            assertCiteAnswered(answer.tools, citeStep);
             requestTools = answer.tools;
           }
         }
@@ -1276,6 +1381,7 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
         if (found.systemPrompt !== undefined) replaceSystemPrompt(found.systemPrompt);
         if (found.tools !== undefined) {
           assertPresentAnswered(found.tools, presentStep);
+          assertCiteAnswered(found.tools, citeStep);
           requestTools = found.tools;
         }
         continue;
@@ -1322,6 +1428,50 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
         emit({ type: 'tool_complete', iteration: currentIteration, call: presentEntry, priorCalls: presentPriorCalls, durationMs: presentDuration });
         emit({ type: 'tool_result', iteration: currentIteration, call: presentEntry });
         messages.push({ role: 'tool', tool_call_id: toolCall.id, content: numbered(presentPosition, answer.text) });
+        continue;
+      }
+
+      /**
+       * THE CITING STEP (CV2a, website #837; harness 0.17.0, ADR-0033 amendment 7). A `cite_values` call is the
+       * instance's own step, as a load, a search and a present call are: answered here by `citeStep.cite` over the calls
+       * before it, their whole results and the rows the model was shown, never by `executeToolCall`, never under the
+       * per-call bound, and no source sees it. It is a tool call at its position in `toolCalls` and a span at the same
+       * position, the span carrying exactly `tool.cite_outcome` and `tool.duration_ms` beside the call's name, type and
+       * arguments, and none of `error`, `mcp.source`, `mcp.server.id`, `mcp.alias`, `mcp.pack_id` or
+       * `tool.upstream_name`: harness 0.17.0 refuses a citing span that carries one (`CitingSpanError`). Arguments that
+       * did not parse reach the step as `undefined`, which refuses them; `tool.arguments` records `{}` for them.
+       */
+      if (citeStep && name === citeStep.toolName) {
+        const citeEntry: ToolCallRecord = {
+          name,
+          args,
+          operationType: CITE_VALUES_OPERATION_TYPE,
+          reason: generateToolReason(args, name),
+        };
+        const citePriorCalls = toolCalls.slice();
+        const citeContext: CiteStepContext = { calls: citePriorCalls, results: results.slice(), shownRows: shownRows.slice() };
+        const citePosition = toolCalls.push(citeEntry);
+        results.push(undefined);
+        emit({ type: 'tool_start', iteration: currentIteration, call: citeEntry, priorCalls: citePriorCalls });
+        const citeSpanId = trace?.builder.startSpan('mcp_tool_call', trace.parentSpanId, {
+          'tool.name': name,
+          'tool.operation_type': CITE_VALUES_OPERATION_TYPE,
+          'tool.arguments': JSON.stringify(args),
+        });
+        const citeStartTime = Date.now();
+        const cited = citeStep.cite(argumentsMalformed ? undefined : args, citeContext);
+        const citeDuration = Date.now() - citeStartTime;
+        citeEntry.duration_ms = citeDuration;
+        citeEntry.citeOutcome = cited.outcome;
+        if (citeSpanId) {
+          trace!.builder.endSpan(citeSpanId, {
+            'tool.cite_outcome': cited.outcome,
+            'tool.duration_ms': citeDuration,
+          });
+        }
+        emit({ type: 'tool_complete', iteration: currentIteration, call: citeEntry, priorCalls: citePriorCalls, durationMs: citeDuration });
+        emit({ type: 'tool_result', iteration: currentIteration, call: citeEntry });
+        messages.push({ role: 'tool', tool_call_id: toolCall.id, content: numbered(citePosition, cited.text) });
         continue;
       }
 
@@ -1485,8 +1635,9 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
         const toolDuration = Date.now() - toolStartTime;
         toolEntry.duration_ms = toolDuration;
         toolEntry.resultSummary = summarizeToolResult(result);
-        // Kept whole for the present step only (OF3a); with none, nothing of the result outlives this call.
-        if (presentStep) results[resultPosition] = result;
+        // Kept whole for the present and citing steps only (OF3a, CV2a); with neither, nothing of the result outlives
+        // this call.
+        if (presentStep || citeStep) results[resultPosition] = result;
 
         // Trace: end tool call span with response metadata
         if (toolTraceSpanId) {
@@ -1718,7 +1869,8 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
         const delta = chunk.choices[0]?.delta?.content;
         if (delta) {
           content += delta;
-          onDelta?.(delta);
+          // D6 = A (CV2a): under a citing step the answer is held whole and delivered after the writer, below.
+          if (!citeStep) onDelta?.(delta);
         }
         // Every chunk repeats the model the endpoint answered with; the last
         // one wins, so the recorded report is the one that finished the answer.
@@ -1753,10 +1905,33 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
     cumulativePromptTokens += finalPromptTokens ?? 0;
     cumulativeCompletionTokens += finalCompletionTokens ?? 0;
 
+    // D6 = A (CV2a, website #837; the owner's ruling, seat 7596891490). Under a citing step the answering turn's text
+    // was held whole (the delta loop above sends nothing), is rewritten here by the ordinary path's writer, and is then
+    // delivered at the ordinary path's pace (`passThroughDelivery`), so a reference the model wrote never reaches the
+    // reader. A blocking answering turn is rewritten the same way. With no step nothing here runs: the text streamed
+    // as it came and is returned as written.
+    const writtenAnswer = content;
+    if (citeStep) {
+      content = citeStep.write(writtenAnswer);
+      if (finalTurn === 'stream' && onDelta) {
+        if (passThroughDelivery) {
+          const { chunkChars, delayMs } = passThroughDelivery;
+          for (let i = 0; i < content.length; i += chunkChars) {
+            onDelta(content.slice(i, i + chunkChars));
+            await new Promise(resolve => setTimeout(resolve, delayMs));
+          }
+        } else if (content.length > 0) {
+          onDelta(content);
+        }
+      }
+    }
+
     if (synthesisSpanId) {
       trace!.builder.endSpan(synthesisSpanId, {
         'output.hash': traceHash(content),
         'output.length': content.length,
+        // Row 31: where the writer changed the text, the hash of the text as written (CV2a).
+        ...(content !== writtenAnswer ? { 'output.written_hash': traceHash(writtenAnswer) } : {}),
         ...responseTokenAttributes({
           prompt_tokens: finalPromptTokens,
           completion_tokens: finalCompletionTokens,
@@ -1790,8 +1965,8 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
   // not announce work it has not done. It is published exactly as written,
   // with NO extra model call — the fix for #319 must cost nothing on the
   // common path, which is the great majority of queries.
-  const finalContent = lastMessage?.content;
-  if (!finalContent) {
+  const writtenContent = lastMessage?.content;
+  if (!writtenContent) {
     // Unreachable: `answeredNothing` routes a blank final message into the
     // answering turn above, which returns. Kept as a typed refusal rather than
     // a silent fall-through, because a path that reaches the end without
@@ -1800,6 +1975,11 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
     // sanitizes what it puts on the wire.
     throw new Error('final assistant message had no content after the answering turn');
   }
+  // CV2a (website #837; row 31): under a citing step the delivered answer is the writer's, from the text as written:
+  // each resolved reference's shown text written in, a copy typed directly before it and each unresolved reference
+  // taken out. The whole answer is in hand before any of it is delivered, so the reader never sees a reference. With
+  // no step it is the text as written, unchanged.
+  const finalContent = citeStep ? citeStep.write(writtenContent) : writtenContent;
 
   emit({ type: 'pass_through' });
 
@@ -1816,6 +1996,9 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
     trace!.builder.endSpan(synthesisSpanId, {
       'output.hash': traceHash(finalContent),
       'output.length': finalContent.length,
+      // Row 31 (CV2a): where the site changed the text, the hash of the text as the model wrote it; the text itself is
+      // in no record byte (neverCarried[7]). Absent where nothing changed, so every other span is the base's.
+      ...(finalContent !== writtenContent ? { 'output.written_hash': traceHash(writtenContent) } : {}),
     });
   }
 
