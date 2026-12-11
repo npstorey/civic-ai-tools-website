@@ -27,7 +27,9 @@
 //      with SITE_OUTPUT_FORMAT=on);
 //   8  OF3b: "Map" in /ask's menu, Compare off with its reason and back with its value on "Auto", "Map" off in
 //      Sandbox with its reason and back in Standard (needs LAYOUT_MEASURE_SESSION_COOKIE for a local build).
-// `--plant 7` adds an image from another host to the map part, so check 7's host comparison must read FAIL.
+// `--plant 7` adds an image from another host to the map part, so check 7's host comparison must read FAIL. OF4
+// (website #810): check 7 also reads the map's button and that the page made no request to the map provider's host
+// before a click; `--plant 7p` requests that host, which the browser guard fails before it leaves, so it must read FAIL.
 // `--plant <1|2|3|4|5>` injects that check's planted defect into the page under test (5: a scroll at the arrival, for
 // the pin); `--plant guard` switches off the page's answer for the run routes, so the run must read VOID. `--out
 // <dir>` writes the full record (JSON) and a screenshot per measured state.
@@ -72,7 +74,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..');
 
 function usage(message) {
-  console.error(`${message}\nusage: node scripts/layout-measure/run.mjs --origin <url> [--only <check>[,<check>]] [--plant <1|2|3|4|5|guard>] [--out <dir>]`);
+  console.error(`${message}\nusage: node scripts/layout-measure/run.mjs --origin <url> [--only <check>[,<check>]] [--plant <1|2|3|4|5|7|7p|guard>] [--out <dir>]`);
   process.exit(2);
 }
 

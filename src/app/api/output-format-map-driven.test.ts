@@ -116,7 +116,9 @@ const STUB_SOURCE: Record<string, string> = {
     export async function putCommittedPackage(pkg) { globalThis.__of3a.stored.push(JSON.stringify(pkg)); return 'https://storage.invalid/sealed.json'; }
     export async function findBlob() { return null; }
     export async function putBlob() { return 'https://storage.invalid/blob'; }
-    export async function getBlobText() { return null; }`,
+    export async function getBlobText() { return null; }
+    export async function listBlobs() { return { items: [], hasMore: false }; }
+    export async function deleteBlob() {}`,
   '@/lib/db': `
     const selectChain = { from: () => selectChain, where: () => selectChain, limit: async () => [] };
     export const db = {
@@ -126,6 +128,9 @@ const STUB_SOURCE: Record<string, string> = {
   '@/lib/evidence/publication': `
     export async function emitPublicationPair() { return { publishesNodeId: 'p', locatedAtNodeId: 'l' }; }`,
 };
+// OF4 hygiene (item 8): a module that imports the store by its relative path (`prompt-blob.ts`, `map-send.ts`) reaches
+// the stub above too, so no drive here reaches a real storage driver.
+const STORAGE_INDEX = path.join(SRC, 'lib/storage/index.ts');
 
 // OF3-FX3 criterion 8: FOR ProgressLog.tsx ONLY, `react` is the real module with one change. While
 // `globalThis.__fx3ShowAll` is set, a state that starts `false` starts `true`, so a completed run's steps render as a
@@ -148,6 +153,10 @@ registerHooks({
     }
     if (Object.prototype.hasOwnProperty.call(STUB_SOURCE, specifier)) {
       return { url: `${STUB_PREFIX}${encodeURIComponent(specifier)}.mjs`, format: 'module', shortCircuit: true };
+    }
+    const storageParent = (context as { parentURL?: string }).parentURL;
+    if (specifier.startsWith('.') && storageParent?.startsWith('file:') && path.resolve(path.dirname(fileURLToPath(storageParent)), specifier) === STORAGE_INDEX) {
+      return { url: `${STUB_PREFIX}${encodeURIComponent('@/lib/storage')}.mjs`, format: 'module', shortCircuit: true };
     }
     if (specifier === 'next/server') return nextResolve('next/server.js', context);
     // OF3-FX1 criterion 6: the answer view's components import Next's client modules by their bare names.

@@ -30,5 +30,7 @@ export const PLANTS = {
 // beside the check (`checks.mjs`, PLANT_5), since it must be installed before the arrival event, not before a read.
 
 // 7: an image from another host in the map part (OF3b); it lives beside the check (`checks.mjs`, PLANT_7).
+// 7p: a request to the map provider's host from the page before any click (OF4 criterion 1's pin); beside the check
+// (`checks.mjs`, PLANT_7P). The browser guard fails it before it leaves (`browser.mjs`, PROVIDER_HOSTS).
 
-export const PLANT_NAMES = ['1', '2', '3', '4', '5', '7', 'guard'];
+export const PLANT_NAMES = ['1', '2', '3', '4', '5', '7', '7p', 'guard'];
