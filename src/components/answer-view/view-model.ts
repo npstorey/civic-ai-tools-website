@@ -277,6 +277,11 @@ export interface DisclosurePart {
   answerAgain: boolean;
   /** The record: a note under F (the output was stored as a blob). */
   answerNote?: string;
+  /**
+   * CV3b2 (website #837): the record's note under F where the site changed the AI's text (S8.b.* or S8.d, then
+   * S8.hash.b), from the synthesis span's `output.written_hash`; beside `answerNote`, never in its place.
+   */
+  answerWrittenNote?: string;
   /** G · Summary. */
   summary?: SummarySection;
   /** The signers, before publication; `provenance` is the notebook's own reading, which the production method states. */

@@ -79,6 +79,7 @@ import { CONTENT_SHAPE } from '../../lib/sources/copy.ts';
 import { CITED_VALUES_EXTENSION_KEY } from '../../lib/cited-values/record.ts';
 import { citeAnswer } from './cited-part.ts';
 import { citeOutcomesOfTrace, citeStepLine, isCitingCall } from '../../lib/cited-values/step-line.ts';
+import { writtenHashOfTrace, writtenNote } from '../../lib/cited-values/written-note.ts';
 
 /** What the page resolved before rendering (`resolvePackageForRender`). */
 export interface ResolvedPackageData {
@@ -358,6 +359,24 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
     };
   });
 
+  // CV3a (website #837): the record's cited values, from its own bytes, whatever the setting reads now. Each place is
+  // checked against the answer text drawn (for a BlobRef output, the text fetched and verified: the packager checked
+  // none, contract §5 item 6); a record whose answer is not shown shows none of its cited values (A14). On this page a
+  // step is a call (`buildRecordStepView`).
+  const answer = citeAnswer(recordAnswer(pkg, notebook, modelName, input.resolution), {
+    surface: 'published',
+    list: (pkg.extensions?.[CITED_VALUES_EXTENSION_KEY] as { values?: unknown } | null | undefined)?.values,
+    resultRowsOf: (call) => pkg.queries[call - 1]?.resultRows ?? null,
+    callRefOf: (call) => ({ kind: 'step', call }),
+    // CV3b: S7.b names this instance only for a record its own chat flow captured, as B's line does.
+    author: { modelName, instance: captureMethod === 'chat-flow-stream' ? instance : null },
+  });
+  // CV3b2 (W12 = B, W16 = B): where the site changed the AI's text, the note under F, by the list's count, with the
+  // written text's hash; only beside an answer the page shows, so no note speaks of a text that is not there.
+  const writtenHash = writtenHashOfTrace(pkg.trace);
+  const answerShown = answer.content.kind === 'markdown' || answer.content.kind === 'cell-outputs';
+  const answerWrittenNote = writtenHash !== null && answerShown ? writtenNote(answer.cited?.entries.length ?? 0, writtenHash, 'published') : null;
+
   return {
     status: {
       facts,
@@ -365,18 +384,7 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
       refused: describeRefusedRequests(pkg.queries, fromTrace.refused),
       unrecorded: describeUnrecordedOutcomes(pkg),
     },
-    // CV3a (website #837): the record's cited values, from its own bytes, whatever the setting reads now. Each place is
-    // checked against the answer text drawn (for a BlobRef output, the text fetched and verified: the packager checked
-    // none, contract §5 item 6); a record whose answer is not shown shows none of its cited values (A14). On this page a
-    // step is a call (`buildRecordStepView`).
-    answer: citeAnswer(recordAnswer(pkg, notebook, modelName, input.resolution), {
-      surface: 'published',
-      list: (pkg.extensions?.[CITED_VALUES_EXTENSION_KEY] as { values?: unknown } | null | undefined)?.values,
-      resultRowsOf: (call) => pkg.queries[call - 1]?.resultRows ?? null,
-      callRefOf: (call) => ({ kind: 'step', call }),
-      // CV3b: S7.b names this instance only for a record its own chat flow captured, as B's line does.
-      author: { modelName, instance: captureMethod === 'chat-flow-stream' ? instance : null },
-    }),
+    answer,
     citation: null,
     recordCitation,
     steps,
@@ -399,6 +407,7 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
       ...(input.resolution?.outputIsBlob && input.resolution.outputBlobRef && input.resolution.outputVerified === true
         ? { answerNote: `Answer kept outside the signed record · ${input.resolution.outputBlobRef.size.toLocaleString()} bytes` }
         : {}),
+      ...(answerWrittenNote !== null ? { answerWrittenNote } : {}),
       // G: the package's summary, else the row's, under no author line.
       summary: { kind: 'stated', author: null, text: pkg.summary ?? row.summary },
     },

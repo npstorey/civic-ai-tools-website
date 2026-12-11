@@ -643,6 +643,12 @@ function Disclosure({ disclosure, answer, answerElement, extras, recordSections,
     'answer-again': disclosure.answerAgain && answer.content.kind !== 'absent' && (
       <Section level={level} title="F · Rendered answer" author={<AnswerAuthors answer={answer} />}>
         {answerElement}
+        {/* CV3b2 (website #837): where the site changed the AI's text, what it changed and the hash of the text as written. */}
+        {disclosure.answerWrittenNote !== undefined && (
+          <p data-part="answer-written-note" style={{ margin: '10px 0 0', fontSize: '12px', color: 'var(--text-muted)' }}>
+            {disclosure.answerWrittenNote}
+          </p>
+        )}
         {disclosure.answerNote !== undefined && (
           <div style={{
             marginTop: '10px', fontSize: '11px', color: 'var(--text-muted)',
