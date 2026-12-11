@@ -635,7 +635,9 @@ const CITED_ANSWER = [
  * text around it.
  */
 const LONG_VALUE = 'Department of Housing Preservation and Development, Division of Code Enforcement, Bureau of Emergency Repair and Inspection Services for Multiple Dwellings in the Bronx and Upper Manhattan';
-const LONG_SENTENCE = `The office the source named for these complaints was ${LONG_VALUE}.`;
+// The text before the value is short enough that the value's first word fits after it at 390 and at 1,280, so (ii)
+// reads the mark's shape, not a lead-in that fills the line (the first draft's did at 1,280, measured).
+const LONG_SENTENCE = `The office named was ${LONG_VALUE}.`;
 /** Check 9's value with markup: more than its shown text, `<b>Bold</b>`, so the detail draws it (W24 = C). */
 const MARKUP_VALUE = '<b>Bold</b> <i>more</i>';
 
@@ -687,7 +689,17 @@ const CITED_READ = `(() => {${LIB}
   const detail = document.querySelector('[data-part="answer"] [data-part="cited-detail"]');
   const parts = [...document.querySelectorAll('[data-part="answer"], [data-part="cited-values"]')];
   return {
-    marks: marks.map((m) => ({ n: Number(m.getAttribute('data-cited-n')), box: R(m), tag: m.tagName.toLowerCase(), type: m.getAttribute('type'), name: m.getAttribute('aria-label'), expanded: m.getAttribute('aria-expanded'), text: m.firstChild ? m.firstChild.textContent : null })),
+    // CV3c (Q-C = C1): the mark is the number's native button; the value is the text of the element around it, outside
+    // the button, with no role and no tabindex.
+    marks: marks.map((m) => {
+      const v = m.closest('[data-part="cited-mark-value"]');
+      const own = v ? v.cloneNode(true) : null;
+      if (own) for (const b of own.querySelectorAll('button')) b.remove();
+      return {
+        n: Number(m.getAttribute('data-cited-n')), box: R(m), tag: m.tagName.toLowerCase(), type: m.getAttribute('type'), name: m.getAttribute('aria-label'), expanded: m.getAttribute('aria-expanded'),
+        inButton: m.textContent, text: own ? own.textContent : null, valueRole: v ? v.getAttribute('role') : null, valueTabindex: v ? v.getAttribute('tabindex') : null,
+      };
+    }),
     detail: detail ? { n: Number(detail.getAttribute('data-cited-n')), heading: T(detail.querySelector('[data-part="cited-detail-heading"]')), value: T(detail.querySelector('[data-part="cited-detail-value"]')) } : null,
     markupElements: parts.reduce((k, p) => k + p.querySelectorAll('b, i, img, a[href*="evil"]').length, 0),
     count: T(document.querySelector('[data-part="cited-count"]')),
@@ -695,6 +707,8 @@ const CITED_READ = `(() => {${LIB}
 })()`;
 const ACTIVE = `(() => { const a = document.activeElement; return a ? { part: a.getAttribute('data-part'), n: a.getAttribute('data-cited-n'), tag: a.tagName.toLowerCase() } : null; })()`;
 const markAt = (n) => `document.querySelector('[data-part="answer"] [data-part="cited-mark"][data-cited-n="${n}"]')`;
+/** CV3c: the value's element of mark `n`, which a pointer chooses as the number's button is chosen. */
+const valueAt = (n) => `document.querySelector('[data-part="answer"] [data-part="cited-mark-value"][data-cited-n="${n}"]')`;
 
 export async function check9(ctx) {
   const lines = []; const data = []; let pass = true;
@@ -721,14 +735,14 @@ export async function check9(ctx) {
       judge(baseRead.marks.length === 0, `${w}  premise: the uncited answer draws no mark (${baseRead.marks.length})`);
       judge(r0.marks.length === places && r0.marks.every((m) => m.box && m.box.width > 0 && m.box.height > 0 && m.tag === 'button' && m.type === 'button'),
         `${w}  B1: ${r0.marks.length} marks for ${places} places, each a button with a box (${r0.marks.map((m) => `${m.n}:${m.box ? `${m.box.width}x${m.box.height}` : 'none'}`).join(' ')})`);
-      judge(list.every((e) => r0.marks.filter((m) => m.n === e.n).every((m) => m.name === citedWord('M1.a', { n: e.n, shown: e.shown }) && m.text === e.shown)),
-        `${w}  B1: each mark holds its shown text and is named by M1.a ("${r0.marks[0]?.name}")`);
-      // Pointer.
-      await c.click(markAt(1), 'mark 1');
+      judge(list.every((e) => r0.marks.filter((m) => m.n === e.n).every((m) => m.name === citedWord('M1.a', { n: e.n, shown: e.shown }) && m.text === e.shown && m.inButton === String(e.n) && m.valueRole === null && m.valueTabindex === null)),
+        `${w}  B1: each mark's value is its shown text, outside its button, which holds its number and is named by M1.a; the value's element has no role and no tabindex ("${r0.marks[0]?.text}" then "${r0.marks[0]?.inButton}", "${r0.marks[0]?.name}")`);
+      // Pointer: on the value's text (CV3c, Q-C = C1).
+      await c.click(valueAt(1), 'the value of mark 1');
       await c.frames();
       const r1 = await c.ev(CITED_READ);
       judge(r1.detail?.n === 1 && r1.detail.heading === citedWord('D1.a', { n: 1 }) && r1.marks.find((m) => m.n === 1)?.expanded === 'true',
-        `${w}  B1 pointer: mark 1 opens "${r1.detail?.heading}" ("${r1.detail?.value}")`);
+        `${w}  B1 pointer: the value of mark 1 opens "${r1.detail?.heading}" ("${r1.detail?.value}")`);
       // Enter.
       await c.ev(`${markAt(2)}.focus()`);
       await c.key('Enter');

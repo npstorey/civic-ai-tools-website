@@ -1319,7 +1319,8 @@ function citedComparisonState(): ComparisonState {
 test('CV3a B1, B3 (red), the full comparison path: the completion\'s cited_values reaches the view, which marks the figure and lists it', () => {
   const html = renderComparison(citedComparisonState()).replace(/<!-- -->/g, '');
   assert.equal(occurrences(html, 'data-part="cited-mark"').length, 2, 'one mark in the answer and one in F, the answer again');
-  assert.match(html, /<strong><button type="button" data-part="cited-mark" data-cited-n="1"[^>]*>4,812<sup/, 'the figure in bold is marked where it stands');
+  // CV3c (Q-C = C1): the value is text before its number's button, its last word kept with the button.
+  assert.match(html, /<strong><span data-part="cited-mark-value" data-cited-n="1"[^>]*><span style="white-space:nowrap">4,812<button type="button" data-part="cited-mark" data-cited-n="1"[^>]*><sup/, 'the figure in bold is marked where it stands');
   assert.equal(occurrences(html, 'data-part="cited-values"').length, 1, 'the count line and the list, once, under the answer');
 });
 
@@ -1328,7 +1329,7 @@ test('CV3a B1, B3 (red), the full executed-run path: the answer event\'s cited_v
   const list = [{ n: 1, value: 42, shown: '42', call: 2, row: 1, column: 'count', places: [[at, at + 2]] }];
   const events = runEvents(notebookWith([markdownOutput(RUN_ANSWER)], 'executed')).map((e) => (e.type === 'phase_a_answer' ? { ...e, cited_values: list } : e));
   const html = renderRun(await stateAfter(events)).replace(/<!-- -->/g, '');
-  assert.match(html, /<strong><button type="button" data-part="cited-mark" data-cited-n="1"[^>]*>42<sup/, 'the figure in bold is marked where it stands');
+  assert.match(html, /<strong><span data-part="cited-mark-value" data-cited-n="1"[^>]*><span style="white-space:nowrap">42<button type="button" data-part="cited-mark" data-cited-n="1"[^>]*><sup/, 'the figure in bold is marked where it stands');
   assert.equal(occurrences(html, 'data-part="cited-values"').length, 1, 'the count line and the list, once, under the answer');
 });
 

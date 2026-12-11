@@ -172,6 +172,22 @@ function elements(html: string, tag: string, attr: string): string[] {
   return out;
 }
 const marksOf = (html: string) => elements(html, 'button', 'data-part="cited-mark"');
+/**
+ * CV3c (the long value; Q-C = C1): each value element of entry `n`, its open tag and its text. The value is text in an
+ * inline element before its number's button, never inside the button; its last word shares a nowrap span with the button.
+ */
+function valuesOf(html: string, n: number): Array<{ tag: string; text: string }> {
+  const out: Array<{ tag: string; text: string }> = [];
+  const open = new RegExp(`<span data-part="cited-mark-value" data-cited-n="${n}"[^>]*>`, 'g');
+  for (let m = open.exec(html); m !== null; m = open.exec(html)) {
+    const rest = html.slice(m.index + m[0].length);
+    out.push({ tag: m[0], text: rest.slice(0, rest.indexOf('<button')).replace(/<[^>]+>/g, '') });
+  }
+  return out;
+}
+/** The markup of one mark whose shown text is one word: the value, then its number's button, its last word kept with it. */
+const MARK = (n: number, shown: string) =>
+  `<span data-part="cited-mark-value" data-cited-n="${n}"[^>]*><span style="white-space:nowrap">${shown}<button type="button" data-part="cited-mark" data-cited-n="${n}"[^>]*><sup[^>]*>${n}</sup></button></span></span>`;
 /** The answer element's markup: the first `data-part="answer"` div, through the list part when there is one. */
 const answerHtml = (html: string) => {
   const start = html.indexOf('data-part="answer"');
@@ -240,8 +256,16 @@ test('B1 (red): each place gets one mark carrying its number, named by M1.a; a c
     for (const m of mine) {
       assert.ok(m.startsWith('<button type="button"'), `entry ${entry.n}: a native button, so Enter and Space choose it`);
       assert.ok(m.includes(`aria-label="${esc(citedWord('M1.a', { n: entry.n, shown: entry.shown }))}"`), `entry ${entry.n}: M1.a`);
-      assert.ok(plain(m).includes(`>${entry.shown}<sup`), `entry ${entry.n}: the mark holds shown`);
       assert.ok(plain(m).includes(`>${entry.n}</sup>`), `entry ${entry.n}: the mark carries its number`);
+      // CV3c (Q-C = C1): the button holds the number only; the value is text before it, which can break across lines.
+      assert.ok(!plain(m).replace(/^<button[^>]*>/, '').includes(entry.shown), `entry ${entry.n}: the value is not inside the button`);
+    }
+    const values = valuesOf(plain(answerHtml(html)), entry.n);
+    assert.equal(values.length, entry.places.length, `entry ${entry.n}: one value element per place`);
+    for (const v of values) {
+      assert.equal(v.text, esc(entry.shown), `entry ${entry.n}: the value element holds shown`);
+      // The rider: no role and no tabindex on the value's element; the keyboard's control is the number's button.
+      assert.ok(!/\brole=|\btabindex=/i.test(v.tag), `entry ${entry.n}: the value element takes no role and no tabindex: ${v.tag}`);
     }
   }
 });
@@ -249,11 +273,11 @@ test('B1 (red): each place gets one mark carrying its number, named by M1.a; a c
 test('B1 (red): the figure after a multi-byte character, in bold, in a table cell and in a list item is marked where it stands', () => {
   fresh();
   const html = plain(answerHtml(render(comparison(ANSWER, LIST))));
-  assert.match(html, /café — the Bronx had <strong><button[^>]*data-cited-n="1"[^>]*>1,694,251<sup/, 'in bold, after Ñ and ú');
-  assert.match(html, /<td>Staten Island<\/td><td><button[^>]*data-cited-n="2"[^>]*>581,937<sup/, 'in a table cell');
-  assert.match(html, /<li>Queens: <button[^>]*data-cited-n="3"[^>]*>2,000<sup/, 'in a list item');
-  assert.match(html, /<li>Brooklyn: <button[^>]*data-cited-n="4"[^>]*>3,000<sup[^>]*>4<\/sup><\/button>–<button[^>]*data-cited-n="5"[^>]*>4,000<sup/, 'two figures side by side');
-  assert.match(html, /Again, Staten Island had <button[^>]*data-cited-n="2"[^>]*>581,937<sup/, 'the second place of the cell cited twice');
+  assert.match(html, new RegExp(`café — the Bronx had <strong>${MARK(1, '1,694,251')}</strong>`), 'in bold, after Ñ and ú');
+  assert.match(html, new RegExp(`<td>Staten Island</td><td>${MARK(2, '581,937')}</td>`), 'in a table cell');
+  assert.match(html, new RegExp(`<li>Queens: ${MARK(3, '2,000')}</li>`), 'in a list item');
+  assert.match(html, new RegExp(`<li>Brooklyn: ${MARK(4, '3,000')}–${MARK(5, '4,000')}</li>`), 'two figures side by side');
+  assert.match(html, new RegExp(`Again, Staten Island had ${MARK(2, '581,937')}\\.`), 'the second place of the cell cited twice');
   assert.ok(!html.includes('') && !html.includes(''), 'no token reaches the markup');
 });
 
@@ -293,6 +317,10 @@ test('B1 (red): choosing a mark shows D1.a, the value (D3), where it is (D2.a.*)
     const open = marksOf(answerHtml(after)).find((m) => m.includes(`data-cited-n="${n}"`))!;
     assert.ok(open.includes('aria-expanded="true"') && open.includes('aria-controls='), `entry ${n}: the mark says it is open and what it controls`);
   }
+  // CV3c (Q-C = C1): a pointer's click on the value's text opens the same detail as its number's button.
+  const fromValue = detailsOf(plain(choose(model, 'cited-mark-value', 1)));
+  assert.equal(fromValue.length, 1, 'a click on the value opens one detail');
+  assert.ok(fromValue[0].includes(`>${esc(citedWord('D1.a', { n: 1 }))}</p>`), 'the value\'s own detail');
   // Choosing it again closes it.
   fresh();
   render(model);
@@ -363,8 +391,8 @@ test('B5 (red): a value or shown carrying <b>, <img onerror> or a markdown link 
   const marks = marksOf(answerHtml(html));
   assert.equal(marks.length, 3, 'each value is marked');
   for (const entry of MARKUP_LIST) {
-    const mark = marks.find((m) => m.includes(`data-cited-n="${entry.n}"`))!;
-    assert.ok(plain(mark).includes(`>${esc(entry.shown)}<sup`), `entry ${entry.n}: shown as text in the mark`);
+    // CV3c: the value's element, before its number's button, holds shown as text.
+    assert.deepEqual(valuesOf(plain(answerHtml(html)), entry.n).map((v) => v.text), [esc(entry.shown)], `entry ${entry.n}: shown as text in the mark`);
   }
   const cited = answerHtml(html);
   assert.ok(!/<b>|<img|<a [^>]*evil\.example/.test(cited), 'no element is made from a value in the answer, the list or the line');

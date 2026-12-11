@@ -2151,7 +2151,8 @@ test('CV3a B4 (red), the page: a record with cited values is drawn with its mark
   const pkg = structuredClone(AGF.pkg!) as Record<string, unknown>;
   pkg.extensions = { ...(pkg.extensions as Record<string, unknown>), 'org.civicaitools.cited-values': { values: [{ n: 1, value: 42, shown: '42', call: 1, row: 3, column: 'count', places: [[at, at + 2]] }] } };
   const html = (await render({ ...AGF, pkg } as typeof AGF)).replace(/<!-- -->/g, '');
-  assert.match(html, /<strong><button type="button" data-part="cited-mark" data-cited-n="1"[^>]*>42<sup/, 'the figure is marked where it stands');
+  // CV3c (Q-C = C1): the value is text before its number's button, its last word kept with the button.
+  assert.match(html, /<strong><span data-part="cited-mark-value" data-cited-n="1"[^>]*><span style="white-space:nowrap">42<button type="button" data-part="cited-mark" data-cited-n="1"[^>]*><sup/, 'the figure is marked where it stands');
   assert.equal(occurrences(html, 'data-part="cited-values"').length, 1, 'the count line and the list');
   assert.ok(!html.includes('<li>org.civicaitools.cited-values</li>'), 'the cited values are drawn, not listed as an unknown extension');
 });

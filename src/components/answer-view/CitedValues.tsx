@@ -7,17 +7,18 @@
  * (`src/lib/cited-values/words.ts`, through `reader.ts`).
  *
  * THE MARKS. The adapter replaced each marked place's `shown` with a token before the markdown is parsed
- * (`placeMarks`); `rehypeCitedMarks` swaps each token, after parsing, for an element this file draws as the mark: a
- * button holding `shown` as text and its number, named by M1.a. One inside raw HTML or an attribute is written back as
- * `shown`, which the markdown renderer shows as text. So nothing from the record becomes an element (B5).
+ * (`placeMarks`); `rehypeCitedMarks` swaps each token, after parsing, for an element this file draws as the mark:
+ * `shown` as text in an inline element with the mark's look, then its number in a native button named by M1.a (CV3c;
+ * `CitedMark`). One inside raw HTML or an attribute is written back as `shown`, which the markdown renderer shows as
+ * text. So nothing from the record becomes an element (B5).
  *
  * A FIGURE INSIDE A LINK (CV3b, CV3a's flag 6). A button cannot sit in a link, so inside one the token is written back
  * as `shown`, plain, and the mark is drawn directly after the link: a button holding only the number, named by M1.a as
  * every mark is. The figure keeps the link's own look, the reader gets a mark to choose, and no button is nested in an
  * `<a>`.
  *
- * CHOOSING. A mark is a native button: a pointer, Enter and Space each open the detail below the answer, and choosing it
- * again closes it. The list's entries are buttons too, so each is reached by Tab, and each opens the same detail under
+ * CHOOSING. A pointer's click on the value or its number, and Enter or Space on the number's native button, each open
+ * the detail below the answer, and choosing it again closes it. The list's entries are buttons too, so each is reached by Tab, and each opens the same detail under
  * itself. The detail's "Show …" button moves to the call in the steps (CV3b, `cited-move.tsx`).
  */
 import { useId, useState, type ReactNode } from 'react';
@@ -105,10 +106,17 @@ export function rehypeCitedMarks(shownOf: ReadonlyMap<number, string>) {
 
 // --- The mark and the detail ------------------------------------------------------------------------------------------
 
+/** The value's look: inline text, so it breaks with the text around it (CV3c). */
 const MARK_STYLE: React.CSSProperties = {
-  font: 'inherit', color: 'inherit', lineHeight: 'inherit', display: 'inline', margin: 0, padding: '0 1px',
-  border: 'none', borderBottom: '1px solid var(--accent)', borderRadius: '2px',
-  background: 'rgba(var(--accent-rgb), 0.08)', cursor: 'pointer', textAlign: 'inherit',
+  padding: '0 1px', borderBottom: '1px solid var(--accent)', borderRadius: '2px',
+  background: 'rgba(var(--accent-rgb), 0.08)', cursor: 'pointer',
+  // A value broken across lines keeps its look on each line.
+  boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone',
+};
+/** The number's button: no box of its own beyond the number, so it reads as the value's superscript. */
+const NUMBER_BUTTON_STYLE: React.CSSProperties = {
+  font: 'inherit', color: 'inherit', lineHeight: 'inherit', margin: 0, padding: '0 0 0 1px',
+  border: 'none', background: 'none', cursor: 'pointer', verticalAlign: 'baseline',
 };
 const NUMBER_STYLE: React.CSSProperties = { fontSize: '0.7em', color: 'var(--accent)', marginLeft: '1px', verticalAlign: 'super', lineHeight: 0 };
 const LINE_STYLE: React.CSSProperties = { margin: '0 0 6px', fontSize: '13px', lineHeight: 1.5, color: 'var(--text-secondary)' };
@@ -152,8 +160,22 @@ export function CitedDetail({ id, entry, surface, from }: { id: string; entry: C
   );
 }
 
+/** The value's last word and what comes before it, so the last word can stay on one line with the number. */
+const LAST_WORD = /^([\s\S]*\s)?(\S*)$/;
+
+/**
+ * One mark (CV3c, the long value; the seat's Q-C = C1 with its rider). The value's text is not inside the button: the
+ * HTML standard lays a button out as one inline-block box, so a long value inside one filled the column as a block and
+ * the punctuation after it wrapped alone. The value is text in an inline element with the mark's look, which breaks
+ * across lines with the text around it; a pointer's click on it opens the detail. It takes no role and no `tabindex`.
+ * The number follows in a native button named M1.a, the keyboard's control (Tab, Enter, Space), as the mark after a link
+ * has been since CV3b. The value's last word and the button sit together in a `white-space: nowrap` span, so the number
+ * never starts a line of its own and the punctuation after the value stays on the line where the value ends (Chrome
+ * breaks neither before that punctuation nor between the button and it). A screen reader reads the value, then the
+ * button's name, which says it again (stated in the PR).
+ */
 function CitedMark({ entry, open, detailId, onChoose, afterLink = false }: { entry: CitedValueView; open: boolean; detailId: string; onChoose: () => void; afterLink?: boolean }) {
-  return (
+  const button = (
     <button
       type="button"
       data-part="cited-mark"
@@ -162,12 +184,20 @@ function CitedMark({ entry, open, detailId, onChoose, afterLink = false }: { ent
       aria-label={markName(entry)}
       aria-expanded={open}
       {...(open ? { 'aria-controls': detailId } : {})}
-      onClick={onChoose}
-      style={afterLink ? { ...MARK_STYLE, borderBottom: 'none', marginLeft: '1px' } : MARK_STYLE}
+      // The button sits inside the value's element, whose click also opens the detail: one choice, not two.
+      onClick={(e) => { e?.stopPropagation(); onChoose(); }}
+      style={afterLink ? { ...NUMBER_BUTTON_STYLE, marginLeft: '1px' } : NUMBER_BUTTON_STYLE}
     >
-      {afterLink ? null : entry.shown}
       <sup data-part="cited-mark-number" aria-hidden="true" style={NUMBER_STYLE}>{entry.n}</sup>
     </button>
+  );
+  if (afterLink) return button;
+  const [, head = '', tail = ''] = LAST_WORD.exec(entry.shown) ?? [];
+  return (
+    <span data-part="cited-mark-value" data-cited-n={entry.n} onClick={onChoose} style={MARK_STYLE}>
+      {head}
+      <span style={{ whiteSpace: 'nowrap' }}>{tail}{button}</span>
+    </span>
   );
 }
 
