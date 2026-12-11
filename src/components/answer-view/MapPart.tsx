@@ -123,11 +123,23 @@ export type MapOpenState = 'idle' | 'sending' | 'busy' | 'failed' | 'swept';
 const OUTCOME_LINE: Partial<Record<MapOpenState, string>> = { busy: MAP_OPEN_BUSY, failed: MAP_OPEN_FAILED, swept: MAP_OPEN_SWEPT };
 
 /**
+ * Focus in the swept state: the button that held focus is gone, so S6's line, which replaces it, receives focus. A
+ * stable callback ref, set on the status line in the swept state only: React calls it once, when the swept state
+ * attaches it, and not again on a later render that passes the same function. No hook, so `MapOpen` stays renderable
+ * by itself.
+ */
+const focusWhenAttached = (line: HTMLParagraphElement | null) => {
+  line?.focus();
+};
+
+/**
  * OF4 (website #810, criteria 1 and 3): the button that opens the drawn map on the map provider's site, and the line
  * beside it saying what a click sends. While a send is open the button reads "Opening…" and is disabled; when one ends
  * other than opened, its line shows under the first (`role="status"`, so a screen reader hears it), except that a swept
  * map's line (S6) shows in place of the button and its line (card 4 = A). The plot, the count
  * line and the table are the map part's own and never change with it. Words: `map-words.ts` (G0b's ruled S1 to S6).
+ * When S6 replaces the button, S6's line takes `tabindex="-1"` and receives focus, so focus does not fall to the body
+ * (the seat's 7624065903, as corrected by 7625233430). Focus in the other states is as built.
  * The line's first sentence links to the privacy page's statement about this send (S10), a plain `<a>` to a path on
  * this site, as the answer view's other privacy links are.
  */
@@ -157,7 +169,7 @@ export function MapOpen({ state, onOpen }: { state: MapOpenState; onOpen: () => 
           <a href={MAP_SEND_PRIVACY_HREF}>{MAP_OPEN_LINE_SEND}</a> {MAP_OPEN_LINE_LIFETIME}
         </p>
       )}
-      <p role="status" data-part={outcome !== undefined ? 'map-open-outcome' : 'map-open-status'} style={{ ...LINE_STYLE, margin: outcome !== undefined && !swept ? '6px 0 0' : 0, fontSize: '12px', color: 'var(--text-primary)' }}>
+      <p ref={swept ? focusWhenAttached : undefined} role="status" data-part={outcome !== undefined ? 'map-open-outcome' : 'map-open-status'} tabIndex={swept ? -1 : undefined} style={{ ...LINE_STYLE, margin: outcome !== undefined && !swept ? '6px 0 0' : 0, fontSize: '12px', color: 'var(--text-primary)' }}>
         {outcome ?? ''}
       </p>
     </div>
