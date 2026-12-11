@@ -437,9 +437,83 @@ test('JSON route (pin): withMcp.flows is the flows of the same run without the c
   assert.ok(!JSON.stringify(JSON_ORDINARY.withMcp.flows).includes('cite_values'));
 });
 
-test('JSON route (red), D8 = A: the body adds no count; withMcp carries the base\'s fields and flows', () => {
-  assert.deepEqual(Object.keys(JSON_ORDINARY.withMcp), ['content', 'duration_ms', 'tokens_used', 'tools_called', 'flows']);
+// CV3a (contract §6.1 item 1, Q7) widens this: a cited answer's `withMcp` carries the list as `cited_values`, after the
+// base's fields; still no count (D8 = A). A run that cites nothing carries exactly the base's fields.
+test('JSON route (red), D8 = A: the body adds no count; withMcp carries the base\'s fields, flows, and the list', () => {
+  assert.deepEqual(Object.keys(JSON_ORDINARY.withMcp), ['content', 'duration_ms', 'tokens_used', 'tools_called', 'flows', 'cited_values']);
+  assert.deepEqual(Object.keys(JSON_PLAIN.withMcp), ['content', 'duration_ms', 'tokens_used', 'tools_called', 'flows']);
   assert.equal((JSON_ORDINARY.withMcp.tools_called as Json[])[1].citeOutcome, 'accepted', 'premise: the step ran');
+});
+
+// --- CV3a: the list beside the answer on every answer route (contract §6.1 item 1; B10; Q7) -----------------------------
+//
+// Each route's answer carries `cited_values`: the entries with CV1a-13's keys in order, the same list the run's root span
+// states (`analysis.cited_values`) where the route writes a trace; absent when nothing is cited; and the answer text holds
+// no reference. Setting off, every byte is the base's: the pins in `cited-values-setting-off-driven.test.ts` (the JSON
+// route's `withMcp`, every Sandbox event, and, from CV3a, the streaming route's whole `complete` event).
+//
+// SHAPED TO FAIL. At the base no route carries the field, so each assertion on it fails; the plain runs below are driven
+// with the setting on and the step offered, so a route that wrote an empty list would fail the absence assertions.
+
+const ENTRY_KEYS = ['n', 'value', 'shown', 'call', 'row', 'column', 'places'];
+const EXPECTED_LIST = [{ n: 1, value: '581937', shown: '581,937', call: 1, row: 1, column: 'count', places: [[18, 25]] }];
+
+const rootListOf = (trace: Json): unknown => {
+  const root = attrs(spansOf(trace).find((s) => !s.parentSpanId)!);
+  return typeof root['analysis.cited_values'] === 'string' ? JSON.parse(root['analysis.cited_values'] as string) : undefined;
+};
+const completeOf = (all: Json[]): Json => (all.find((e) => e.type === 'complete' && e.panel === 'withMcp')?.data ?? {}) as Json;
+const traceOf = (all: Json[]): Json => all.find((e) => e.type === 'trace')?.data as Json;
+
+function assertList(list: unknown, content: string, label: string): void {
+  assert.ok(Array.isArray(list) && list.length > 0, `${label}: carries cited_values`);
+  for (const entry of list as Json[]) {
+    assert.deepEqual(Object.keys(entry), ENTRY_KEYS, `${label}: CV1a-13's keys, in order`);
+    for (const [s, e] of entry.places as Array<[number, number]>) {
+      assert.equal(Buffer.from(content, 'utf8').subarray(s, e).toString('utf8'), entry.shown, `${label}: each place's bytes in the answer are shown`);
+    }
+  }
+  assert.ok(!content.includes('[cite:'), `${label}: the answer text holds no reference`);
+}
+
+const STREAM_CITED = await driveStream({ script: [getData('cnt1-0001'), cite({ call: 1, row: 1, column: 'count' })], final: WRITTEN }, true);
+const STREAM_PLAIN = await driveStream({ script: [getData('cnt1-0001')], final: 'Staten Island had 581,937 complaints.' }, true);
+const SANDBOX_PLAIN = await driveNotebook({ script: [getData('cnt1-0001')], final: 'Staten Island had 581,937 complaints.' });
+
+test('CV3a B10 (red), streaming route: complete.data for withMcp carries cited_values, equal to the root span\'s attribute', () => {
+  const data = completeOf(STREAM_CITED);
+  assert.equal(data.content, DELIVERED);
+  assertList(data.cited_values, String(data.content), 'streaming');
+  assert.deepEqual(data.cited_values, EXPECTED_LIST);
+  assert.deepEqual(data.cited_values, rootListOf(traceOf(STREAM_CITED)), 'the same list as analysis.cited_values');
+});
+
+test('CV3a B10 (red), streaming route: a run that cites nothing carries no cited_values, with the step offered', () => {
+  const data = completeOf(STREAM_PLAIN);
+  assert.ok(typeof data.content === 'string' && data.content.length > 0, 'premise: the run completed');
+  assert.ok(!('cited_values' in data));
+  assert.equal(rootListOf(traceOf(STREAM_PLAIN)), undefined, 'premise: the root span states no list');
+});
+
+test('CV3a B10 (red), JSON route: withMcp carries cited_values; absent when nothing is cited', () => {
+  for (const [name, run] of [['ordinary', JSON_ORDINARY], ['answering turn', JSON_TURN]] as const) {
+    assertList(run.withMcp.cited_values, String(run.withMcp.content), `JSON ${name}`);
+    assert.deepEqual(run.withMcp.cited_values, EXPECTED_LIST, name);
+  }
+  assert.ok(!('cited_values' in JSON_PLAIN.withMcp));
+});
+
+test('CV3a B10 (red), Sandbox route: the answer event carries cited_values, equal to the root span\'s attribute; absent when nothing is cited', () => {
+  for (const [name, run] of [['all sources', SANDBOX], ['in loop', SANDBOX_IN_LOOP], ['answering turn', SANDBOX_TURN]] as const) {
+    const answer = run.all.find((e) => e.type === 'phase_a_answer')!;
+    assert.equal(answer.content, run.answer, `${name}: premise: the answer event's text is the published answer`);
+    assertList(answer.cited_values, String(answer.content), `Sandbox ${name}`);
+    assert.deepEqual(answer.cited_values, rootListOf(run.trace), `${name}: the same list as analysis.cited_values`);
+  }
+  const plain = SANDBOX_PLAIN.all.find((e) => e.type === 'phase_a_answer')!;
+  assert.ok(typeof plain.content === 'string', 'premise: the plain run answered');
+  assert.ok(!('cited_values' in plain));
+  assert.equal(rootListOf(SANDBOX_PLAIN.trace), undefined, 'premise: the root span states no list');
 });
 
 // --- The Sandbox route -------------------------------------------------------------------------------------------------------
