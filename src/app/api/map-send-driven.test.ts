@@ -50,8 +50,10 @@ const STUB_SOURCE: Record<string, string> = {
   '@/lib/api-auth': `
     export async function resolveRequestUser() { return globalThis.__of4send.user; }
     export function hasPublishScope(auth) { return !!auth && Array.isArray(auth.scopes) && auth.scopes.includes('records:publish'); }`,
+  // `limit()` answers the record's row. A query awaited without a limit (the lifecycle resolver's attestation read)
+  // answers no attestation rows, so the resolver reads the row's legacy `withdrawnAt` / `reinstatedAt` columns.
   '@/lib/db': `
-    const chain = { from: () => chain, where: () => chain, limit: async () => globalThis.__of4send.rows };
+    const chain = { from: () => chain, where: () => chain, limit: async () => globalThis.__of4send.rows, then: (resolve, reject) => Promise.resolve([]).then(resolve, reject) };
     export const db = { select() { return chain; } };`,
   '@/lib/storage': `
     const S = () => globalThis.__of4send;
@@ -66,6 +68,7 @@ const STUB_SOURCE: Record<string, string> = {
     }
     export async function getBlobText(url) { const p = url.replace('https://storage.invalid/', ''); return S().blobs.has(p) ? S().blobs.get(p) : null; }
     export async function getPackageText(url) { return S().packages.has(url) ? S().packages.get(url) : null; }
+    export async function getPackage() { return null; }
     export async function listBlobs() { return { items: [], hasMore: false }; }
     export async function deleteBlob() {}
     export async function grantClientUpload(ctx) { await ctx.onBeforeGrant(S().grantPathname); return { type: 'blob.generate-client-token', clientToken: 'fixture' }; }`,
@@ -231,10 +234,18 @@ const keep = (bytes: string, hash = sha256(bytes)) => { G.blobs.set(keyOf(hash),
 
 const recordPackage = (ext: unknown) => JSON.stringify({ schema: 'fixture', extensions: ext === undefined ? {} : { [KEY]: ext } });
 const DRAWN_EXT = { preset: { id: 'plain-map', version: '1' }, outcome: { drawn: true }, counts: { returned: 5, drawn: 3, withoutLocation: 2, beyondCap: 0 }, map: MAP };
-function holdRecord(slug: string, ext: unknown, row: Partial<{ visibility: string; creatorId: string }> = {}) {
+type RecordLifecycle = { withdrawnAt: Date | null; withdrawnReason: string | null; reinstatedAt: Date | null; reinstatedReason: string | null };
+const NEVER_WITHDRAWN: RecordLifecycle = { withdrawnAt: null, withdrawnReason: null, reinstatedAt: null, reinstatedReason: null };
+/** The seat's R2: a record its author withdrew, and one withdrawn and then reinstated (the legacy columns, §8.10.4). */
+const WITHDRAWN: RecordLifecycle = { withdrawnAt: new Date('2026-11-01T00:00:00.000Z'), withdrawnReason: 'fixture', reinstatedAt: null, reinstatedReason: null };
+const REINSTATED: RecordLifecycle = { ...WITHDRAWN, reinstatedAt: new Date('2026-11-05T00:00:00.000Z'), reinstatedReason: 'fixture' };
+function holdRecord(slug: string, ext: unknown, row: Partial<{ visibility: string; creatorId: string; lifecycle: RecordLifecycle }> = {}) {
   const url = `https://storage.invalid/evidence-packages/${slug}.json`;
   G.packages.set(url, recordPackage(ext));
-  G.rows = [{ slug, basePackageStorageKey: url, visibility: row.visibility ?? 'public', creatorId: row.creatorId ?? 'creator-1' }];
+  G.rows = [{
+    slug, basePackageStorageKey: url, visibility: row.visibility ?? 'public', creatorId: row.creatorId ?? 'creator-1',
+    basePackageHash: sha256(slug), ...(row.lifecycle ?? NEVER_WITHDRAWN),
+  }];
 }
 
 /** The click, as the site's own page sends it, with everything a reader's browser adds beside it. */
@@ -389,6 +400,7 @@ const REFUSALS: Array<[string, () => Request, (() => void)?, Record<string, stri
   ['a record with no drawn map', () => click({ record: 'fixture-nomap' }), () => { holdRecord('fixture-nomap', { preset: { id: 'plain-map', version: '1' }, outcome: { drawn: false, reason: 'no-location-columns' }, counts: { returned: 2, drawn: 0, withoutLocation: 2, beyondCap: 0 } }); }],
   ['a record with no output format', () => click({ record: 'fixture-auto' }), () => { holdRecord('fixture-auto', undefined); }],
   ['a record whose map fails the packager\'s check', () => click({ record: 'fixture-badmap' }), () => { holdRecord('fixture-badmap', { ...DRAWN_EXT, map: { ...MAP, legend: { x: 1 } } }); }],
+  ['a record its author withdrew (R2)', () => click({ record: 'fixture-withdrawn' }), () => { holdRecord('fixture-withdrawn', DRAWN_EXT, { lifecycle: WITHDRAWN }); }],
   ['an instance with no site origin set', () => click({ run: MAP_HASH }), undefined, { PUBLISHER_SITE_ORIGIN: undefined, EVIDENCE_SITE_ORIGIN: undefined }],
   ['the setting off', () => click({ run: MAP_HASH }), undefined, { SITE_OUTPUT_FORMAT: undefined }],
 ];
@@ -406,6 +418,15 @@ for (const [name, request, arrange, env] of REFUSALS) {
     assert.ok(r.status >= 400, `${name}: answered ${r.status}`);
   });
 }
+
+test('OF4 criterion 2 (R2): a record withdrawn and then reinstated sends its map, as one never withdrawn does', async () => {
+  G.blobs.clear(); MODE = 'accept';
+  holdRecord('fixture-reinstated', DRAWN_EXT, { lifecycle: REINSTATED });
+  const r = await drive(click({ record: 'fixture-reinstated' }));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.outcome, 'opened');
+  assert.equal(r.sent.length, 1, `requests at the provider: ${r.sent.length}`);
+});
 
 test('OF4 criterion 2 (red): a run\'s map the store no longer holds answers not-kept (the swept line), and nothing is sent', async () => {
   G.blobs.clear(); MODE = 'accept';
