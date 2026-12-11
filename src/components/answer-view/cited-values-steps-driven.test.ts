@@ -231,7 +231,7 @@ test('CV3b B9 (red), a Sandbox answer shown as a cell\'s outputs: S11 and the li
   assert.ok(!s.text().includes(citedWord('S9.one')), 'not S9: nothing was checked against text');
 });
 
-test('CV3b B1 move (red), a call listed after the steps: "Show this request (listed after the steps)" marks it there', async () => {
+test('CV3b B1 move (red), a call listed after the steps: "Show this request" marks it there', async () => {
   // The run's one line was recorded as rejected and its one call was not, so the call's step cannot be told.
   const groups = [{ iteration: 1, label: 'Querying', isComplete: true, entries: [start(1, 'socrata__get_data', 'query', 'm', { failed: true })] }];
   const s = await show(h(AnswerView, { model: sandbox({ stepGroups: groups, toolCalls: [SANDBOX_CALLS[0]], citedValues: [{ ...SANDBOX_LIST[0], call: 1 }] }) }));
