@@ -26,7 +26,7 @@ const { default: PrivacyPage } = await import('@/app/(app)/privacy/page');
 const { ENV_SPEC } = (await import(pathToFileURL(path.join(REPO, 'scripts', 'preflight-env.mjs')).href)) as { ENV_SPEC: { name: string }[] };
 const CLEARED = [...ENV_SPEC.map((row) => row.name), 'http_proxy', 'https_proxy', 'no_proxy', 'EVIDENCE_SITE_ORIGIN'];
 
-interface Read { section: string; id: string; trace: string[]; text: string; anchor: string | null; codes: string[] }
+interface Read { section: string; id: string; trace: string[]; text: string; anchor: string | null; codes: string[]; scrollMarginTop: string | null }
 async function readPage(config: Record<string, string>): Promise<Read[]> {
   const saved: Record<string, string | undefined> = {};
   for (const name of [...CLEARED, ...Object.keys(config)]) { saved[name] = process.env[name]; delete process.env[name]; }
@@ -40,6 +40,7 @@ async function readPage(config: Record<string, string>): Promise<Read[]> {
         .map((el) => ({
           section: String(section.props.id), id: attr(el, 'data-statement') ?? '', trace: (attr(el, 'data-trace') ?? '').split(' ').filter(Boolean), text: readText(el),
           anchor: attr(el, 'id'), codes: within(el).filter((inner) => inner.type === 'code').map(readText),
+          scrollMarginTop: ((el.props.style ?? {}) as { scrollMarginTop?: string }).scrollMarginTop ?? null,
         })));
   } finally {
     for (const [name, value] of Object.entries(saved)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
@@ -82,6 +83,23 @@ test('OF4 criterion 4 (red): with the button offered, "Who receives what" states
   for (const t of ['env:SITE_OUTPUT_FORMAT', 'env:PUBLISHER_SITE_ORIGIN', 'const:src/lib/output-format/map-send.ts#sendMapToProvider', 'const:src/lib/output-format/map-send.ts#MAP_PROVIDER_BASE', 'const:src/lib/output-format/map-words.ts#MAP_PROVIDER_NAME']) {
     assert.ok(send[0].trace.includes(t), `the statement does not name ${t}: ${send[0].trace.join(' ')}`);
   }
+});
+
+// THE ANCHOR'S LANDING. A reader who follows S2's link to `/privacy#recipient-map-provider` lands on S10, and the site
+// header is sticky, so the anchored statement carries a top scroll margin of the header's measured height
+// (`--header-height`, set by Header.tsx; 72 px until measured), as the home page's band does (`PositioningBand.tsx`),
+// plus 8 px: the browser's fragment scroll lands on a whole pixel, measured up to 0.34 px off the element's top, so a
+// margin of the header's height alone can leave the first line a fraction of a pixel under the header's border. A
+// statement no link reaches carries no margin. Where S10 lands is the browser instrument's read.
+// WHAT MAKES IT ABLE TO FAIL: at 5bf3e0a no statement carries a scroll margin, so the first assertion fails.
+test('OF4 S10\'s anchor (red): the anchored statement lands below the sticky header (scroll margin), and no other statement carries one', async () => {
+  const reads = await readPage(ON);
+  const anchored = reads.filter((r) => r.anchor !== null);
+  assert.deepEqual(anchored.map((r) => r.id), ['recipient-map-provider'], 'premise: S10 is the page\'s one anchored statement');
+  assert.equal(anchored[0].scrollMarginTop, 'calc(var(--header-height, 72px) + 8px)', 'S10 carries no scroll margin below the sticky header');
+  const plain = reads.filter((r) => r.anchor === null);
+  assert.ok(plain.length > 5, `premise: the page has statements with no anchor: ${plain.length}`);
+  assert.deepEqual(plain.filter((r) => r.scrollMarginTop !== null).map((r) => r.id), [], 'a statement with no anchor carries a scroll margin');
 });
 
 test('OF4 criterion 4 (red): with the button offered, "What the site keeps" states the kept map and its lifetime, true to the cleanup this instance runs', async () => {
