@@ -19,8 +19,20 @@
  * NOTHING HERE RENDERS MARKUP FROM THE DATA: every value is a React text child or an attribute, so a row's name that
  * carries markup shows as text.
  */
+import { useCallback, useState } from 'react';
 import type { MapPartModel, MapPoint, MapSendTarget } from '@/lib/output-format/map-part';
-import { MAP_DATA_DOWNLOAD, MAP_OPEN_BUTTON, MAP_OPEN_LINE, MAP_TABLE_HEADINGS, MAP_VALUE_NOT_STATED } from '@/lib/output-format/map-words';
+import {
+  MAP_DATA_DOWNLOAD,
+  MAP_OPEN_BUSY,
+  MAP_OPEN_BUTTON,
+  MAP_OPEN_FAILED,
+  MAP_OPEN_LINE,
+  MAP_OPEN_SWEPT,
+  MAP_OPENING,
+  MAP_TABLE_HEADINGS,
+  MAP_VALUE_NOT_STATED,
+} from '@/lib/output-format/map-words';
+import { openMapOnProvider } from '@/lib/output-format/map-open';
 import { saveBlobAsFile } from '@/lib/evidence/package-download';
 import { useOfferedOutputFormats } from '@/components/OutputFormatProvider';
 
@@ -103,17 +115,52 @@ function Table({ points, caption }: { points: MapPoint[]; caption: string }) {
 const LINE_STYLE: React.CSSProperties = { margin: '0 0 8px', fontSize: '13px', lineHeight: 1.5, color: 'var(--text-secondary)' };
 const ACTION_STYLE: React.CSSProperties = { marginTop: '10px', padding: '6px 12px', fontSize: '13px', border: '1px solid var(--border-color)', borderRadius: '4px', background: 'none', color: 'var(--text-primary)', cursor: 'pointer' };
 
+/** Where a click on the button stands: none yet or opened (`idle`), a send open, or how the last one ended. */
+export type MapOpenState = 'idle' | 'sending' | 'busy' | 'failed' | 'swept';
+
+const OUTCOME_LINE: Partial<Record<MapOpenState, string>> = { busy: MAP_OPEN_BUSY, failed: MAP_OPEN_FAILED, swept: MAP_OPEN_SWEPT };
+
 /**
- * OF4 (website #810, criterion 1): the button that opens the drawn map on the map provider's site, and the line beside
- * it saying what a click sends. Words: `map-words.ts` (G0B-DRAFTs).
+ * OF4 (website #810, criteria 1 and 3): the button that opens the drawn map on the map provider's site, and the line
+ * beside it saying what a click sends. While a send is open the button reads "Opening…" and is disabled; when one ends
+ * other than opened, its line shows under the first (`role="status"`, so a screen reader hears it). The plot, the count
+ * line and the table are the map part's own and never change with it. Words: `map-words.ts` (G0B-DRAFTs).
  */
-export function MapOpen({ onOpen }: { onOpen: () => void }) {
+export function MapOpen({ state, onOpen }: { state: MapOpenState; onOpen: () => void }) {
+  const sending = state === 'sending';
+  const outcome = OUTCOME_LINE[state];
   return (
     <div data-part="map-open-block" style={{ marginTop: '10px' }}>
-      <button type="button" data-part="map-open" onClick={onOpen} style={{ ...ACTION_STYLE, marginTop: 0 }}>{MAP_OPEN_BUTTON}</button>
+      <button
+        type="button"
+        data-part="map-open"
+        onClick={onOpen}
+        disabled={sending}
+        aria-busy={sending || undefined}
+        style={{ ...ACTION_STYLE, marginTop: 0, ...(sending ? { cursor: 'default', color: 'var(--text-muted)' } : {}) }}
+      >
+        {sending ? MAP_OPENING : MAP_OPEN_BUTTON}
+      </button>
       <p data-part="map-open-line" style={{ ...LINE_STYLE, margin: '6px 0 0', fontSize: '12px' }}>{MAP_OPEN_LINE}</p>
+      <p role="status" data-part={outcome !== undefined ? 'map-open-outcome' : 'map-open-status'} style={{ ...LINE_STYLE, margin: outcome !== undefined ? '6px 0 0' : 0, fontSize: '12px', color: 'var(--text-primary)' }}>
+        {outcome ?? ''}
+      </p>
     </div>
   );
+}
+
+/** The button's state, and the click that moves it (shape (i), `openMapOnProvider`). One send at a time. */
+function useMapOpen(send: MapSendTarget | undefined): [MapOpenState, () => void] {
+  const [state, setState] = useState<MapOpenState>('idle');
+  const open = useCallback(() => {
+    if (send === undefined || state === 'sending') return;
+    setState('sending');
+    void openMapOnProvider(send, {
+      open: (url, target) => window.open(url, target),
+      fetch: (url, init) => window.fetch(url, init),
+    }).then((outcome) => setState(outcome === 'opened' ? 'idle' : outcome));
+  }, [send, state]);
+  return [state, open];
 }
 
 /**
@@ -130,6 +177,7 @@ function useMapOpenOffered(map: MapPartModel, send: MapSendTarget | undefined): 
 export default function MapPart({ map, send }: { map: MapPartModel; send?: MapSendTarget }) {
   const outcome = map.outcome;
   const openOffered = useMapOpenOffered(map, send);
+  const [openState, onOpen] = useMapOpen(send);
   if (map.surface === 'run' && outcome === undefined) return null;
   const download = map.download;
   return (
@@ -157,7 +205,7 @@ export default function MapPart({ map, send }: { map: MapPartModel; send?: MapSe
             </button>
           )}
           {/* OF4 (criterion 1): open the map on the map provider's site; the click is the only send. */}
-          {openOffered && <MapOpen onOpen={() => {}} />}
+          {openOffered && <MapOpen state={openState} onOpen={onOpen} />}
         </>
       )}
       {outcome?.kind === 'none' && <p data-part="map-none" style={LINE_STYLE}>{outcome.sentence}</p>}
