@@ -6,7 +6,9 @@
 // section, id, traces and text, under five configurations that differ by one variable each, so a statement that
 // ignored that variable fails.
 //
-// THE WORDS are G0B-DRAFTs (`privacy-facts.ts`), pinned here as written so G0b's ruled texts land as a visible diff.
+// THE WORDS are G0b's ruled texts (the owner's OA-1703): S8a, S8b, S9 and S10, pinned here byte for byte as the ruling
+// states them. S10's host is shown as code, as its neighbours' are, and S10 carries its id as its anchor, which the
+// line under the map's button links to (`MAP_SEND_PRIVACY_HREF`).
 //
 // Run with: npm test
 
@@ -24,7 +26,7 @@ const { default: PrivacyPage } = await import('@/app/(app)/privacy/page');
 const { ENV_SPEC } = (await import(pathToFileURL(path.join(REPO, 'scripts', 'preflight-env.mjs')).href)) as { ENV_SPEC: { name: string }[] };
 const CLEARED = [...ENV_SPEC.map((row) => row.name), 'http_proxy', 'https_proxy', 'no_proxy', 'EVIDENCE_SITE_ORIGIN'];
 
-interface Read { section: string; id: string; trace: string[]; text: string }
+interface Read { section: string; id: string; trace: string[]; text: string; anchor: string | null; codes: string[] }
 async function readPage(config: Record<string, string>): Promise<Read[]> {
   const saved: Record<string, string | undefined> = {};
   for (const name of [...CLEARED, ...Object.keys(config)]) { saved[name] = process.env[name]; delete process.env[name]; }
@@ -35,7 +37,10 @@ async function readPage(config: Record<string, string>): Promise<Read[]> {
       .filter((el) => el.type === 'section' && typeof el.props.id === 'string')
       .flatMap((section) => within(section)
         .filter((el) => attr(el, 'data-statement') !== null)
-        .map((el) => ({ section: String(section.props.id), id: attr(el, 'data-statement') ?? '', trace: (attr(el, 'data-trace') ?? '').split(' ').filter(Boolean), text: readText(el) })));
+        .map((el) => ({
+          section: String(section.props.id), id: attr(el, 'data-statement') ?? '', trace: (attr(el, 'data-trace') ?? '').split(' ').filter(Boolean), text: readText(el),
+          anchor: attr(el, 'id'), codes: within(el).filter((inner) => inner.type === 'code').map(readText),
+        })));
   } finally {
     for (const [name, value] of Object.entries(saved)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
   }
@@ -43,9 +48,21 @@ async function readPage(config: Record<string, string>): Promise<Read[]> {
 
 const ON = { SITE_OUTPUT_FORMAT: 'on', PUBLISHER_SITE_ORIGIN: 'https://maps-site.example.test', CRON_SECRET: 'fixture' };
 const P = 'Squidmaps';
-const SEND = `If you choose to open a map on ${P}, this site's server sends ${P} that map: its points, each point's label and the map's title, never your question. ${P} receives it from this site, not from you. When the map opens in your browser, ${P}, its network provider and its map-tile host see your IP address and browser, as any website you visit does.`;
-const KEPT_CLEANED = `For an answer drawn as a map, this site keeps the map (its points, labels and title, nothing about you) so it can be opened on ${P}. A daily cleanup deletes it once it is 24 hours old, whether or not you publish the answer.`;
-const KEPT_NO_CLEANUP = `For an answer drawn as a map, this site keeps the map (its points, labels and title, nothing about you) so it can be opened on ${P}. This site has no cleanup configured, so it keeps every one.`;
+/** S10's eight sentences, in the ruled order. */
+const SEND = [
+  'If you choose to open a map on Squidmaps, this site\'s server sends Squidmaps that map.',
+  'It sends the map\'s points, each point\'s label and its title, never your question.',
+  'The map there is temporary unless you save it to an account on Squidmaps.',
+  'Squidmaps sets how long it lasts.',
+  'Squidmaps, a map service at squidmaps.io, receives it from this site, not from you.',
+  'When the map opens in your browser, Squidmaps sees your IP address and browser, as any website you visit does.',
+  'So do its network provider and its map-tile host.',
+  'Squidmaps is not among the recipients you are asked about, because it never receives your question or words from it.',
+].join(' ');
+/** S10's host, shown as code: the page's text reader puts a space at each end of an element, as at its neighbours'. */
+const SEND_AS_READ = SEND.replace('at squidmaps.io,', 'at squidmaps.io ,');
+const KEPT_CLEANED = 'For an answer drawn as a map, this site keeps the map so it can be opened on Squidmaps. The map holds its points, labels and title, and nothing about you. A daily cleanup deletes it once it is 24 hours old, whether or not you publish the answer. A published analysis carries its own copy of the map.';
+const KEPT_NO_CLEANUP = 'For an answer drawn as a map, this site keeps the map so it can be opened on Squidmaps. The map holds its points, labels and title, and nothing about you. This site has no cleanup set up, so it keeps every one.';
 const BLOB_VERCEL = 'Published records, and the parts of a record uploaded while it is being prepared, are stored with Vercel Blob, a file storage service.';
 const BLOB_S3 = 'Published records, and the parts of a record uploaded while it is being prepared, are stored in a file store the operator runs or rents.';
 const MAPS_TOO = ' So are the maps this site keeps for answers drawn as a map.';
@@ -57,7 +74,10 @@ test('OF4 criterion 4 (red): with the button offered, "Who receives what" states
   const send = byId(reads, 'recipient-map-provider');
   assert.equal(send.length, 1, `statements: ${JSON.stringify(reads.map((r) => r.id))}`);
   assert.equal(send[0].section, 'recipients');
-  assert.equal(send[0].text, SEND);
+  assert.notEqual(SEND_AS_READ, SEND, 'premise: the host sits in S10 as ruled');
+  assert.equal(send[0].text, SEND_AS_READ);
+  assert.deepEqual(send[0].codes, ['squidmaps.io'], 'S10\'s host is not shown as code');
+  assert.equal(send[0].anchor, 'recipient-map-provider', 'S10 carries no anchor for the line under the map\'s button');
   for (const t of ['env:SITE_OUTPUT_FORMAT', 'env:PUBLISHER_SITE_ORIGIN', 'const:src/lib/output-format/map-send.ts#sendMapToProvider', 'const:src/lib/output-format/map-send.ts#MAP_PROVIDER_BASE', 'const:src/lib/output-format/map-words.ts#MAP_PROVIDER_NAME']) {
     assert.ok(send[0].trace.includes(t), `the statement does not name ${t}: ${send[0].trace.join(' ')}`);
   }

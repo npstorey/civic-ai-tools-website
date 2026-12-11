@@ -228,10 +228,15 @@ async function render(slug: string, lifecycle: Lifecycle): Promise<string> {
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/'/g, '&#x27;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const BANNER = 'This analysis was withdrawn by the author on';
-function words(): { button: string; line: string } {
-  assert.equal(typeof WORDS.MAP_OPEN_BUTTON, 'string', 'map-words.ts has no MAP_OPEN_BUTTON');
-  assert.equal(typeof WORDS.MAP_OPEN_LINE, 'string', 'map-words.ts has no MAP_OPEN_LINE');
-  return { button: WORDS.MAP_OPEN_BUTTON as string, line: WORDS.MAP_OPEN_LINE as string };
+/** S1 and S2 as ruled (G0b, the owner's OA-1703); S2's first sentence links to the privacy page's statement about the send. */
+const RULED_BUTTON = 'Open this map on Squidmaps';
+const RULED_SEND = 'This sends Squidmaps the points and labels shown here, not the question.';
+const RULED_LIFETIME = 'The map there is temporary unless you save it to an account on Squidmaps. Squidmaps sets how long it lasts.';
+function words(): { button: string; send: string; line: string } {
+  assert.equal(WORDS.MAP_OPEN_BUTTON, RULED_BUTTON, 'map-words.ts does not hold S1 as ruled');
+  assert.equal(WORDS.MAP_OPEN_LINE_SEND, RULED_SEND, 'map-words.ts does not hold S2\'s first sentence as ruled');
+  assert.equal(WORDS.MAP_OPEN_LINE_LIFETIME, RULED_LIFETIME, 'map-words.ts does not hold S2\'s other two sentences as ruled');
+  return { button: RULED_BUTTON, send: RULED_SEND, line: `<a href="/privacy#recipient-map-provider">${esc(RULED_SEND)}</a> ${esc(RULED_LIFETIME)}` };
 }
 
 // --- Criterion 1 (R2, red): the button on a record page, by the record's lifecycle -----------------------------------
@@ -246,7 +251,7 @@ for (const [name, slug, lifecycle] of [
     assert.ok(html.includes('data-part="map-table"'), 'premise: the page rendered the record\'s map');
     assert.ok(!html.includes(BANNER), 'premise: the page shows a withdrawal banner');
     assert.match(html, new RegExp(`<button[^>]*data-part="map-open"[^>]*>${esc(w.button)}</button>`), 'the button does not show');
-    assert.ok(html.includes(`>${esc(w.line)}<`), 'the line beside the button does not show');
+    assert.ok(html.includes(`>${w.line}<`), 'the line beside the button does not show');
   });
 }
 
@@ -256,5 +261,5 @@ test('OF4 criterion 1 (R2, red): the page of a withdrawn analysis keeps its map 
   assert.ok(html.includes(BANNER), 'premise: the page does not read the record as withdrawn');
   assert.ok(html.includes('data-part="map-table"'), 'premise: the withdrawn analysis\'s map is not shown');
   assert.ok(!html.includes('data-part="map-open'), 'a withdrawn analysis\'s page shows the map\'s button');
-  assert.ok(!html.includes(esc(w.line)), 'a withdrawn analysis\'s page shows the line beside the button');
+  assert.ok(!html.includes(esc(w.send)), 'a withdrawn analysis\'s page shows the line beside the button');
 });

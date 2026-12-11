@@ -72,8 +72,8 @@ export interface OutputFormatDefinition extends OfferedOutputFormat {
  * OF3b with its menu, its Compare and Sandbox reason lines and its map part. Its line rests on OF3b's criterion 12, the
  * reader's browser contacts no host the "Auto" answer does not, and, since OF4, on this: the site sends a map service
  * nothing unless the reader clicks the map's button (`map-send.ts`). The cap line under it is the seat's (7175128278).
- * The line's second sentence is a G0B-DRAFT (OF4 contract section 5, "The Map format's description", replacing the
- * owner's C3 = C "No map service receives anything.", which a button that sends on a click makes untrue as written).
+ * The line is G0b's S7 as ruled (the owner's OA-1703), whose second sentence replaces the owner's C3 = C "No map
+ * service receives anything.", which a button that sends on a click makes untrue as written.
  */
 export const PLAIN_MAP_FORMAT: Readonly<OutputFormatDefinition> = Object.freeze({
   id: 'plain-map',

@@ -84,12 +84,30 @@ const { ANSWER_FIRST } = (await import('@/lib/answer-layout')) as unknown as Mod
 const mapPart = (await import('@/lib/output-format/map-part')) as unknown as Mod;
 const WORDS = (await import('@/lib/output-format/map-words')) as unknown as Mod;
 
-/** The words the button and its lines read (G0B-DRAFTs in `map-words.ts`). */
-function words(): Record<'button' | 'line' | 'opening' | 'busy' | 'failed' | 'swept', string> {
-  for (const k of ['MAP_OPEN_BUTTON', 'MAP_OPEN_LINE', 'MAP_OPENING', 'MAP_OPEN_BUSY', 'MAP_OPEN_FAILED', 'MAP_OPEN_SWEPT']) {
-    assert.equal(typeof WORDS[k], 'string', `map-words.ts has no ${k}`);
-  }
-  return { button: WORDS.MAP_OPEN_BUTTON, line: WORDS.MAP_OPEN_LINE, opening: WORDS.MAP_OPENING, busy: WORDS.MAP_OPEN_BUSY, failed: WORDS.MAP_OPEN_FAILED, swept: WORDS.MAP_OPEN_SWEPT };
+/**
+ * The words the button and its lines read: G0b's ruled S1 to S6 (the owner's OA-1703), pinned here byte for byte, and
+ * the module's constants read against them, so a word that moves in `map-words.ts` fails here as well as there.
+ */
+const RULED = {
+  button: 'Open this map on Squidmaps',
+  send: 'This sends Squidmaps the points and labels shown here, not the question.',
+  lifetime: 'The map there is temporary unless you save it to an account on Squidmaps. Squidmaps sets how long it lasts.',
+  opening: 'Opening…',
+  busy: 'Squidmaps cannot make another map for this site right now. Try again later.',
+  failed: 'The map could not be opened on Squidmaps. Try again later.',
+  swept: 'This site no longer keeps a copy of this map to send to Squidmaps.',
+} as const;
+/** Where S2's first sentence links: the privacy page's statement about the send (S10), by its anchor. */
+const PRIVACY_HREF = '/privacy#recipient-map-provider';
+function words(): typeof RULED & { line: string } {
+  const read: Record<keyof typeof RULED, string> = {
+    button: WORDS.MAP_OPEN_BUTTON, send: WORDS.MAP_OPEN_LINE_SEND, lifetime: WORDS.MAP_OPEN_LINE_LIFETIME, opening: WORDS.MAP_OPENING,
+    busy: WORDS.MAP_OPEN_BUSY, failed: WORDS.MAP_OPEN_FAILED, swept: WORDS.MAP_OPEN_SWEPT,
+  };
+  assert.deepEqual(read, RULED, 'map-words.ts does not hold the ruled words');
+  assert.equal(WORDS.MAP_SEND_PRIVACY_HREF, PRIVACY_HREF, 'S2 does not link to the privacy page\'s statement about the send');
+  // S2 as rendered: its first sentence a link to S10, then its other two sentences.
+  return { ...RULED, line: `<a href="${PRIVACY_HREF}">${esc(RULED.send)}</a> ${esc(RULED.lifetime)}` };
 }
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/'/g, '&#x27;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -139,7 +157,7 @@ test('OF4 criterion 1 (red): a live run whose map the site kept shows the button
   const html = render(model);
   assert.equal(html.split('data-part="map-open"').length - 1, 1, 'no button, or more than one');
   assert.match(html, new RegExp(`<button[^>]*data-part="map-open"[^>]*>${esc(w.button)}</button>`), 'the button does not read its words');
-  assert.ok(html.includes(`>${esc(w.line)}<`), 'the line beside the button is missing');
+  assert.ok(html.includes(`>${w.line}<`), 'the line beside the button is missing');
   assert.ok(html.indexOf('data-part="map-table"') < html.indexOf('data-part="map-open"'), 'the button is not after the table');
 });
 
@@ -147,7 +165,7 @@ test('OF4 criterion 1 (red): a record page\'s drawn map shows the button and its
   const w = words();
   const html = render(recordModel());
   assert.match(html, new RegExp(`<button[^>]*data-part="map-open"[^>]*>${esc(w.button)}</button>`));
-  assert.ok(html.includes(`>${esc(w.line)}<`));
+  assert.ok(html.includes(`>${w.line}<`));
 });
 
 const ABSENT: Array<[string, () => string]> = [
@@ -166,7 +184,7 @@ for (const [name, html] of ABSENT) {
     const w = words();
     const out = html();
     assert.ok(!out.includes('data-part="map-open'), `${name}: the button shows`);
-    assert.ok(!out.includes(esc(w.line)), `${name}: the line shows`);
+    assert.ok(!out.includes(esc(w.send)), `${name}: the line shows`);
   });
 }
 
@@ -197,7 +215,7 @@ for (const [state, expect] of [
     const e = expect(w);
     assert.match(html, new RegExp(`<button[^>]*data-part="map-open"[^>]*>${esc(e.button)}</button>`), html);
     assert.equal(/<button[^>]*disabled=""/.test(html), e.disabled, `disabled: ${html}`);
-    assert.ok(html.includes(`>${esc(w.line)}<`), 'the line beside the button left');
+    assert.ok(html.includes(`>${w.line}<`), 'the line beside the button left');
     if (e.line !== null) assert.match(html, new RegExp(`data-part="map-open-outcome"[^>]*>${esc(e.line)}<`), html);
     else assert.ok(!html.includes('data-part="map-open-outcome"'), html);
   });

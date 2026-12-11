@@ -86,7 +86,8 @@ function inReadingOrder(sections: PrivacySection[]): PrivacySection[] {
 }
 
 function StatementLine({ statement }: { statement: Statement }) {
-  const traces = { 'data-statement': statement.id, 'data-trace': statement.traces.join(' ') };
+  // A statement a link reaches carries its id as its anchor (OF4: the map's line under its button, `/privacy#<id>`).
+  const traces = { ...(statement.anchor ? { id: statement.id } : {}), 'data-statement': statement.id, 'data-trace': statement.traces.join(' ') };
   if (statement.items === undefined) {
     return (
       <p style={prose} {...traces}>

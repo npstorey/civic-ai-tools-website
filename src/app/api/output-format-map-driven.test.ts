@@ -1288,7 +1288,10 @@ const PIN_RUNS = [
  * four drives with more than one map choice, and only those: each map step states its own choice's outcome, so their
  * map parts carry `stepLines` and their record steps read a refused or replaced step's own line ("accepted, then
  * refused", "refused twice, the last for a failed call", "no location column, then one located row", "one located
- * row, then no location column"). Measured at the fix by this file.
+ * row, then no location column"). Measured at the fix by this file. OF4 G0b (the owner's OA-1703) moved the two drives
+ * with a refused map step, and only those ("accepted, then refused", "refused twice, the last for a failed call"): a
+ * refused step reads S12 as ruled. Measured at the swap by this file, and equal to the earlier values with the draft
+ * sentence put back alone.
  */
 const READER_FACING_AT_BASE: Record<string, string> = {
   'map: points': '2c36f7550f522d868bd63536a8db726db396f619ac761451031183b72e77bb01',
@@ -1303,8 +1306,8 @@ const READER_FACING_AT_BASE: Record<string, string> = {
   'map: no rows': '71f008d80a35c3cab4d1169873b9caa6f4cc1570f73798817f0e8f231f509132',
   'map: the named call failed': '2cf8d30e92b6e305a73770486bb5376b1729f3d094cb2cea6a4f9273d91e03eb',
   "map: the site's own plain map": '7c70b863514890434e9b7f96eed5b0933809b8341b5a8ffb43e7d938405fc392',
-  'map: accepted, then refused': '3347b7aace08bce5c6fd9bbd93378bc31b8485f5fa2d3dcd0a599a14fa06bc8a',
-  'map: refused twice, the last for a failed call': '122e99f70450ff6f4c26828967a92f6265e5e046f53302066ab2f7008adf2590',
+  'map: accepted, then refused': '277a74724f13be885b2d637249b938801feb03478c39c9b76e025149a5837386',
+  'map: refused twice, the last for a failed call': '0f61675a851e035aca4eeea8bc71c4ab0c1bb9ca9172cf9dcd53bc4ebf86c3da',
   'map: one of two requests failed, then the step': '42975b648e9a0249b7e8132f6217853833e0a0a66229a6892364c1e379068015',
   'map: the only request failed, then the step': '2cf8d30e92b6e305a73770486bb5376b1729f3d094cb2cea6a4f9273d91e03eb',
   'map: no location column, then one located row': 'e33c848d9fb8a064852c05ad3e18c879a161b98cdf17f2c897f7b8242208be64',
@@ -1675,7 +1678,10 @@ const FX3_RECORD_AT_BASE: Record<string, string> = {
 /**
  * Measured at `5a9fe0d` by this test's first run: each map drive's record map part, less `notShownLine`, digested. OF4
  * finding 1 (criterion 6) moved the six drives with more than one map choice, and only those: their parts carry
- * `stepLines`, each map step's own line. Measured at the fix by this file.
+ * `stepLines`, each map step's own line. Measured at the fix by this file. OF4 G0b (the owner's OA-1703) moved the
+ * three drives with a refused map step, and only those ("accepted, then refused", "refused twice, the last for a failed
+ * call", "the staging shape, the load named first"): a refused step's line is S12 as ruled. Measured at the swap by this
+ * file, and equal to the earlier values with the draft sentence put back alone.
  */
 const FX3_RECORD_PART_AT_BASE_LESS_NOT_SHOWN: Record<string, string> = {
   'map: points': '3b35ef6cfb072c59d8306dacf9d0b709073e0e16004ddc8e35c06eac6e6da732',
@@ -1690,12 +1696,12 @@ const FX3_RECORD_PART_AT_BASE_LESS_NOT_SHOWN: Record<string, string> = {
   'map: no rows': '7319cafd47f3a334140f91c30a1c07bffa4f4b30a6ac8bd2f195426d8a33fc5a',
   'map: the named call failed': '336f0bb489c9af7eb753d38304442b6100726777afa313c10587ffcf5627c804',
   "map: the site's own plain map": 'cf34b48e77c5092575498a3d268a59ea33b15a68e0d3f1b6f5e1a01e8237b3c5',
-  'map: accepted, then refused': '11b6d82e9d0169c9bb7dcf3b124fe16ef0de81253cc076a6b7ea7426f8167a06',
-  'map: refused twice, the last for a failed call': '82bbb37f15d5c2dc42707c1d79799730de54edcef1812635d2212223b9b5fbd0',
+  'map: accepted, then refused': '8d46f4d1e509a4bba724ac5ae20e1403c81bb494d46415db865fbc83c6101918',
+  'map: refused twice, the last for a failed call': '8584d9de24124c33d975dccb28944955bdbe77f13b389eeb28929d1b50b1ff71',
   'map: one of two requests failed, then the step': '3b35ef6cfb072c59d8306dacf9d0b709073e0e16004ddc8e35c06eac6e6da732',
   'map: the only request failed, then the step': '336f0bb489c9af7eb753d38304442b6100726777afa313c10587ffcf5627c804',
   "map: the staging run's shape": 'db4bdb28b575e63848ac3273e9628f37022e5a184faa62adebbd5bccb42e22e7',
-  'map: the staging shape, the load named first': '4e91b853249423dcd5ccdb6d900f4e929f3a8408a890288343d502d7600fba60',
+  'map: the staging shape, the load named first': '020013ea76b86ab4165f9329258453d2260f1b1a90ecdfa0dfdff3812ecb29ea',
   'map: the sample chosen, then corrected': '7efb69a305d49aab7878ab7c99f8dbd2044363d7b5959f16d02b84b541dfe028',
   'map: no location column, then one located row': '0b2cca5ab0aba2065c13e292f04591f9d4ccc4450fa2687cae71efa7175c3af9',
   'map: one located row, then no location column': 'cee849949cd3795d75a381f7d53ca8e14b320801274da426bcdee70fbc0f6b1d',

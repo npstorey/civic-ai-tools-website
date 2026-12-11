@@ -31,14 +31,13 @@ import type { AddressInfo } from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 
-// --- The words the fix states (G0B-DRAFT, awaiting G0b) ----------------------------------------------------------------
+// --- The words the fix states (G0b, the owner's OA-1703) ---------------------------------------------------------------
 //
 // The two sentences live with the map's other words (`map-words.ts`, `MAP_STEP_REFUSED` and `MAP_STEP_REPLACED`), where
-// the words census reads them; G0b's ruled texts replace them there, byte for byte. Read through a computed path so
-// this file typechecks at a base that has neither.
-const WORDS = (await import(pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'lib/output-format/map-words.ts')).href)) as Record<string, unknown>;
-const FINDING1_REFUSED_DRAFT = WORDS.MAP_STEP_REFUSED as string;
-const FINDING1_REPLACED_DRAFT = WORDS.MAP_STEP_REPLACED as string;
+// the words census reads them. Pinned here as ruled, byte for byte (S12 and S11), so each surface's step reads the
+// ruled text, not merely whatever the constant holds.
+const FINDING1_REFUSED = 'This site did not map this choice. It named data the site could not use.';
+const FINDING1_REPLACED = 'A later choice replaced this one.';
 
 // --- A fixed clock and fixed randomness, before any app module loads -----------------------------------------------
 
@@ -401,9 +400,9 @@ const recordModel = async () => adaptRecord({ stored: (await recordOf()) as neve
 /** W10's line for the third choice, the one the record states. */
 const W10_THIRD = `This site mapped 2 of 3 rows from dataset ${THREE_DATASET}`;
 /** Each map step's text, in call order, after the fix: refused, replaced, then the record's own. */
-const EXPECTED = [FINDING1_REFUSED_DRAFT, FINDING1_REPLACED_DRAFT, `${W10_THIRD}.`];
+const EXPECTED = [FINDING1_REFUSED, FINDING1_REPLACED, `${W10_THIRD}.`];
 /** The same on the live steps, whose W10 label carries no full stop (`withMapStepLabel`). */
-const EXPECTED_LIVE = [FINDING1_REFUSED_DRAFT, FINDING1_REPLACED_DRAFT, W10_THIRD];
+const EXPECTED_LIVE = [FINDING1_REFUSED, FINDING1_REPLACED, W10_THIRD];
 
 // --- Premises ---------------------------------------------------------------------------------------------------------
 

@@ -26,9 +26,11 @@ import {
   MAP_OPEN_BUSY,
   MAP_OPEN_BUTTON,
   MAP_OPEN_FAILED,
-  MAP_OPEN_LINE,
+  MAP_OPEN_LINE_LIFETIME,
+  MAP_OPEN_LINE_SEND,
   MAP_OPEN_SWEPT,
   MAP_OPENING,
+  MAP_SEND_PRIVACY_HREF,
   MAP_TABLE_HEADINGS,
   MAP_VALUE_NOT_STATED,
 } from '@/lib/output-format/map-words';
@@ -124,7 +126,9 @@ const OUTCOME_LINE: Partial<Record<MapOpenState, string>> = { busy: MAP_OPEN_BUS
  * OF4 (website #810, criteria 1 and 3): the button that opens the drawn map on the map provider's site, and the line
  * beside it saying what a click sends. While a send is open the button reads "Opening…" and is disabled; when one ends
  * other than opened, its line shows under the first (`role="status"`, so a screen reader hears it). The plot, the count
- * line and the table are the map part's own and never change with it. Words: `map-words.ts` (G0B-DRAFTs).
+ * line and the table are the map part's own and never change with it. Words: `map-words.ts` (G0b's ruled S1 to S6).
+ * The line's first sentence links to the privacy page's statement about this send (S10), a plain `<a>` to a path on
+ * this site, as the answer view's other privacy links are.
  */
 export function MapOpen({ state, onOpen }: { state: MapOpenState; onOpen: () => void }) {
   const sending = state === 'sending';
@@ -141,7 +145,9 @@ export function MapOpen({ state, onOpen }: { state: MapOpenState; onOpen: () => 
       >
         {sending ? MAP_OPENING : MAP_OPEN_BUTTON}
       </button>
-      <p data-part="map-open-line" style={{ ...LINE_STYLE, margin: '6px 0 0', fontSize: '12px' }}>{MAP_OPEN_LINE}</p>
+      <p data-part="map-open-line" style={{ ...LINE_STYLE, margin: '6px 0 0', fontSize: '12px' }}>
+        <a href={MAP_SEND_PRIVACY_HREF}>{MAP_OPEN_LINE_SEND}</a> {MAP_OPEN_LINE_LIFETIME}
+      </p>
       <p role="status" data-part={outcome !== undefined ? 'map-open-outcome' : 'map-open-status'} style={{ ...LINE_STYLE, margin: outcome !== undefined ? '6px 0 0' : 0, fontSize: '12px', color: 'var(--text-primary)' }}>
         {outcome ?? ''}
       </p>

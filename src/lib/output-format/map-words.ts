@@ -132,15 +132,13 @@ export function mapStepLine(drawn: number, returned: number, dataset: string): s
 /**
  * OF4 finding 1 (website #810, criterion 6): a map step whose choice the site refused, in the steps list. Every refused
  * choice reads it, whatever the refusal's reason: the record states each present call's outcome, not its reason.
- * G0B-DRAFT (OF4 contract section 5, "Finding 1, refused"): W12's present-outcome sentence in the checker's form
- * (7168515476, W3 applied); awaiting G0b's ruled text.
+ * S12 as ruled (G0b, OA-1703: G0B_S12 = A).
  */
-export const MAP_STEP_REFUSED = 'The site that ran this question did not take the AI\'s choice. The AI named a result or a column the run did not have.';
+export const MAP_STEP_REFUSED = 'This site did not map this choice. It named data the site could not use.';
 
 /**
  * OF4 finding 1: an accepted map step a later accepted choice replaced, in the steps list. Only the last accepted choice
- * is the run's map, and only its step reads W10's line.
- * G0B-DRAFT (OF4 contract section 5, "Finding 1, replaced"; 7263892417's candidate); awaiting G0b's ruled text.
+ * is the run's map, and only its step reads W10's line. S11 as ruled (G0b, OA-1703).
  */
 export const MAP_STEP_REPLACED = 'A later choice replaced this one.';
 
@@ -176,29 +174,50 @@ export function recordFormatLine(label: string): string {
 
 // --- OF4: the button that opens the map on the map provider's site (website #810; contract section 5) ------------------
 //
-// Every sentence below is a G0B-DRAFT: the ORCH's draft, written for the research check and the owner's words memo,
-// and replaced byte for byte by G0b's ruled text. Whether and where the provider's name shows is G0b's too.
+// Every sentence below is G0b's ruled text (the owner's OA-1703, 2026-12-11), byte for byte: S1 to S6 of the ruled
+// words, which name the provider by `MAP_PROVIDER_NAME`.
 
-/** The map provider's name, where the reader reads it. G0B-DRAFT (contract section 5: "`{provider}` is the provider's
- *  name; whether and where the name shows is G0b's too"). */
+/** The map provider's name, where the reader reads it (G0b, OA-1703). */
 export const MAP_PROVIDER_NAME = 'Squidmaps';
 
-/** The button. G0B-DRAFT (contract section 5, "The button"). */
+/** S1, the button. */
 export const MAP_OPEN_BUTTON = `Open this map on ${MAP_PROVIDER_NAME}`;
 
-/** The button while a send is open, disabled. G0B-DRAFT (contract section 5, "While sending"). */
+/** S3, the button while a send is open, disabled. */
 export const MAP_OPENING = 'Opening…';
 
-/** The line beside the button: what a click sends. G0B-DRAFT (contract section 5, "The line beside it"). */
-export const MAP_OPEN_LINE = `This sends ${MAP_PROVIDER_NAME} the points and labels shown here, not your question. The map there is temporary unless you save it to an account on ${MAP_PROVIDER_NAME}.`;
+/**
+ * S2's first sentence, the line under the button: what a click sends. It is a link to the privacy page's statement about
+ * this send (S10), at `MAP_SEND_PRIVACY_HREF`.
+ */
+export const MAP_OPEN_LINE_SEND = `This sends ${MAP_PROVIDER_NAME} the points and labels shown here, not the question.`;
 
-/** The provider refused for its limit. G0B-DRAFT (contract section 5, "The busy line (the cap)"). */
-export const MAP_OPEN_BUSY = `${MAP_PROVIDER_NAME} can't make another map for this site right now. Try again later.`;
+/** S2's second and third sentences (G0B_S2_LIFETIME = B): how long the map lasts there. */
+export const MAP_OPEN_LINE_LIFETIME = `The map there is temporary unless you save it to an account on ${MAP_PROVIDER_NAME}. ${MAP_PROVIDER_NAME} sets how long it lasts.`;
 
-/** Any other outcome but an opened map. G0B-DRAFT (contract section 5, "The failure line"). */
+/** S2 whole, as a reader reads it: the linked sentence, then the other two. */
+export const MAP_OPEN_LINE = `${MAP_OPEN_LINE_SEND} ${MAP_OPEN_LINE_LIFETIME}`;
+
+/**
+ * The id of the privacy page's statement about this send (S10, "Who receives what"), which the page also gives that
+ * statement as its anchor, so S2's first sentence can link to it.
+ */
+export const MAP_SEND_STATEMENT_ID = 'recipient-map-provider';
+
+/**
+ * Where S2's first sentence links: the privacy page, at S10. A path on this site, as the answer view's other privacy
+ * links are (`ConsentStep.tsx`, `statement.ts`'s `links.privacy`): `/privacy` is served on both hosts of the split
+ * topology (`DUAL_SERVED_PATHS`, `host-routing.ts`), so the link stays on the host that rendered it.
+ */
+export const MAP_SEND_PRIVACY_HREF = `/privacy#${MAP_SEND_STATEMENT_ID}`;
+
+/** S4, beside the button after the provider's limit refusal. */
+export const MAP_OPEN_BUSY = `${MAP_PROVIDER_NAME} cannot make another map for this site right now. Try again later.`;
+
+/** S5, beside the button after any other failure. */
 export const MAP_OPEN_FAILED = `The map could not be opened on ${MAP_PROVIDER_NAME}. Try again later.`;
 
-/** A live run's kept map the sweep has removed. G0B-DRAFT (contract section 5, "The swept map"; ruling 4). */
+/** S6, a live answer whose kept map the site no longer holds. */
 export const MAP_OPEN_SWEPT = `This site no longer keeps a copy of this map to send to ${MAP_PROVIDER_NAME}.`;
 
 // --- The menu's reason lines (C3 = A, K3 = A; the seat's 7172716367) --------------------------------------------------

@@ -522,8 +522,8 @@
         },
         {
           "id": "map-kept",
-          "trace": "const:src/lib/privacy-facts.ts#MAP_KEPT const:src/lib/output-format/map-send.ts#storeRunMap env:SITE_OUTPUT_FORMAT env:PUBLISHER_SITE_ORIGIN const:src/lib/output-format/map-send.ts#sendMapToProvider const:src/lib/output-format/map-send.ts#MAP_PROVIDER_BASE const:src/lib/output-format/map-words.ts#MAP_PROVIDER_NAME env:CRON_SECRET const:src/lib/evidence/blob-gc.ts#ORPHAN_GRACE_MS",
-          "text": "For an answer drawn as a map, this site keeps the map (its points, labels and title, nothing about you) so it can be opened on Squidmaps. A daily cleanup deletes it once it is 24 hours old, whether or not you publish the answer."
+          "trace": "const:src/lib/privacy-facts.ts#MAP_KEPT const:src/lib/output-format/map-send.ts#storeRunMap env:SITE_OUTPUT_FORMAT env:PUBLISHER_SITE_ORIGIN const:src/lib/output-format/map-send.ts#sendMapToProvider const:src/lib/output-format/map-send.ts#MAP_PROVIDER_BASE const:src/lib/output-format/map-words.ts#MAP_PROVIDER_NAME const:src/lib/privacy-facts.ts#mapKeptCleaned env:CRON_SECRET const:src/lib/evidence/blob-gc.ts#ORPHAN_GRACE_MS",
+          "text": "For an answer drawn as a map, this site keeps the map so it can be opened on Squidmaps. The map holds its points, labels and title, and nothing about you. A daily cleanup deletes it once it is 24 hours old, whether or not you publish the answer. A published analysis carries its own copy of the map."
         },
         {
           "id": "analytics-memory",
@@ -563,8 +563,8 @@
         },
         {
           "id": "recipient-map-provider",
-          "trace": "const:src/lib/privacy-facts.ts#MAP_SEND_RECIPIENT env:SITE_OUTPUT_FORMAT env:PUBLISHER_SITE_ORIGIN const:src/lib/output-format/map-send.ts#sendMapToProvider const:src/lib/output-format/map-send.ts#MAP_PROVIDER_BASE const:src/lib/output-format/map-words.ts#MAP_PROVIDER_NAME",
-          "text": "If you choose to open a map on Squidmaps, this site's server sends Squidmaps that map: its points, each point's label and the map's title, never your question. Squidmaps receives it from this site, not from you. When the map opens in your browser, Squidmaps, its network provider and its map-tile host see your IP address and browser, as any website you visit does."
+          "trace": "const:src/lib/privacy-facts.ts#MAP_SEND_RECIPIENT_LEAD const:src/lib/privacy-facts.ts#MAP_SEND_RECIPIENT_REST env:SITE_OUTPUT_FORMAT env:PUBLISHER_SITE_ORIGIN const:src/lib/output-format/map-send.ts#sendMapToProvider const:src/lib/output-format/map-send.ts#MAP_PROVIDER_BASE const:src/lib/output-format/map-words.ts#MAP_PROVIDER_NAME",
+          "text": "If you choose to open a map on Squidmaps, this site's server sends Squidmaps that map. It sends the map's points, each point's label and its title, never your question. The map there is temporary unless you save it to an account on Squidmaps. Squidmaps sets how long it lasts. Squidmaps, a map service at squidmaps.io , receives it from this site, not from you. When the map opens in your browser, Squidmaps sees your IP address and browser, as any website you visit does. So do its network provider and its map-tile host. Squidmaps is not among the recipients you are asked about, because it never receives your question or words from it."
         },
         {
           "id": "recipient-timestamp",

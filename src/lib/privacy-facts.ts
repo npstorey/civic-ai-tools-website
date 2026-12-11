@@ -106,8 +106,8 @@ import { buildMcpRegistry, configuredAddressForSource, readMcpEnvFromProcess } f
 import { sourceRoutingMode } from './mcp/source-routing-mode.ts';
 import { COMPARISON_STORAGE_KEY, LAYOUT_STORAGE_KEY, MODE_STORAGE_KEY } from './query-presentation.ts';
 import { isOutboundProxyConfigured } from './outbound-proxy.ts';
-import { mapSendOffered } from './output-format/map-send.ts';
-import { MAP_PROVIDER_NAME } from './output-format/map-words.ts';
+import { MAP_PROVIDER_BASE, mapSendOffered } from './output-format/map-send.ts';
+import { MAP_PROVIDER_NAME, MAP_SEND_STATEMENT_ID } from './output-format/map-words.ts';
 
 // --- The statement shape ------------------------------------------------------
 
@@ -132,6 +132,11 @@ export interface Statement {
    * one row of the table. `parts` then holds the cells' text in order, joined by a space, for readers of the text.
    */
   cells?: Segment[][];
+  /**
+   * The page gives the statement its `id` as an anchor, so a link elsewhere on the site can reach it (OF4: the map's
+   * line under its button links to `recipient-map-provider`). Only a statement a link reaches sets it.
+   */
+  anchor?: true;
 }
 
 /**
@@ -654,8 +659,8 @@ export const PROXY_NOT_ANALYTICS = 'Analytics is loaded by your browser, not by 
 // --- OF4 (website #810): the button that opens a drawn map on the map provider's site ---
 //
 // Stated only when this instance offers the button (`mapSendOffered`: the output-format setting on and a site origin
-// set), so with it off the page is what it was. Every sentence here is a G0B-DRAFT (OF4 contract section 5), replaced
-// byte for byte by G0b's ruled text.
+// set), so with it off the page is what it was. Every sentence here is G0b's ruled text (the owner's OA-1703), byte for
+// byte: S8a, S8b, S9 and S10 of the ruled words.
 
 /** What the button's send traces: the setting, the origin it names the site by, and the send itself. */
 const MAP_SEND_TRACES: Trace[] = [
@@ -666,19 +671,40 @@ const MAP_SEND_TRACES: Trace[] = [
   'const:src/lib/output-format/map-words.ts#MAP_PROVIDER_NAME',
 ];
 
-/** "Who receives what": what a click sends, and who sees the reader once the map opens. G0B-DRAFT (contract section 5,
- *  "The privacy page's lines"). */
-export const MAP_SEND_RECIPIENT =
-  `If you choose to open a map on ${MAP_PROVIDER_NAME}, this site's server sends ${MAP_PROVIDER_NAME} that map: its points, each point's label and the map's title, never your question. ` +
-  `${MAP_PROVIDER_NAME} receives it from this site, not from you. ` +
-  `When the map opens in your browser, ${MAP_PROVIDER_NAME}, its network provider and its map-tile host see your IP address and browser, as any website you visit does.`;
+/**
+ * S10, "Who receives what": what a click sends, how long the map lasts there (card 6 = A, S2's two sentences), who
+ * receives it (card 5 = A, the host shown as code as its neighbours show theirs), who sees the reader once the map opens,
+ * and why the provider is not among the recipients a reader is asked about (card 7 = A). The text before the host, and
+ * the text after it; the statement is `[MAP_SEND_RECIPIENT_LEAD, { code: hostOf(MAP_PROVIDER_BASE) }, MAP_SEND_RECIPIENT_REST]`.
+ */
+export const MAP_SEND_RECIPIENT_LEAD =
+  `If you choose to open a map on ${MAP_PROVIDER_NAME}, this site's server sends ${MAP_PROVIDER_NAME} that map. ` +
+  `It sends the map's points, each point's label and its title, never your question. ` +
+  `The map there is temporary unless you save it to an account on ${MAP_PROVIDER_NAME}. ` +
+  `${MAP_PROVIDER_NAME} sets how long it lasts. ` +
+  `${MAP_PROVIDER_NAME}, a map service at `;
+export const MAP_SEND_RECIPIENT_REST =
+  ', receives it from this site, not from you. ' +
+  `When the map opens in your browser, ${MAP_PROVIDER_NAME} sees your IP address and browser, as any website you visit does. ` +
+  'So do its network provider and its map-tile host. ' +
+  `${MAP_PROVIDER_NAME} is not among the recipients you are asked about, because it never receives your question or words from it.`;
 
-/** "What the site keeps": the kept map. G0B-DRAFT (contract section 5, "What the site keeps"), its lifetime made true per
- *  instance: every kept map is removed by the orphan sweep whether or not the answer is published, since a record
- *  carries its own copy and never references the kept one (Part 1's store section). */
-export const MAP_KEPT = `For an answer drawn as a map, this site keeps the map (its points, labels and title, nothing about you) so it can be opened on ${MAP_PROVIDER_NAME}.`;
+/**
+ * S8a and S8b's first two sentences, "What the site keeps": the kept map. Its lifetime follows, true per instance: every
+ * kept map is removed by the orphan sweep whether or not the answer is published, since a record carries its own copy
+ * and never references the kept one (Part 1's store section).
+ */
+export const MAP_KEPT = `For an answer drawn as a map, this site keeps the map so it can be opened on ${MAP_PROVIDER_NAME}. The map holds its points, labels and title, and nothing about you.`;
 
-/** The store's statements gain this sentence when the button is offered. G0B-DRAFT (the census, `:696` and `:707`). */
+/** S8a's last two sentences: an instance whose daily cleanup runs (`CRON_SECRET` set), at `hours` old. */
+export function mapKeptCleaned(hours: number): string {
+  return `A daily cleanup deletes it once it is ${hours} hours old, whether or not you publish the answer. A published analysis carries its own copy of the map.`;
+}
+
+/** S8b's last sentence: an instance with no cleanup. */
+export const MAP_KEPT_NO_CLEANUP = 'This site has no cleanup set up, so it keeps every one.';
+
+/** S9: the store's statements gain this sentence when the button is offered. */
 export const MAP_KEPT_IN_STORE = 'So are the maps this site keeps for answers drawn as a map.';
 
 /** A store's statement, with `MAP_KEPT_IN_STORE` after it when the button is offered, and as it was otherwise. */
@@ -754,7 +780,19 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
 
   // OF4 (website #810): the map provider, on a reader's click only.
   'Map provider, on a click (`/api/map-send`)': () =>
-    mapSendOffered() ? [statement('recipient-map-provider', [MAP_SEND_RECIPIENT], [c('MAP_SEND_RECIPIENT'), ...MAP_SEND_TRACES])] : [],
+    // Its id is its anchor: the line under the map's button links here (`MAP_SEND_PRIVACY_HREF`).
+    mapSendOffered()
+      ? [
+          {
+            ...statement(
+              MAP_SEND_STATEMENT_ID,
+              [MAP_SEND_RECIPIENT_LEAD, { code: hostOf(MAP_PROVIDER_BASE) }, MAP_SEND_RECIPIENT_REST],
+              [c('MAP_SEND_RECIPIENT_LEAD'), c('MAP_SEND_RECIPIENT_REST'), ...MAP_SEND_TRACES],
+            ),
+            anchor: true,
+          },
+        ]
+      : [],
 
   'Signing services': ({ signing }) => [
     statement(
@@ -1375,13 +1413,13 @@ function whatIsStored(): Statement[] {
       process.env.CRON_SECRET
         ? statement(
             'map-kept',
-            [`${MAP_KEPT} A daily cleanup deletes it once it is ${graceHours} hours old, whether or not you publish the answer.`],
-            [...keptTraces, 'env:CRON_SECRET', 'const:src/lib/evidence/blob-gc.ts#ORPHAN_GRACE_MS'],
+            [`${MAP_KEPT} ${mapKeptCleaned(graceHours)}`],
+            [...keptTraces, c('mapKeptCleaned'), 'env:CRON_SECRET', 'const:src/lib/evidence/blob-gc.ts#ORPHAN_GRACE_MS'],
           )
         : statement(
             'map-kept',
-            [`${MAP_KEPT} This site has no cleanup configured, so it keeps every one.`],
-            [...keptTraces, 'env:CRON_SECRET'],
+            [`${MAP_KEPT} ${MAP_KEPT_NO_CLEANUP}`],
+            [...keptTraces, c('MAP_KEPT_NO_CLEANUP'), 'env:CRON_SECRET'],
           ),
     );
   }
