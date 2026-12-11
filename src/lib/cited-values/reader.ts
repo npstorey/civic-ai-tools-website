@@ -250,14 +250,15 @@ export function listShown(e: Pick<CitedValueView, 'shown'>): string {
   return chars.length > LIST_SHOWN_LIMIT ? `${chars.slice(0, LIST_SHOWN_LIMIT).join('')}${citedWord('L5')}` : e.shown;
 }
 
-/** One line of the list (L2.a, L2.a.unknown, with L4 for several places and L5 for a long value). */
+/** One line of the list (L2.a, L2.a.unknown, with L4 for a marked entry at several places and L5 for a long value). */
 export function listLine(e: CitedValueView): string {
   const shown = listShown(e);
   const callRef = callRefText(e.callRef);
   const line = e.resultRows === null
     ? citedWord('L2.a.unknown', { n: e.n, shown, callRef, row: e.row, column: e.column })
     : citedWord('L2.a', { n: e.n, shown, callRef, row: e.row, resultRows: e.resultRows, column: e.column });
-  return e.places > 1 ? `${line} · ${citedWord('L4', { p: e.places })}` : line;
+  // CV3c (W27 = B): "shown {p} times in the answer" only where the answer shows it there, a marked entry.
+  return e.marked && e.places > 1 ? `${line} · ${citedWord('L4', { p: e.places })}` : line;
 }
 
 /** The count line (C1.a.*): the list's distinct entries (W4_same_cell = A), in the surface's form (W16 = B). */
