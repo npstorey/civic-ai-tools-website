@@ -106,6 +106,8 @@ import { buildMcpRegistry, configuredAddressForSource, readMcpEnvFromProcess } f
 import { sourceRoutingMode } from './mcp/source-routing-mode.ts';
 import { COMPARISON_STORAGE_KEY, LAYOUT_STORAGE_KEY, MODE_STORAGE_KEY } from './query-presentation.ts';
 import { isOutboundProxyConfigured } from './outbound-proxy.ts';
+import { mapSendOffered } from './output-format/map-send.ts';
+import { MAP_PROVIDER_NAME } from './output-format/map-words.ts';
 
 // --- The statement shape ------------------------------------------------------
 
@@ -649,6 +651,46 @@ export const PROXY_STATEMENT =
 /** After the proxy statement's list, when analytics is configured. */
 export const PROXY_NOT_ANALYTICS = 'Analytics is loaded by your browser, not by this site, so it does not go through this proxy.';
 
+// --- OF4 (website #810): the button that opens a drawn map on the map provider's site ---
+//
+// Stated only when this instance offers the button (`mapSendOffered`: the output-format setting on and a site origin
+// set), so with it off the page is what it was. Every sentence here is a G0B-DRAFT (OF4 contract section 5), replaced
+// byte for byte by G0b's ruled text.
+
+/** What the button's send traces: the setting, the origin it names the site by, and the send itself. */
+const MAP_SEND_TRACES: Trace[] = [
+  'env:SITE_OUTPUT_FORMAT',
+  'env:PUBLISHER_SITE_ORIGIN',
+  'const:src/lib/output-format/map-send.ts#sendMapToProvider',
+  'const:src/lib/output-format/map-send.ts#MAP_PROVIDER_BASE',
+  'const:src/lib/output-format/map-words.ts#MAP_PROVIDER_NAME',
+];
+
+/** "Who receives what": what a click sends, and who sees the reader once the map opens. G0B-DRAFT (contract section 5,
+ *  "The privacy page's lines"). */
+export const MAP_SEND_RECIPIENT =
+  `If you choose to open a map on ${MAP_PROVIDER_NAME}, this site's server sends ${MAP_PROVIDER_NAME} that map: its points, each point's label and the map's title, never your question. ` +
+  `${MAP_PROVIDER_NAME} receives it from this site, not from you. ` +
+  `When the map opens in your browser, ${MAP_PROVIDER_NAME}, its network provider and its map-tile host see your IP address and browser, as any website you visit does.`;
+
+/** "What the site keeps": the kept map. G0B-DRAFT (contract section 5, "What the site keeps"), its lifetime made true per
+ *  instance: every kept map is removed by the orphan sweep whether or not the answer is published, since a record
+ *  carries its own copy and never references the kept one (Part 1's store section). */
+export const MAP_KEPT = `For an answer drawn as a map, this site keeps the map (its points, labels and title, nothing about you) so it can be opened on ${MAP_PROVIDER_NAME}.`;
+
+/** The store's statements gain this sentence when the button is offered. G0B-DRAFT (the census, `:696` and `:707`). */
+export const MAP_KEPT_IN_STORE = 'So are the maps this site keeps for answers drawn as a map.';
+
+/** A store's statement, with `MAP_KEPT_IN_STORE` after it when the button is offered, and as it was otherwise. */
+function withKeptMaps(sentence: string): Segment[] {
+  return [mapSendOffered() ? `${sentence} ${MAP_KEPT_IN_STORE}` : sentence];
+}
+
+/** The traces `withKeptMaps` adds, when it adds its sentence. */
+function keptMapsTraces(): Trace[] {
+  return mapSendOffered() ? [c('MAP_KEPT_IN_STORE'), ...MAP_SEND_TRACES] : [];
+}
+
 // --- The recipients: one key per outbound-kinds row ---------------------------
 
 /**
@@ -693,8 +735,8 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
       ? [
           statement(
             'recipient-blob-vercel',
-            ['Published records, and the parts of a record uploaded while it is being prepared, are stored with Vercel Blob, a file storage service.'],
-            ['env:BLOB_DRIVER', c('DEFAULT_BLOB_DRIVER')],
+            withKeptMaps('Published records, and the parts of a record uploaded while it is being prepared, are stored with Vercel Blob, a file storage service.'),
+            ['env:BLOB_DRIVER', c('DEFAULT_BLOB_DRIVER'), ...keptMapsTraces()],
           ),
         ]
       : [],
@@ -704,11 +746,15 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
       ? [
           statement(
             'recipient-blob-s3',
-            ['Published records, and the parts of a record uploaded while it is being prepared, are stored in a file store the operator runs or rents.'],
-            ['env:BLOB_DRIVER'],
+            withKeptMaps('Published records, and the parts of a record uploaded while it is being prepared, are stored in a file store the operator runs or rents.'),
+            ['env:BLOB_DRIVER', ...keptMapsTraces()],
           ),
         ]
       : [],
+
+  // OF4 (website #810): the map provider, on a reader's click only.
+  'Map provider, on a click (`/api/map-send`)': () =>
+    mapSendOffered() ? [statement('recipient-map-provider', [MAP_SEND_RECIPIENT], [c('MAP_SEND_RECIPIENT'), ...MAP_SEND_TRACES])] : [],
 
   'Signing services': ({ signing }) => [
     statement(
@@ -1322,6 +1368,23 @@ function whatIsStored(): Statement[] {
           ['env:CRON_SECRET'],
         ),
   );
+  // OF4 (website #810): the map this site keeps for the map's button, and how long, by the cleanup this instance runs.
+  if (mapSendOffered()) {
+    const keptTraces: Trace[] = [c('MAP_KEPT'), 'const:src/lib/output-format/map-send.ts#storeRunMap', ...MAP_SEND_TRACES];
+    out.push(
+      process.env.CRON_SECRET
+        ? statement(
+            'map-kept',
+            [`${MAP_KEPT} A daily cleanup deletes it once it is ${graceHours} hours old, whether or not you publish the answer.`],
+            [...keptTraces, 'env:CRON_SECRET', 'const:src/lib/evidence/blob-gc.ts#ORPHAN_GRACE_MS'],
+          )
+        : statement(
+            'map-kept',
+            [`${MAP_KEPT} This site has no cleanup configured, so it keeps every one.`],
+            [...keptTraces, 'env:CRON_SECRET'],
+          ),
+    );
+  }
   return out;
 }
 
