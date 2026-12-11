@@ -42,7 +42,7 @@ const { adaptComparison } = await load('components/answer-view/adapt-comparison.
 const { adaptNotebook } = await load('components/answer-view/adapt-notebook.ts');
 const { adaptRecord } = await load('components/answer-view/adapt-record.ts');
 const { formatModelName } = await load('lib/models.ts');
-const { formatToolProgress } = await load('lib/streaming.ts');
+const { formatToolProgress, generateToolReason } = await load('lib/streaming.ts');
 const { generateGroupLabel, openStepLabel } = await load('lib/answer-view/steps.ts');
 // By a variable: the words table is the instrument's own reference.
 const WORDS: string = 'lib/cited-values/words.ts';
@@ -319,4 +319,112 @@ test('CV3b §6.2 item 4 (red): the citing call\'s progress line is the drafted l
   const entry = start(1, 'cite_values', 'cite_values');
   assert.equal(openStepLabel([entry]), citedWord('S1.b'), 'while it runs');
   assert.equal(generateGroupLabel([entry]), citedWord('S1.b'), 'once it closes');
+});
+
+// --- CV3b2 (contract §15): the citing call's purpose phrase, chip and summary clause; the record page's note under F ------
+//
+// SHAPED TO FAIL. At CV3b's head the citing call's purpose phrase is "to call cite_values", its chip "cite_values" and its
+// summary clause "called cite_values"; the record page draws no note under F from `output.written_hash`. The live card's
+// reason is the phrase the loop writes (`generateToolReason`, what the loop calls), not a literal. The record fixtures
+// carry a hash whose thirteenth digit differs from what a twelve-digit cut would show, a list of one and of two, no list,
+// a hash on a span that is not the synthesis span, and a malformed hash, so a note keyed on the list alone, on any span,
+// or on a value that is not a hash is drawn where it must not be.
+
+const liveWithReasons = () => adaptComparison({
+  content: LIVE_ANSWER, isComplete: true, isActive: false, queryText: 'How many?',
+  toolsCalled: LIVE_CALLS.map((c) => ({ ...c, reason: generateToolReason(c.args, c.name) })),
+  progressGroups: LIVE_GROUPS, progressLog: LIVE_GROUPS.flatMap((g) => g.entries), model: MODEL, evidenceTrace: null, instance: INSTANCE,
+  citedValues: LIVE_LIST,
+});
+
+test('CV3b2 S3, S5.b (red), the finished live answer: the citing call\'s chip reads S1.b, and the summary sentence ends with S5.b\'s clause', async () => {
+  const s = await show(h(AnswerView, { model: live(true) }));
+  const buttons = s.elements().filter((el) => el.type === 'button').map((el) => textOf(el));
+  assert.equal(buttons.filter((t) => t === citedWord('S1.b')).length, 1, `one chip reads S1.b: ${JSON.stringify(buttons)}`);
+  assert.ok(!buttons.includes('cite_values'), 'no chip reads the tool\'s name');
+  assert.ok(s.text().includes(`, then ${citedWord('S5.b')}.`), `the summary sentence: ${s.text().slice(0, 400)}`);
+  assert.ok(!s.text().includes('called cite_values'), 'not the tool\'s name');
+});
+
+test('CV3b2 S4.b (red), the finished live answer: the citing call\'s card reads the purpose phrase the loop records', async () => {
+  const s = await show(h(AnswerView, { model: liveWithReasons() }));
+  await moveFromList(s, 1);
+  const header = s.elements().filter((el) => el.type === 'button' && textOf(el).includes('cite_values')).at(-1);
+  assert.ok(header, 'premise: the citing call\'s card is shown with the steps');
+  assert.ok(textOf(header!).includes(citedWord('S4.b')), `the card's reason line: "${textOf(header!)}"`);
+  assert.ok(!s.text().includes('to call cite_values'), 'not the tool\'s name');
+});
+
+test('CV3b2 S4.b (red), the Sandbox step view and the record page: the citing call\'s sentence is its purpose phrase', async () => {
+  for (const [where, model] of [['Sandbox', sandbox()], ['record', recordModel()]] as const) {
+    const s = await show(h(AnswerView, { model, sectionHeading: 'h2' }));
+    const sentences = byPart(s, 'step-sentence').map((el) => textOf(el));
+    assert.equal(sentences.filter((t) => t === citedWord('S4.b')).length, 1, `${where}: one sentence reads S4.b: ${JSON.stringify(sentences)}`);
+    assert.ok(!s.text().includes('to call cite_values'), `${where}: not the tool's name`);
+  }
+});
+
+const WRITTEN_HASH = `ab12cd34ef56${'7'.repeat(52)}`;
+const synthesisSpan = (attrs: Array<[string, string]>) => ({ name: 'synthesis', attributes: attrs.map(([key, stringValue]) => ({ key, value: { stringValue } })) });
+/** The record above with `spans` after its tool spans; `list` null carries no cited-values key. */
+function writtenPkg(outcome: string, spans: unknown[], list: unknown = RECORD_LIST): Record<string, unknown> {
+  const pkg = recordPkg(outcome);
+  return {
+    ...pkg,
+    trace: { resourceSpans: [{ scopeSpans: [{ spans: [span('socrata__get_data'), span('socrata__get_data'), span('cite_values', [['tool.cite_outcome', outcome]]), ...spans] }] }] },
+    extensions: list === null ? {} : { 'org.civicaitools.cited-values': { values: list } },
+  };
+}
+const writtenModel = (pkg: Record<string, unknown>, resolution: Record<string, unknown> = {}) => adaptRecord({
+  stored: pkg,
+  resolution: { pkg, outputIsBlob: false, outputBlobRef: null, skillTextIsBlob: false, skillTextBlobRef: null, ...resolution },
+  row: { slug: 'cv3b2-record', summary: 'A fixture.', contentProfile: null, captureMethod: 'chat-flow-stream' },
+  instance: INSTANCE,
+});
+const WRITTEN = synthesisSpan([['output.hash', 'c'.repeat(64)], ['output.written_hash', WRITTEN_HASH]]);
+async function notesOf(model: unknown): Promise<{ notes: string[]; text: string }> {
+  const s = await show(h(AnswerView, { model, sectionHeading: 'h2' }));
+  return { notes: byPart(s, 'answer-written-note').map((el) => textOf(el)), text: s.text() };
+}
+
+test('CV3b2 S8 (red), the record page: under F, S8.b by the list\'s count, then S8.hash.b with the hash\'s first 12 hex digits, in the published words', async () => {
+  const hash = citedWord('S8.hash.b', { hash12: 'ab12cd34ef56' });
+  const cases: Array<[string, unknown, string, string]> = [
+    ['two values', RECORD_LIST, 'accepted', `${citedWord('S8.b.many', { count: 2 }, 'published')} ${hash}`],
+    ['one value', [RECORD_LIST[0]], 'accepted', `${citedWord('S8.b.one', {}, 'published')} ${hash}`],
+    // A reference the site could not resolve was taken out: the text changed, and nothing is cited.
+    ['nothing cited', null, 'refused', `${citedWord('S8.d', {}, 'published')} ${hash}`],
+  ];
+  for (const [name, list, outcome, note] of cases) {
+    assert.ok(note.startsWith('The site that ran this question') || note.includes('with changes by the site that ran this question'), `premise: W16's form (${note})`);
+    const { notes, text } = await notesOf(writtenModel(writtenPkg(outcome, [WRITTEN], list)));
+    assert.deepEqual(notes, [note], `${name}: the note under F`);
+    assert.ok(!text.includes('ab12cd34ef567'), `${name}: twelve digits, no more`);
+    assert.ok(!text.includes('This site set') && !text.includes('changes by this site'), `${name}: not the run's "this site"`);
+  }
+});
+
+test('CV3b2 S8 (red): no note where the synthesis span carries no output.written_hash, or carries one that is not a hash', async () => {
+  const cases: Array<[string, unknown[]]> = [
+    ['no synthesis span', []],
+    ['a synthesis span with no written hash', [synthesisSpan([['output.hash', 'c'.repeat(64)]])]],
+    ['the written hash on another span', [{ ...synthesisSpan([['output.written_hash', WRITTEN_HASH]]), name: 'analysis' }]],
+    ['a written hash that is not one', [synthesisSpan([['output.written_hash', 'not-a-hash']])]],
+  ];
+  for (const [name, spans] of cases) {
+    const { notes } = await notesOf(writtenModel(writtenPkg('accepted', spans)));
+    assert.deepEqual(notes, [], `${name}: no note, though the list holds cited values`);
+  }
+  // An answer the page cannot show has no note about its text (A14).
+  const pkg = writtenPkg('accepted', [WRITTEN]);
+  const gone = await notesOf(writtenModel(pkg, { pkg: { ...pkg, output: '' }, outputIsBlob: true, outputBlobRef: { ref: `blob:sha256:${'f'.repeat(64)}`, url: 'https://blobs.example.test/o.md', contentType: 'text/markdown', size: 9 }, outputUnavailable: true }));
+  assert.deepEqual(gone.notes, [], 'no note beside an answer that is not shown');
+});
+
+test('CV3b2 S8 (red): the note composes with the note on an answer kept outside the signed record; neither replaces the other', async () => {
+  const ref = { ref: `blob:sha256:${'f'.repeat(64)}`, url: 'https://blobs.example.test/o.md', contentType: 'text/markdown', size: 1234 };
+  const pkg = writtenPkg('accepted', [WRITTEN]);
+  const { notes, text } = await notesOf(writtenModel({ ...pkg, output: ref }, { pkg, outputIsBlob: true, outputBlobRef: ref, outputVerified: true }));
+  assert.deepEqual(notes, [`${citedWord('S8.b.many', { count: 2 }, 'published')} ${citedWord('S8.hash.b', { hash12: 'ab12cd34ef56' })}`]);
+  assert.ok(text.includes('Answer kept outside the signed record · 1,234 bytes'), 'the blob note stays');
 });

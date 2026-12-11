@@ -150,6 +150,38 @@ export const CITED_WORDS = {
   'S7.b.many': { text: 'Answer, written by the AI ({modelName}), with {count} values written by {instance}', ruled: true },
   'S7.b.one': { text: 'Answer, written by the AI ({modelName}), with 1 value written by {instance}', ruled: true },
 
+  // --- CV3b2: the citing call's purpose phrase, its summary clause, and the record page's note under F ----------------
+  /**
+   * The citing call's purpose phrase (N_S4 = B): the reason the loop records on the call, which the step view's sentence
+   * and the card's reason line read. The step's chip on a finished live answer (S3) reads S1.b, the step label.
+   */
+  'S4.b': { text: 'to name the values it cites', ruled: true },
+  /** The citing call's clause in the summary sentence "Using {dataset}, the AI {action}, then {action}." (N_S5 = B). */
+  'S5.b': {
+    text: 'named values in the data for this site to write into the answer',
+    ruled: true,
+    published: 'named values in the data for the site that ran this question to write into the answer',
+  },
+  /** The note under section F on the record page, where the site changed the AI's text (W12 = B, C_W12 = B). */
+  'S8.b.many': {
+    text: 'This site set {count} cited values into this text. The AI\'s text as written is not kept in this analysis.',
+    ruled: true,
+    published: 'The site that ran this question set {count} cited values into this text. The AI\'s text as written is not kept in this analysis.',
+  },
+  'S8.b.one': {
+    text: 'This site set 1 cited value into this text. The AI\'s text as written is not kept in this analysis.',
+    ruled: true,
+    published: 'The site that ran this question set 1 cited value into this text. The AI\'s text as written is not kept in this analysis.',
+  },
+  /** ...where the site changed the text and nothing is cited (a reference it could not resolve was taken out). */
+  'S8.d': {
+    text: 'This text is the AI\'s, with changes by this site. The AI\'s text as written is not kept in this analysis.',
+    ruled: true,
+    published: 'This text is the AI\'s, with changes by the site that ran this question. The AI\'s text as written is not kept in this analysis.',
+  },
+  /** ...then the first 12 hex digits of the text as written's hash, `output.written_hash` (F_W12_hash = B). */
+  'S8.hash.b': { text: 'Its hash: {hash12}', ruled: true },
+
   /** The citation block, renamed with the setting on (W2_heading = A, contract Q2). */
   'W2.author': { text: 'Analysis citation, assembled by {instance}', ruled: true },
   'W2.heading': { text: 'Analysis citation', ruled: true },
@@ -167,7 +199,8 @@ export const UNRULED_WORD_IDS: readonly CitedWordId[] = (Object.keys(CITED_WORDS
 export function citedWord(id: CitedWordId, values: Readonly<Record<string, string | number>> = {}, surface: CitedWordSurface = 'run'): string {
   const word: CitedWord = CITED_WORDS[id];
   const text = surface === 'published' && word.published !== undefined ? word.published : word.text;
-  return text.replace(/\{([A-Za-z]+)\}/g, (_whole, name: string) => {
+  // A name may hold digits after its first letter (S8.hash.b's `{hash12}`).
+  return text.replace(/\{([A-Za-z][A-Za-z0-9]*)\}/g, (_whole, name: string) => {
     if (!Object.hasOwn(values, name)) throw new Error(`citedWord ${id}: no value for {${name}}`);
     return String(values[name]);
   });
