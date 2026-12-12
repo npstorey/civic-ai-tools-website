@@ -38,9 +38,11 @@
 //  11  CV3b: under answer-first and envelope-order at 390 and 1,280, check 9's cited answer and, with `--fixtures`, check
 //      10's cited record: each mark a non-zero box inside the answer, the list present, nothing wider than 390 at 390;
 //      and a mark's "Show …" marks its call in the steps, focused and inside the viewport (B8; B1's move and B2).
-// `--plant 7` adds an image from another host to the map part, so check 7's host comparison must read FAIL. `--plant 9`
-// adds one beside a cited answer's list, and `--plant 10` makes a cited record's page fetch from another host, so checks
-// 9 and 10 must read FAIL. `--plant 11` hides the first mark, so check 11's B8 must read FAIL.
+// `--plant 7` adds an image from another host to the map part, so check 7's host comparison must read FAIL. OF4
+// (website #810): check 7 also reads the map's button and that the page made no request to the map provider's host
+// before a click; `--plant 7p` requests that host, which the browser guard fails before it leaves, so it must read FAIL.
+// `--plant 9` adds an image from another host beside a cited answer's list, and `--plant 10` makes a cited record's
+// page fetch from another host, so checks 9 and 10 must read FAIL. `--plant 11` hides the first mark, so check 11's B8 must read FAIL.
 // `--plant <1|2|3|4|5>` injects that check's planted defect into the page under test (5: a scroll at the arrival, for
 // the pin); `--plant guard` switches off the page's answer for the run routes, so the run must read VOID. `--out
 // <dir>` writes the full record (JSON) and a screenshot per measured state.
@@ -85,7 +87,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..');
 
 function usage(message) {
-  console.error(`${message}\nusage: node scripts/layout-measure/run.mjs --origin <url> [--only <check>[,<check>]] [--plant <1|2|3|4|5|guard>] [--out <dir>]`);
+  console.error(`${message}\nusage: node scripts/layout-measure/run.mjs --origin <url> [--only <check>[,<check>]] [--plant <1|2|3|4|5|7|7p|guard>] [--out <dir>]`);
   process.exit(2);
 }
 

@@ -2,7 +2,7 @@
 // goes to the JSON record when `--out` is given. A check that throws is reported as ERROR with its message.
 import { ANSWER, LIB, LIVE, Q, SNAP, SURFACE_READY, ask, feed, openMenuGroup } from './reads.mjs';
 import { PLANTS } from './plants.mjs';
-import { hostsOf, sleep } from './browser.mjs';
+import { hostsOf, PROVIDER_HOSTS, sleep } from './browser.mjs';
 
 export const SIZES = { phone: [390, 844], laptop: [1280, 720], desktop: [1440, 900] };
 const ALL_SIZES = [SIZES.phone, SIZES.laptop, SIZES.desktop];
@@ -450,6 +450,8 @@ export async function check6(ctx) {
 // `--plant 7` adds an image from another host to the map part before the hosts are read, so 12 must read FAIL.
 
 const MAP_PLANT_HOST = 'plant.layout-measure.invalid';
+// OF4 criterion 1's pin: before a click, the page makes no request to the map provider's host. The plant requests it.
+const PLANT_7P = `(() => { const i = document.createElement('img'); i.src = 'https://${PROVIDER_HOSTS[0]}/layout-measure-plant.png'; i.alt = ''; document.body.append(i); return true; })()`;
 const PLANT_7 = `(() => { const m = document.querySelector('[data-part="map"]'); if (!m) return false; const i = document.createElement('img'); i.src = 'https://${MAP_PLANT_HOST}/p.png'; i.alt = ''; m.append(i); return true; })()`;
 const MAP_READ = `(() => {${LIB}
   const m = document.querySelector('[data-part="map"]');
@@ -464,6 +466,7 @@ const MAP_READ = `(() => {${LIB}
     countLine: T(m && m.querySelector('[data-part="map-count-line"]')), caption: T(caption),
     region: R(region), regionTabIndex: region ? region.tabIndex : null, rows: cells,
     download: T(m && m.querySelector('[data-part="map-download"]')),
+    openButton: T(m && m.querySelector('[data-part="map-open"]')), openLine: T(m && m.querySelector('[data-part="map-open-line"]')),
     markupElements: m ? m.querySelectorAll('b, img').length : null,
     answerBeforeMap: !!(answer && m && (answer.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING)),
   };
@@ -497,6 +500,7 @@ export async function check7(ctx) {
       await map.frames();
       const focused = await map.ev(`(() => { const a = document.activeElement; return a ? a.getAttribute('data-part') : null; })()`);
       if (ctx.plant === '7') await map.ev(PLANT_7);
+      if (ctx.plant === '7p') await map.ev(PLANT_7P);
       await sleep(800);
       const mapHosts = hostsOf(map.notes);
       const extra = mapHosts.filter((h) => !baseHosts.includes(h));
@@ -511,6 +515,10 @@ export async function check7(ctx) {
       judge(r.alt === 'Map of 3 points from dataset pts1-0001. 2 rows had no location.', `${w}  9: the plot's alternative text "${r.alt}"`);
       const markupRow = r.rows.find((row) => row[1].includes('<b>'));
       judge(!!markupRow && r.markupElements === (ctx.plant === '7' ? 0 : 0), `${w}  9: the name with markup shows as text ("${markupRow ? markupRow[1].slice(0, 50) : 'absent'}"), elements from it in the map part: ${r.markupElements}`);
+      judge(r.openButton === 'Open this map on Squidmaps' && r.openLine.startsWith('This sends Squidmaps'), `${w}  OF4 1: the button "${r.openButton}" and its line (a build with a site origin set)`);
+      // OF4 criterion 1 (pin): the map part shows its button, and no request went to the map provider's host before a click.
+      const providerHits = map.notes.requests.filter((q) => q.host !== null && PROVIDER_HOSTS.includes(q.host.replace(/:\d+$/, '')));
+      judge(providerHits.length === 0, `${w}  OF4 1 (pin): requests to the map provider's host before a click: ${JSON.stringify(providerHits.map((q) => `${q.type} ${q.host}${q.path}${q.failed ? ` (failed: ${q.failed})` : ''}`))}`);
       judge(extra.length === 0, `${w}  12: hosts the "Map" answer contacted that the "Auto" answer did not: ${JSON.stringify(extra)} (Auto ${JSON.stringify(baseHosts)}; Map ${JSON.stringify(mapHosts)})`);
       if (ctx.shots) await map.shot(ctx.shots(`check7-map-${w}`));
 
@@ -577,7 +585,7 @@ export async function check8(ctx) {
     const COMPARE = 'Compare with a second harness';
     const compare0 = await row(COMPARE);
     const map0 = await row('Map', 'Output format');
-    judge(!!map0 && !map0.disabled && map0.description === 'This site maps rows the AI chose from the data. No map service receives anything. The map shows at most 1,000 points.', `7: "Map" under Output format, its lines "${map0?.description}"`);
+    judge(!!map0 && !map0.disabled && map0.description === 'This site maps rows the AI chose from the data. Nothing is sent to a map service unless you choose to open the map there. The map shows at most 1,000 points.', `7: "Map" under Output format, its lines "${map0?.description}"`);
     judge(compare0?.value === 'On' && !compare0.disabled, `premise: Compare reads ${compare0?.value} before a map is chosen`);
     const dialogs0 = await c.ev(`document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length`);
     await choose('Output format', 'Map');

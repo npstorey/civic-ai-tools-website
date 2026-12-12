@@ -55,6 +55,8 @@ interface McpResponseDisplayProps {
   flows?: WhereItWentModel;
   /** CV3a (website #837): the completion's `cited_values`, forwarded unchanged to the comparison adapter. */
   citedValues?: unknown;
+  /** OF4 (website #810): the hash the site kept the run's map under; absent when none was kept. */
+  keptMap?: string;
   duration_ms?: number;
   tokens_used?: number;
   prompt_tokens?: number;
@@ -352,6 +354,7 @@ export default function McpResponseDisplay({
   toolsCalled = [],
   flows,
   citedValues,
+  keptMap,
   duration_ms,
   tokens_used,
   prompt_tokens,
@@ -745,6 +748,7 @@ export default function McpResponseDisplay({
               instance: attributionHost,
               flows,
               citedValuesSetting,
+              keptMap,
             })}
             notices={showIncompleteBanner ? incompleteBanner : undefined}
             disclosureExtras={toolsCalled.length > 0 ? <SkillPromptDisclosure /> : undefined}

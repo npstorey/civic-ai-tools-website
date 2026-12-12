@@ -838,7 +838,7 @@ export default function AnswerView({
         {/* OF3b (website #810): the map part, directly after the answer, wherever a layout places the answer: a
             reader's layout choice does not hide the map (fold 5, flag 6). The answer above is placed whatever the map
             part holds. */}
-        {model.map !== undefined && <MapPart map={model.map} />}
+        {model.map !== undefined && <MapPart map={model.map} send={model.mapSend} />}
       </>
     ),
 

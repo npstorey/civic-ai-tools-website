@@ -30,6 +30,8 @@ export const PLANTS = {
 // beside the check (`checks.mjs`, PLANT_5), since it must be installed before the arrival event, not before a read.
 
 // 7: an image from another host in the map part (OF3b); it lives beside the check (`checks.mjs`, PLANT_7).
+// 7p: a request to the map provider's host from the page before any click (OF4 criterion 1's pin); beside the check
+// (`checks.mjs`, PLANT_7P). The browser guard fails it before it leaves (`browser.mjs`, PROVIDER_HOSTS).
 
 // 9: an image from another host beside a cited answer's list (CV3a, B6); beside the check (`checks.mjs`, PLANT_9).
 // 10: a request to another host from the record page, installed before the page's own scripts (CV3a, B4); beside the
@@ -37,4 +39,4 @@ export const PLANTS = {
 
 // 11: the first mark hidden before check 11's layout read (CV3b, B8); beside the check (`checks.mjs`, PLANT_11).
 
-export const PLANT_NAMES = ['1', '2', '3', '4', '5', '7', '9', '10', '11', 'guard'];
+export const PLANT_NAMES = ['1', '2', '3', '4', '5', '7', '7p', '9', '10', '11', 'guard'];

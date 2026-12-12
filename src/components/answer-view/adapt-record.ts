@@ -46,7 +46,7 @@ import { adaptNotebook, renderingCellText } from './adapt-notebook.ts';
 import { readerServerName, SERVERS_LABEL, USED_SOURCES_LABEL } from './adapt-comparison.ts';
 import { AUTHOR, type AnswerPart, type AnswerViewModel, type EnvironmentItem, type RecordInstructionsSection, type RecordPromptComponent, type RecordTraceEntry, type StatusFact, type StepsPart } from './view-model.ts';
 import { buildChatEvidenceView } from './buildChatEvidenceView.ts';
-import { buildRecordStepView, stepsAuthorLine } from '../../lib/answer-view/steps.ts';
+import { buildRecordStepView, mapLineOfCall, stepsAuthorLine } from '../../lib/answer-view/steps.ts';
 import {
   describeQueryOutcome,
   describeRefusedRequests,
@@ -131,6 +131,12 @@ export interface RecordAdapterInput {
   servedStatement?: FlowsStatement | null;
   /** CV3b (contract Q2): the cited-values setting is on (`citedValuesSettingOn`), so the citation reads W2's rename. */
   citedValuesSetting?: boolean;
+  /**
+   * OF4 (the seat's R2): the record is withdrawn, as the page's lifecycle read decides it
+   * (`resolveRecordAttestations(...).lifecycle.status === 'withdrawn'`, `src/lib/evidence/lifecycle.ts`). Its map
+   * stays, and no button offers to send it to the map provider.
+   */
+  withdrawn?: boolean;
 }
 
 /**
@@ -272,9 +278,11 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
   // `boston` loaded Boston OpenContext, whose alias the Boston pack now has.
   // OF3b (website #810; W11): the format the record states, read from its bytes; none for a record with no key.
   const map = mapPartFromRecord(pkg as unknown as Parameters<typeof mapPartFromRecord>[0]);
+  // OF4 finding 1: each map step states its own call's outcome (`stepLines`), on the steps and in D alike.
+  const mapLines = map?.stepLines ?? map?.stepLine;
   // CV3b (website #837): each citing call's outcome as the trace states it, for its step line (D8 = A).
   const citeOutcomes = citeOutcomesOfTrace(pkg.queries, pkg.trace);
-  const stepView = buildRecordStepView(withCurrentLoadAliases(pkg.queries, pkg), fromTrace.refused, searches, map?.stepLine, citeOutcomes);
+  const stepView = buildRecordStepView(withCurrentLoadAliases(pkg.queries, pkg), fromTrace.refused, searches, mapLines, citeOutcomes);
   const steps: StepsPart | null = stepView.steps.length > 0
     ? { kind: 'step-view', author: stepsAuthorLine(instance), view: stepView, closing: [] }
     : null;
@@ -335,7 +343,9 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
   // returned is stated through the one formatter every renderer shares, reading
   // the trace as the refused line does. The signed duration is shown raw only
   // when the outcome sentence does not state it (LAYOUT-W1 P3, #413).
+  let nthPresent = 0;
   const recordTrace: RecordTraceEntry[] = pkg.queries.map((q, i) => {
+    const ownMapLine = q.operationType === PRESENT_STEP_NAME && mapLines !== undefined ? mapLineOfCall(mapLines, nthPresent++) : undefined;
     // CV3b: the citing step's line, as its step reads it (W16 = B on this page); null where its outcome is not stated.
     const citeLine = isCitingCall(q) ? citeStepLine(q.arguments, citeOutcomes.get(i), 'published', false) : null;
     // A search is the instance's own step (S3-B W2): its words, never "No result summary was recorded".
@@ -344,8 +354,8 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
       : q.operationType === SEARCH_OPERATION
       ? { kind: 'answered-by-site' as const, text: searchStepOutcome(searches.get(i)) }
       // OF3b (W10): the map format's step is the site's own; its outcome is the map's step line, never "no summary".
-      : q.operationType === PRESENT_STEP_NAME && map?.stepLine !== undefined
-        ? { kind: 'answered-by-site' as const, text: /[.!?]$/.test(map.stepLine) ? map.stepLine : `${map.stepLine}.` }
+      : ownMapLine !== undefined
+        ? { kind: 'answered-by-site' as const, text: /[.!?]$/.test(ownMapLine) ? ownMapLine : `${ownMapLine}.` }
         : describeQueryOutcome(q, { refusedInTrace: fromTrace.refused.has(i) });
     const duration = outcome.kind === 'unrecorded' ? q.duration_ms : undefined;
     return {
@@ -414,6 +424,9 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
     ...(input.publishedLayout !== undefined ? { publishedLayout: input.publishedLayout } : {}),
     ...(whereItWent !== null ? { whereItWent } : {}),
     ...(map !== null ? { map } : {}),
+    // OF4 (criterion 1): what the map's button sends, for a drawn map: the record, which the server reads itself.
+    // Nothing for a withdrawn record (R2); the map-send route refuses one on the same lifecycle read.
+    ...(map?.outcome?.kind === 'drawn' && input.withdrawn !== true ? { mapSend: { record: row.slug } } : {}),
   };
 }
 

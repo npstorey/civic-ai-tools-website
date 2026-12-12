@@ -27,6 +27,13 @@ export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const RUN_ROUTES = ['/api/query-notebook', '/api/compare-stream', '/api/compare'];
 
+/**
+ * OF4 (website #810, criterion 1): the map provider's host. Every request a page starts to it is recorded like any
+ * other (`notes.requests`, so check 7 can read it) and then FAILED at the CDP `Fetch` stage, so no measurement, plant or
+ * picture ever reaches the provider.
+ */
+export const PROVIDER_HOSTS = ['squidmaps.io'];
+
 /** The guard's verdict on one request that reached the network, or null when it may continue. */
 export function classify(pathname, method) {
   const m = String(method).toUpperCase();
@@ -131,6 +138,10 @@ export async function openSession({ label, origin, guard, initScript, protection
         send('Fetch.continueRequest', { requestId: m.params.requestId }, s).catch(() => {});
         return;
       }
+      if (PROVIDER_HOSTS.includes(u.hostname)) {
+        send('Fetch.failRequest', { requestId: m.params.requestId, errorReason: 'BlockedByClient' }, s).catch(() => {});
+        return;
+      }
       const verdict = classify(u.pathname, method);
       if (verdict === null) {
         send('Fetch.continueRequest', { requestId: m.params.requestId }, s).catch(() => {});
@@ -141,7 +152,7 @@ export async function openSession({ label, origin, guard, initScript, protection
     }
   });
   for (const d of ['Page', 'Runtime', 'Network']) await send(`${d}.enable`, {}, s);
-  await send('Fetch.enable', { patterns: [{ urlPattern: onlyOrigin ? '*' : '*/api/*', requestStage: 'Request' }] }, s);
+  await send('Fetch.enable', { patterns: [{ urlPattern: onlyOrigin ? '*' : '*/api/*', requestStage: 'Request' }, ...PROVIDER_HOSTS.map((h) => ({ urlPattern: `*://${h}/*`, requestStage: 'Request' }))] }, s);
   if (sessionCookie) {
     // OF3b: a local build's session, minted for that build's own throwaway secret, so `/ask` renders signed in.
     await send('Network.setCookie', { name: 'next-auth.session-token', value: sessionCookie, domain: new URL(origin).hostname, path: '/', httpOnly: true, sameSite: 'Lax' }, s);

@@ -36,6 +36,8 @@ interface StreamingPanelState {
   flows?: WhereItWentModel;
   /** CV3a (website #837): the completion's `cited_values`, forwarded to the with-data panel. */
   cited_values?: unknown;
+  /** OF4 (website #810): the hash the site kept the run's map under, forwarded to the with-data panel. */
+  keptMap?: string;
   error?: string;
 }
 
@@ -146,6 +148,8 @@ export default function ComparisonDisplay({
       tools_called={isStreaming ? streamingWithMcp?.tools_called : withMcp?.tools_called}
       flows={isStreaming ? streamingWithMcp?.flows : undefined}
       citedValues={isStreaming ? streamingWithMcp?.cited_values : undefined}
+      // OF4 (website #810): the hash the site kept the run's map under, for the map's button.
+      keptMap={isStreaming ? streamingWithMcp?.keptMap : undefined}
       isLoading={isLoading && !isStreaming}
       variant="with-mcp"
       error={isStreaming ? streamingWithMcp?.error : undefined}

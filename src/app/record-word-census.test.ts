@@ -95,6 +95,9 @@ const FILES: readonly string[] = [
   'src/app/api/evidence/[slug]/withdraw/route.ts',
   'src/app/api/evidence/route.ts',
   'src/lib/evidence/identifier.ts',
+  // OF4 (website #810): the map's reader words, its button and its lines among them (contract section 5, "The
+  // vocabulary check").
+  'src/lib/output-format/map-words.ts',
 ];
 
 /**

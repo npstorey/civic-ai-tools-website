@@ -17,7 +17,7 @@ import type { NotebookProvenanceState } from '../../lib/notebook-author/notebook
 import { PAGE_PART_VIEWS, type PagePartView } from '../../lib/answer-layout/index.ts';
 import type { PublishedLayout } from '../../lib/answer-layout/published-line.ts';
 import type { WhereItWentModel } from '../../lib/flows/where-it-went.ts';
-import type { MapPartModel } from '../../lib/output-format/map-part.ts';
+import type { MapPartModel, MapSendTarget } from '../../lib/output-format/map-part.ts';
 import type { CitedValuesPart } from '../../lib/cited-values/reader.ts';
 import { citedWord } from '../../lib/cited-values/words.ts';
 
@@ -313,4 +313,9 @@ export interface AnswerViewModel {
    * "Auto", for a record with no format key, and for a run whose trace has not stated an outcome.
    */
   map?: MapPartModel;
+  /**
+   * OF4 (website #810, criterion 1): what the map's button sends: a live run's kept map by its hash, or a record by its
+   * slug. Absent for a map that is not drawn, and for a live run whose map the site did not keep.
+   */
+  mapSend?: MapSendTarget;
 }

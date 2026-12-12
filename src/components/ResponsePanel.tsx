@@ -22,6 +22,8 @@ interface ResponsePanelProps {
   flows?: WhereItWentModel;
   /** CV3a (website #837): the completion's `cited_values`, forwarded unchanged to the with-data display. */
   citedValues?: unknown;
+  /** OF4 (website #810): the hash the site kept the run's map under; absent when none was kept. */
+  keptMap?: string;
   isLoading?: boolean;
   variant: 'without-mcp' | 'with-mcp';
   /** Friendly error copy for this panel (already mapped via friendlyStreamError). */
@@ -53,6 +55,7 @@ export default function ResponsePanel({
   tools_called,
   flows,
   citedValues,
+  keptMap,
   isLoading,
   variant,
   error,
@@ -169,6 +172,7 @@ export default function ResponsePanel({
           toolsCalled={tools_called}
           flows={flows}
           citedValues={citedValues}
+          keptMap={keptMap}
           duration_ms={duration_ms}
           tokens_used={tokens_used}
           prompt_tokens={prompt_tokens}

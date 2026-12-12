@@ -48,6 +48,8 @@ interface PanelState {
   flows?: WhereItWentModel;
   /** CV3a (website #837): the completion's `cited_values`; absent when the answer cites nothing. */
   cited_values?: CompleteEvent['data']['cited_values'];
+  /** OF4 (website #810): the hash the site kept the run's map under, from the `trace` event; absent when none was kept. */
+  keptMap?: string;
   error?: string;
 }
 
@@ -304,10 +306,19 @@ export function handleComparisonEvent(
       break;
 
     case 'trace':
-      setState(prev => ({
-        ...prev,
-        evidenceTrace: event.data as EvidenceTrace,
-      }));
+      setState(prev => {
+        // OF4: the kept map the event states beside the trace, held on the with-data panel for its map's button. A run
+        // that states none, and held none, leaves the panel as it was.
+        const kept = typeof event.keptMap === 'string' ? event.keptMap : undefined;
+        if (kept === undefined && prev.withMcp.keptMap === undefined) return { ...prev, evidenceTrace: event.data as EvidenceTrace };
+        const { keptMap: _earlier, ...withMcp } = prev.withMcp;
+        void _earlier;
+        return {
+          ...prev,
+          evidenceTrace: event.data as EvidenceTrace,
+          withMcp: kept !== undefined ? { ...withMcp, keptMap: kept } : withMcp,
+        };
+      });
       break;
 
     case 'error':

@@ -23,6 +23,7 @@ import { TraceBuilder, hash, CIVICAITOOLS_TRACE_CONFIG, outputFormatAttributes, 
 import { isMapFormat, outputFormatFromBody, outputFormatRefusalPayload } from '@/lib/output-format/registry';
 import { createPresentStep, withOutputFormatGuidance, withPresentTool } from '@/lib/output-format/present-step';
 import { storeRunPrompt } from '@/lib/evidence/prompt-blob';
+import { mapSendOffered, storeRunMap } from '@/lib/output-format/map-send';
 import { citedValuesSettingOn } from '@/lib/cited-values/setting';
 import { createCiteStep, withCitedValuesGuidance, withCiteTool } from '@/lib/cited-values/step';
 import { citedValuesAttributes } from '@/lib/cited-values/record';
@@ -571,6 +572,11 @@ Be honest if you don't have access to current or real-time data.`;
           // for the record to reference (`src/lib/evidence/prompt-blob.ts`).
           // Before the trace, so a publish finds it; it never throws.
           if (usageOutcome === 'complete') await storeRunPrompt(inLoop ? inLoop.systemPrompt() : systemPromptWithMcp);
+          // OF4 (website #810, criteria 1 and 2): a completed map-format run that drew a map keeps it by its hash, beside
+          // the prompt and under the same sweep, so the reader's button can send it (`map-send.ts`); only on an instance
+          // that offers the button. Never throws; a map not kept is stated by its absence.
+          const presentedMap = presentStep && usageOutcome === 'complete' && mapSendOffered() ? presentStep.presentation() : undefined;
+          const keptMap = presentedMap?.outcome.drawn && presentedMap.map ? await storeRunMap(presentedMap.map) : null;
           // OF3a: what a completed map-format run presented, at the root's end; nothing under "Auto", nothing for a run
           // that did not complete (its record then states no outcome).
           // CV2a (D1): a completed run's cited values, at the root's end; none when the answer cites nothing.
@@ -581,7 +587,7 @@ Be honest if you don't have access to current or real-time data.`;
           });
           const traceJson = trace.finalize();
           stopKeepAlive();
-          await writeEvent({ type: 'trace' as StreamEvent['type'], panel: 'withMcp', data: traceJson });
+          await writeEvent({ type: 'trace' as StreamEvent['type'], panel: 'withMcp', data: traceJson, ...(keptMap ? { keptMap } : {}) });
           // A stream the reader cancelled rejects its close; there is nothing
           // left to close it for, and the count is written either way.
           await writer.close().catch(() => {});
