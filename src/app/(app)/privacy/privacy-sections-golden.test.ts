@@ -64,6 +64,9 @@ const FULL: Record<string, string> = {
   NYC_CHARTER_HOSTING: 'sandbox',
   NEXT_PUBLIC_ANALYTICS_SERVICE: 'plausible',
   NEXT_PUBLIC_ANALYTICS_ID: 'pa-fixture',
+  // OF4 (website #810): the Map format's button offered, so its statements are checked in their present form.
+  SITE_OUTPUT_FORMAT: 'on',
+  PUBLISHER_SITE_ORIGIN: 'https://site.example.test',
 };
 
 const CONFIGS: Record<string, Record<string, string>> = { default: {}, full: FULL };

@@ -521,6 +521,11 @@
           "text": "Parts of a record are uploaded while it is being prepared. If the record is never published, those parts are deleted by a daily cleanup once they are 24 hours old."
         },
         {
+          "id": "map-kept",
+          "trace": "const:src/lib/privacy-facts.ts#MAP_KEPT const:src/lib/output-format/map-send.ts#storeRunMap env:SITE_OUTPUT_FORMAT env:PUBLISHER_SITE_ORIGIN const:src/lib/output-format/map-send.ts#sendMapToProvider const:src/lib/output-format/map-send.ts#MAP_PROVIDER_BASE const:src/lib/output-format/map-words.ts#MAP_PROVIDER_NAME const:src/lib/privacy-facts.ts#mapKeptCleaned env:CRON_SECRET const:src/lib/evidence/blob-gc.ts#ORPHAN_GRACE_MS",
+          "text": "For an answer drawn as a map, this site keeps the map so it can be opened on Squidmaps. The map holds its points, labels and title, and nothing about you. A daily cleanup deletes it once it is 24 hours old, whether or not you publish the answer. A published analysis carries its own copy of the map."
+        },
+        {
           "id": "analytics-memory",
           "trace": "env:NEXT_PUBLIC_ANALYTICS_SERVICE env:NEXT_PUBLIC_ANALYTICS_ID env:APP_HOST env:MARKETING_HOST env:APP_ONLY const:src/lib/analytics-notice.ts#ANALYTICS_NOTICE_KEY const:src/lib/privacy-facts.ts#ANALYTICS_MEMORY_WORDS const:src/lib/privacy-facts.ts#ANALYTICS_RECIPIENTS",
           "text": "This site remembers that you hid its message, and your answer about analytics if you gave one. It keeps both in your browser's storage for this site, under the name civicaitools.analyticsNotice , for six months."
@@ -553,8 +558,13 @@
         },
         {
           "id": "recipient-blob-vercel",
-          "trace": "env:BLOB_DRIVER const:src/lib/privacy-facts.ts#DEFAULT_BLOB_DRIVER",
-          "text": "Published records, and the parts of a record uploaded while it is being prepared, are stored with Vercel Blob, a file storage service."
+          "trace": "env:BLOB_DRIVER const:src/lib/privacy-facts.ts#DEFAULT_BLOB_DRIVER const:src/lib/privacy-facts.ts#MAP_KEPT_IN_STORE env:SITE_OUTPUT_FORMAT env:PUBLISHER_SITE_ORIGIN const:src/lib/output-format/map-send.ts#sendMapToProvider const:src/lib/output-format/map-send.ts#MAP_PROVIDER_BASE const:src/lib/output-format/map-words.ts#MAP_PROVIDER_NAME",
+          "text": "Published records, and the parts of a record uploaded while it is being prepared, are stored with Vercel Blob, a file storage service. So are the maps this site keeps for answers drawn as a map."
+        },
+        {
+          "id": "recipient-map-provider",
+          "trace": "const:src/lib/privacy-facts.ts#MAP_SEND_RECIPIENT_LEAD const:src/lib/privacy-facts.ts#MAP_SEND_RECIPIENT_REST env:SITE_OUTPUT_FORMAT env:PUBLISHER_SITE_ORIGIN const:src/lib/output-format/map-send.ts#sendMapToProvider const:src/lib/output-format/map-send.ts#MAP_PROVIDER_BASE const:src/lib/output-format/map-words.ts#MAP_PROVIDER_NAME",
+          "text": "If you choose to open a map on Squidmaps, this site's server sends Squidmaps that map. It sends the map's points, each point's label and its title, never your question. The map there is temporary unless you save it to an account on Squidmaps. Squidmaps sets how long it lasts. Anyone with the Squidmaps link can see the map until it expires. Squidmaps, a map service at squidmaps.io , receives it from this site, not from you. When the map opens in your browser, Squidmaps sees your IP address and browser, as any website you visit does. So do its network provider and its map-tile host. Squidmaps is not among the recipients you are asked about, because it never receives your question or words from it."
         },
         {
           "id": "recipient-timestamp",

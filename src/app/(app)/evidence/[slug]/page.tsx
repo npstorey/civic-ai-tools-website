@@ -291,6 +291,9 @@ export default async function EvidencePage({ params }: PageProps) {
     publishedLayout: await publishedLayoutFor(publishedLayoutNodeId),
     // A statement that cannot be built reads as no match: "not recorded", never a guess.
     servedStatement: await buildFlowsStatement().catch(() => null),
+    // OF4 (R2): a withdrawn record's map offers no button to send it to the map provider. The same lifecycle the
+    // withdrawal banner below reads.
+    withdrawn: lifecycle.status === 'withdrawn',
   });
 
   // Adversarial evaluations targeting this content node (civic-ai-tools#72).

@@ -288,12 +288,31 @@ export function openStepLabel(entries: ProgressLogEntry[]): string {
  * The steps with each map step (OF3b, website #810; W10) labelled `line`: "This site mapped {drawn} of {returned} rows
  * from {dataset}", or W8's sentence, once the run's trace says what was presented. A group is a map step when every
  * call it started is the site's `present_result`; until the trace arrives it keeps "Choosing what to map".
+ *
+ * OF4 finding 1 (criterion 6): given one line per present call in call order (`mapStepLines`), each map step reads its
+ * own call's line, a step that started more than one reading its last call's. When the steps hold a different number
+ * of present calls than the lines (a run whose steps were not all reported), every map step reads the run's line, the
+ * last of `line`'s entries that is not a refusal or a replacement, as before.
  */
-export function withMapStepLabel(groups: ProgressGroup[], line: string): ProgressGroup[] {
+export function withMapStepLabel(groups: ProgressGroup[], line: string | readonly string[], runLine?: string): ProgressGroup[] {
+  const isMapGroup = (starts: ProgressLogEntry[]) => starts.length > 0 && starts.every((e) => entryOperationType(e) === PRESENT_STEP_NAME);
+  const startsOf = (group: ProgressGroup) => group.entries.filter((e) => e.phase === 'tool_start');
+  const lines = typeof line === 'string' ? null : line;
+  const presentCount = groups.reduce((n, g) => { const s = startsOf(g); return isMapGroup(s) ? n + s.length : n; }, 0);
+  const perCall = lines !== null && lines.length === presentCount;
+  const fallback = typeof line === 'string' ? line : runLine ?? line[line.length - 1];
+  let nth = 0;
   return groups.map((group) => {
-    const starts = group.entries.filter((e) => e.phase === 'tool_start');
-    return starts.length > 0 && starts.every((e) => entryOperationType(e) === PRESENT_STEP_NAME) ? { ...group, label: line } : group;
+    const starts = startsOf(group);
+    if (!isMapGroup(starts)) return group;
+    nth += starts.length;
+    return { ...group, label: perCall ? lines![nth - 1] : fallback };
   });
+}
+
+/** OF4 finding 1: the line of the nth present call (from 0), from one line per call or the run's one line. */
+export function mapLineOfCall(line: string | readonly string[], nth: number): string | undefined {
+  return typeof line === 'string' ? line : line[nth];
 }
 
 /**
@@ -850,8 +869,11 @@ export function buildRecordStepView(
   queries: readonly RecordStepQuery[],
   refused: ReadonlySet<number> = new Set(),
   searches: ReadonlyMap<number, SearchReading> = new Map(),
-  /** OF3b (W10): what a map step states, from the record's format extension; absent, a map step states nothing more. */
-  mapLine?: string,
+  /**
+   * OF3b (W10): what a map step states, from the record's format extension; absent, a map step states nothing more.
+   * OF4 finding 1: one line per present call in call order (`mapStepLines`), so each map step states its own outcome.
+   */
+  mapLine?: string | readonly string[],
 ): StepView {
   const calls: StepCall[] = queries.map((q) => ({
     name: q.tool,
@@ -859,10 +881,13 @@ export function buildRecordStepView(
     args: q.arguments ?? {},
     ...(q.failed !== undefined ? { failed: q.failed } : {}),
   }));
+  const presentIndex = new Map<number, number>();
+  queries.forEach((q, i) => { if (q.operationType === PRESENT_STEP_NAME) presentIndex.set(i, presentIndex.size); });
   return oneStepPerCall(calls, (call, i) => {
     // OF3b: the map format's step is the site's own; its outcome is W10's line, never "no result summary".
-    if (queries[i].operationType === PRESENT_STEP_NAME && mapLine !== undefined) {
-      return { sentence: stepSentence(call), outcome: /[.!?]$/.test(mapLine) ? mapLine : `${mapLine}.`, failed: false };
+    const own = mapLine !== undefined && presentIndex.has(i) ? mapLineOfCall(mapLine, presentIndex.get(i)!) : undefined;
+    if (own !== undefined) {
+      return { sentence: stepSentence(call), outcome: /[.!?]$/.test(own) ? own : `${own}.`, failed: false };
     }
     if (queries[i].operationType === SEARCH_OPERATION) {
       return { sentence: stepSentence(call), outcome: searchStepOutcome(searches.get(i)), failed: false };

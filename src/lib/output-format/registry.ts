@@ -53,6 +53,11 @@ export interface OfferedOutputFormat extends OutputFormatRef {
   description?: string;
   capLine?: string;
   kind?: 'map';
+  /**
+   * OF4 (website #810, criterion 1): on a map format, set by the root layout (`OutputFormatSetting`) when this instance
+   * offers the button that opens a drawn map on the map provider's site (a site origin to name the site by).
+   */
+  mapSend?: true;
 }
 
 /** A format this site knows. `offered` false keeps a known format from being asked for. `kind: 'map'` (OF3a) marks a
@@ -64,15 +69,17 @@ export interface OutputFormatDefinition extends OfferedOutputFormat {
 
 /**
  * The plain map (OF3a; W6 = A names it "Map"; the record's `preset.id` `plain-map`, `version` `"1"`), offered since
- * OF3b with its menu, its Compare and Sandbox reason lines and its map part. Its line is the owner's (C3 = C,
- * 7175769495), and rests on OF3b's criterion 12: the reader's browser contacts no host the "Auto" answer does not, and
- * the site sends nothing to any map service. The cap line under it is the seat's (7175128278).
+ * OF3b with its menu, its Compare and Sandbox reason lines and its map part. Its line rests on OF3b's criterion 12, the
+ * reader's browser contacts no host the "Auto" answer does not, and, since OF4, on this: the site sends a map service
+ * nothing unless the reader clicks the map's button (`map-send.ts`). The cap line under it is the seat's (7175128278).
+ * The line is G0b's S7 as ruled (the owner's OA-1703), whose second sentence replaces the owner's C3 = C "No map
+ * service receives anything.", which a button that sends on a click makes untrue as written.
  */
 export const PLAIN_MAP_FORMAT: Readonly<OutputFormatDefinition> = Object.freeze({
   id: 'plain-map',
   version: '1',
   label: 'Map',
-  description: 'This site maps rows the AI chose from the data. No map service receives anything.',
+  description: 'This site maps rows the AI chose from the data. Nothing is sent to a map service unless you choose to open the map there.',
   capLine: MAP_CAP_LINE,
   offered: true,
   kind: 'map',

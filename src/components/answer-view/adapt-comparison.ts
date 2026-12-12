@@ -69,6 +69,8 @@ export interface ComparisonAdapterInput {
   instance: string | null;
   /** R6 W4: where the question went, from the completion's `flows`; absent, no section. */
   flows?: WhereItWentModel | null;
+  /** OF4 (website #810): the hash the site kept the run's map under (the `trace` event); absent when none was kept. */
+  keptMap?: string;
 }
 
 // --- Reading the trace ------------------------------------------------------------
@@ -229,7 +231,8 @@ export function adaptComparison(input: ComparisonAdapterInput): AnswerViewModel 
   const servers = input.evidenceTrace ? mcpServersOfTrace(input.evidenceTrace) : [];
   const chooser = input.evidenceTrace ? chooserFromTrace(input.evidenceTrace) : null;
   const map = input.evidenceTrace ? mapPartFromTrace(input.evidenceTrace, calls) : null;
-  const groups = map?.stepLine !== undefined ? withMapStepLabel(input.progressGroups, map.stepLine) : input.progressGroups;
+  // OF4 finding 1: each map step reads its own call's line (`stepLines`), the run's line when they cannot be paired.
+  const groups = map?.stepLine !== undefined ? withMapStepLabel(input.progressGroups, map.stepLines ?? map.stepLine, map.stepLine) : input.progressGroups;
   const environment: EnvironmentItem[] = [
     ...(input.model ? [{ label: 'Model', value: formatModelName(input.model) }] : []),
     // Shown only when the run holds a portal (R10 P1): never a word for none.
@@ -267,5 +270,7 @@ export function adaptComparison(input: ComparisonAdapterInput): AnswerViewModel 
     },
     ...(input.flows ? { whereItWent: chooser ? { ...input.flows, chooser } : input.flows } : {}),
     ...(map !== null ? { map } : {}),
+    // OF4 (criterion 1): what the map's button sends, only for a drawn map the site kept.
+    ...(map?.outcome?.kind === 'drawn' && input.keptMap !== undefined ? { mapSend: { run: input.keptMap } } : {}),
   };
 }

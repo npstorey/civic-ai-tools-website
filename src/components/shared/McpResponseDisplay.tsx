@@ -52,6 +52,8 @@ interface McpResponseDisplayProps {
   toolsCalled?: ToolCall[];
   /** R6 W4: where the question went, forwarded unchanged to the comparison adapter. */
   flows?: WhereItWentModel;
+  /** OF4 (website #810): the hash the site kept the run's map under; absent when none was kept. */
+  keptMap?: string;
   duration_ms?: number;
   tokens_used?: number;
   prompt_tokens?: number;
@@ -348,6 +350,7 @@ export default function McpResponseDisplay({
   progressGroups = [],
   toolsCalled = [],
   flows,
+  keptMap,
   duration_ms,
   tokens_used,
   prompt_tokens,
@@ -734,6 +737,7 @@ export default function McpResponseDisplay({
               evidenceTrace,
               instance: attributionHost,
               flows,
+              keptMap,
             })}
             notices={showIncompleteBanner ? incompleteBanner : undefined}
             disclosureExtras={toolsCalled.length > 0 ? <SkillPromptDisclosure /> : undefined}

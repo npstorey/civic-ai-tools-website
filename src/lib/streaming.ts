@@ -20,6 +20,11 @@ export interface StreamEvent {
   type: StreamEventType;
   panel: PanelType;
   data?: unknown;
+  /**
+   * OF4 (website #810): on a map-format run's `trace` event, the hash the site kept the run's map under
+   * (`storeRunMap`), beside the trace and never in it; absent when no map was kept.
+   */
+  keptMap?: string;
 }
 
 export type ProgressPhase = 'analyze' | 'tool_start' | 'tool_complete' | 'tool_result' | 'thinking' | 'synthesize' | 'consent_pause';
