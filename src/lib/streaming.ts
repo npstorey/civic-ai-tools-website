@@ -13,6 +13,8 @@ import { FIND_SOURCE_WORDS } from './sources/copy.ts';
 import { MAP_COMPARE_REASON, MAP_STEP_RUNNING, mapSummaryClause } from './output-format/map-words.ts';
 import { searchProgressLine, searchResultLine } from './flows/search-words.ts';
 import type { WhereItWentModel } from './flows/where-it-went.ts';
+import type { CitedValueEntry } from './cited-values/entry.ts';
+import { citedWord } from './cited-values/words.ts';
 export type StreamEventType = 'progress' | 'token' | 'complete' | 'error' | 'trace';
 export type PanelType = 'withMcp' | 'withoutMcp';
 
@@ -104,6 +106,11 @@ export interface ProgressEvent extends StreamEvent {
   failureKind?: ToolFailureKind;
   /** The pause, on a `consent_pause` event only (#644 W2). */
   pause?: ConsentPausePayload;
+  /**
+   * CV3c (W25 = B, Q-A = A2): on the held line's event only (the cited-values setting on): whether the run's citing step
+   * read at least one value before the answering turn. A stream field; no record carries it.
+   */
+  citedValuesRead?: boolean;
 }
 
 export interface TokenEvent extends StreamEvent {
@@ -137,6 +144,8 @@ export interface CompleteEvent extends StreamEvent {
       reason?: string;
       failed?: boolean;
       failureKind?: ToolFailureKind;
+      /** CV2a (website #837): how a citing call ended, on a `cite_values` call only; read by its step line (CV3b). */
+      citeOutcome?: string;
     }[];
     /**
      * R6 W4 (C3): where the question went, built by the route from the run's
@@ -144,6 +153,12 @@ export interface CompleteEvent extends StreamEvent {
      * no publish body and no package carries it. Absent on the without-data panel.
      */
     flows?: WhereItWentModel;
+    /**
+     * CV3a (website #837; Q7): the values the site wrote into `content`, the list the run's root span states as
+     * `analysis.cited_values`, on the with-data panel only. Absent when the answer cites nothing, and always with the
+     * cited-values setting off (`docs/api/answers.md`).
+     */
+    cited_values?: CitedValueEntry[];
   };
 }
 
@@ -1320,6 +1335,9 @@ export function formatToolProgress(
     case 'present_result':
       // OF3b (website #810; W10): the site's own step in a map format; no source is asked anything.
       return MAP_STEP_RUNNING;
+    case 'cite_values':
+      // CV3b (website #837): the citing step, the site's own; no source is asked anything (drafted from S4.b and S5.b).
+      return citedWord('S1.progress');
     default:
       // `fetch` derives to no operation type by design (see
       // mcp/operation-types.ts): the identifier's shape decides, server-side,
@@ -1815,6 +1833,10 @@ export function generateToolReason(args: Record<string, unknown>, name?: string)
     case 'present_result':
       // OF3b (website #810): the site's own step in a map format, in W10's words (unchecked as a purpose phrase).
       return 'to choose what to map';
+    case 'cite_values':
+      // CV3b2 (website #837; N_S4 = B): the citing step, the site's own, by its purpose (S4.b). The loop records it as
+      // the call's reason, which the card's reason line and the step views' sentence read.
+      return citedWord('S4.b');
     default:
       if (isTool(name, 'fetch')) return id ? `to look up ${id}` : 'to look up one item';
       // A tool whose operation neither its name nor its arguments state: the
@@ -2057,6 +2079,9 @@ export function buildBreadcrumbLabel(
     case 'present_result':
       // OF3b (website #810): the map format's step, in W10's running words.
       return MAP_STEP_RUNNING;
+    case 'cite_values':
+      // CV3b2 (website #837; S3): the citing step's chip, in its step label's words (S1.b).
+      return citedWord('S1.b');
     default: {
       if (isTool(tool.name, 'fetch')) {
         const id = tool.args.id as string | undefined;
@@ -2082,6 +2107,9 @@ function describeToolNarrative(
     case 'present_result':
       // OF3b (website #810; W10, the seat's 7175461805): the dataset the call named, or none.
       return mapSummaryClause(presentedDatasetName(tool.args, allTools));
+    case 'cite_values':
+      // CV3b2 (website #837; N_S5 = B): the citing step's clause, with no count, as the map's clause is the map step's.
+      return citedWord('S5.b');
     case 'catalog':
       return query ? `searched for datasets about "${query}"` : 'searched the data catalog';
     case 'search': {

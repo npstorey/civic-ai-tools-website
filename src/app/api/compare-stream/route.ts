@@ -469,6 +469,10 @@ Be honest if you don't have access to current or real-time data.`;
         if (panel === 'withMcp') usageOutcome = 'complete';
         // R6 W4 (§6): the with-data panel's completion carries where the
         // question went, from the run's calls and the statement in force.
+        // CV3a (website #837; Q7): and, after it, the values the site wrote into the answer, the list the root span
+        // states at the run's end (`citedValuesAttributes` below reads the same step); absent when nothing is cited, and
+        // with the setting off (no step), so every byte is the base's.
+        const cited = panel === 'withMcp' && citeStep ? citeStep.citedValues() : [];
         const data = panel === 'withMcp'
           ? {
               ...result,
@@ -484,6 +488,7 @@ Be honest if you don't have access to current or real-time data.`;
                 model: model.declared,
                 service: getGenAiSystem(),
               }),
+              ...(cited.length > 0 ? { cited_values: cited } : {}),
             }
           : result;
         writeEvent({ type: 'complete', panel, data });

@@ -189,6 +189,8 @@ export default function NotebookOutput({ state, prompt, model, portal, onRetry }
             composedSystemPromptHash={state.composedSystemPromptHash}
             signingKeyId={state.signingKeyId}
             flows={state.flows}
+            /* CV3a (website #837): the answer event's cited values. */
+            citedValues={state.citedValues}
             /* R10 P1: the trace (what chose the sources), and the progress log, whose consent steps the finished run keeps (#667). */
             evidenceTrace={state.evidenceTrace}
             progressLog={state.steps?.progressLog}

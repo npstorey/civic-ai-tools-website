@@ -36,6 +36,8 @@ export interface UseLiveTraceReturn {
   progressLog: ProgressLogEntry[];
   progressGroups: ProgressGroup[];
   toolsCalled: ToolCall[];
+  /** CV3b (website #837; CV3a's flag 3): the completion's `cited_values`, as the route sent it; absent when nothing is cited. */
+  citedValues?: unknown;
   error: string | null;
   slowMessage: SlowQueryMessage | null;
   start: (query: string, model: string, portal: string) => void;
@@ -55,6 +57,7 @@ export function useLiveTrace(): UseLiveTraceReturn {
   const [progressLog, setProgressLog] = useState<ProgressLogEntry[]>([]);
   const [progressGroups, setProgressGroups] = useState<ProgressGroup[]>([]);
   const [toolsCalled, setToolsCalled] = useState<ToolCall[]>([]);
+  const [citedValues, setCitedValues] = useState<unknown>(undefined);
   const queryRef = useRef('');
 
   const abortRef = useRef<AbortController | null>(null);
@@ -101,6 +104,7 @@ export function useLiveTrace(): UseLiveTraceReturn {
     setProgressLog([]);
     setProgressGroups([]);
     setToolsCalled([]);
+    setCitedValues(undefined);
     eventIndexRef.current = 0;
     receivedCompleteRef.current = false;
     receivedErrorRef.current = false;
@@ -141,6 +145,7 @@ export function useLiveTrace(): UseLiveTraceReturn {
     operationType: string | undefined,
     failed?: boolean,
     failureKind?: ToolFailureKind,
+    citedValuesRead?: boolean,
   ) => {
     // The rejection the wire carried, if any (#384 P8, F2); absent stays absent.
     const failure = {
@@ -157,6 +162,10 @@ export function useLiveTrace(): UseLiveTraceReturn {
       toolName,
       operationType,
       ...failure,
+      // CV3c2 (Q-A = A2): on the held line's event only, as the wire carries it, so `ProgressLog` stands the held
+      // annotation under the held line where the citing step read a value, as `applyProgressEvent` does for the
+      // comparison (`steps.ts`). Absent stays absent.
+      ...(citedValuesRead !== undefined ? { citedValuesRead } : {}),
     };
 
     if (phase === 'tool_complete' && iteration !== undefined) {
@@ -292,6 +301,7 @@ export function useLiveTrace(): UseLiveTraceReturn {
     setProgressLog([]);
     setProgressGroups([]);
     setToolsCalled([]);
+    setCitedValues(undefined);
     eventIndexRef.current = 0;
     receivedCompleteRef.current = false;
     receivedErrorRef.current = false;
@@ -385,12 +395,14 @@ export function useLiveTrace(): UseLiveTraceReturn {
           // The rejection the wire carried, if any (#384 P8, F2).
           const failed = eventData.failed as boolean | undefined;
           const failureKind = eventData.failureKind as ToolFailureKind | undefined;
+          // CV3c2: whether the run's citing step read a value, on the held line's event only (the setting on).
+          const citedValuesRead = eventData.citedValuesRead as boolean | undefined;
 
           // Record for trace capture
           traceCaptureRef.current?.recordEvent({ phase, message, iteration, args, duration_ms, resultSummary, toolName, operationType, failed, failureKind });
 
           // Build progress log entries (same as home page)
-          handleProgressEvent(phase, message, iteration, args, duration_ms, toolName, operationType, failed, failureKind);
+          handleProgressEvent(phase, message, iteration, args, duration_ms, toolName, operationType, failed, failureKind, citedValuesRead);
 
           if (iteration !== undefined) {
             setCurrentIteration(iteration);
@@ -441,12 +453,16 @@ export function useLiveTrace(): UseLiveTraceReturn {
 
         if (type === 'complete') {
           receivedCompleteRef.current = true;
-          const data = eventData.data as { content: string; duration_ms: number; tokens_used?: number; tools_called?: ToolCall[] } | undefined;
+          const data = eventData.data as { content: string; duration_ms: number; tokens_used?: number; tools_called?: ToolCall[]; cited_values?: unknown } | undefined;
           if (data?.content) {
             setResponseContent(data.content);
           }
           if (data?.tools_called) {
             setToolsCalled(data.tools_called);
+          }
+          // CV3b: only when the completion carries it, so a run that cites nothing holds the state it did.
+          if (data?.cited_values !== undefined) {
+            setCitedValues(data.cited_values);
           }
 
           // Finalize all progress
@@ -549,6 +565,7 @@ export function useLiveTrace(): UseLiveTraceReturn {
     progressLog,
     progressGroups,
     toolsCalled,
+    ...(citedValues !== undefined ? { citedValues } : {}),
     error,
     slowMessage,
     start,

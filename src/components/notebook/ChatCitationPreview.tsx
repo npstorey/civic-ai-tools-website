@@ -22,6 +22,8 @@ import { useState } from 'react';
 import { useBrandName } from '@/components/BrandProvider';
 import { useEvidenceSiteOrigin } from '@/components/EvidenceOriginProvider';
 import { buildCitationPlaceholderUrl } from './citation-placeholder';
+import { useCitedValuesSetting } from '@/components/CitedValuesSettingProvider';
+import { citedWord } from '@/lib/cited-values/words';
 
 interface ChatCitationPreviewProps {
   prompt: string;
@@ -86,6 +88,8 @@ export default function ChatCitationPreview({ prompt, executedAt, structuredSumm
   // Instance evidence origin (#227) via EvidenceOriginProvider, same mount
   // and same reasoning — evidence identity, so its own seam, not the brand one.
   const siteOrigin = useEvidenceSiteOrigin();
+  // CV3b (website #837; contract Q2, W2_heading = A): renamed with the cited-values setting on, the base's word off.
+  const renamed = useCitedValuesSetting();
 
   const creatorName = session?.user?.name || 'Anonymous';
   // The run's own stamp, or no date at all (LAYOUT-WEB W4 P1, ruling D3): a run
@@ -134,7 +138,7 @@ export default function ChatCitationPreview({ prompt, executedAt, structuredSumm
   };
 
   return (
-    <Section title="Citation">
+    <Section title={renamed ? citedWord('W2.heading') : 'Citation'}>
       <details>
         <summary style={{
           cursor: 'pointer', fontSize: '13px',

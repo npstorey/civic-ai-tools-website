@@ -172,7 +172,7 @@ export interface RecordTraceInput {
 interface SpanAttributeShape { key?: unknown; value?: unknown }
 interface SpanShape { name?: unknown; attributes?: unknown }
 
-function attributeValue(span: SpanShape, key: string): Record<string, unknown> | undefined {
+export function attributeValue(span: SpanShape, key: string): Record<string, unknown> | undefined {
   if (!Array.isArray(span.attributes)) return undefined;
   const found = (span.attributes as SpanAttributeShape[]).find((a) => a?.key === key);
   return found && typeof found.value === 'object' && found.value !== null
@@ -182,7 +182,7 @@ function attributeValue(span: SpanShape, key: string): Record<string, unknown> |
 
 /** Every `mcp_tool_call` span in the trace, in the order the trace lists them,
  *  or null when there is no inline span list to read. */
-function toolSpansOf(trace: unknown): SpanShape[] | null {
+export function toolSpansOf(trace: unknown): SpanShape[] | null {
   if (typeof trace !== 'object' || trace === null) return null;
   const resourceSpans = (trace as { resourceSpans?: unknown }).resourceSpans;
   if (!Array.isArray(resourceSpans)) return null;

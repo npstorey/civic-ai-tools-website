@@ -291,9 +291,12 @@ Be honest if you don't have access to current or real-time data.`;
       // S4 W2b fix round 1: this route holds no pause, so an Ask-first load here was not asked about.
       noPause: true,
     });
+    // CV3a (website #837; Q7): after `flows`, the values the site wrote into the answer, the citing step's list; absent
+    // when nothing is cited, and with the setting off (no step), so the body is the base's.
+    const cited = citeStep ? citeStep.citedValues() : [];
     const response = NextResponse.json({
       withoutMcp: withoutMcpResult,
-      withMcp: { ...compareCompletionResult(withMcpResult), flows },
+      withMcp: { ...compareCompletionResult(withMcpResult), flows, ...(cited.length > 0 ? { cited_values: cited } : {}) },
     });
     endUsage('complete');
     return response;

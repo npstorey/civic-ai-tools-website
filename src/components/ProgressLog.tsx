@@ -11,6 +11,11 @@ import ToolCallCard from './ToolCallCard';
 import NarrationExplainer from './NarrationExplainer';
 import ConsentStep from './answer-view/ConsentStep';
 import { withImageLinks } from './shared/markdown-image-links';
+// CV3b (website #837): the move from a cited value to its call; null outside an answer with cited values, where this
+// file renders exactly as before.
+import { markedRowProps, useCitedMove } from './answer-view/cited-move';
+import { callRefText, type CallRef } from '@/lib/cited-values/reader';
+import { citedWord } from '@/lib/cited-values/words';
 
 interface ProgressLogProps {
   groups: ProgressGroup[];
@@ -173,12 +178,18 @@ function GroupCard({
 }) {
   // Track user's explicit toggle. null = auto-mode, boolean = user override.
   const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
+  // CV3b: a cited value's move to a call of this step opens it, until the reader toggles it (by the move's number).
+  const move = useCitedMove();
+  const [dismissedSeq, setDismissedSeq] = useState<number | null>(null);
+  const target = move?.target ?? null;
+  const targetPlace = target !== null && target.seq !== dismissedSeq && target.ref.kind === 'round' && target.ref.round === stepIndex ? target.ref.place : null;
 
   // Auto-expand if group is active (last and incomplete), otherwise collapsed
   const autoExpanded = !group.isComplete || isLast;
-  const expanded = userExpanded !== null ? userExpanded : autoExpanded;
+  const expanded = targetPlace !== null ? true : userExpanded !== null ? userExpanded : autoExpanded;
 
   const handleToggle = () => {
+    if (target !== null) setDismissedSeq(target.seq);
     setUserExpanded(!expanded);
   };
 
@@ -276,9 +287,13 @@ function GroupCard({
             const annotation = isFirstOfType && isLast
               ? getEducationalAnnotation(entry.phase!, opType)
               : null;
+            // The entry's place among the step's calls, from 1: the move's mark lands on that call's line.
+            const startPlace = entry.phase === 'tool_start' ? visibleEntries.slice(0, idx + 1).filter((e) => e.phase === 'tool_start').length : 0;
+            const marked = move !== null && targetPlace !== null && startPlace === targetPlace ? markedRowProps(move) : null;
             return (
               <div key={idx}>
                 <div
+                  {...(marked !== null ? { 'data-cited-target': marked['data-cited-target'], tabIndex: marked.tabIndex } : {})}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -287,6 +302,7 @@ function GroupCard({
                     fontSize: '13px',
                     borderLeft: `2px solid ${phaseStyle.accentColor}`,
                     paddingLeft: '8px',
+                    ...(marked?.style ?? {}),
                   }}
                 >
                   {!entry.isComplete ? (
@@ -343,6 +359,36 @@ function CompletedSummary({
   const narrative = buildNarrativeSummary(toolsCalled);
   const stats = buildStatsSummary(toolsCalled, totalDuration_ms);
   const enrichedGroups = mapGroupsToToolCalls(groups, toolsCalled);
+
+  // CV3b (website #837; CV3a's flag 4). With cited values (`useCitedMove` not null) the finished steps are numbered as
+  // the running ones are, by round, so "request p of step r" names a step the reader sees: "Show all steps" heads each
+  // round "Step r" and numbers its calls from 1, and a call's card alone is headed by its round. A cited value's move
+  // shows the steps that way with its call's card marked (or that card alone, for a call no round holds), until the
+  // reader chooses a chip or the toggle. Without cited values nothing here changes.
+  const move = useCitedMove();
+  const [dismissedSeq, setDismissedSeq] = useState<number | null>(null);
+  const roundOf = new Map<number, { round: number; place: number; label: string }>();
+  enrichedGroups.forEach((eg, g) => eg.toolCalls.forEach((tool, t) => roundOf.set(toolsCalled.indexOf(tool), { round: g + 1, place: t + 1, label: eg.group.label })));
+  const refOf = (index: number): CallRef => {
+    const at = roundOf.get(index);
+    return at ? { kind: 'round', round: at.round, place: at.place } : { kind: 'unplaced' };
+  };
+  const moved = move !== null && move.target !== null && move.target.seq !== dismissedSeq ? move.target.call - 1 : null;
+  const movedShowsAll = moved !== null && roundOf.has(moved);
+  const shownAll = movedShowsAll || (moved === null && showAll);
+  const shownActive = moved !== null ? (movedShowsAll ? null : moved) : activeIndex;
+  const dismissMove = () => { if (move?.target) setDismissedSeq(move.target.seq); };
+  const roundHeading = (index: number) => {
+    const at = roundOf.get(index);
+    return at === undefined ? null : (
+      <div data-part="step-round-heading" style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-secondary)' }}>
+        <span style={{ color: 'var(--success)', marginRight: '6px' }}>{citedWord('N2.step', { round: at.round })}</span>
+        {at.label}
+      </div>
+    );
+  };
+  /** The card's number: its place in its round with cited values, else its place in the run. */
+  const cardNumber = (index: number) => (move !== null ? roundOf.get(index)?.place ?? index + 1 : index + 1);
 
   // Track query step indices for varied educational annotations. The one
   // predicate (`isQueryCall`, #339): a rejected call ran no query and takes
@@ -428,7 +474,7 @@ function CompletedSummary({
       {/* Layer B: Breadcrumb chips */}
       <div className="breadcrumb-trail">
         {breadcrumbs.map((crumb) => {
-          const isActive = activeIndex === crumb.index;
+          const isActive = shownActive === crumb.index;
           const isRefinement = crumb.refinedFromIndex !== undefined;
           const chipTone = crumb.failed ? 'var(--error)' : 'var(--success)';
           return (
@@ -437,6 +483,7 @@ function CompletedSummary({
               aria-label={crumb.failed ? `${crumb.label} — this request did not complete` : undefined}
               title={crumb.failed ? 'This request did not complete' : undefined}
               onClick={() => {
+                dismissMove();
                 setActiveIndex(isActive ? null : crumb.index);
                 setShowAll(false);
               }}
@@ -463,58 +510,72 @@ function CompletedSummary({
       </div>
 
       {/* Layer C: Detail panel */}
-      {activeIndex !== null && !showAll && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          {/* Refinement indicator */}
-          {toolIntents[activeIndex].refinedFromIndex !== undefined && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                fontSize: '11px',
-                color: 'var(--text-muted)',
-                paddingLeft: '4px',
-              }}
-            >
-              <span style={{ color: 'var(--success)', fontSize: '14px', lineHeight: 1 }}>&#8627;</span>
-              <span>Refined from Step {toolIntents[activeIndex].refinedFromIndex! + 1} — the AI is iterating on its query to get better data</span>
-            </div>
-          )}
-          <ToolCallCard
-            stepNumber={activeIndex + 1}
-            name={toolsCalled[activeIndex].name}
-            args={toolsCalled[activeIndex].args}
-            resultSummary={toolsCalled[activeIndex].resultSummary}
-            duration_ms={toolsCalled[activeIndex].duration_ms}
-            operationType={toolsCalled[activeIndex].operationType}
-            reason={toolsCalled[activeIndex].reason}
-            failed={toolsCalled[activeIndex].failed}
-            failureKind={toolsCalled[activeIndex].failureKind}
-          />
-          {(() => {
-            const opType = toolsCalled[activeIndex].operationType || (toolsCalled[activeIndex].args.type as string);
-            const queryIdx = queryStepIndices.get(activeIndex);
-            const annotation = getEducationalAnnotation('tool_start', opType, queryIdx);
-            return annotation ? (
+      {shownActive !== null && !shownAll && (() => {
+        const active = shownActive;
+        const refinedFrom = toolIntents[active].refinedFromIndex;
+        const moveMarked = moved === active && move !== null ? markedRowProps(move) : null;
+        return (
+          <div
+            {...(moveMarked !== null ? { 'data-cited-target': moveMarked['data-cited-target'], tabIndex: moveMarked.tabIndex } : {})}
+            style={{ display: 'flex', flexDirection: 'column', gap: '6px', ...(moveMarked?.style ?? {}) }}
+          >
+            {move !== null && roundHeading(active)}
+            {/* Refinement indicator */}
+            {refinedFrom !== undefined && (
               <div
                 style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
                   fontSize: '11px',
-                  fontStyle: 'italic',
                   color: 'var(--text-muted)',
-                  paddingLeft: '12px',
-                  lineHeight: '1.4',
+                  paddingLeft: '4px',
                 }}
               >
-                {annotation}
+                <span style={{ color: 'var(--success)', fontSize: '14px', lineHeight: 1 }}>&#8627;</span>
+                <span>
+                  {move !== null
+                    ? citedWord('N2.refined.long', { callRef: callRefText(refOf(refinedFrom)) })
+                    : `Refined from Step ${refinedFrom + 1} — the AI is iterating on its query to get better data`}
+                </span>
               </div>
-            ) : null;
-          })()}
-        </div>
-      )}
+            )}
+            <ToolCallCard
+              stepNumber={cardNumber(active)}
+              name={toolsCalled[active].name}
+              args={toolsCalled[active].args}
+              resultSummary={toolsCalled[active].resultSummary}
+              duration_ms={toolsCalled[active].duration_ms}
+              operationType={toolsCalled[active].operationType}
+              reason={toolsCalled[active].reason}
+              failed={toolsCalled[active].failed}
+              failureKind={toolsCalled[active].failureKind}
+              citeOutcome={toolsCalled[active].citeOutcome}
+            />
+            {(() => {
+              const opType = toolsCalled[active].operationType || (toolsCalled[active].args.type as string);
+              const queryIdx = queryStepIndices.get(active);
+              const annotation = getEducationalAnnotation('tool_start', opType, queryIdx);
+              return annotation ? (
+                <div
+                  style={{
+                    fontSize: '11px',
+                    fontStyle: 'italic',
+                    color: 'var(--text-muted)',
+                    paddingLeft: '12px',
+                    lineHeight: '1.4',
+                  }}
+                >
+                  {annotation}
+                </div>
+              ) : null;
+            })()}
+          </div>
+        );
+      })()}
 
       {/* Show all steps */}
-      {showAll && (
+      {shownAll && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {enrichedGroups.map((eg) =>
             eg.toolCalls.map((tool, tIdx) => {
@@ -523,8 +584,14 @@ function CompletedSummary({
               const queryIdx = queryStepIndices.get(globalIdx);
               const annotation = getEducationalAnnotation('tool_start', opType, queryIdx);
               const refinedFrom = toolIntents[globalIdx]?.refinedFromIndex;
+              const moveMarked = moved === globalIdx && move !== null ? markedRowProps(move) : null;
               return (
-                <div key={`${eg.group.iteration}-${tIdx}`} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <div
+                  key={`${eg.group.iteration}-${tIdx}`}
+                  {...(moveMarked !== null ? { 'data-cited-target': moveMarked['data-cited-target'], tabIndex: moveMarked.tabIndex } : {})}
+                  style={{ display: 'flex', flexDirection: 'column', gap: '4px', ...(moveMarked?.style ?? {}) }}
+                >
+                  {move !== null && tIdx === 0 && roundHeading(globalIdx)}
                   {refinedFrom !== undefined && (
                     <div
                       style={{
@@ -537,11 +604,11 @@ function CompletedSummary({
                       }}
                     >
                       <span style={{ color: 'var(--success)', fontSize: '14px', lineHeight: 1 }}>&#8627;</span>
-                      <span>Refined from Step {refinedFrom + 1}</span>
+                      <span>{move !== null ? citedWord('N2.refined', { callRef: callRefText(refOf(refinedFrom)) }) : `Refined from Step ${refinedFrom + 1}`}</span>
                     </div>
                   )}
                   <ToolCallCard
-                    stepNumber={globalIdx + 1}
+                    stepNumber={cardNumber(globalIdx)}
                     name={tool.name}
                     args={tool.args}
                     resultSummary={tool.resultSummary}
@@ -550,6 +617,7 @@ function CompletedSummary({
                     reason={tool.reason}
                     failed={tool.failed}
                     failureKind={tool.failureKind}
+                    citeOutcome={tool.citeOutcome}
                   />
                   {annotation && (
                     <div
@@ -575,7 +643,8 @@ function CompletedSummary({
       {toolsCalled.length > 1 && (
         <button
           onClick={() => {
-            setShowAll(!showAll);
+            dismissMove();
+            setShowAll(!shownAll);
             setActiveIndex(null);
           }}
           style={{
@@ -590,13 +659,23 @@ function CompletedSummary({
             alignSelf: 'flex-start',
           }}
         >
-          {showAll ? 'Hide steps' : 'Show all steps'}
+          {shownAll ? 'Hide steps' : 'Show all steps'}
         </button>
       )}
 
       <NarrationExplainer />
     </div>
   );
+}
+
+/**
+ * The annotation under the first synthesize line. CV3c (W25 = B, the seat's Q-A = A2): under the held line, where the
+ * run's citing step read at least one value (`citedValuesRead`, on that event only), B's annotation, which says the site
+ * writes in the cited values; the base's annotation otherwise, and on every run with the setting off, where no event
+ * carries the field.
+ */
+function synthesizeAnnotation(entry: ProgressLogEntry): string | null {
+  return entry.citedValuesRead === true ? citedWord('held.annotation') : getEducationalAnnotation('synthesize');
 }
 
 export default function ProgressLog({
@@ -660,7 +739,7 @@ export default function ProgressLog({
           key={`s-${idx}`}
           entry={entry}
           variant={variant}
-          annotation={idx === 0 ? getEducationalAnnotation('synthesize') : null}
+          annotation={idx === 0 ? synthesizeAnnotation(entry) : null}
           isActive={isActive}
         />
       ))}

@@ -32,6 +32,9 @@ import { SEARCH_OPERATION, searchQueryOf, searchStepOutcome, type SearchReading 
 import { loadAliasReaderName } from '../flows/source-chooser.ts';
 import { MAP_STEP_RUNNING } from '../output-format/map-words.ts';
 import { PRESENT_STEP_NAME } from '../output-format/attribute-names.ts';
+import { citedWord } from '../cited-values/words.ts';
+import { citeStepLine, isCitingCall } from '../cited-values/step-line.ts';
+import { CITE_VALUES_TOOL_NAME } from '../cited-values/entry.ts';
 // Type-only: erased at compile time. The kind vocabulary is declared once,
 // beside the table that turns it into reader-facing copy.
 import type { ToolFailureKind } from '../notebook-author/tool-to-cell.ts';
@@ -83,6 +86,11 @@ export interface StepCall {
   failed?: boolean;
   /** Why it failed, when `failed` is true. Absent is read as `unknown`. */
   failureKind?: ToolFailureKind;
+  /**
+   * How a citing call ended (CV2a, website #837): the loop sets it on a `cite_values` call, and the run's wire carries it
+   * (`tools_called`; the Sandbox route's tool-call event since CV3b). The step line reads it (`citeStepLine`).
+   */
+  citeOutcome?: string;
 }
 
 /**
@@ -118,6 +126,11 @@ export interface ProgressLogEntry {
    * its own, never part of the load it paused.
    */
   pause?: ConsentPausePayload;
+  /**
+   * CV3c (W25 = B, Q-A = A2): on the held line's entry only, as the wire carries it: whether the run's citing step read
+   * at least one value before the answering turn. Absent is absent.
+   */
+  citedValuesRead?: boolean;
 }
 
 /** The phase of a consent step's entry (#644 W2): a load paused to ask the reader. */
@@ -248,6 +261,8 @@ const OPERATION_WORDS: Readonly<Record<string, string>> = {
   metrics: 'Checking dataset statistics',
   // The in-loop load step reads `loadStepLabel` below (R10 P1), which names
   // the source; it replaced R8 W2's "Loading a data source".
+  // CV3b (website #837): the citing step, the site's own, by its ruled label (N_S1 = B).
+  [CITE_VALUES_TOOL_NAME]: citedWord('S1.b'),
 };
 
 /** The operation type of an in-loop load (`LOAD_SOURCE_OPERATION_TYPE` in the loop core). */
@@ -281,6 +296,8 @@ export function openStepLabel(entries: ProgressLogEntry[]): string {
   if (first !== undefined && entryOperationType(first) === SEARCH_OPERATION) return FIND_SOURCE_WORDS.stepLabel;
   // OF3b (W10): the map format's own step, while it runs.
   if (first !== undefined && entryOperationType(first) === PRESENT_STEP_NAME) return MAP_STEP_RUNNING;
+  // CV3b: the citing step's own label while it runs, as once it closes (S1.b).
+  if (first !== undefined && entryOperationType(first) === CITE_VALUES_TOOL_NAME) return citedWord('S1.b');
   return OPEN_STEP_LABEL;
 }
 
@@ -397,6 +414,8 @@ export interface StepProgressEvent {
   failureKind?: ToolFailureKind;
   /** On a `consent_pause` event only (#644 W2). */
   pause?: ConsentPausePayload;
+  /** CV3c: on the held line's event only. */
+  citedValuesRead?: boolean;
 }
 
 /** The sum of a step's recorded call durations, or nothing when none is recorded. */
@@ -436,7 +455,11 @@ export function applyProgressEvent(log: StepLog, event: StepProgressEvent, now: 
     ? [...log.progressLog]
     : log.progressLog.map((e) => (e.phase === CONSENT_PAUSE_PHASE && !e.isComplete ? { ...e, isComplete: true } : e));
   const newGroups = log.progressGroups.map(g => ({ ...g, entries: [...g.entries] }));
-  const entry: ProgressLogEntry = { message, timestamp: now, duration_ms, phase, iteration, args, toolName, operationType, ...failure };
+  const entry: ProgressLogEntry = {
+    message, timestamp: now, duration_ms, phase, iteration, args, toolName, operationType, ...failure,
+    // CV3c (Q-A = A2): the held line's field, absent on every other entry.
+    ...(event.citedValuesRead !== undefined ? { citedValuesRead: event.citedValuesRead } : {}),
+  };
 
   if (phase === CONSENT_PAUSE_PHASE) {
     // A step of its own: the load it paused stays open while the reader decides.
@@ -790,6 +813,11 @@ function viewCall(call: StepCall): StepViewCall {
         : undefined;
     return { sentence: stepSentence(call), outcome: searchStepOutcome(reading), failed: false };
   }
+  // CV3b: the citing step's line by its outcome, counted from its request (D8 = A); a run's steps are rounds.
+  if (isCitingCall(call)) {
+    const line = citeStepLine(call.args, call.citeOutcome, 'run', true);
+    if (line !== null) return { sentence: stepSentence(call), outcome: line, failed: false };
+  }
   const outcome = describeQueryOutcome({
     failed: call.failed,
     failureKind: call.failureKind,
@@ -874,6 +902,8 @@ export function buildRecordStepView(
    * OF4 finding 1: one line per present call in call order (`mapStepLines`), so each map step states its own outcome.
    */
   mapLine?: string | readonly string[],
+  /** CV3b: each citing call's outcome as the record's trace states it, by position (`citeOutcomesOfTrace`). */
+  citeOutcomes: ReadonlyMap<number, string> = new Map(),
 ): StepView {
   const calls: StepCall[] = queries.map((q) => ({
     name: q.tool,
@@ -891,6 +921,11 @@ export function buildRecordStepView(
     }
     if (queries[i].operationType === SEARCH_OPERATION) {
       return { sentence: stepSentence(call), outcome: searchStepOutcome(searches.get(i)), failed: false };
+    }
+    // CV3b: the citing step's line, on a published page (W16 = B), where each step is one call.
+    if (isCitingCall(queries[i])) {
+      const line = citeStepLine(queries[i].arguments, citeOutcomes.get(i), 'published', false);
+      if (line !== null) return { sentence: stepSentence(call), outcome: line, failed: false };
     }
     const outcome = describeQueryOutcome(queries[i], { refusedInTrace: refused.has(i) });
     return { sentence: stepSentence(call), outcome: outcome.text, failed: outcome.kind === 'failed' };

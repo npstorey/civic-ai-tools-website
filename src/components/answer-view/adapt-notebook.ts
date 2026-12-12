@@ -42,6 +42,7 @@ import {
   buildClosingRows,
   buildRunStepView,
   CONSENT_PAUSE_PHASE,
+  pairCallsToSteps,
   stepsAuthorLine,
   type ProgressGroup,
   type ProgressLogEntry,
@@ -58,6 +59,8 @@ import { chooserCardItems, chooserFromTrace, runHoldsPortal } from '../../lib/fl
 import { RUN_PORTAL_LABEL } from '../../lib/sources/copy.ts';
 import { earlierSystemPromptHashes, finalSystemPromptHashOfTrace } from '../../lib/evidence/prompt-hashes.ts';
 import type { Notebook } from '../../lib/notebook-author/cells.ts';
+import { roundCallRefs, type CallRef } from '../../lib/cited-values/reader.ts';
+import { citeAnswer } from './cited-part.ts';
 // Type-only: erased at compile time.
 import type { CapturedToolCall } from '@/hooks/useNotebookStream';
 
@@ -86,6 +89,24 @@ export interface NotebookAdapterInput {
   evidenceTrace?: Record<string, unknown> | null;
   /** The run's flat progress log (#644 W2): its consent steps, kept on the finished run (#667). */
   progressLog?: ProgressLogEntry[];
+  /** CV3a (website #837): the answer event's `cited_values`, as the route sent it; absent, no cited values. */
+  citedValues?: unknown;
+  /** CV3b (contract Q2): the cited-values setting is on (`useCitedValuesSetting`), so the citation reads W2's rename. */
+  citedValuesSetting?: boolean;
+}
+
+/**
+ * CV3a: each call position of the executed run named by its step and its place there, as the step view places it
+ * (`pairCallsToSteps`, which `buildRunStepView` reads); a call the view lists after the steps is unplaced. With the
+ * citing step on, every call is sent at its position (D10 = (a)), so position N is the Nth captured call, a repeated
+ * call included: each position is its own row, and a citation to a position leads to that row (contract §5 item 10).
+ * CV3b: a call listed after the steps is named by its place in that list, so the move can mark it there.
+ */
+function notebookCallRefs(stepGroups: ProgressGroup[] | undefined, toolCalls: CapturedToolCall[]): (call: number) => CallRef {
+  if (stepGroups === undefined) return () => ({ kind: 'unplaced' });
+  const positioned = toolCalls.map((c, i) => ({ ...asStepCall(c), position: i + 1 }));
+  const pairing = pairCallsToSteps(stepGroups, positioned);
+  return roundCallRefs(pairing.placed.map((calls) => calls.map((c) => c.position)), pairing.unplaced.map((c) => c.position));
 }
 
 /** A rendering cell's outputs that are ONE markdown block are a markdown answer. */
@@ -262,7 +283,13 @@ export function adaptNotebook(input: NotebookAdapterInput): AnswerViewModel {
       refused,
     },
     ...(input.title ? { title: input.title } : {}),
-    answer: { content, authors, streaming: false },
+    answer: citeAnswer({ content, authors, streaming: false }, {
+      surface: 'run',
+      list: input.citedValues,
+      resultRowsOf: (call) => input.toolCalls[call - 1]?.resultSummary?.rows ?? null,
+      callRefOf: notebookCallRefs(input.stepGroups, input.toolCalls),
+      author: { modelName, instance: input.instance },
+    }),
     citation: {
       prompt: view.prompt,
       executedAt: view.executedAt,
@@ -270,7 +297,7 @@ export function adaptNotebook(input: NotebookAdapterInput): AnswerViewModel {
       // reading is that it ran (the W3 fix, criterion 3).
       statesExecution: reading.state === 'executed',
       structuredSummary: view.structuredSummary,
-      author: AUTHOR.citation(input.instance),
+      author: AUTHOR.citation(input.instance, input.citedValuesSetting === true),
     },
     steps: notebookSteps(input.stepGroups, input.toolCalls, input.closingPhases, view.executionDurationMs, input.instance, input.progressLog),
     sources,
