@@ -160,9 +160,14 @@ export function mapSummaryClause(dataset: string | undefined): string {
  * sentence from an accepted choice (no location column; no located rows): "The data chosen for the map comes from step
  * {n}, which returned {returned} rows." {n} is the step a reader finds: the record page's "Step {n}" and the run's card
  * {n}, which both number every call from 1. {returned} follows the number rule (C2c = A) through `counted`.
+ *
+ * CV3c3 (website #837; the seat's R1 of F1, 7654664437): where the run's steps are numbered by round (a live answer
+ * with cited values), the caller passes the call's name as the marks give it (`callRefText`: "request {place} of step
+ * {round}", or "a request with no recorded step") in place of {n}, and the sentence reads "… come from request 4 of
+ * step 2, which returned …". A number reads "step {n}", as before.
  */
-export function mapSourceStepLine(kind: 'drawn' | 'none', step: number, returned: number, drawn = 0): string {
-  const from = `step ${step}, which returned ${counted(returned, 'row', 'rows')}`;
+export function mapSourceStepLine(kind: 'drawn' | 'none', step: number | string, returned: number, drawn = 0): string {
+  const from = `${typeof step === 'number' ? `step ${step}` : step}, which returned ${counted(returned, 'row', 'rows')}`;
   if (kind === 'none') return `The data chosen for the map comes from ${from}.`;
   return drawn === 1 ? `The mapped row comes from ${from}.` : `The mapped rows come from ${from}.`;
 }

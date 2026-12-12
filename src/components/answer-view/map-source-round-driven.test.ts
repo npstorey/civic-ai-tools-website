@@ -148,7 +148,10 @@ test('CV3c3 F1 (red): with cited values, a drawn map\'s line names "request 4 of
   assert.equal(await moveFromList(s, 2), citedWord('D7.round.b', { place: 4, round: 2 }));
   const target = marked(s);
   assert.equal(target.length, 1, 'one card is marked');
-  assert.ok(textOf(target[0]).includes('pts1-0001'), `the marked card is the mapped query: "${textOf(target[0])}"`);
+  // The card prints its number and its row count: the fourth card of its round, and pts1-0001 is the one call that
+  // returned 5 rows (cnt1 3, one1 1, tot1 none recorded).
+  assert.match(textOf(target[0]), /^4\b/, `the marked card is the round's fourth: "${textOf(target[0])}"`);
+  assert.match(textOf(target[0]), /\b5 rows\b/, `the marked card is the mapped query: "${textOf(target[0])}"`);
   const headings = byPart(s, 'step-round-heading').map((el) => textOf(el));
   assert.equal(headings.length, 4, `four rounds, no step 5: ${JSON.stringify(headings)}`);
   assert.ok(headings[1].startsWith(citedWord('N2.step', { round: 2 })), `the second round is headed "Step 2": ${JSON.stringify(headings)}`);

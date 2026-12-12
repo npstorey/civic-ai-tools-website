@@ -123,6 +123,10 @@ export function presentedDataset(calls: readonly CallLike[]): string {
  * same way: the record page's "Step {n}" is the nth signed query (`buildRecordStepView`), and the run's card {n} after
  * "Show all steps" is the nth call (`ProgressLog.tsx`), and a record's queries are the run's calls in order
  * (`packager.ts`). Undefined when there is no accepted choice, or when its `result` names no data call in `calls`.
+ *
+ * Except where the run's steps are rounds (CV3b): a live answer with cited values heads each round "Step {r}" and
+ * numbers a round's cards from 1 (`ProgressLog.tsx`), so the count is no step a reader finds there, and the line names
+ * the call by its round instead (`mapPartFromTrace`'s `nameCall`, CV3c3).
  */
 export function presentedStep(calls: readonly CallLike[]): number | undefined {
   const result = lastAccepted(calls)?.args?.result;
@@ -163,9 +167,10 @@ export function pointsOfMap(map: Pick<PlainMapSpec, 'features'>): MapPoint[] {
 
 /**
  * The outcome in the reader's words (W7, W8, W9), from what was presented and the dataset's name; with `step`
- * (`presentedStep`), O1's line naming the step the rows came from.
+ * (`presentedStep`, or that call's name where the steps are rounds: `mapPartFromTrace`'s `nameCall`), O1's line naming
+ * the step the rows came from.
  */
-export function mapOutcomePart(presented: MapPresentation, dataset: string, labelColumn?: string, step?: number): MapOutcomePart {
+export function mapOutcomePart(presented: MapPresentation, dataset: string, labelColumn?: string, step?: number | string): MapOutcomePart {
   if (presented.outcome.drawn && presented.counts && presented.map && presented.map.features.length > 0) {
     const c = presented.counts;
     return {
@@ -230,9 +235,15 @@ function withOwnStepLines(calls: readonly CallLike[], stepLine: string): { stepL
 /** The file "Download map data" saves. */
 export const MAP_DATA_FILE_NAME = 'map-data.json';
 
-/** A run's map part, from its trace and its calls; null under "Auto", in a format that is not a map, or before the
- *  trace states an outcome (a run that did not complete states none). A trace that cannot be read has no part. */
-export function mapPartFromTrace(trace: unknown, calls: readonly CallLike[]): MapPartModel | null {
+/**
+ * A run's map part, from its trace and its calls; null under "Auto", in a format that is not a map, or before the
+ * trace states an outcome (a run that did not complete states none). A trace that cannot be read has no part.
+ *
+ * `nameCall` (CV3c3, website #837): where the run's steps are numbered by round, not by call (a live answer with cited
+ * values, `adaptComparison`), the name of the call at a position (from 1) as the marks and the steps give it; O1's line
+ * then names that call in place of "step {n}". Absent: "step {n}", the call's place in the run, as `presentedStep` reads it.
+ */
+export function mapPartFromTrace(trace: unknown, calls: readonly CallLike[], nameCall?: (call: number) => string): MapPartModel | null {
   let presented: MapPresentation | undefined;
   try {
     const format = outputFormatOfTrace(trace);
@@ -244,9 +255,10 @@ export function mapPartFromTrace(trace: unknown, calls: readonly CallLike[]): Ma
   if (!presented) return null;
   const dataset = presentedDataset(calls);
   const stepLine = mapStepWords(presented, dataset);
+  const step = presentedStep(calls);
   return {
     surface: 'run',
-    outcome: mapOutcomePart(presented, dataset, presentedLabelColumn(calls), presentedStep(calls)),
+    outcome: mapOutcomePart(presented, dataset, presentedLabelColumn(calls), step !== undefined && nameCall ? nameCall(step) : step),
     stepLine,
     ...withOwnStepLines(calls, stepLine),
     ...(presented.map ? { download: { fileName: MAP_DATA_FILE_NAME, json: JSON.stringify(presented.map, null, 2) } } : {}),
