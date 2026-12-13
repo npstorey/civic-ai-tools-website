@@ -27,9 +27,22 @@
 //      with SITE_OUTPUT_FORMAT=on);
 //   8  OF3b: "Map" in /ask's menu, Compare off with its reason and back with its value on "Auto", "Map" off in
 //      Sandbox with its reason and back in Standard (needs LAYOUT_MEASURE_SESSION_COOKIE for a local build).
+//   9  CV3a (website #837): a cited answer on the home page's surface, beside the same answer uncited: one mark per
+//      place, each a button with a box; a pointer's click, Enter and Space each open a mark's detail; the list opens by
+//      Enter and Tab reaches each entry; a value with markup makes no element; and every host the cited answer's page
+//      contacted is one the uncited answer's page did (B1, B3, B5, B6);
+//  10  CV3a: the record page, each record of `--fixtures <expect.json>` (fixtures written into the build's database
+//      beside that file), in a session that fails every request to any origin but the page's own: the marks, the list,
+//      the count line and S9 as expected, a mark's detail opens, and the page asks no origin the page of the record
+//      with no cited values does not (B4).
+//  11  CV3b: under answer-first and envelope-order at 390 and 1,280, check 9's cited answer and, with `--fixtures`, check
+//      10's cited record: each mark a non-zero box inside the answer, the list present, nothing wider than 390 at 390;
+//      and a mark's "Show …" marks its call in the steps, focused and inside the viewport (B8; B1's move and B2).
 // `--plant 7` adds an image from another host to the map part, so check 7's host comparison must read FAIL. OF4
 // (website #810): check 7 also reads the map's button and that the page made no request to the map provider's host
 // before a click; `--plant 7p` requests that host, which the browser guard fails before it leaves, so it must read FAIL.
+// `--plant 9` adds an image from another host beside a cited answer's list, and `--plant 10` makes a cited record's
+// page fetch from another host, so checks 9 and 10 must read FAIL. `--plant 11` hides the first mark, so check 11's B8 must read FAIL.
 // `--plant <1|2|3|4|5>` injects that check's planted defect into the page under test (5: a scroll at the arrival, for
 // the pin); `--plant guard` switches off the page's answer for the run routes, so the run must read VOID. `--out
 // <dir>` writes the full record (JSON) and a screenshot per measured state.
@@ -128,8 +141,22 @@ async function open(label, cfg) {
   return c;
 }
 
+/** CV3a (check 10): a session with no page stubs, every origin but the page's own refused; `initScript` only for a plant. */
+async function openOnlyOrigin(label, initScript) {
+  const c = await openSession({ label, origin, guard, onlyOrigin: true, ...(initScript ? { initScript } : {}), protectionCookie, sessionCookie });
+  if (chromeVersion === null) chromeVersion = (await c.send('Browser.getVersion')).product;
+  const close = c.close;
+  c.close = async () => {
+    sessionNotes.push({ session: label, exceptions: c.notes.exceptions, consoleErrors: c.notes.consoleErrors });
+    await close();
+  };
+  return c;
+}
+
 const ctx = {
-  origin: originUrl.origin, plant, events, open, sessionCookie,
+  origin: originUrl.origin, plant, events, open, openOnlyOrigin, sessionCookie,
+  // CV3a (check 10): the record fixtures' expectations, `--fixtures <expect.json>`.
+  records: opt('--fixtures') ? readJson(path.resolve(opt('--fixtures'))) : null,
   shots: out ? (name) => path.join(out, `${name}${plant ? `-plant-${plant}` : ''}.png`) : null,
 };
 

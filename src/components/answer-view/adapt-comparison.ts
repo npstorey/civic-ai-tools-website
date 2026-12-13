@@ -45,6 +45,8 @@ import type { WhereItWentModel } from '../../lib/flows/where-it-went.ts';
 import { chooserCardItems, chooserFromTrace, runHoldsPortal } from '../../lib/flows/source-chooser.ts';
 import { RUN_PORTAL_LABEL } from '../../lib/sources/copy.ts';
 import { earlierSystemPromptHashes } from '../../lib/evidence/prompt-hashes.ts';
+import { callRefText, roundCallRefs } from '../../lib/cited-values/reader.ts';
+import { citeAnswer } from './cited-part.ts';
 
 /** What the with-data panel hands its adapter. */
 export interface ComparisonAdapterInput {
@@ -69,6 +71,16 @@ export interface ComparisonAdapterInput {
   instance: string | null;
   /** R6 W4: where the question went, from the completion's `flows`; absent, no section. */
   flows?: WhereItWentModel | null;
+  /** CV3a (website #837): the completion's `cited_values`, as the route sent it; absent, no cited values. */
+  citedValues?: unknown;
+  /**
+   * CV3a: the change the surface makes to the answer's markdown before it is shown (`McpResponseDisplay`'s dataset
+   * links), applied after the marks are placed, so a place is checked against the text the route delivered. Absent: the
+   * content is shown as handed.
+   */
+  linkAnswer?: (markdown: string) => string;
+  /** CV3b (contract Q2): the cited-values setting is on (`useCitedValuesSetting`), so the citation reads W2's rename. */
+  citedValuesSetting?: boolean;
   /** OF4 (website #810): the hash the site kept the run's map under (the `trace` event); absent when none was kept. */
   keptMap?: string;
 }
@@ -230,9 +242,6 @@ export function adaptComparison(input: ComparisonAdapterInput): AnswerViewModel 
   const hash = input.evidenceTrace ? systemPromptHashOfTrace(input.evidenceTrace) : null;
   const servers = input.evidenceTrace ? mcpServersOfTrace(input.evidenceTrace) : [];
   const chooser = input.evidenceTrace ? chooserFromTrace(input.evidenceTrace) : null;
-  const map = input.evidenceTrace ? mapPartFromTrace(input.evidenceTrace, calls) : null;
-  // OF4 finding 1: each map step reads its own call's line (`stepLines`), the run's line when they cannot be paired.
-  const groups = map?.stepLine !== undefined ? withMapStepLabel(input.progressGroups, map.stepLines ?? map.stepLine, map.stepLine) : input.progressGroups;
   const environment: EnvironmentItem[] = [
     ...(input.model ? [{ label: 'Model', value: formatModelName(input.model) }] : []),
     // Shown only when the run holds a portal (R10 P1): never a word for none.
@@ -241,15 +250,43 @@ export function adaptComparison(input: ComparisonAdapterInput): AnswerViewModel 
     ...(chooser ? chooserCardItems(chooser) : []),
   ];
 
-  return {
-    status,
-    answer: {
+  // CV3a: the cited values, from the completion's list. A step is a round that can hold several calls; the calls of a
+  // round are its `tool_start` lines, in order, as `mapGroupsToToolCalls` pairs them.
+  let next = 1;
+  const roundCalls = input.progressGroups.map((g) => g.entries.filter((e) => e.phase === 'tool_start').map(() => next++));
+  const callRefOf = roundCallRefs(roundCalls);
+  const answer = citeAnswer(
+    {
       content: { kind: 'markdown', markdown: input.content },
       authors: [{ key: 'answer', text: AUTHOR.answer(modelName) }],
       streaming: input.isActive && !input.isComplete,
     },
+    {
+      surface: 'run',
+      list: input.citedValues,
+      resultRowsOf: (call) => calls[call - 1]?.resultSummary?.rows ?? null,
+      callRefOf,
+      ...(input.linkAnswer ? { transform: input.linkAnswer } : {}),
+      author: { modelName, instance: input.instance },
+    },
+  );
+
+  // CV3c3 (website #837; the seat's R1 of F1): the view numbers the finished steps by round exactly when it mounts the
+  // cited move, an answer with cited values and steps (`AnswerView`: `answer.cited !== undefined && steps !== null`,
+  // which `ProgressLog` reads as `useCitedMove()` not null). Then the map's source line names the mapped call as the
+  // marks and the steps do, from the same round map; otherwise by its place in the run ("step {n}"), as before.
+  const byRound = answer.cited !== undefined && hasSteps;
+  const map = input.evidenceTrace
+    ? mapPartFromTrace(input.evidenceTrace, calls, byRound ? (call) => callRefText(callRefOf(call)) : undefined)
+    : null;
+  // OF4 finding 1: each map step reads its own call's line (`stepLines`), the run's line when they cannot be paired.
+  const groups = map?.stepLine !== undefined ? withMapStepLabel(input.progressGroups, map.stepLines ?? map.stepLine, map.stepLine) : input.progressGroups;
+
+  return {
+    status,
+    answer,
     citation: tracesRun(input) && input.isComplete
-      ? { prompt: input.queryText ?? '', executedAt: null, statesExecution: false, structuredSummary: null, author: AUTHOR.citation(input.instance) }
+      ? { prompt: input.queryText ?? '', executedAt: null, statesExecution: false, structuredSummary: null, author: AUTHOR.citation(input.instance, input.citedValuesSetting === true) }
       : null,
     steps: hasSteps
       ? {

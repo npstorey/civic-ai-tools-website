@@ -307,6 +307,9 @@ interface Measured {
 
 /** The package each streaming drive stored, by run name: the replay drives replay the "auto, all sources" record. */
 const STORED_BY_RUN = new Map<string, string>();
+/** CV3a: each streaming drive's whole `complete` event for the with-data panel, its SHA-256, by run name ("(on)" with
+ *  the setting on). */
+const COMPLETE_BY_RUN = new Map<string, string>();
 
 function events(text: string): Json[] {
   return text.split('\n').filter((l) => l.startsWith('data: ')).flatMap((l) => {
@@ -353,6 +356,7 @@ async function measure(run: SettingRun, env: Record<string, string> = {}): Promi
     assert.equal(published.status, 200, `${run.name}: the publish was refused: ${await published.clone().text()}`);
     assert.equal(G.stored.length, 1, `${run.name}: premise: the handler stored one package`);
     STORED_BY_RUN.set(`${run.name}${env.SITE_CITED_VALUES ? ' (on)' : ''}`, G.stored[0]);
+    COMPLETE_BY_RUN.set(`${run.name}${env.SITE_CITED_VALUES ? ' (on)' : ''}`, sha(JSON.stringify(all.find((e) => e.type === 'complete' && e.panel === 'withMcp'))));
     return {
       requests: bodies.length,
       tools: sha(JSON.stringify(parsed.map((b) => b.tools ?? null))),
@@ -412,6 +416,21 @@ for (const run of RUNS) {
     const measured = MEASURED.get(run.name)!;
     t.diagnostic(`${run.name}: ${JSON.stringify(measured)}`);
     assert.deepEqual(measured, PINS[run.name]);
+  });
+}
+
+// CV3a (contract §6.1 item 1, B10 with the setting off): the streaming route's whole `complete` event for the with-data
+// panel, every field and its order, is the base's. Measured at the base (`69a9bdd`) by this file, the setting unset.
+const COMPLETE_PINS: Record<string, string> = {
+  'auto, all sources': '98035c65389c5c0eba32fd7be42a2e5b3254ff101b214232d5657b2a2f0dc1cd',
+  'auto, in loop': '48a649045736bfd2c6fd96ba2ae71b1eeef7fe962a638a153d3019e392ccdc3f',
+  'map format': 'f8326db88f6e37e7f81cfb206d952e6cdf222ebc43db53d7a9204cf6805e6467',
+  'answering turn': 'e7f700dc55b992d57fffc1bffbf22433985008777939b8b5e7042a4eab5e8a77',
+};
+for (const run of RUNS) {
+  test(`setting off (pin), ${run.name}: the streaming route's whole complete event is the base's (CV3a)`, (t) => {
+    t.diagnostic(`${run.name}: complete ${COMPLETE_BY_RUN.get(run.name)}`);
+    assert.equal(COMPLETE_BY_RUN.get(run.name), COMPLETE_PINS[run.name]);
   });
 }
 

@@ -24,6 +24,7 @@ import { publishedLayoutFor } from '@/lib/answer-layout/held';
 // History and Actions around the view.
 import AnswerView from '@/components/answer-view/AnswerView';
 import { adaptRecord, type ResolvedPackageData } from '@/components/answer-view/adapt-record';
+import { citedValuesSettingOn } from '@/lib/cited-values/setting';
 // R6 W4 (D1): the flows statement this site serves, built here at render and
 // handed to the adapter, which compares its hash with the record's reference.
 import { buildFlowsStatement } from '@/lib/flows/statement';
@@ -58,6 +59,7 @@ import { resolveBlobText } from '@/lib/evidence/blob-text';
 // under a key no producer wrote. `notebook-extension-key.test.ts` holds the
 // tree to that. Read here by Additional Artifacts, which lists every other key.
 import { NOTEBOOK_EXTENSION_KEY } from '@/lib/notebook-author/notebook-provenance-reading';
+import { CITED_VALUES_EXTENSION_KEY } from '@/lib/cited-values/record';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -291,6 +293,8 @@ export default async function EvidencePage({ params }: PageProps) {
     publishedLayout: await publishedLayoutFor(publishedLayoutNodeId),
     // A statement that cannot be built reads as no match: "not recorded", never a guess.
     servedStatement: await buildFlowsStatement().catch(() => null),
+    // CV3b (website #837; contract Q2): the citation's words follow the cited-values setting; the marks do not.
+    citedValuesSetting: citedValuesSettingOn(),
     // OF4 (R2): a withdrawn record's map offers no button to send it to the map provider. The same lifecycle the
     // withdrawal banner below reads.
     withdrawn: lifecycle.status === 'withdrawn',
@@ -520,7 +524,8 @@ export default async function EvidencePage({ params }: PageProps) {
             // Unknown extensions — graceful fallback for other adopters' artifacts
             'additional-artifacts': (() => {
               if (!renderPkg?.extensions) return null;
-              const unknown = Object.keys(renderPkg.extensions).filter(k => k !== NOTEBOOK_EXTENSION_KEY);
+              // CV3a (website #837): the cited values are drawn with the answer, so they are not an unknown extension.
+              const unknown = Object.keys(renderPkg.extensions).filter(k => k !== NOTEBOOK_EXTENSION_KEY && k !== CITED_VALUES_EXTENSION_KEY);
               if (unknown.length === 0) return null;
               return (
                 <Section title="Additional Artifacts">

@@ -14,6 +14,7 @@ import { useSession, signIn } from 'next-auth/react';
 import { useHostLinks } from '@/components/HostLinksProvider';
 import { useSignInOptions } from '@/components/SignInOptionsProvider';
 import { useInstanceAttribution } from '@/components/EvidenceOriginProvider';
+import { useCitedValuesSetting } from '@/components/CitedValuesSettingProvider';
 import { resolveSignInAffordance } from '@/lib/auth-provider-options';
 import PublishEvidenceDialog from '@/components/PublishEvidenceDialog';
 
@@ -52,6 +53,8 @@ interface McpResponseDisplayProps {
   toolsCalled?: ToolCall[];
   /** R6 W4: where the question went, forwarded unchanged to the comparison adapter. */
   flows?: WhereItWentModel;
+  /** CV3a (website #837): the completion's `cited_values`, forwarded unchanged to the comparison adapter. */
+  citedValues?: unknown;
   /** OF4 (website #810): the hash the site kept the run's map under; absent when none was kept. */
   keptMap?: string;
   duration_ms?: number;
@@ -350,6 +353,7 @@ export default function McpResponseDisplay({
   progressGroups = [],
   toolsCalled = [],
   flows,
+  citedValues,
   keptMap,
   duration_ms,
   tokens_used,
@@ -385,6 +389,8 @@ export default function McpResponseDisplay({
   // EvidenceOriginProvider (server-resolved; env never reaches this bundle).
   // Null members mean "not configured": attribution is then omitted.
   const instanceAttribution = useInstanceAttribution();
+  // CV3b (website #837; contract Q2): the citation's words follow the cited-values setting.
+  const citedValuesSetting = useCitedValuesSetting();
   const attributionHost = instanceAttribution.host;
 
   // Use parent-controlled state if provided, otherwise local
@@ -724,7 +730,11 @@ export default function McpResponseDisplay({
         {showContent && (
           <AnswerView
             model={adaptComparison({
-              content: processedContent,
+              // CV3a (website #837): with cited values, the adapter places the marks on the text the route delivered
+              // and links the dataset ids after, so a place is checked against the bytes it was written for.
+              ...(citedValues !== undefined
+                ? { content, citedValues, linkAnswer: (markdown: string) => linkDatasetIds(markdown, toolsCalled) }
+                : { content: processedContent }),
               isComplete: !!isComplete,
               isActive: !!isActive,
               queryText,
@@ -737,6 +747,7 @@ export default function McpResponseDisplay({
               evidenceTrace,
               instance: attributionHost,
               flows,
+              citedValuesSetting,
               keptMap,
             })}
             notices={showIncompleteBanner ? incompleteBanner : undefined}

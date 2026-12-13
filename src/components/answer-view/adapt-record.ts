@@ -76,6 +76,10 @@ import { SEARCH_OPERATION, searchReadingsByQuery, searchStepOutcome } from '../.
 import { chooserCardItems, chooserFromPackage } from '../../lib/flows/source-chooser.ts';
 import { withCurrentLoadAliases } from '../../lib/flows/recorded-alias.ts';
 import { CONTENT_SHAPE } from '../../lib/sources/copy.ts';
+import { CITED_VALUES_EXTENSION_KEY } from '../../lib/cited-values/record.ts';
+import { citeAnswer } from './cited-part.ts';
+import { citeOutcomesOfTrace, citeStepLine, isCitingCall } from '../../lib/cited-values/step-line.ts';
+import { writtenHashOfTrace, writtenNote } from '../../lib/cited-values/written-note.ts';
 
 /** What the page resolved before rendering (`resolvePackageForRender`). */
 export interface ResolvedPackageData {
@@ -125,6 +129,8 @@ export interface RecordAdapterInput {
    * hash reads its kept-by lines from it; any other record says "not recorded".
    */
   servedStatement?: FlowsStatement | null;
+  /** CV3b (contract Q2): the cited-values setting is on (`citedValuesSettingOn`), so the citation reads W2's rename. */
+  citedValuesSetting?: boolean;
   /**
    * OF4 (the seat's R2): the record is withdrawn, as the page's lifecycle read decides it
    * (`resolveRecordAttestations(...).lifecycle.status === 'withdrawn'`, `src/lib/evidence/lifecycle.ts`). Its map
@@ -240,8 +246,8 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
       : []),
   ];
 
-  // The citation is the page's block, under this instance's line.
-  const recordCitation = { author: AUTHOR.citation(instance) };
+  // The citation is the page's block, under this instance's line (renamed with the cited-values setting on, CV3b).
+  const recordCitation = { author: AUTHOR.citation(instance, input.citedValuesSetting === true) };
 
   if (pkg === null) {
     // No package to load: the parts that need none — the status links, the
@@ -274,7 +280,9 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
   const map = mapPartFromRecord(pkg as unknown as Parameters<typeof mapPartFromRecord>[0]);
   // OF4 finding 1: each map step states its own call's outcome (`stepLines`), on the steps and in D alike.
   const mapLines = map?.stepLines ?? map?.stepLine;
-  const stepView = buildRecordStepView(withCurrentLoadAliases(pkg.queries, pkg), fromTrace.refused, searches, mapLines);
+  // CV3b (website #837): each citing call's outcome as the trace states it, for its step line (D8 = A).
+  const citeOutcomes = citeOutcomesOfTrace(pkg.queries, pkg.trace);
+  const stepView = buildRecordStepView(withCurrentLoadAliases(pkg.queries, pkg), fromTrace.refused, searches, mapLines, citeOutcomes);
   const steps: StepsPart | null = stepView.steps.length > 0
     ? { kind: 'step-view', author: stepsAuthorLine(instance), view: stepView, closing: [] }
     : null;
@@ -338,8 +346,12 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
   let nthPresent = 0;
   const recordTrace: RecordTraceEntry[] = pkg.queries.map((q, i) => {
     const ownMapLine = q.operationType === PRESENT_STEP_NAME && mapLines !== undefined ? mapLineOfCall(mapLines, nthPresent++) : undefined;
+    // CV3b: the citing step's line, as its step reads it (W16 = B on this page); null where its outcome is not stated.
+    const citeLine = isCitingCall(q) ? citeStepLine(q.arguments, citeOutcomes.get(i), 'published', false) : null;
     // A search is the instance's own step (S3-B W2): its words, never "No result summary was recorded".
-    const outcome = q.operationType === SEARCH_OPERATION
+    const outcome = citeLine !== null
+      ? { kind: 'answered-by-site' as const, text: citeLine }
+      : q.operationType === SEARCH_OPERATION
       ? { kind: 'answered-by-site' as const, text: searchStepOutcome(searches.get(i)) }
       // OF3b (W10): the map format's step is the site's own; its outcome is the map's step line, never "no summary".
       : ownMapLine !== undefined
@@ -357,6 +369,24 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
     };
   });
 
+  // CV3a (website #837): the record's cited values, from its own bytes, whatever the setting reads now. Each place is
+  // checked against the answer text drawn (for a BlobRef output, the text fetched and verified: the packager checked
+  // none, contract §5 item 6); a record whose answer is not shown shows none of its cited values (A14). On this page a
+  // step is a call (`buildRecordStepView`).
+  const answer = citeAnswer(recordAnswer(pkg, notebook, modelName, input.resolution), {
+    surface: 'published',
+    list: (pkg.extensions?.[CITED_VALUES_EXTENSION_KEY] as { values?: unknown } | null | undefined)?.values,
+    resultRowsOf: (call) => pkg.queries[call - 1]?.resultRows ?? null,
+    callRefOf: (call) => ({ kind: 'step', call }),
+    // CV3b: S7.b names this instance only for a record its own chat flow captured, as B's line does.
+    author: { modelName, instance: captureMethod === 'chat-flow-stream' ? instance : null },
+  });
+  // CV3b2 (W12 = B, W16 = B): where the site changed the AI's text, the note under F, by the list's count, with the
+  // written text's hash; only beside an answer the page shows, so no note speaks of a text that is not there.
+  const writtenHash = writtenHashOfTrace(pkg.trace);
+  const answerShown = answer.content.kind === 'markdown' || answer.content.kind === 'cell-outputs';
+  const answerWrittenNote = writtenHash !== null && answerShown ? writtenNote(answer.cited?.entries.length ?? 0, writtenHash, 'published') : null;
+
   return {
     status: {
       facts,
@@ -364,7 +394,7 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
       refused: describeRefusedRequests(pkg.queries, fromTrace.refused),
       unrecorded: describeUnrecordedOutcomes(pkg),
     },
-    answer: recordAnswer(pkg, notebook, modelName, input.resolution),
+    answer,
     citation: null,
     recordCitation,
     steps,
@@ -387,6 +417,7 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
       ...(input.resolution?.outputIsBlob && input.resolution.outputBlobRef && input.resolution.outputVerified === true
         ? { answerNote: `Answer kept outside the signed record · ${input.resolution.outputBlobRef.size.toLocaleString()} bytes` }
         : {}),
+      ...(answerWrittenNote !== null ? { answerWrittenNote } : {}),
       // G: the package's summary, else the row's, under no author line.
       summary: { kind: 'stated', author: null, text: pkg.summary ?? row.summary },
     },

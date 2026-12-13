@@ -419,6 +419,20 @@ test('criterion 2 (red): the step is never sent to a source, and is recorded as 
   assert.equal(citeSpans(UNPARSED)[0]['tool.cite_outcome'], 'refused', 'arguments that did not parse');
 });
 
+// CV3b2 (contract §15, N_S4 = B): the citing call's purpose phrase is the reason the loop records on the call, which the
+// card's reason line reads. At CV3b's head it is "to call cite_values". With the setting off no call is a citing call, and
+// every byte of the run and its record is the base's: `cited-values-setting-off-driven.test.ts` pins that.
+test('CV3b2 S4.b (red): a cited run\'s record carries "to name the values it cites" as the citing call\'s reason', () => {
+  for (const d of [MAIN, REFUSALS, EMPTY, UNPARSED, ANSWERING, MAP_CITE, COLLISION]) {
+    const calls = completeOf(d).tools_called.filter((c) => c.name === 'cite_values');
+    assert.equal(calls.length, 1, `${d.name}: premise: one citing call`);
+    assert.equal(calls[0].reason, 'to name the values it cites', `${d.name}: the citing call's reason`);
+  }
+  for (const d of [MAIN_OFF, NONE_OFF]) {
+    assert.ok(!completeOf(d).tools_called.some((c) => c.name === 'cite_values' || c.operationType === 'cite_values'), `${d.name}: a citing call with the setting off`);
+  }
+});
+
 test('criterion 2 (red): a cell in a shown row is read from the whole result, not from the cut text the model was shown', async () => {
   const shownCopy = lastToolMessages(MAIN)[0];
   assert.match(shownCopy, /^\[call 1\]\n/);

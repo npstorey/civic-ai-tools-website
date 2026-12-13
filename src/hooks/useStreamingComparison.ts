@@ -46,6 +46,8 @@ interface PanelState {
   tools_called?: ToolCall[];
   /** R6 W4: where the question went, from the completion's `flows`. */
   flows?: WhereItWentModel;
+  /** CV3a (website #837): the completion's `cited_values`; absent when the answer cites nothing. */
+  cited_values?: CompleteEvent['data']['cited_values'];
   /** OF4 (website #810): the hash the site kept the run's map under, from the `trace` event; absent when none was kept. */
   keptMap?: string;
   error?: string;
@@ -237,6 +239,8 @@ export function handleComparisonEvent(
             failed: event.failed as boolean | undefined,
             failureKind: event.failureKind as ToolFailureKind | undefined,
             pause: event.pause as ConsentPausePayload | undefined,
+            // CV3c (Q-A = A2): on the held line's event only; absent stays absent.
+            citedValuesRead: event.citedValuesRead as boolean | undefined,
           },
           Date.now(),
         );
@@ -279,6 +283,8 @@ export function handleComparisonEvent(
             token_limit_exceeded: data.token_limit_exceeded,
             tools_called: data.tools_called,
             flows: data.flows,
+            // CV3a: only when the completion carries it, so a run that cites nothing holds the state it did.
+            ...(data.cited_values !== undefined ? { cited_values: data.cited_values } : {}),
             isComplete: true,
             progress: null,
             // Every step closes and is labelled again from all its entries.

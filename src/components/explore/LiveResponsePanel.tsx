@@ -28,6 +28,8 @@ interface LiveResponsePanelProps {
   progressLog: ProgressLogEntry[];
   progressGroups: ProgressGroup[];
   toolsCalled: ToolCall[];
+  /** CV3b (website #837; CV3a's flag 3): the completion's `cited_values`, forwarded unchanged, as `ResponsePanel` does. */
+  citedValues?: unknown;
   queryText?: string;
   exampleStatus?: ExampleStatus;
   completionCta?: React.ReactNode;
@@ -43,6 +45,7 @@ export default function LiveResponsePanel({
   progressLog,
   progressGroups,
   toolsCalled,
+  citedValues,
   queryText,
   exampleStatus,
   completionCta,
@@ -167,6 +170,7 @@ export default function LiveResponsePanel({
         progressLog={progressLog}
         progressGroups={progressGroups}
         toolsCalled={toolsCalled}
+        {...(citedValues !== undefined ? { citedValues } : {})}
         duration_ms={isComplete ? elapsedMs : undefined}
         isComplete={isComplete}
         isActive={isRunning}
