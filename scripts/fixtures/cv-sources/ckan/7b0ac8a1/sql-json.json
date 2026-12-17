@@ -1,0 +1,193 @@
+{
+  "_meta": {
+    "forkCommit": "7b0ac8a1",
+    "serverInfo": {
+      "name": "ckan-mcp-server",
+      "version": "0.4.139"
+    },
+    "tool": "ckan_datastore_search_sql",
+    "arguments": {
+      "server_url": "http://127.0.0.1:24890",
+      "sql": "SELECT * FROM \"5a1c0f3e-0000-4c05-8000-000000000311\" LIMIT 5",
+      "response_format": "json"
+    },
+    "purpose": "datastore_search_sql under json",
+    "environment": {
+      "CKAN_PRIVATE_HOSTS": "127.0.0.1"
+    },
+    "standIn": {
+      "script": "scripts/fixtures/cv-sources/ckan-standin.mjs",
+      "resource": {
+        "id": "5a1c0f3e-0000-4c05-8000-000000000311",
+        "rows": 3000,
+        "columns": [
+          "_id",
+          "case_enquiry_id",
+          "open_dt",
+          "case_status",
+          "on_time",
+          "reason",
+          "type",
+          "neighborhood",
+          "ward",
+          "precinct",
+          "location_zipcode",
+          "days_open",
+          "latitude",
+          "longitude"
+        ]
+      },
+      "requestsReceived": [
+        "GET /api/3/action/datastore_search_sql"
+      ]
+    },
+    "text": {
+      "characters": 3027,
+      "hasStructuredContent": true,
+      "isError": false
+    }
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"resource_id\": null,\n  \"fields\": [\n    {\n      \"id\": \"case_enquiry_id\",\n      \"type\": \"int\"\n    },\n    {\n      \"id\": \"open_dt\",\n      \"type\": \"timestamp\"\n    },\n    {\n      \"id\": \"case_status\",\n      \"type\": \"text\"\n    },\n    {\n      \"id\": \"on_time\",\n      \"type\": \"text\"\n    },\n    {\n      \"id\": \"reason\",\n      \"type\": \"text\"\n    },\n    {\n      \"id\": \"type\",\n      \"type\": \"text\"\n    },\n    {\n      \"id\": \"neighborhood\",\n      \"type\": \"text\"\n    },\n    {\n      \"id\": \"ward\",\n      \"type\": \"text\"\n    },\n    {\n      \"id\": \"precinct\",\n      \"type\": \"text\"\n    },\n    {\n      \"id\": \"location_zipcode\",\n      \"type\": \"text\"\n    },\n    {\n      \"id\": \"days_open\",\n      \"type\": \"int\"\n    },\n    {\n      \"id\": \"latitude\",\n      \"type\": \"numeric\"\n    },\n    {\n      \"id\": \"longitude\",\n      \"type\": \"numeric\"\n    }\n  ],\n  \"records\": [\n    {\n      \"case_enquiry_id\": 101005800000,\n      \"open_dt\": \"2026-07-26T20:03:06\",\n      \"case_status\": \"Closed\",\n      \"on_time\": \"ONTIME\",\n      \"reason\": \"Sanitation\",\n      \"type\": \"Missed Trash/Recycling/Yard Waste/Bulk Item\",\n      \"neighborhood\": \"Riverside\",\n      \"ward\": \"Ward 18\",\n      \"precinct\": \"1811\",\n      \"location_zipcode\": \"02119\",\n      \"days_open\": 782,\n      \"latitude\": 42.354285,\n      \"longitude\": -71.03788\n    },\n    {\n      \"case_enquiry_id\": 101005800001,\n      \"open_dt\": \"2026-09-11T01:08:39\",\n      \"case_status\": \"Open\",\n      \"on_time\": \"ONTIME\",\n      \"reason\": \"Signs & Signals\",\n      \"type\": \"Sign Repair\",\n      \"neighborhood\": \"Harbor View\",\n      \"ward\": \"Ward 11\",\n      \"precinct\": \"1106\",\n      \"location_zipcode\": \"02128\",\n      \"days_open\": 855,\n      \"latitude\": 42.330102,\n      \"longitude\": -71.048973\n    },\n    {\n      \"case_enquiry_id\": 101005800002,\n      \"open_dt\": \"2026-05-12T18:33:20\",\n      \"case_status\": \"Open\",\n      \"on_time\": \"OVERDUE\",\n      \"reason\": \"Sanitation\",\n      \"type\": \"Missed Trash/Recycling/Yard Waste/Bulk Item\",\n      \"neighborhood\": \"Westfield\",\n      \"ward\": \"Ward 10\",\n      \"precinct\": \"1009\",\n      \"location_zipcode\": \"02117\",\n      \"days_open\": 656,\n      \"latitude\": 42.318915,\n      \"longitude\": -71.03767\n    },\n    {\n      \"case_enquiry_id\": 101005800003,\n      \"open_dt\": \"2026-06-13T23:50:09\",\n      \"case_status\": \"Closed\",\n      \"on_time\": \"ONTIME\",\n      \"reason\": \"Highway Maintenance\",\n      \"type\": \"Request for Pothole Repair\",\n      \"neighborhood\": \"Northside\",\n      \"ward\": \"Ward 3\",\n      \"precinct\": \"0314\",\n      \"location_zipcode\": \"02102\",\n      \"days_open\": 1389,\n      \"latitude\": 42.342692,\n      \"longitude\": -71.043475\n    },\n    {\n      \"case_enquiry_id\": 101005800004,\n      \"open_dt\": \"2026-07-02T16:31:10\",\n      \"case_status\": \"Closed\",\n      \"on_time\": \"ONTIME\",\n      \"reason\": \"Street Cleaning\",\n      \"type\": \"Requests for Street Cleaning\",\n      \"neighborhood\": \"Westfield\",\n      \"ward\": \"Ward 22\",\n      \"precinct\": \"2211\",\n      \"location_zipcode\": \"02115\",\n      \"days_open\": 22,\n      \"latitude\": 42.328073,\n      \"longitude\": -71.036724\n    }\n  ],\n  \"total\": 0\n}"
+      }
+    ],
+    "structuredContent": {
+      "resource_id": null,
+      "fields": [
+        {
+          "id": "case_enquiry_id",
+          "type": "int"
+        },
+        {
+          "id": "open_dt",
+          "type": "timestamp"
+        },
+        {
+          "id": "case_status",
+          "type": "text"
+        },
+        {
+          "id": "on_time",
+          "type": "text"
+        },
+        {
+          "id": "reason",
+          "type": "text"
+        },
+        {
+          "id": "type",
+          "type": "text"
+        },
+        {
+          "id": "neighborhood",
+          "type": "text"
+        },
+        {
+          "id": "ward",
+          "type": "text"
+        },
+        {
+          "id": "precinct",
+          "type": "text"
+        },
+        {
+          "id": "location_zipcode",
+          "type": "text"
+        },
+        {
+          "id": "days_open",
+          "type": "int"
+        },
+        {
+          "id": "latitude",
+          "type": "numeric"
+        },
+        {
+          "id": "longitude",
+          "type": "numeric"
+        }
+      ],
+      "records": [
+        {
+          "case_enquiry_id": 101005800000,
+          "open_dt": "2026-07-26T20:03:06",
+          "case_status": "Closed",
+          "on_time": "ONTIME",
+          "reason": "Sanitation",
+          "type": "Missed Trash/Recycling/Yard Waste/Bulk Item",
+          "neighborhood": "Riverside",
+          "ward": "Ward 18",
+          "precinct": "1811",
+          "location_zipcode": "02119",
+          "days_open": 782,
+          "latitude": 42.354285,
+          "longitude": -71.03788
+        },
+        {
+          "case_enquiry_id": 101005800001,
+          "open_dt": "2026-09-11T01:08:39",
+          "case_status": "Open",
+          "on_time": "ONTIME",
+          "reason": "Signs & Signals",
+          "type": "Sign Repair",
+          "neighborhood": "Harbor View",
+          "ward": "Ward 11",
+          "precinct": "1106",
+          "location_zipcode": "02128",
+          "days_open": 855,
+          "latitude": 42.330102,
+          "longitude": -71.048973
+        },
+        {
+          "case_enquiry_id": 101005800002,
+          "open_dt": "2026-05-12T18:33:20",
+          "case_status": "Open",
+          "on_time": "OVERDUE",
+          "reason": "Sanitation",
+          "type": "Missed Trash/Recycling/Yard Waste/Bulk Item",
+          "neighborhood": "Westfield",
+          "ward": "Ward 10",
+          "precinct": "1009",
+          "location_zipcode": "02117",
+          "days_open": 656,
+          "latitude": 42.318915,
+          "longitude": -71.03767
+        },
+        {
+          "case_enquiry_id": 101005800003,
+          "open_dt": "2026-06-13T23:50:09",
+          "case_status": "Closed",
+          "on_time": "ONTIME",
+          "reason": "Highway Maintenance",
+          "type": "Request for Pothole Repair",
+          "neighborhood": "Northside",
+          "ward": "Ward 3",
+          "precinct": "0314",
+          "location_zipcode": "02102",
+          "days_open": 1389,
+          "latitude": 42.342692,
+          "longitude": -71.043475
+        },
+        {
+          "case_enquiry_id": 101005800004,
+          "open_dt": "2026-07-02T16:31:10",
+          "case_status": "Closed",
+          "on_time": "ONTIME",
+          "reason": "Street Cleaning",
+          "type": "Requests for Street Cleaning",
+          "neighborhood": "Westfield",
+          "ward": "Ward 22",
+          "precinct": "2211",
+          "location_zipcode": "02115",
+          "days_open": 22,
+          "latitude": 42.328073,
+          "longitude": -71.036724
+        }
+      ],
+      "total": 0
+    }
+  }
+}

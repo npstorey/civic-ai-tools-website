@@ -1,0 +1,58 @@
+{
+  "_meta": {
+    "forkCommit": "c098beb5",
+    "serverInfo": {
+      "name": "ckan-mcp-server",
+      "version": "0.4.146"
+    },
+    "tool": "ckan_datastore_search",
+    "arguments": {
+      "server_url": "http://127.0.0.1:24890",
+      "resource_id": "5a1c0f3e-0000-4c05-8000-000000000311",
+      "limit": 5,
+      "response_format": "json"
+    },
+    "purpose": "the host guard with CKAN_PRIVATE_HOSTS unset",
+    "environment": {
+      "CKAN_PRIVATE_HOSTS": null
+    },
+    "standIn": {
+      "script": "scripts/fixtures/cv-sources/ckan-standin.mjs",
+      "resource": {
+        "id": "5a1c0f3e-0000-4c05-8000-000000000311",
+        "rows": 3000,
+        "columns": [
+          "_id",
+          "case_enquiry_id",
+          "open_dt",
+          "case_status",
+          "on_time",
+          "reason",
+          "type",
+          "neighborhood",
+          "ward",
+          "precinct",
+          "location_zipcode",
+          "days_open",
+          "latitude",
+          "longitude"
+        ]
+      },
+      "requestsReceived": []
+    },
+    "text": {
+      "characters": 90,
+      "hasStructuredContent": false,
+      "isError": true
+    }
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"error\": \"Access to private/internal IP addresses is not allowed.\",\n  \"_error\": true\n}"
+      }
+    ],
+    "isError": true
+  }
+}

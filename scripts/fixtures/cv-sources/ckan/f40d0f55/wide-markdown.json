@@ -1,0 +1,74 @@
+{
+  "_meta": {
+    "forkCommit": "f40d0f55",
+    "serverInfo": {
+      "name": "ckan-mcp-server",
+      "version": "0.4.146"
+    },
+    "tool": "ckan_datastore_search",
+    "arguments": {
+      "server_url": "http://127.0.0.1:24890",
+      "resource_id": "5a1c0f3e-0000-4c05-8000-000000000029"
+    },
+    "purpose": "a 30-column resource at the default limit, default format: the table's 50 rows and 8 columns",
+    "environment": {
+      "CKAN_PRIVATE_HOSTS": "127.0.0.1"
+    },
+    "standIn": {
+      "script": "scripts/fixtures/cv-sources/ckan-standin.mjs",
+      "resource": {
+        "id": "5a1c0f3e-0000-4c05-8000-000000000029",
+        "rows": 120,
+        "columns": [
+          "_id",
+          "case_enquiry_id",
+          "open_dt",
+          "case_status",
+          "on_time",
+          "reason",
+          "type",
+          "neighborhood",
+          "ward",
+          "precinct",
+          "location_zipcode",
+          "days_open",
+          "latitude",
+          "longitude",
+          "sla_target_dt",
+          "closed_dt",
+          "closure_reason",
+          "case_title",
+          "subject",
+          "queue",
+          "department",
+          "submitted_photo",
+          "closed_photo",
+          "location",
+          "fire_district",
+          "pwd_district",
+          "city_council_district",
+          "police_district",
+          "neighborhood_services_district",
+          "location_street_name",
+          "source"
+        ]
+      },
+      "requestsReceived": [
+        "GET /api/3/action/datastore_search"
+      ]
+    },
+    "text": {
+      "characters": 7872,
+      "hasStructuredContent": false,
+      "isError": false
+    }
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "# DataStore Query Results\n\n**Server**: http://127.0.0.1:24890\n**Resource ID**: `5a1c0f3e-0000-4c05-8000-000000000029`\n**Total Records**: 120\n**Returned**: 100 records\n\n## Fields\n\n- **_id** (int)\n- **case_enquiry_id** (int)\n- **open_dt** (timestamp)\n- **case_status** (text)\n- **on_time** (text)\n- **reason** (text)\n- **type** (text)\n- **neighborhood** (text)\n- **ward** (text)\n- **precinct** (text)\n- **location_zipcode** (text)\n- **days_open** (int)\n- **latitude** (numeric)\n- **longitude** (numeric)\n- **sla_target_dt** (timestamp)\n- **closed_dt** (timestamp)\n- **closure_reason** (text)\n- **case_title** (text)\n- **subject** (text)\n- **queue** (text)\n- **department** (text)\n- **submitted_photo** (text)\n- **closed_photo** (text)\n- **location** (text)\n- **fire_district** (text)\n- **pwd_district** (text)\n- **city_council_district** (text)\n- **police_district** (text)\n- **neighborhood_services_district** (text)\n- **location_street_name** (text)\n- **source** (text)\n\n## Records\n\n| case_enquiry_id | open_dt | case_status | on_time | reason | type | neighborhood | ward |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 101005800000 | 2026-05-04T18:17:32 | Open | OVERDUE | Trees | Tree Maintenance Requests | Westfield | Ward 14 |\n| 101005800001 | 2026-11-10T16:03:42 | Closed | ONTIME | Trees | Tree Maintenance Requests | Westfield | Ward 4 |\n| 101005800002 | 2026-03-11T21:00:15 | Closed | ONTIME | Highway Maintenance | Request for Pothole Repair | Harbor View | Ward 1 |\n| 101005800003 | 2026-06-12T22:57:16 | Closed | OVERDUE | Trees | Tree Maintenance Requests | Hillcrest | Ward 20 |\n| 101005800004 | 2026-08-21T11:22:21 | Open | ONTIME | Highway Maintenance | Request for Pothole Repair | Harbor View | Ward 15 |\n| 101005800005 | 2026-02-23T01:24:11 | Closed | ONTIME | Signs & Signals | Sign Repair | Harbor View | Ward 1 |\n| 101005800006 | 2026-03-12T18:37:36 | Open | OVERDUE | Trees | Tree Maintenance Requests | Riverside | Ward 12 |\n| 101005800007 | 2026-02-02T00:55:38 | Open | ONTIME | Street Cleaning | Requests for Street Cleaning | Hillcrest | Ward 14 |\n| 101005800008 | 2026-02-08T06:25:48 | Open | OVERDUE | Sanitation | Missed Trash/Recycling/Yard Waste/Bulk Item | Hillcrest | Ward 20 |\n| 101005800009 | 2026-04-06T12:47:46 | Closed | ONTIME | Sanitation | Missed Trash/Recycling/Yard Waste/Bulk Item | Westfield | Ward 18 |\n| 101005800010 | 2026-04-15T09:28:59 | Closed | ONTIME | Highway Maintenance | Request for Pothole Repair | Northside | Ward 15 |\n| 101005800011 | 2026-05-12T10:13:04 | Closed | OVERDUE | Street Cleaning | Requests for Street Cleaning | Hillcrest | Ward 6 |\n| 101005800012 | 2026-11-05T15:38:33 | Closed | ONTIME | Code Enforcement | Improper Storage of Trash (Barrels) | Northside | Ward 11 |\n| 101005800013 | 2026-01-26T08:59:34 | Open | ONTIME | Sanitation | Missed Trash/Recycling/Yard Waste/Bulk Item | Hillcrest | Ward 20 |\n| 101005800014 | 2026-11-20T14:41:28 | Closed | OVERDUE | Street Cleaning | Requests for Street Cleaning | Westfield | Ward 12 |\n| 101005800015 | 2026-02-09T11:26:53 | Closed | ONTIME | Signs & Signals | Sign Repair | Northside | Ward 15 |\n| 101005800016 | 2026-05-10T12:39:50 | Closed | ONTIME | Street Cleaning | Requests for Street Cleaning | Hillcrest | Ward 14 |\n| 101005800017 | 2026-06-11T17:44:43 | Open | ONTIME | Highway Maintenance | Request for Pothole Repair | Harbor View | Ward 9 |\n| 101005800018 | 2026-05-13T23:54:09 | Closed | ONTIME | Signs & Signals | Sign Repair | Northside | Ward 19 |\n| 101005800019 | 2026-03-26T08:07:10 | Closed | ONTIME | Street Cleaning | Requests for Street Cleaning | Riverside | Ward 16 |\n| 101005800020 | 2026-07-07T05:20:47 | Closed | ONTIME | Highway Maintenance | Request for Pothole Repair | Northside | Ward 9 |\n| 101005800021 | 2026-04-28T06:05:36 | Open | OVERDUE | Trees | Tree Maintenance Requests | Westfield | Ward 4 |\n| 101005800022 | 2026-08-18T04:55:54 | Closed | ONTIME | Trees | Tree Maintenance Requests | Westfield | Ward 2 |\n| 101005800023 | 2026-05-03T01:56:23 | Open | ONTIME | Signs & Signals | Sign Repair | Northside | Ward 21 |\n| 101005800024 | 2026-02-21T23:22:37 | Closed | ONTIME | Signs & Signals | Sign Repair | Harbor View | Ward 17 |\n| 101005800025 | 2026-01-10T16:03:26 | Closed | ONTIME | Sanitation | Missed Trash/Recycling/Yard Waste/Bulk Item | Riverside | Ward 22 |\n| 101005800026 | 2026-07-23T21:52:03 | Open | ONTIME | Code Enforcement | Improper Storage of Trash (Barrels) | Old Mill | Ward 9 |\n| 101005800027 | 2026-01-01T03:54:41 | Closed | ONTIME | Highway Maintenance | Request for Pothole Repair | Northside | Ward 15 |\n| 101005800028 | 2026-09-26T20:15:50 | Closed | ONTIME | Street Cleaning | Requests for Street Cleaning | Hillcrest | Ward 18 |\n| 101005800029 | 2026-10-15T09:00:55 | Closed | ONTIME | Code Enforcement | Improper Storage of Trash (Barrels) | Northside | Ward 19 |\n| 101005800030 | 2026-01-24T02:17:20 | Closed | OVERDUE | Street Cleaning | Requests for Street Cleaning | Hillcrest | Ward 6 |\n| 101005800031 | 2026-07-25T07:26:25 | Closed | ONTIME | Signs & Signals | Sign Repair | Northside | Ward 13 |\n| 101005800032 | 2026-07-22T00:23:54 | Closed | ONTIME | Sanitation | Missed Trash/Recycling/Yard Waste/Bulk Item | Hillcrest | Ward 6 |\n| 101005800033 | 2026-08-03T21:08:55 | Closed | ONTIME | Code Enforcement | Improper Storage of Trash (Barrels) | Northside | Ward 19 |\n| 101005800034 | 2026-05-28T06:45:48 | Closed | OVERDUE | Trees | Tree Maintenance Requests | Westfield | Ward 16 |\n| 101005800035 | 2026-02-05T19:58:57 | Closed | ONTIME | Code Enforcement | Improper Storage of Trash (Barrels) | Northside | Ward 15 |\n| 101005800036 | 2026-06-06T20:15:42 | Closed | ONTIME | Sanitation | Missed Trash/Recycling/Yard Waste/Bulk Item | Hillcrest | Ward 4 |\n| 101005800037 | 2026-01-19T01:32:15 | Closed | ONTIME | Signs & Signals | Sign Repair | Old Mill | Ward 5 |\n| 101005800038 | 2026-04-12T18:53:32 | Open | OVERDUE | Sanitation | Missed Trash/Recycling/Yard Waste/Bulk Item | Hillcrest | Ward 14 |\n| 101005800039 | 2026-07-06T16:31:34 | Open | ONTIME | Trees | Tree Maintenance Requests | Riverside | Ward 14 |\n| 101005800040 | 2026-08-08T22:57:32 | Open | OVERDUE | Sanitation | Missed Trash/Recycling/Yard Waste/Bulk Item | Hillcrest | Ward 12 |\n| 101005800041 | 2026-06-22T04:27:30 | Open | ONTIME | Street Cleaning | Requests for Street Cleaning | Hillcrest | Ward 12 |\n| 101005800042 | 2026-01-08T10:13:24 | Closed | OVERDUE | Trees | Tree Maintenance Requests | Westfield | Ward 22 |\n| 101005800043 | 2026-04-09T23:26:37 | Closed | ONTIME | Highway Maintenance | Request for Pothole Repair | Harbor View | Ward 1 |\n| 101005800044 | 2026-10-02T08:11:58 | Closed | ONTIME | Trees | Tree Maintenance Requests | Westfield | Ward 20 |\n| 101005800045 | 2026-09-03T13:40:07 | Closed | ONTIME | Code Enforcement | Improper Storage of Trash (Barrels) | Harbor View | Ward 3 |\n| 101005800046 | 2026-11-28T14:45:52 | Open | OVERDUE | Trees | Tree Maintenance Requests | Hillcrest | Ward 6 |\n| 101005800047 | 2026-11-06T12:35:34 | Open | ONTIME | Sanitation | Missed Trash/Recycling/Yard Waste/Bulk Item | Riverside | Ward 10 |\n| 101005800048 | 2026-06-20T18:17:12 | Open | OVERDUE | Street Cleaning | Requests for Street Cleaning | Riverside | Ward 12 |\n| 101005800049 | 2026-04-10T00:11:58 | Closed | ONTIME | Street Cleaning | Requests for Street Cleaning | Westfield | Ward 6 |\n\n> **Note**: the table above shows only the first 8 of 30 columns. Columns not shown: precinct, location_zipcode, days_open, latitude, longitude, sla_target_dt, closed_dt, closure_reason, case_title, subject, queue, department, submitted_photo, closed_photo, location and 7 more. They do hold values — use the `fields` parameter to select them, or `response_format: \"json\"` to get every column.\n\n... and 50 more records\n\n**More results available**: Use `offset: 100` for next page.\n"
+      }
+    ]
+  }
+}
