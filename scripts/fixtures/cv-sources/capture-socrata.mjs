@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CASES_ID, RESOURCES } from './ckan-standin.mjs';
+import { McpErrorResult, throwIfErrorResult } from '../../../src/lib/mcp/tool-call-failure.ts';
 
 const [checkout, commit, outDir] = process.argv.slice(2);
 if (!checkout || !commit || !outDir) {
@@ -26,9 +27,21 @@ if (!checkout || !commit || !outDir) {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 24891;
+
+/** Whether the server refused the call, read by the site's one reading of `isError` (`throwIfErrorResult`). A refusal
+ *  is still written whole: the capture records what the server returned. */
+function refusedBySource(result) {
+  try {
+    throwIfErrorResult(result);
+    return false;
+  } catch (error) {
+    if (error instanceof McpErrorResult) return true;
+    throw error;
+  }
+}
 const HOST = 'data.standin.test';
 const DATASET = 'cv5s-0311';
-const ROWS = RESOURCES.get(CASES_ID).records.map(({ _id, ...row }) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v === null ? null : String(v)])));
+const ROWS = RESOURCES.get(CASES_ID).records.map((record) => Object.fromEntries(Object.entries(record).filter(([k]) => k !== '_id').map(([k, v]) => [k, v === null ? null : String(v)])));
 
 /** SODA3's query endpoint: `count(*)`, or rows for `SELECT <columns|*>`, paged by `page` or a LIMIT/OFFSET. */
 function answer(body) {
@@ -129,12 +142,12 @@ try {
           requestsReceived: requests.slice(before),
         },
         nonProtocolStdout: strayStdout,
-        text: { characters: text.length, isError: result.isError === true },
+        text: { characters: text.length, isError: refusedBySource(result) },
       },
       result,
     };
     fs.writeFileSync(path.join(outDir, `${entry.name}.json`), `${JSON.stringify(capture, null, 2)}\n`);
-    console.log(`${entry.name}: ${text.length} characters${result.isError ? ' (isError)' : ''}; stand-in requests ${requests.length - before}; non-protocol stdout lines ${strayStdout.length}`);
+    console.log(`${entry.name}: ${text.length} characters${refusedBySource(result) ? ' (isError)' : ''}; stand-in requests ${requests.length - before}; non-protocol stdout lines ${strayStdout.length}`);
   }
 } finally {
   server.close();

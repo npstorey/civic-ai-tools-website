@@ -257,7 +257,9 @@ const EXCEPTIONS: readonly Exception[] = [
   {
     path: 'scripts/eval-models.mjs',
     classification: 'fixture',
-    hits: 15,
+    // 15, and 6 more from CV-S S0a's scratch CKAN question set (website #857): two CKAN portals, each named in its
+    // questions' text and beside them, the same classification.
+    hits: 21,
     why: "The evaluation's question set: each question names its city in its own text and carries that city's portal beside it, so a harness run for that question starts on the portal the question is about; it is the harness's input data, not an instance's default, and nothing in the app runs from it.",
   },
   {

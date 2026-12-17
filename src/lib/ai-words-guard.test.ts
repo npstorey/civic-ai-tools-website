@@ -109,6 +109,8 @@ const EXCEPTIONS: readonly Exception[] = [
   { path: "scripts/eval-models.mjs", kind: 'other', other: 'developer output', text: "=== Results saved to", count: 1, rows: ':1956' },
   { path: "scripts/eval-models.mjs", kind: 'other', other: 'developer output', text: "is not a probe's results file (mode", count: 1, rows: ':1787' },
   { path: "scripts/eval-models.mjs", kind: 'other', other: 'path', text: "eval-results-", count: 1, rows: ':1858' },
+  // CV-S S0a (website #857), scratch: ckan-server's member name for its rows, compared in code, never shown.
+  { path: "scripts/eval-models.mjs", kind: 'other', other: 'code value', text: "records", count: 1, rows: ':439' },
   { path: "scripts/eval-report.mjs", kind: 'other', other: 'developer output', text: ") and not the results themselves, so whether a search listed an id cannot be settled either way for these", count: 1, rows: ':314' },
   { path: "scripts/eval-report.mjs", kind: 'other', other: 'developer output', text: ". The run file records each search's row and column counts (", count: 1, rows: ':314' },
   { path: "scripts/eval-report.mjs", kind: 'other', other: 'developer output', text: "Results file", count: 1, rows: ':197' },
@@ -172,6 +174,8 @@ const EXCEPTIONS: readonly Exception[] = [
   { path: "src/lib/bpmn/animation.ts", kind: 'one-set', text: "— evaluating results...", count: 1, rows: ':112' },
   { path: "src/lib/bpmn/animation.ts", kind: 'other', other: 'code value', text: "AI Model", count: 6, rows: ':39, :40, :41, :42, :43, :44' },
   { path: "src/lib/bpmn/traces.ts", kind: 'one-set', text: "Evaluating results", count: 6, rows: ':126, :294, :336, :430, :472, :762' },
+  // CV-S S0a (website #857), scratch: ckan-server's member name for its rows, read in code, never shown.
+  { path: "src/lib/cited-values/rows-key.ts", kind: 'other', other: 'code value', text: "records", count: 1, rows: ':17' },
   { path: "src/lib/evidence/trust-signal.ts", kind: 'one-set', text: "The notebook was run end-to-end in a signed sandbox; its outputs are the executed results.", count: 1, rows: ':816' },
   { path: "src/lib/evidence/trust-signal.ts", kind: 'other', other: 'stored entry', text: "Status was derived from pre-attestation lifecycle records.", count: 1, rows: ':449' },
   { path: "src/lib/evidence/trust-signal.ts", kind: 'other', other: 'verb', text: "The stated signer matches the identity our registry records for the signing key.", count: 1, rows: ':574' },

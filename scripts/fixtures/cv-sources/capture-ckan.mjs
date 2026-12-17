@@ -13,6 +13,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CASES_ID, RESOURCES, STANDIN_URL, WIDE_ID, startCkanStandIn } from './ckan-standin.mjs';
+import { McpErrorResult, throwIfErrorResult } from '../../../src/lib/mcp/tool-call-failure.ts';
 
 const [serverPath, commit, outDir] = process.argv.slice(2);
 if (!serverPath || !commit || !outDir) {
@@ -21,6 +22,18 @@ if (!serverPath || !commit || !outDir) {
 }
 
 const NEAR_BOUND_LIMIT = 152;
+
+/** Whether the server refused the call, read by the site's one reading of `isError` (`throwIfErrorResult`). A refusal
+ *  is still written whole: the capture records what the server returned. */
+function refusedBySource(result) {
+  try {
+    throwIfErrorResult(result);
+    return false;
+  } catch (error) {
+    if (error instanceof McpErrorResult) return true;
+    throw error;
+  }
+}
 
 /** The cases: name, tool, arguments, whether the private-host setting is given, and what the case is for. */
 const CASES = [
@@ -93,12 +106,12 @@ try {
         purpose: entry.purpose,
         environment: entry.privateHosts === false ? { CKAN_PRIVATE_HOSTS: null } : { CKAN_PRIVATE_HOSTS: '127.0.0.1' },
         standIn: { script: 'scripts/fixtures/cv-sources/ckan-standin.mjs', resource: resourceOf(entry.args), requestsReceived: requests.slice(before) },
-        text: { characters: text.length, hasStructuredContent: Object.hasOwn(result, 'structuredContent'), isError: result.isError === true },
+        text: { characters: text.length, hasStructuredContent: Object.hasOwn(result, 'structuredContent'), isError: refusedBySource(result) },
       },
       result,
     };
     fs.writeFileSync(path.join(outDir, `${entry.name}.json`), `${JSON.stringify(capture, null, 2)}\n`);
-    console.log(`${entry.name}: ${text.length} characters${result.isError ? ' (isError)' : ''}; stand-in requests ${requests.length - before}`);
+    console.log(`${entry.name}: ${text.length} characters${refusedBySource(result) ? ' (isError)' : ''}; stand-in requests ${requests.length - before}`);
   }
 } finally {
   server.close();
