@@ -59,6 +59,7 @@ import { PortalLockedCallError, portalOutsideLock } from '../portal-lock.ts';
 import { injectPackFilter, packCallRefusal, packFilterOf, serverCallRefusal } from '../mcp/pack-filter.ts';
 import { stripWithheldArguments } from '../mcp/withheld-arguments.ts';
 import { BaseChangedError, createBaseCheck, type BaseCheck, type BaseReader } from '../mcp/base-check.ts';
+import { rowsKeyForTool } from '../cited-values/rows-key.ts';
 
 /** The base check's read: the client's `tools/list` read, loaded when a pack call first needs it. */
 const readBase: BaseReader = async (baseSourceId) => (await import('../mcp/client.ts')).readServerTools(baseSourceId);
@@ -249,7 +250,7 @@ export interface CiteStep {
   toolName: string;
   /** The text the model receives for a source's whole result, before the bound, and a line for after its call number
    *  (`''` for none). Never what the record hashes: `tool.response_hash` stays the source's result's. */
-  forModel(result: string): { text: string; note: string };
+  forModel(result: string, toolName?: string): { text: string; note: string };
   /** Answer a citing call. `args` is the call's argument set, or `undefined` when it did not parse. */
   cite(args: Record<string, unknown> | undefined, context: CiteStepContext): CiteStepResult;
   /** The delivered answer, from the answer as the model wrote it (the ordinary path). */
@@ -259,11 +260,18 @@ export interface CiteStep {
 /** The rows of a bounded answer the model was shown: all of them when nothing was cut, the kept ones when rows were
  *  dropped (the loop's own `[Truncated: showing N of M rows]`), none when the text was cut by characters; `undefined`
  *  when the result is not rows. */
-function rowsShown(bounded: string): number | undefined {
+function rowsShown(bounded: string, rowsKey = 'data'): number | undefined {
   const cutByRows = /\n\[Truncated: showing (\d+) of \d+ rows\]$/.exec(bounded);
   if (cutByRows) return Number(cutByRows[1]);
   if (/\n\[Truncated: result was \d+ characters\]$/.test(bounded)) return 0;
-  return summarizeToolResult(bounded)?.rows;
+  if (rowsKey === 'data') return summarizeToolResult(bounded)?.rows;
+  // CV-S S0a (scratch): rows under another member (`rowsKeyForTool`).
+  try {
+    const rows = (JSON.parse(bounded) as Record<string, unknown> | null)?.[rowsKey];
+    return Array.isArray(rows) ? rows.length : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Whether a tool's name, in either spelling, is the citing step's. */
@@ -966,7 +974,7 @@ function reportedCount(value: unknown): number | undefined {
  * after it: 444,691 characters fed back, 8.9 times the budget. Sizing against
  * a sample can only ever be right for the one shape the sample matches.
  */
-function truncateToolResult(result: string, maxChars: number): string {
+function truncateToolResult(result: string, maxChars: number, rowsKey = 'data'): string {
   if (result.length <= maxChars) return result;
 
   try {
@@ -977,10 +985,10 @@ function truncateToolResult(result: string, maxChars: number): string {
       if (bounded !== undefined) return bounded;
     } else if (parsed && typeof parsed === 'object') {
       const envelope = parsed as Record<string, unknown>;
-      const rows = envelope.data;
+      const rows = envelope[rowsKey];
       if (Array.isArray(rows) && rows.length > 0) {
         const bounded = boundedRows(rows, maxChars, (kept) =>
-          JSON.stringify({ ...envelope, data: kept }),
+          JSON.stringify({ ...envelope, [rowsKey]: kept }),
         );
         if (bounded !== undefined) return bounded;
       }
@@ -1156,12 +1164,14 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
   // the bound less the number's line and the field's note, and the loop keeps how many rows it was shown, by position,
   // so the step refuses a row number the model was not shown (CV1a-14 = A).
   const shownRows: (number | undefined)[] = [];
-  const boundedAnswer = (position: number, result: string): string => {
+  // CV-S S0a (scratch): the step and the bound read the rows under the member `rowsKeyForTool` names for the tool.
+  const boundedAnswer = (position: number, result: string, toolName?: string): string => {
     if (citeStep) {
-      const { text, note } = citeStep.forModel(result);
+      const rowsKey = rowsKeyForTool(toolName);
+      const { text, note } = citeStep.forModel(result, toolName);
       const head = `${callNumberLine(position)}${note}`;
-      const bounded = truncateToolResult(text, maxToolResultChars - head.length);
-      shownRows[position - 1] = rowsShown(bounded);
+      const bounded = truncateToolResult(text, maxToolResultChars - head.length, rowsKey);
+      shownRows[position - 1] = rowsShown(bounded, rowsKey);
       return `${head}${bounded}`;
     }
     return presentStep
@@ -1655,7 +1665,7 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
         messages.push({
           role: 'tool',
           tool_call_id: toolCall.id,
-          content: boundedAnswer(toolPosition, result),
+          content: boundedAnswer(toolPosition, result, name),
         });
       } catch (error) {
         // #321: record the rejection ON the tool-call entry, here, where it is

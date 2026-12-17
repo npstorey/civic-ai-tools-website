@@ -135,8 +135,9 @@ export function isRawObject(value: RawJson | undefined): value is { [key: string
 }
 
 /** The rows of a result, read as `rowsOfResult` reads them (a bare array of objects, or an object whose `data` is
- *  one), numbers kept; `undefined` when it is not rows. With the envelope, so a caller can write it back. */
-export function rawRowsOf(text: string): { rows: { [key: string]: RawJson }[]; envelope?: { [key: string]: RawJson } } | undefined {
+ *  one), numbers kept; `undefined` when it is not rows. With the envelope, so a caller can write it back. CV-S S0a
+ *  (scratch): `rowsKey` names the envelope's member holding the rows (`rowsKeyForTool`), `data` by default. */
+export function rawRowsOf(text: string, rowsKey = 'data'): { rows: { [key: string]: RawJson }[]; envelope?: { [key: string]: RawJson } } | undefined {
   let parsed: RawJson;
   try {
     parsed = parseRaw(text);
@@ -144,8 +145,8 @@ export function rawRowsOf(text: string): { rows: { [key: string]: RawJson }[]; e
     return undefined;
   }
   if (Array.isArray(parsed)) return parsed.every(isRawObject) ? { rows: parsed as { [key: string]: RawJson }[] } : undefined;
-  if (isRawObject(parsed) && Array.isArray(parsed.data)) {
-    const data = parsed.data;
+  if (isRawObject(parsed) && Object.hasOwn(parsed, rowsKey) && Array.isArray(parsed[rowsKey])) {
+    const data = parsed[rowsKey] as RawJson[];
     return data.every(isRawObject) ? { rows: data as { [key: string]: RawJson }[], envelope: parsed } : undefined;
   }
   return undefined;

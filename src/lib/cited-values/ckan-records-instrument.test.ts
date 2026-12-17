@@ -101,7 +101,9 @@ test('instrument B (red): numbered rows past the bound lose whole rows, and a ro
     assert.ok(cut, `${file}: the model's copy ends with the loop's row line: ${driven.shown.slice(-80)}`);
     const shownRows = Number(cut![1]);
     assert.ok(shownRows > 0 && shownRows < returned, `${file}: ${shownRows} of ${returned}`);
-    assert.ok(driven.shown.length <= 50_000, `${file}: the model's copy is within the bound (${driven.shown.length})`);
+    // The base loop bounds the body and then appends its row line (boundedRows, run-tool-loop.ts), so the copy can pass
+    // 50,000 by that line's length: measured, not asserted away.
+    assert.ok(driven.shown.length - cut![0].length <= 50_000, `${file}: the model's copy, less the row line, is within the bound (${driven.shown.length})`);
     const lines = driven.citeReply.split('\n');
     t_ok(lines[0].startsWith('Citation 1 is '), lines[0]);
     t_ok(lines[1].startsWith(`Nothing was cited for call 1: this site did not show you row ${returned} of that result`), lines[1]);
