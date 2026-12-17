@@ -187,6 +187,7 @@ import { HOSTED_SOURCE_KEY_VARIABLE, hostingVariantInForce, readMcpEnvFromProces
 import { createInLoopRouting, DIRECTORY_SET_RULE, directorySet, entersInLoop } from '../src/lib/mcp/routing-mode.ts';
 import { composeInLoopSystemPrompt } from '../src/lib/mcp/socrata-skill.ts';
 import { createCiteStep } from '../src/lib/cited-values/step.ts';
+import { rowsKeyForTool } from '../src/lib/cited-values/rows-key.ts';
 import { rejectedRequestCount, summaryDataSources } from '../src/lib/evidence/summary-sources.ts';
 import {
   BUILT_IN_CATALOG,
@@ -388,6 +389,55 @@ export const TEST_QUERIES = [
  * name another portal per call, which is what #573's premise 2 asks about.
  */
 const HOME_PORTAL = TEST_QUERIES[0].portal;
+
+/**
+ * CV-S S0a (website #857), SCRATCH, NOT FOR MERGING: a CKAN question set for the owner-run check of the scratch reader
+ * (`src/lib/cited-values/rows-key.ts`), chosen with `EVAL_QUESTION_SET=ckan` and run with `EVAL_CITED_VALUES=on`.
+ * Each question names a portal the hosted CKAN server's allowlist carries and no other configured source serves, and
+ * asks for figures that come back as rows of `ckan_datastore_search` or `ckan_datastore_search_sql`. A row sets
+ * `response_format: "json"` on those two tools' calls in the harness only (`ckanJsonArgs`, `runRow`): the site sets
+ * nothing. `portal` is the one the question names; `expectedDataset` is null, since `datasetOf` reads Socrata's
+ * `dataset_id` and no resource id was read for this set (no live call in S0a).
+ */
+export const CKAN_QUERIES = [
+  {
+    id: 'C1',
+    query: 'On the Western Pennsylvania Regional Data Center portal (data.wprdc.org), list the five most recent 311 requests in its 311 data, with each one\'s request type and neighborhood.',
+    portal: 'data.wprdc.org',
+    category: 'ckan-datastore-search',
+    expectedDataset: null,
+  },
+  {
+    id: 'C2',
+    query: 'On data.wprdc.org, which five neighborhoods have the most 311 requests in its 311 data, and how many does each have?',
+    portal: 'data.wprdc.org',
+    category: 'ckan-datastore-sql',
+    expectedDataset: null,
+  },
+  {
+    id: 'C3',
+    query: 'On the California open data portal (data.ca.gov), find a dataset of hospital or health facility locations and list five facilities with their county and the value of one numeric column it carries.',
+    portal: 'data.ca.gov',
+    category: 'ckan-datastore-search',
+    expectedDataset: null,
+  },
+];
+
+/** The question sets `EVAL_QUESTION_SET` chooses between: `socrata` (the default, TEST_QUERIES) or `ckan`. */
+export const QUESTION_SETS = Object.freeze({ socrata: TEST_QUERIES, ckan: CKAN_QUERIES });
+
+/** The question set a plan runs, by `EVAL_QUESTION_SET`; throws on a name it does not know. */
+export function questionSetName(env = {}) {
+  const name = (env.EVAL_QUESTION_SET ?? 'socrata').trim().toLowerCase() || 'socrata';
+  if (!Object.hasOwn(QUESTION_SETS, name)) throw new Error(`EVAL_QUESTION_SET takes ${Object.keys(QUESTION_SETS).join(' or ')}`);
+  return name;
+}
+
+/** A call's arguments as a row of the CKAN set sends them: `response_format: "json"` on ckan-server's two DataStore
+ *  tools (the tools `rowsKeyForTool` reads `records` for), every other call's unchanged. */
+export function ckanJsonArgs(spec, name, args) {
+  return spec?.questionSet === 'ckan' && rowsKeyForTool(name) === 'records' ? { ...(args ?? {}), response_format: 'json' } : args;
+}
 
 // --- The plans (#740 P1 part 6) ---
 
@@ -705,6 +755,7 @@ export function runEnvProblem(env, options) {
   const key = keyProblem(env);
   if (key) return key;
   if (!env.SOCRATA_MCP_URL) return 'SOCRATA_MCP_URL environment variable is required (no reference-host default)';
+  if ((env.EVAL_QUESTION_SET ?? '').trim().toLowerCase() === 'ckan' && !env.CKAN_MCP_URL) return 'CKAN_MCP_URL environment variable is required for the ckan question set';
   if (options.capUsd === undefined) return '--cap <usd> is required for a run that calls a model';
   return null;
 }
@@ -722,6 +773,7 @@ export function runVariables() {
     'MODEL_API_KIND',
     'EVAL_MODELS',
     'EVAL_QUERIES',
+    'EVAL_QUESTION_SET',
     'EVAL_REPEATS',
     'EVAL_ROW_GAP_MS',
   ];
@@ -1335,7 +1387,7 @@ async function runRow(client, row, spec, model, query, configured, now) {
       loadStep: recordedLoadStep(routing, askedSources, loads),
       executeToolCall: (name, args) => {
         if (row.closed) throw new Error(`Row ${row.label} was closed after its timeout; tool call not sent`);
-        return routing.executeToolCall(name, args);
+        return routing.executeToolCall(name, ckanJsonArgs(spec, name, args));
       },
       citeStep,
     }),
@@ -1427,20 +1479,24 @@ export function planFor(mode, env = {}) {
     if (!Number.isInteger(repeats) || repeats < 1 || repeats > RUN_REPEATS) throw new Error(`EVAL_REPEATS takes 1 to ${RUN_REPEATS}`);
   }
   const models = modelFilter ? ALL_MODELS.filter((m) => modelFilter.includes(m.id)) : ALL_MODELS;
-  const queries = queryFilter ? TEST_QUERIES.filter((_, i) => queryFilter.includes(i + 1)) : TEST_QUERIES;
+  const questionSet = questionSetName(env);
+  const set = QUESTION_SETS[questionSet];
+  const queries = queryFilter ? set.filter((_, i) => queryFilter.includes(i + 1)) : set;
   const block = (repeat) => queries.flatMap((q) => models.map((m) => rowSpec(m, q, repeat, EVERY_SOURCE_ON)));
   const pauseRows = queries
     .filter((q) => PAUSE_SET.queries.includes(q.id))
     .flatMap((q) => PAUSE_SET.decisions.flatMap((decision) => models.map((m) => rowSpec(m, q, 1, goldAskFirst(decision)))));
   const rows = [...block(1), ...pauseRows];
   for (let repeat = 2; repeat <= repeats; repeat++) rows.push(...block(repeat));
+  // CV-S S0a (scratch): a CKAN-set row says so, and `ckanJsonArgs` reads it. The Socrata set states nothing.
+  if (questionSet !== 'socrata') for (const row of rows) row.questionSet = questionSet;
   // A plan asks for the citing step with EVAL_CITED_VALUES=on (CV2, A13; read as SITE_CITED_VALUES reads): every row
   // then runs with it (`rowCiteStep`). A plan that does not ask states nothing, and every row is the base's.
   if ((env.EVAL_CITED_VALUES ?? '').trim().toLowerCase() === 'on') {
     for (const row of rows) row.citedValues = true;
-    return { models, queries, rows, citedValues: true };
+    return { models, queries, rows, citedValues: true, ...(questionSet !== 'socrata' ? { questionSet } : {}) };
   }
-  return { models, queries, rows };
+  return { models, queries, rows, ...(questionSet !== 'socrata' ? { questionSet } : {}) };
 }
 
 function loadJson(path) {
@@ -1574,6 +1630,10 @@ async function dryRun(options) {
     console.log('SOCRATA_MCP_URL is unset: the first requests below are composed as if it were set. A run refuses to start without it.\n');
     configured = { ...configured, socrataUrl: 'https://socrata-mcp.invalid' };
   }
+  if (plan.questionSet === 'ckan' && !configured.ckanUrl) {
+    console.log('CKAN_MCP_URL is unset: the first requests below are composed as if it were set. A ckan-set run refuses to start without it.\n');
+    configured = { ...configured, ckanUrl: 'https://ckan-mcp.invalid' };
+  }
   printSources(configured);
   const sandbox = sandboxProblem(configured);
   if (sandbox) fail(sandbox);
@@ -1591,7 +1651,7 @@ async function dryRun(options) {
   const now = new Date();
   for (const [index, spec] of plan.rows.entries()) {
     const model = plan.models.find((m) => m.id === spec.modelId);
-    const query = TEST_QUERIES.find((q) => q.id === spec.queryId);
+    const query = plan.queries.find((q) => q.id === spec.queryId);
     const routing = await routingFor(spec, query, configured, now, new Set(), refuseCall);
     const params = modelRequestParameters(model.requestSettings, APP_LIMITS.maxTokens);
     const limitField = Object.hasOwn(params, 'max_completion_tokens') ? 'max_completion_tokens' : 'max_tokens';
@@ -1884,6 +1944,9 @@ async function main(argv = process.argv.slice(2)) {
     date: startedAt.toISOString().split('T')[0],
     startedAt: startedAt.toISOString(),
     harness: { sha256: sha256Of(__filename), gitHead: gitHead() },
+    // CV-S S0a (scratch): the question set, and whether the plan asked for the citing step.
+    questionSet: plan.questionSet ?? 'socrata',
+    citedValues: plan.citedValues === true,
     node: process.version,
     mcpServer: process.env.SOCRATA_MCP_URL,
     sources: sourceHostings(configured),
