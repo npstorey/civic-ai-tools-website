@@ -12,7 +12,7 @@ import { createInLoopRouting, directorySet, entersInLoop, sourceRoutingMode } fr
 import { inLoopListing } from '@/lib/mcp/source-selection';
 import { consumeRateLimit, getMissingRateLimitSecretError, isRateLimited } from '@/lib/rate-limit';
 import { headers } from 'next/headers';
-import { encodeSSE, errorLogFacts, friendlyStreamError, panelsForRun, startSseKeepAlive, streamErrorPayload, type StreamErrorCode, type PanelType, type StreamEvent } from '@/lib/streaming';
+import { encodeSSE, errorLogFacts, friendlyStreamError, panelsForRun, selectionProgressEvent, startSseKeepAlive, streamErrorPayload, type StreamErrorCode, type PanelType, type StreamEvent } from '@/lib/streaming';
 import { getGenAiSystem, getMissingModelCredentialError, ModelConfigurationError } from '@/lib/model-client';
 import { packOfDispatchTarget, whereItWentFromCalls } from '@/lib/flows/where-it-went';
 import { resolveModelIdentity, ModelNotOfferedError } from '@/lib/model-resolver';
@@ -347,10 +347,15 @@ export async function POST(request: NextRequest) {
     const presence = readerGone(request);
     // An Auto run over more than 25 sources on a model with a selector lists what that model selects (S6 B2,
     // `./source-selection`); its call is a span of this trace.
-    const inLoop = entersInLoop(routingMode, directory)
+    // What the selection reports for the answer's first step row (W507), written once the stream opens below.
+    const listing = entersInLoop(routingMode, directory)
+      ? await inLoopListing({ picked: Boolean(picked), model, question: query, directory, trace: { builder: trace, parentSpanId: trace.rootSpanId } })
+      : undefined;
+    const narrowed = listing?.narrowed;
+    const inLoop = listing
       ? await createInLoopRouting({
         portal, lockedPortal, configured,
-        ...await inLoopListing({ picked: Boolean(picked), model, question: query, directory, trace: { builder: trace, parentSpanId: trace.rootSpanId } }),
+        directory: listing.directory, searchable: listing.searchable, rule: listing.rule, cap: listing.cap,
         selection, pause: streamingRoutePause(consent, session, configured, presence.signal), outputFormat, presentStep, citeStep,
       })
       : undefined;
@@ -456,6 +461,8 @@ Be honest if you don't have access to current or real-time data.`;
     // 45 s; a comment line every interval keeps a load balancer from closing
     // the connection as idle (see SSE_KEEPALIVE_INTERVAL_MS). Stopped before close.
     const stopKeepAlive = startSseKeepAlive(writer);
+    // S6 B2: a run whose list a first step narrowed says so first, closed: the step ended before the stream opened.
+    if (narrowed) writeEvent(selectionProgressEvent(narrowed));
 
     // What the usage count reads when the run ends (R6 W5, D9): the withMcp
     // panel's last callback, `error` until one says `complete`; and each call

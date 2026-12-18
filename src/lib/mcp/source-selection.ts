@@ -64,11 +64,24 @@ export interface SelectorAnswer {
 
 export type SourceSelector = (input: SelectorInput) => Promise<SelectorAnswer>;
 
+/**
+ * What a selection that listed reports for a running answer's first step row (S6 B2, W507): the model that made it, by
+ * its declared id, the list's length, the inventory's total (the run's `considered.total`), and how long it took.
+ */
+export interface NarrowedReport {
+  selector: string;
+  listed: number;
+  total: number;
+  durationMs: number;
+}
+
 /** The list a run starts from, the rule that chose it, and the cap the routing configuration states. */
 export interface ListedSet {
   listed: readonly DirectoryEntry[];
   rule: Readonly<RoutingRule>;
   cap: string;
+  /** Under the selection's rule only: what the step row reports. */
+  narrowed?: NarrowedReport;
 }
 
 export interface ListedSetInput {
@@ -112,6 +125,7 @@ export async function listedSetFor(input: ListedSetInput): Promise<ListedSet> {
   const selector = selectorModelFor(input.model);
   if (directory.length <= SELECTION_CAP || selector === undefined) return wholeDirectory(directory);
   const select = input.selector ?? modelSelector;
+  const startedAt = Date.now();
   const spanId = input.trace?.builder.startSpan(SELECTION_SPAN_NAME, input.trace.parentSpanId, {
     'gen_ai.system': getGenAiSystem(),
     'gen_ai.request.model': selector.declared,
@@ -134,7 +148,8 @@ export async function listedSetFor(input: ListedSetInput): Promise<ListedSet> {
     });
   }
   if (listed.length === 0) return wholeDirectory(directory);
-  return { listed, rule: SELECTION_RULE, cap: String(SELECTION_CAP) };
+  const narrowed: NarrowedReport = { selector: selector.declared, listed: listed.length, total: loadedInventory().total, durationMs: Date.now() - startedAt };
+  return { listed, rule: SELECTION_RULE, cap: String(SELECTION_CAP), narrowed };
 }
 
 /**
@@ -147,11 +162,15 @@ export async function inLoopListing(input: ListedSetInput & { picked: boolean })
   searchable: readonly DirectoryEntry[];
   rule: RoutingRule;
   cap: string;
+  narrowed?: NarrowedReport;
 }> {
-  const listing = input.picked
+  const listing: ListedSet = input.picked
     ? { listed: input.directory, rule: READER_PICKED_RULE, cap: 'none' }
     : await listedSetFor(input);
-  return { directory: listing.listed, searchable: input.directory, rule: listing.rule, cap: listing.cap };
+  return {
+    directory: listing.listed, searchable: input.directory, rule: listing.rule, cap: listing.cap,
+    ...(listing.narrowed ? { narrowed: listing.narrowed } : {}),
+  };
 }
 
 /** The aliases a selector named that the directory lists, each once, in the order it ranked them, cut to `cap`. */

@@ -6,7 +6,8 @@ import ReactMarkdown from 'react-markdown';
 // other readers of a run's steps).
 import type { ProgressLogEntry, ProgressGroup, StepCall } from '@/lib/answer-view/steps';
 import { mapGroupsToToolCalls } from '@/lib/answer-view/steps';
-import { getEducationalAnnotation, buildNarrativeSummary, buildStatsSummary, buildBreadcrumbLabel, generateQueryIntentLabel, isQueryCall } from '@/lib/streaming';
+import { getEducationalAnnotation, buildNarrativeSummary, buildStatsSummary, buildBreadcrumbLabel, generateQueryIntentLabel, isQueryCall, SELECTION_STEP_PHASE } from '@/lib/streaming';
+import { SELECTION_STEP_ROW } from '@/lib/sources/copy';
 import ToolCallCard from './ToolCallCard';
 import NarrationExplainer from './NarrationExplainer';
 import ConsentStep from './answer-view/ConsentStep';
@@ -701,9 +702,20 @@ export default function ProgressLog({
   // Streaming mode: existing view
   const analyzeEntries = standaloneEntries.filter(e => e.phase === 'analyze' || (!e.phase && !e.iteration));
   const synthesizeEntries = standaloneEntries.filter(e => e.phase === 'synthesize');
+  // S6 B2: the first step, where one narrowed the list: W405 while open, else the closed row its event carries.
+  const selectionEntries = standaloneEntries.filter(e => e.phase === SELECTION_STEP_PHASE);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      {selectionEntries.map((entry, idx) => (
+        <StandaloneEntry
+          key={`n-${idx}`}
+          entry={entry.isComplete ? entry : { ...entry, message: SELECTION_STEP_ROW.open }}
+          variant={variant}
+          isActive={isActive}
+        />
+      ))}
+
       {/* Analyze / pre-group entries */}
       {analyzeEntries.map((entry, idx) => (
         <StandaloneEntry

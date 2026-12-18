@@ -930,6 +930,19 @@ export const SOURCE_CHOOSER_NOT_SHOWN = {
 export const SELECTION_PROVIDER_LINE = (model: string) => `Narrowed the list to the sources shown to the AI: ${model}`;
 
 /**
+ * A running answer's first step row, where a first step narrowed the list (S6 B2, B0b card 4 = B and card 5 = B): W405
+ * while it is open; once closed, W507, naming the model that made the step by its catalog name, or W406 where the event
+ * names none. The counts are the run's: `listed` the list's length, `total` its `considered.total`.
+ */
+export const SELECTION_STEP_ROW = {
+  open: 'Narrowing the list of sources for this question',
+  closed: (listed: number, total: number) =>
+    `Narrowed the list to ${listed} of the ${total} sources this question could use. The AI can search for the others.`,
+  closedBy: (model: string, listed: number, total: number) =>
+    `${model} narrowed the list to ${listed} of the ${total} sources this question could use, in a step before the AI answers. The AI can search for the others.`,
+} as const;
+
+/**
  * A search's words (S3-B W2, npstorey/civic-ai-tools#318): bundle revision 5's sentences, verbatim, one
  * `find_source` call at a time, after the considered sentences (`composition.routing`, `:88`). Pinned to the
  * installed bundle's digest by `chooser-search-revision-5.test.ts`. The query is the model's words, set off with

@@ -43,7 +43,7 @@ import {
   type CompletionResult,
   type StreamCallbacks,
 } from '@/lib/openrouter-streaming';
-import { errorClassOf, isStreamErrorKind, notebookExecutionErrorMessage, notebookFailureFacts, notebookTracebackForReader, startSseKeepAlive, streamErrorPayload, withoutCredentialsIn, type ConsentPausePayload, type StreamErrorCode } from '@/lib/streaming';
+import { errorClassOf, isStreamErrorKind, notebookExecutionErrorMessage, notebookFailureFacts, notebookTracebackForReader, selectionProgressEvent, startSseKeepAlive, streamErrorPayload, withoutCredentialsIn, type ConsentPausePayload, type StreamErrorCode } from '@/lib/streaming';
 import { TraceBuilder, hash as traceHash, CIVICAITOOLS_TRACE_CONFIG, outputFormatAttributes, RUN_RECORD_ATTRIBUTE, runRecordAttributes } from '@/lib/evidence/trace';
 import { outputFormatFromBody, outputFormatRefusalPayload } from '@/lib/output-format/registry';
 import { getConfiguredKeyId } from '@/lib/evidence/signing';
@@ -370,10 +370,15 @@ export async function POST(request: NextRequest) {
   // starts below, once the run's record is known. A run that selects states its selection span starting before the
   // root does, by the selection's duration; every other run's trace is as before.
   const trace = new TraceBuilder(CIVICAITOOLS_TRACE_CONFIG);
-  const inLoop = entersInLoop(routingMode, directory)
+  // What the selection reports for the answer's first step row (W507), written once the stream opens below.
+  const listing = entersInLoop(routingMode, directory)
+    ? await inLoopListing({ picked: Boolean(picked), model, question: body.query, directory, trace: { builder: trace, parentSpanId: trace.rootSpanId } })
+    : undefined;
+  const narrowed = listing?.narrowed;
+  const inLoop = listing
     ? await createInLoopRouting({
       portal, lockedPortal, configured,
-      ...await inLoopListing({ picked: Boolean(picked), model, question: body.query, directory, trace: { builder: trace, parentSpanId: trace.rootSpanId } }),
+      directory: listing.directory, searchable: listing.searchable, rule: listing.rule, cap: listing.cap,
       selection, pause: streamingRoutePause(consent, session, configured, presence.signal), citeStep,
     })
     : undefined;
@@ -403,6 +408,11 @@ export async function POST(request: NextRequest) {
   // comment line every interval keeps a load balancer from closing the
   // connection as idle (see SSE_KEEPALIVE_INTERVAL_MS). Stopped before close.
   const stopKeepAlive = startSseKeepAlive(writer);
+  // S6 B2: a run whose list a first step narrowed says so first, closed: the step ended before the stream opened.
+  if (narrowed) {
+    const step = selectionProgressEvent(narrowed);
+    void emit({ type: 'phase_a_progress', message: step.message, phase: step.phase });
+  }
 
   // What this run states about itself (#599 W4, ADR-0033), as one function
   // so the root's start and an in-loop run's end state the same facts.

@@ -24,6 +24,7 @@ import {
   getDatasetName,
   reasonWithoutIdentifier,
   searchSubject,
+  SELECTION_STEP_PHASE,
   type ConsentPausePayload,
 } from '../streaming.ts';
 import { describeQueryOutcome, secondsText } from '../evidence/query-step.ts';
@@ -441,6 +442,7 @@ function totalToolDuration(entries: ProgressLogEntry[]): number | undefined {
  *   - `consent_pause` (#644 W2) is a standalone entry carrying its pause, and
  *     leaves the load it paused open; the next event of any other phase marks
  *     it done;
+ *   - `source_selection` (S6 B2) is a standalone entry, done as it arrives;
  *   - anything else is a standalone entry, and marks the entry before it done.
  */
 export function applyProgressEvent(log: StepLog, event: StepProgressEvent, now: number): StepLog {
@@ -464,6 +466,12 @@ export function applyProgressEvent(log: StepLog, event: StepProgressEvent, now: 
   if (phase === CONSENT_PAUSE_PHASE) {
     // A step of its own: the load it paused stays open while the reader decides.
     newLog.push({ ...entry, ...(event.pause !== undefined ? { pause: event.pause } : {}) });
+    return { progressLog: newLog, progressGroups: newGroups };
+  }
+
+  if (phase === SELECTION_STEP_PHASE) {
+    // S6 B2: the first step arrives closed (`selectionProgressEvent`): the selection ended before the stream opened.
+    newLog.push({ ...entry, isComplete: true });
     return { progressLog: newLog, progressGroups: newGroups };
   }
 
