@@ -337,8 +337,10 @@ test('W2-9: no request to a source or any other host holds the search\'s words; 
 
 // --- W2-3 (B1), the pin: listed equals searchable, as every route passes them --------------------------------------------
 
-/** The first request's bytes (system prompt, then tools) for the searchable set listed whole, measured at 2d649c4. */
-const EQUAL_SETS_FIRST_REQUEST_SHA256 = '8b6a9b1940943d48d3132a658f1d65a5aa9c1e15f54141b59b5e99f1a7fbbc72';
+/** The first request's bytes (system prompt, then tools) for the searchable set listed whole, measured at 2d649c4.
+ *  Re-pinned at S6 B1 (router 0.13.1): the directory's Socrata and City Record freshness lines move the prompt; 0.13.1
+ *  with the two lines set back reproduces `8b6a9b19…`. */
+const EQUAL_SETS_FIRST_REQUEST_SHA256 = '004dfffdea6ee1a9bbfa30a3b19b8d24cdb920ea5650e90ed707532223d63ca0';
 
 test('W2-3 pin: a run whose listed set equals its searchable set carries exactly load_source, and its first request does not move', async () => {
   const equal = await createInLoopRouting({
@@ -420,8 +422,9 @@ test('W2-7: the packaged record verifies at the pinned verify-core 0.16.1', asyn
 
 test('W2-7: the analysis page states the search in revision 5\'s words, names the test rule as written, and not directory-set\'s sentence', () => {
   const text = chooserLines(chooserFromPackage(packaged().pkg)).map((line) => line.text).join('\n');
-  // Router 0.12.0 (CKAN-2-WEB P1): the inventory holds eight entries (the Boston pack retired), so the count is of 8.
-  assert.ok(text.includes('The model was first shown 2 of the 8 sources'), text);
+  // Router 0.12.0 (CKAN-2-WEB P1): the inventory held eight entries (the Boston pack retired), so the count was of 8.
+  // S6 B1 (rider 2): the app loads the inventory file, and the count is of its 100 entries.
+  assert.ok(text.includes('The model was first shown 2 of the 100 sources'), text);
   assert.ok(text.includes('They were chosen by a rule recorded as test-listed-subset, version 1, which this site has no words for.'), text);
   assert.ok(!text.includes('Those were the sources set up on the site'), text);
   assert.ok(text.includes(`The model searched for sources, using the words: “${Q1}”. The search returned 4 sources. They are listed in the search's order, its best match first: NYC City Record; Data Commons; Socrata; NYS Open Legislation. The site that ran this question did the search itself. It did not send the search to any source.`), text);

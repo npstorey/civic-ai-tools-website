@@ -336,7 +336,12 @@ test('criterion 3 (H2): the privacy golden moves on exactly H2\'s five lines and
   // repeats it, inside the blocks cut above.)
   const notRead = ` ${jsonText('If we have not read a recipient\'s page, we write "not read."')}`;
   assert.equal(uncut.filter((line) => line.includes(notRead)).length, 2, 'premise: the golden carries P2\'s sentence on two lines');
-  const lines = uncut.map((line) => line.replace(notRead, ''));
+  // S6 B1 (router 0.12.0 to 0.13.1): Socrata's freshness line takes the router's correction. Outside the cut blocks it
+  // is printed once, on the data source's recipient statement; it is put back here, and nowhere else.
+  const freshnessNow = jsonText("Live: queries reach the portal when they are made (a row fetched by its ID may be reused for up to five minutes); each dataset updates on its publisher's schedule.");
+  const freshnessBefore = jsonText("Live: queries reach the portal when they are made (a dataset's metadata or a single record may be reused for up to five minutes); each dataset updates on its publisher's schedule.");
+  assert.equal(uncut.filter((line) => line.includes(freshnessNow)).length, 1, 'premise: the golden carries Socrata\'s corrected freshness line once outside the cut blocks');
+  const lines = uncut.map((line) => line.replace(notRead, '').replace(freshnessNow, freshnessBefore));
   assert.equal(lines.length, BASE_LINES, 'the golden gained or lost lines');
   assert.equal(lines[14], BASE_15, ':15 moved');
   assert.equal(lines[231], BASE_248, ':248 (now :232) moved');

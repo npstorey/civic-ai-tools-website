@@ -26,6 +26,7 @@ import { consumeRateLimit, getMissingRateLimitSecretError, isRateLimited } from 
 import { mcpToolsFor, offeredMcpTools } from '@/lib/mcp/tools';
 import { callMcpTool, startRunServerReads, withReportedKeys } from '@/lib/mcp/client';
 import { configuredMcpServers, dispatchTargetOf, getMissingMcpRoutingError, readMcpEnvFromProcess, routedSourceId } from '@/lib/mcp/registry';
+import { inventoryUnavailableError } from '@/lib/mcp/inventory';
 import { getDefaultModel, resolveModel, ModelNotOfferedError } from '@/lib/model-resolver';
 import { ModelConfigurationError, getGenAiSystem, getMissingModelCredentialError, getModelApiKind } from '@/lib/model-client';
 import { packOfDispatchTarget, whereItWentFromCalls, type WhereItWentModel } from '@/lib/flows/where-it-went';
@@ -271,8 +272,9 @@ export async function POST(request: NextRequest) {
   // SOCRATA_MCP_URL has no coded fallback. Checked before rate limiting (a
   // misconfigured instance must not burn quota). The JSON body rides the
   // pre-stream error channel the client already handles (SSEError →
-  // friendlyStreamError), carrying the typed code alongside the message.
-  const mcpRoutingError = getMissingMcpRoutingError();
+  // friendlyStreamError), carrying the typed code alongside the message. An
+  // inventory file that failed its check refuses the same way (S6 B1).
+  const mcpRoutingError = getMissingMcpRoutingError() ?? inventoryUnavailableError();
   if (mcpRoutingError) {
     console.error('[query-notebook]', mcpRoutingError.message);
     return new Response(

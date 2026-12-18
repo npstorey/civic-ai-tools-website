@@ -31,7 +31,7 @@
     "@noble/hashes": "^2.2.0",
     "@smithy/fetch-http-handler": "5.8.1",
     "@typedstandards/civic-typed-harness": "^0.17.1",
-    "@typedstandards/civic-typed-router": "^0.12.0",
+    "@typedstandards/civic-typed-router": "^0.13.1",
     "@typedstandards/produce-core": "^0.10.0",
     "@typedstandards/verify-core": "^0.16.1",
     "@vercel/blob": "^2.8.2",

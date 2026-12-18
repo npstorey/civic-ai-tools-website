@@ -83,6 +83,8 @@ const HarnessMenu = (await load('components/composer/HarnessMenu.tsx')).default 
 const { cancelConsentPauses } = await load('components/sources/useSourceConsent.ts');
 const flowsRoute = await load('app/api/flows/route.ts');
 const consentRoute = await load('app/api/sources/consent/route.ts');
+// S6 B1: the picker's entries, served (Q1 = A); QueryForm reads them once picks are offered.
+const pickerRoute = await load('app/api/sources/picker/route.ts');
 const { buildFlowsStatement, statementHash, serializeFlowsStatement } = await load('lib/flows/statement.ts');
 const statement = await buildFlowsStatement();
 const IDS: string[] = statement.sources.map((s: { sourceId: string }) => s.sourceId);
@@ -136,6 +138,7 @@ function answers(routing: Routing = { routing: 'in-loop', store: true }) {
   const installed = installFetch(ORIGIN, {
     '/api/models': () => json({ models: [{ id: 'fixture/model', name: 'Fixture model', tag: 'recommended' }] }),
     '/api/flows': () => flowsRoute.GET(),
+    '/api/sources/picker': () => pickerRoute.GET(),
     '/api/sources/consent/decision': () => (decision === 'fail' ? json({ error: 'fixture' }, 503) : json(decision)),
     '/api/sources/consent': (request: Request) => (consentRoute[request.method] as (r: Request) => Promise<Response>)(request),
     '/api/rate-limit': () => json({ remaining: 7, limit: 10, resets_at: '2099-01-01T00:00:00.000Z', authenticated: true }),
@@ -313,6 +316,7 @@ test('W1-6 (R2): while the routing pair is unread, the option is disabled and sh
   const installed = installFetch(ORIGIN, {
     '/api/models': () => json({ models: [{ id: 'fixture/model', name: 'Fixture model', tag: 'recommended' }] }),
     '/api/flows': () => flowsRoute.GET(),
+    '/api/sources/picker': () => pickerRoute.GET(),
     '/api/sources/consent/decision': () => never,
     '/api/sources/consent': (request: Request) => (consentRoute[request.method] as (r: Request) => Promise<Response>)(request),
     '/api/rate-limit': () => json({ remaining: 7, limit: 10, resets_at: '2099-01-01T00:00:00.000Z', authenticated: true }),
@@ -763,7 +767,14 @@ test('W1-5 pin: the flows statement\'s bytes and hash are the base\'s', () => {
   // Measured at 15a52942 with this file's environment.
   assert.equal(statementHash(statement), STATEMENT_HASH_AT_BASE);
   assert.equal(statementHash(statement), (createHashOf(serializeFlowsStatement(statement))));
+  const without = { ...statement, sources: statement.sources.map(({ place: _place, base: _base, ...rest }: Mod) => rest) }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  assert.equal(statementHash(without), STATEMENT_HASH_WITHOUT_PLACE_AND_BASE, 'more than the place and the base moved');
 });
 
 const createHashOf = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
-const STATEMENT_HASH_AT_BASE = '1b2fb5a80abbe26ecc7a9f72ec750db26cf1537b6cd6487499efb4992644bdba';
+// Re-pinned at S6 B1 (router 0.12.0 to 0.13.1): the statement moves by Socrata's and City Record's freshness lines
+// alone; 0.13.1 with the two lines set back reproduces `1b2fb5a8…`. Re-pinned again at S6 B1 (the inventory file
+// loaded): every row gains the file's `place`, and City Record's its `base`, and nothing else; with those taken out the
+// hash is `59a1375f…`, the value pinned at the router bump.
+const STATEMENT_HASH_AT_BASE = '686e4ce22dbf06fa1276189e6f1fd5a5d26dc08d809df64bf768d9d8409bf1b4';
+const STATEMENT_HASH_WITHOUT_PLACE_AND_BASE = '59a1375f41206a700499ffb42fdadeef1314cc850b827d1dea6a0f60ccabbcee';

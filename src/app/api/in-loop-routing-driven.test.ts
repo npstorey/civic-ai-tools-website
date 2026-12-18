@@ -649,8 +649,9 @@ test('R10 P1 criterion 4: adaptRecord over the packaged in-loop record shows the
   assert.deepEqual(chooserLines(model.whereItWent?.chooser), [
     // The property kept: the in-loop sentence opens the line. S2-B F9 (case 1; bundle `:70`, `:88`): the record
     // carries composition.considered, so that entry's two sentences follow it, the inventory by its id as written.
-    // Router 0.12.0 (CKAN-2-WEB P1): eight inventory entries, the Boston pack retired.
-    { text: `${T.inLoop} The model was shown 4 of the 8 sources in the source inventory civic (version ${INVENTORY_REFERENCE.version}). Those were the sources set up on the site that ran this question, less any turned off for it.` },
+    // Router 0.12.0 (CKAN-2-WEB P1): eight inventory entries, the Boston pack retired. S6 B1 (rider 2): the app loads
+    // the inventory file, and `total` is its entry count, so the sentence counts the file's entries.
+    { text: `${T.inLoop} The model was shown 4 of the ${INVENTORY_FILE_TOTAL} sources in the source inventory civic (version ${INVENTORY_REFERENCE.version}). Those were the sources set up on the site that ran this question, less any turned off for it.` },
     { text: `${T.loaded}Socrata.` },
     { text: `${T.askedNotLoaded}${T.none}.` },
     // S2-B: NYC City Record, in the directory set since router 0.8.0, is never asked about either.
@@ -840,9 +841,12 @@ for (const [label, which] of [[`portal ${OTHER_PORTAL}`, 3], [`dataset_id ${OTHE
 // `CIVIC_INVENTORY.version` and is refused. At tree 3 no route writes the attribute.
 
 const harness = await import('@typedstandards/civic-typed-harness');
+// S6 B1, rider 2 (R1 = (i), the seat's 7825563527): the reference names the file the app loads, and `total` counts its
+// entries, read here from the file itself, never from the router's code list of eight.
+const INVENTORY_FILE_TOTAL = (JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/lib/mcp/inventory/civic-inventory.2026-12-10.2.json'), 'utf8')) as { entries: unknown[] }).entries.length;
 const EXPECTED_CONSIDERED = {
   inventory: INVENTORY_REFERENCE,
-  total: router.civicRouter.manifest.length,
+  total: INVENTORY_FILE_TOTAL,
   listed: DIRECTORY_IDS.length,
   rule: 'directory-set',
   ruleVersion: '1',
@@ -850,15 +854,17 @@ const EXPECTED_CONSIDERED = {
 
 // CKAN-1 P3 (router 0.11.0): inventory version 4, `2026-11-13.1`, nine entries (the CKAN server and its Boston pack).
 // CKAN-2-WEB P1 (router 0.12.0): inventory version 5, `2026-11-18.1`, eight entries (the pack retired).
-test('S2-B W4 premise: the installed router\'s inventory is civic 2026-11-18.1, eight entries, and the drives\' directory set lists four', () => {
+// S6 B1 (router 0.13.1): the code list is held to version 8, `2026-12-10.2`, by its eight ids; the file holds a hundred.
+test('S2-B W4 premise: the installed router\'s inventory is civic 2026-12-10.2, its code list eight entries, the file a hundred, and the drives\' directory set lists four', () => {
   assert.equal(CIVIC_INVENTORY.id, 'civic');
-  assert.equal(CIVIC_INVENTORY.version, '2026-11-18.1');
+  assert.equal(CIVIC_INVENTORY.version, '2026-12-10.2');
   assert.equal(router.civicRouter.manifest.length, 8);
+  assert.equal(INVENTORY_FILE_TOTAL, 100);
   assert.deepEqual(DIRECTORY_IDS, ['socrata', 'data-commons', 'boston-opencontext', 'nyc-record']);
 });
 
 for (const d of [IN_LOOP, NOTEBOOK_IN_LOOP, PACK]) {
-  test(`S2-B W4, ${d.name}: the root span states analysis.considered once: the inventory, eight entries, the four listed, directory-set version 1`, () => {
+  test(`S2-B W4, ${d.name}: the root span states analysis.considered once: the inventory, its hundred entries (S6 B1), the four listed, directory-set version 1`, () => {
     const root = spans(traceOf(d)).find((s) => !s.parentSpanId)!;
     const written = root.attributes.filter((a) => a.key === 'analysis.considered');
     assert.equal(written.length, 1, `analysis.considered is written ${written.length} times`);
@@ -875,6 +881,28 @@ test('S2-B W4: the record packaged from the in-loop run states composition.consi
   // Last but for the routing configuration, which S3-B W2 writes after it (ADR-0033 amendment 5).
   assert.deepEqual(Object.keys(composition).slice(-2), ['considered', 'routingConfiguration']);
   assert.deepEqual(JSON.parse(rootAttributes(traceOf(IN_LOOP))['analysis.considered'] ?? 'null'), composition.considered);
+});
+
+/** Rider 2's check over a record: `sourcesOffered` names only ids the seam admits (the eight), each once. */
+function seamOfferedProblems(offered: ReadonlyArray<{ sourceId: string; reason?: string }>): string[] {
+  const admitted = router.CIVIC_MANIFEST.map((entry) => entry.sourceId);
+  const problems = offered.filter((entry) => !admitted.includes(entry.sourceId)).map((entry) => `${entry.sourceId} (${entry.reason})`);
+  if (new Set(offered.map((entry) => entry.sourceId)).size !== offered.length) problems.push('a source is stated twice');
+  return problems;
+}
+
+test('S6 B1 rider 2: one record built under the seam with the real file: the reference names the file, total is 100, listed the four, sourcesOffered the seam\'s sources only', () => {
+  const composition = packageOf(IN_LOOP).pkg.extensions?.['org.civicaitools.composition'] as Json;
+  const considered = composition.considered as typeof EXPECTED_CONSIDERED;
+  assert.deepEqual(considered.inventory, { id: 'civic', version: '2026-12-10.2+46c80c9a71c5', hash: '46c80c9a71c58559b4f390b5894f20f259155614bcb8d0f3e71345db30017934' });
+  assert.equal(considered.total, 100);
+  assert.equal(considered.listed, DIRECTORY_IDS.length);
+  const offered = composition.sourcesOffered as Array<{ sourceId: string; alias: string; reason: string }>;
+  assert.ok(Array.isArray(offered) && offered.length > 0, 'premise: the record states sourcesOffered');
+  assert.deepEqual(seamOfferedProblems(offered), []);
+  // Shown able to fail: the same record with a seam-excluded id carrying a reason.
+  const planted = [...offered, { sourceId: 'data-cityofchicago-org', alias: 'data_cityofchicago_org', reason: 'configured' }];
+  assert.deepEqual(seamOfferedProblems(planted), ['data-cityofchicago-org (configured)']);
 });
 
 test('S2-B W4 decoy (G0-B7 A): an all-sources run states no considered, on the span or in the record', () => {
@@ -933,7 +961,8 @@ test('S2-B W6: the pack drive\'s trace and record credit the pack and state its 
   assert.deepEqual(stated[0], { id: SOCRATA_SERVER_ID, reportedName: 'socrata-mcp-server', reportedVersion: '0.9.2' }, 'the base is not stated as { id } with its report alone');
   const pack = stated[1];
   assert.equal(pack.version, PACK_CREDIT);
-  assert.equal(PACK_CREDIT, '1.1+ef1b4b6089e9');
+  // S6 B1: router 0.13.1's City Record pack is 1.2 (its freshness line corrected).
+  assert.equal(PACK_CREDIT, '1.2+e36b7ef89aad');
   assert.match(pack.guidanceHash ?? '', /^[0-9a-f]{64}$/);
   assert.equal(pack.guidanceOrigin, 'inline');
   const record = (packageFrom(traceOf(PACK), toolCallsOf(PACK)).pkg.extensions?.['org.civicaitools.composition'] as Json).components;

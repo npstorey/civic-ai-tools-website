@@ -47,7 +47,8 @@
  */
 import { createHash } from 'node:crypto';
 import canonicalize from 'canonicalize';
-import { CIVIC_MANIFEST, CKAN_SERVER_SOURCE_ID, type HostingVariant, type LoggingPosture, type ManifestEntry } from '@typedstandards/civic-typed-router';
+import { CKAN_SERVER_SOURCE_ID, manifestConfiguredSources, type EntryPlace, type HostingVariant, type LoggingPosture, type ManifestEntry } from '@typedstandards/civic-typed-router';
+import { loadedInventory } from '../mcp/inventory.ts';
 import type { AnalyticsConfig, AnalyticsService } from '../analytics.tsx';
 import { buildProviders, normalizeIssuer, OIDC_PROVIDER_ID } from '../auth-providers.ts';
 import { toSignInOptions } from '../auth-provider-options.ts';
@@ -128,6 +129,13 @@ export interface FlowsSource {
   /** The configured address's host, for an addressed source. */
   host?: string;
   freshness: string;
+  /**
+   * Where the source's data is about, as the inventory file states it (S6 B1): absent for an entry that states none.
+   * Not in the source's version (`computeSourceVersion`), which keys only what a question can reach.
+   */
+  place?: EntryPlace;
+  /** For a pack, the source whose server it runs on (S6 B1; the manifest's `base`). Not in the source's version. */
+  base?: string;
   recipients: FlowsRecipient[];
   /** This source's own version (`computeSourceVersion`). */
   version: string;
@@ -311,8 +319,8 @@ function keptByFor(logging: readonly LoggingPosture[], host: string | undefined,
 
 /**
  * What the statement's source loop reads: the manifest, and the configuration read beside it (the variant in force
- * for an entry, and a remote source's configured address). In the app these are always `CIVIC_MANIFEST` and this
- * process's environment, read once per build (`processSourceInputs`).
+ * for an entry, and a remote source's configured address). In the app these are always the loaded inventory's
+ * admitted entries (S6 B1) and this process's environment, read once per build (`processSourceInputs`).
  */
 export interface FlowsSourceInputs {
   readonly manifest: readonly ManifestEntry[];
@@ -334,12 +342,20 @@ export function setFlowsSourceInputsForTests(inputs: FlowsSourceInputs | null): 
   sourceInputsForTests = inputs;
 }
 
+/**
+ * S6 B1: the manifest is the loaded inventory's, through the seam (`admittedSources`, `../mcp/inventory.ts`), and
+ * selection is the router's over that manifest (`manifestConfiguredSources`), so a pack the router's code does not
+ * name is configured by its base's address as a coded one is. Under the seam's eight the variants and addresses are
+ * the code list's, key for key (the router's own statement of `manifestConfiguredSources` over `CIVIC_MANIFEST`).
+ */
 function processSourceInputs(): FlowsSourceInputs {
   const configured: McpRegistryEnv = readMcpEnvFromProcess();
+  const manifest = loadedInventory().admitted;
+  const addresses = manifestConfiguredSources(manifest, configured);
   return {
-    manifest: CIVIC_MANIFEST,
-    variantInForce: (entry) => hostingVariantInForce(entry, configured),
-    addressFor: (sourceId) => configuredAddressForSource(configured, sourceId),
+    manifest,
+    variantInForce: (entry) => hostingVariantInForce(entry, configured, addresses),
+    addressFor: (sourceId) => configuredAddressForSource(configured, sourceId, manifest),
   };
 }
 
@@ -348,9 +364,14 @@ export function flowsSourceInputs(): FlowsSourceInputs {
   return sourceInputsForTests ?? processSourceInputs();
 }
 
-/** The manifest the statement is built from: `CIVIC_MANIFEST`, unless a test set the hook. */
+/** Whether a test set the hook (A14): a reader that also takes a configuration of its own reads the hook's inputs. */
+export function flowsSourceInputsHooked(): boolean {
+  return sourceInputsForTests !== null;
+}
+
+/** The manifest the statement is built from: the seam's output (S6 B1), unless a test set the hook. */
 export function flowsManifest(): readonly ManifestEntry[] {
-  return sourceInputsForTests?.manifest ?? CIVIC_MANIFEST;
+  return sourceInputsForTests?.manifest ?? loadedInventory().admitted;
 }
 
 function sourceRows(inputs: FlowsSourceInputs): FlowsSource[] {
@@ -399,6 +420,9 @@ function sourceRows(inputs: FlowsSourceInputs): FlowsSource[] {
       variant: summary,
       ...(host ? { host } : {}),
       freshness: entry.freshness,
+      // S6 B1: the place and the base a row's words are written from where no table entry names the source (card 2 = B).
+      ...(entry.place !== undefined ? { place: entry.place } : {}),
+      ...(entry.base !== undefined ? { base: entry.base } : {}),
       recipients: [recipient, ...upstream],
     };
     rows.push({ ...row, version: computeSourceVersion(row) });

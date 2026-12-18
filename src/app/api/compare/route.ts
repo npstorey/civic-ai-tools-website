@@ -15,6 +15,7 @@ import { resolveModelIdentity, ModelNotOfferedError } from '@/lib/model-resolver
 import type { ModelIdentity } from '@/lib/model-catalog';
 import { errorLogFacts, streamErrorPayload } from '@/lib/streaming';
 import { dispatchTargetOf, getMissingMcpRoutingError, readMcpEnvFromProcess, routedSourceId } from '@/lib/mcp/registry';
+import { inventoryUnavailableError } from '@/lib/mcp/inventory';
 import { resolveRunPortal } from '@/lib/site-config';
 import { PORTAL_LOCK_NOT_CONFIGURED_MESSAGE } from '@/lib/portal-lock';
 import { headers } from 'next/headers';
@@ -96,8 +97,9 @@ export async function POST(request: NextRequest) {
     // Fail fast when no MCP endpoint is configured for the primary data
     // source (#258 C4) — same guard as the streaming route: SOCRATA_MCP_URL
     // has no coded fallback, so an unconfigured instance refuses rather than
-    // routing the query through another deployment's infrastructure.
-    const mcpRoutingError = getMissingMcpRoutingError();
+    // routing the query through another deployment's infrastructure. An
+    // inventory file that failed its check refuses the same way (S6 B1).
+    const mcpRoutingError = getMissingMcpRoutingError() ?? inventoryUnavailableError();
     if (mcpRoutingError) {
       console.error('[compare]', mcpRoutingError.message);
       return NextResponse.json(
