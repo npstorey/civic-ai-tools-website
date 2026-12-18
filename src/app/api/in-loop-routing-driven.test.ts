@@ -656,6 +656,8 @@ test('R10 P1 criterion 4: adaptRecord over the packaged in-loop record shows the
     { text: `${T.askedNotLoaded}${T.none}.` },
     // S2-B: NYC City Record, in the directory set since router 0.8.0, is never asked about either.
     { text: `${T.neverAsked}Data Commons${T.separator}Boston OpenContext${T.separator}NYC City Record.` },
+    // S6 B2 (W416): after the groups, the inventory's sources the AI was not shown, and the rule's phrase.
+    { text: `Not shown: ${INVENTORY_FILE_TOTAL - 4} of ${INVENTORY_FILE_TOTAL} sources in civic ${INVENTORY_REFERENCE.version} chosen by a rule. The rule lists every source set up on the site that ran this question, less any turned off for it.` },
   ]);
 });
 

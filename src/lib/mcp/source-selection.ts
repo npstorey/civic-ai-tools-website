@@ -13,7 +13,7 @@ import { modelRequestParameters, type ModelIdentity } from '../model-catalog.ts'
 import { getGenAiSystem, getModelClient } from '../model-client.ts';
 import type { TraceBuilder } from '../evidence/trace.ts';
 import { loadedInventory } from './inventory.ts';
-import { SELECTION_SPAN_NAME } from '../flows/source-chooser.ts';
+import { SELECTION_RULE_ID, SELECTION_SPAN_NAME } from '../flows/source-chooser.ts';
 import { DIRECTORY_SET_RULE, READER_PICKED_RULE, type DirectoryEntry, type RoutingRule } from './routing-mode.ts';
 
 /** The most sources a selection lists (`cap: '25'` in the routing configuration). */
@@ -23,7 +23,7 @@ export const SELECTION_CAP = 25;
  * The rule a selection lists by. INTERIM: its id is this site's until A4-1 names it in the hub's bundle; the pinned
  * router and harness accept a rule other than `directory-set` (B2-0).
  */
-export const SELECTION_RULE: Readonly<RoutingRule> = Object.freeze({ id: 'fast-model-selection', version: '1' });
+export const SELECTION_RULE: Readonly<RoutingRule> = Object.freeze({ id: SELECTION_RULE_ID, version: '1' });
 
 /** The selection call's span name (the seat's S4), defined beside the trace readers that read it back. */
 export { SELECTION_SPAN_NAME };

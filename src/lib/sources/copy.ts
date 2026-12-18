@@ -892,6 +892,9 @@ export const SOURCE_CHOOSER_CONSIDERED = {
     // Bundle revision 5 `:106` (S3-B W1, B9): a run whose sources the reader picked. Pinned to the installed bundle's
     // digest by `chooser-reader-picked-revision-5.test.ts`.
     'reader-picked': { '1': 'The person who asked this question picked those sources. A picked source was left out if it was turned off, or not set up on the site that ran this question.' },
+    // S6 B2 (W407; B0b card 4 = B): a run whose list a first step narrowed (`fast-model-selection`, this site's id until
+    // the hub's bundle names the rule).
+    'fast-model-selection': { '1': 'A first step narrowed the list to those sources before the AI began. The AI could search for the others.' },
   } as Readonly<Record<string, Readonly<Record<string, string>>>>,
   unknownRule: (rule: string, ruleVersion: string) =>
     `They were chosen by a rule recorded as ${rule}, version ${ruleVersion}, which this site has no words for.`,
@@ -900,6 +903,31 @@ export const SOURCE_CHOOSER_CONSIDERED = {
   firstShown: (listed: number, total: number, inventory: string, version: string) =>
     `The model was first shown ${listed} of the ${total} sources in the source inventory ${inventory} (version ${version}).`,
 } as const;
+
+/**
+ * The "Not shown" line (S6 B2, B0b card 4 = B): after the groups on a page whose record states what it considered, the
+ * sources of the inventory the AI was not shown, and what chose the ones it was. The head is the published profile's
+ * DRAFT words ("Not shown: 88 of 100 sources in", the inventory's id and version, "chosen by"); the phrase is the rule's,
+ * by rule and rule version: W408 (the cap the record states), W416 and W417. A phrase that ends its own sentence (W416)
+ * takes no closing stop. A rule with no phrase here has no line.
+ */
+export const SOURCE_CHOOSER_NOT_SHOWN = {
+  head: (notShown: number, total: number, inventory: string, version: string) =>
+    `Not shown: ${notShown} of ${total} sources in ${inventory} ${version} chosen by `,
+  phrases: {
+    'fast-model-selection': { '1': (cap: string) => `a first step that narrowed the list to ${cap} sources at most` },
+    'directory-set': { '1': () => 'a rule. The rule lists every source set up on the site that ran this question, less any turned off for it.' },
+    'reader-picked': { '1': () => 'the person who asked this question, who picked the sources shown' },
+  } as Readonly<Record<string, Readonly<Record<string, (cap: string) => string>>>>,
+  /** The rules whose phrase states the cap: no line where the record states none. */
+  statesCap: new Set(['fast-model-selection']) as ReadonlySet<string>,
+} as const;
+
+/**
+ * The model that narrowed the list, named under the AI provider's row of a published analysis's page (S6 B2, W508;
+ * B0b card 5 = B), by its catalog name.
+ */
+export const SELECTION_PROVIDER_LINE = (model: string) => `Narrowed the list to the sources shown to the AI: ${model}`;
 
 /**
  * A search's words (S3-B W2, npstorey/civic-ai-tools#318): bundle revision 5's sentences, verbatim, one
@@ -1009,6 +1037,15 @@ export const SOURCE_CHOOSER_CARD = {
       : router !== null
         ? `the AI, from a source list given by ${router} ${version}`
         : `the AI, from a source list given by router version ${version}`,
+  /**
+   * In-loop, on a record whose list a first step narrowed (S6 B2, B0b card 4 = B and card 5 = B): W513, naming the model
+   * that made the step by its catalog name, or W414 ("a first step") where the record names none; then the router and
+   * its version as `inLoop` gives them.
+   */
+  narrowed: (selector: string | null, router: string | null, version: string | null) => {
+    const by = `the AI, from a source list that ${selector ?? 'a first step'} narrowed`;
+    return version === null ? by : router !== null ? `${by}, given by ${router} ${version}` : `${by}, given by router version ${version}`;
+  },
   notRecorded: 'not recorded',
   allSources: 'no choice made: every source this question could use was given to the AI from the start',
   unrecognized: (method: string) => `recorded as “${method}”`,
