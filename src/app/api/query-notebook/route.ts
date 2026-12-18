@@ -36,7 +36,8 @@ import type { SourceSelection } from '@typedstandards/civic-typed-router';
 import { canAsk, consentInForce, picksRefusalPayload } from '@/lib/sources/consent-gate';
 import { pickedRunOf, picksFromBody } from '@/lib/sources/picks';
 import { decisionStoreFromEnv, readerGone, streamingRoutePause } from '@/lib/sources/decision';
-import { afterLoopAttributes, createInLoopRouting, DIRECTORY_SET_RULE, directorySet, entersInLoop, READER_PICKED_RULE, sourceRoutingMode, type InLoopRouting } from '@/lib/mcp/routing-mode';
+import { afterLoopAttributes, createInLoopRouting, directorySet, entersInLoop, sourceRoutingMode, type InLoopRouting } from '@/lib/mcp/routing-mode';
+import { inLoopListing } from '@/lib/mcp/source-selection';
 import {
   queryWithMcpStreaming,
   type CompletionResult,
@@ -365,8 +366,16 @@ export async function POST(request: NextRequest) {
   // stream, so it hands the run a pause.
   // A hold ends when its reader is gone (R9 P1, #668): the request's signal, or a cancelled stream.
   const presence = readerGone(request);
+  // The trace is made here so a selection's call (S6 B2, `@/lib/mcp/source-selection`) is a span of it; its root
+  // starts below, once the run's record is known. A run that selects states its selection span starting before the
+  // root does, by the selection's duration; every other run's trace is as before.
+  const trace = new TraceBuilder(CIVICAITOOLS_TRACE_CONFIG);
   const inLoop = entersInLoop(routingMode, directory)
-    ? await createInLoopRouting({ portal, lockedPortal, configured, directory, searchable: directory, rule: picked ? READER_PICKED_RULE : DIRECTORY_SET_RULE, selection, pause: streamingRoutePause(consent, session, configured, presence.signal), citeStep })
+    ? await createInLoopRouting({
+      portal, lockedPortal, configured,
+      ...await inLoopListing({ picked: Boolean(picked), model, question: body.query, directory, trace: { builder: trace, parentSpanId: trace.rootSpanId } }),
+      selection, pause: streamingRoutePause(consent, session, configured, presence.signal), citeStep,
+    })
     : undefined;
   const composition = inLoop
     ? { prompt: inLoop.firstSystemPrompt, assertedDate: inLoop.assertedDate, sourcesOffered: inLoop.sourcesOffered, components: inLoop.components() }
@@ -423,7 +432,6 @@ export async function POST(request: NextRequest) {
   const componentsOnly = (attributes: Record<string, string>) =>
     ({ [RUN_RECORD_ATTRIBUTE.components]: attributes[RUN_RECORD_ATTRIBUTE.components] });
 
-  const trace = new TraceBuilder(CIVICAITOOLS_TRACE_CONFIG);
   trace.startRoot('executed_notebook', {
     'analysis.prompt_hash': traceHash(body.query),
     'analysis.model': model.declared,

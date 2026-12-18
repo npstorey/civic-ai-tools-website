@@ -8,7 +8,8 @@ import { composeSystemPrompt, withPortalLockGuidance } from '@/lib/mcp/socrata-s
 import { canAsk, consentInForce, picksRefusalPayload, type ConsentRefusalPayload } from '@/lib/sources/consent-gate';
 import { pickedRunOf, picksFromBody } from '@/lib/sources/picks';
 import { decisionStoreFromEnv, readerGone, streamingRoutePause } from '@/lib/sources/decision';
-import { createInLoopRouting, DIRECTORY_SET_RULE, directorySet, entersInLoop, READER_PICKED_RULE, sourceRoutingMode } from '@/lib/mcp/routing-mode';
+import { createInLoopRouting, directorySet, entersInLoop, sourceRoutingMode } from '@/lib/mcp/routing-mode';
+import { inLoopListing } from '@/lib/mcp/source-selection';
 import { consumeRateLimit, getMissingRateLimitSecretError, isRateLimited } from '@/lib/rate-limit';
 import { headers } from 'next/headers';
 import { encodeSSE, errorLogFacts, friendlyStreamError, panelsForRun, startSseKeepAlive, streamErrorPayload, type StreamErrorCode, type PanelType, type StreamEvent } from '@/lib/streaming';
@@ -344,8 +345,14 @@ export async function POST(request: NextRequest) {
     // a stream, so it hands the run a pause; the JSON route and replay do not.
     // A hold ends when its reader is gone (R9 P1, #668): the request's signal, or a cancelled stream.
     const presence = readerGone(request);
+    // An Auto run over more than 25 sources on a model with a selector lists what that model selects (S6 B2,
+    // `./source-selection`); its call is a span of this trace.
     const inLoop = entersInLoop(routingMode, directory)
-      ? await createInLoopRouting({ portal, lockedPortal, configured, directory, searchable: directory, rule: picked ? READER_PICKED_RULE : DIRECTORY_SET_RULE, selection, pause: streamingRoutePause(consent, session, configured, presence.signal), outputFormat, presentStep, citeStep })
+      ? await createInLoopRouting({
+        portal, lockedPortal, configured,
+        ...await inLoopListing({ picked: Boolean(picked), model, question: query, directory, trace: { builder: trace, parentSpanId: trace.rootSpanId } }),
+        selection, pause: streamingRoutePause(consent, session, configured, presence.signal), outputFormat, presentStep, citeStep,
+      })
       : undefined;
     const composition = inLoop
       ? { prompt: inLoop.firstSystemPrompt, assertedDate: inLoop.assertedDate, sourcesOffered: inLoop.sourcesOffered, components: inLoop.components() }

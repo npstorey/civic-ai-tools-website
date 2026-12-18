@@ -7,7 +7,8 @@ import { compareLoopOptions, compareCompletionResult } from '@/lib/model-loop/co
 import { composeSystemPrompt, withPortalLockGuidance } from '@/lib/mcp/socrata-skill';
 import { consentInForce, picksRefusalPayload } from '@/lib/sources/consent-gate';
 import { pickedRunOf, picksFromBody } from '@/lib/sources/picks';
-import { createInLoopRouting, DIRECTORY_SET_RULE, directorySet, entersInLoop, READER_PICKED_RULE, sourceRoutingMode } from '@/lib/mcp/routing-mode';
+import { createInLoopRouting, directorySet, entersInLoop, sourceRoutingMode } from '@/lib/mcp/routing-mode';
+import { inLoopListing } from '@/lib/mcp/source-selection';
 import { consumeRateLimit, getMissingRateLimitSecretError, isRateLimited } from '@/lib/rate-limit';
 import { getGenAiSystem, getMissingModelCredentialError, getModelClient, classifyModelError, ModelConfigurationError } from '@/lib/model-client';
 import { packOfDispatchTarget, whereItWentFromCalls } from '@/lib/flows/where-it-went';
@@ -205,7 +206,9 @@ export async function POST(request: NextRequest) {
       ? directorySet(configured, consent).filter((entry) => !picked || picked.survivors.includes(entry.sourceId))
       : [];
     const inLoop = entersInLoop(routingMode, directory)
-      ? await createInLoopRouting({ portal, lockedPortal, configured, directory, searchable: directory, rule: picked ? READER_PICKED_RULE : DIRECTORY_SET_RULE, selection, citeStep })
+      // An Auto run over more than 25 sources on a model with a selector lists what that model selects (S6 B2,
+      // `./source-selection`); this route writes no trace, so the call has no span here.
+      ? await createInLoopRouting({ portal, lockedPortal, configured, ...await inLoopListing({ picked: Boolean(picked), model, question: query, directory }), selection, citeStep })
       : undefined;
     // In loop, no source's guidance is composed for the first request; the
     // offered reasons the usage count reads are the session's, as composed (C4).

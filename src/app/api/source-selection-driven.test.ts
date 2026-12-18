@@ -257,7 +257,8 @@ async function drive(name: string, route: RouteName, modelId: string, admit: rea
 // Every source offered here, by alias in manifest order: the directory set whole, since every source is On.
 inventory.setInventoryForTests({ document: FILE as never, admit: ALL_IDS });
 const OFFERED_IDS = inventory.loadedInventory().router.offeredSkillSources(readMcpEnvFromProcess());
-const OFFERED_ALIASES = inventory.loadedInventory().router.manifest.filter((entry) => OFFERED_IDS.includes(entry.sourceId)).map((entry) => entry.alias);
+const OFFERED_ENTRIES = inventory.loadedInventory().router.manifest.filter((entry) => OFFERED_IDS.includes(entry.sourceId));
+const OFFERED_ALIASES = OFFERED_ENTRIES.map((entry) => entry.alias);
 inventory.setInventoryForTests(null);
 
 const HAIKU_RUN = await drive('compare-stream, Haiku 5.5, the hundred', 'compare-stream', HAIKU, ALL_IDS);

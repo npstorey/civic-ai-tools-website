@@ -276,6 +276,11 @@ export interface InLoopRoutingInput {
   searchable: readonly DirectoryEntry[];
   /** The rule that chose `directory`, the listed set (S3-B W2): `considered.rule` and the routing configuration's. */
   rule: RoutingRule;
+  /**
+   * The cap the routing configuration states (S6 B2): `'25'` under a selection (`./source-selection.ts`); absent,
+   * `'none'`, where no rule shortens the list. A listed set larger than a numeric cap is refused at creation.
+   */
+  cap?: string;
   /** For tests: the router's search. Defaults to the loaded inventory's router's `searchSources` (S6 B1). */
   search?: RoutingSearch;
   /** The run's Socrata portal, if any. */
@@ -455,6 +460,11 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
     throw new RoutingSetsError(
       'createInLoopRouting: rule directory-set lists every source the run can search, and the listed set is smaller than the searchable set',
     );
+  }
+  // The cap (S6 B2): `none` where no rule shortens the list, else a count the listed set does not exceed.
+  const cap = input.cap ?? 'none';
+  if (cap !== 'none' && !(/^[1-9][0-9]*$/.test(cap) && firstIds.length <= Number(cap))) {
+    throw new RoutingSetsError(`createInLoopRouting: the listed set (${firstIds.length}) does not keep to the cap ${JSON.stringify(cap)}`);
   }
   // The directory the run lists: the listed set, then grown by a search's hits, in manifest order (S3-B W2, O8).
   // Everything below reads it as it stands: the lock section, `load_source`, a load, the loaded set, the
@@ -649,11 +659,12 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
     ruleVersion: rule.version,
   };
   // The routing configuration (ADR-0033 amendment 5; S3-B W2, O4): the router's object, key for key, then its hash.
-  // No rule shortens a list, so `cap` is `none`; `search` names the router's method only where a search is offered.
+  // `cap` is the input's (S6 B2): `'25'` under a selection, `none` where no rule shortens the list; `search` names the
+  // router's method only where a search is offered.
   // The inventory is named as `considered` names it, `<version>+<hash12>`, as the hub's search golden writes it.
   const configuration = routingConfiguration({
     rule: { id: rule.id, version: rule.version },
-    cap: 'none',
+    cap,
     search: searchOffered ? { method: SEARCH_METHOD.method, version: SEARCH_METHOD.version } : 'none',
     inventory: civicInventoryReference(),
   });
