@@ -957,7 +957,8 @@ function orList(names: readonly string[]): string {
 /**
  * The second sentence and the Claude models' "for a question asked of …" (B0b's words file, its building rule): sentence 2
  * lists every model the rule is on for; sentence 3 names the Claude models sentence 2 names, and drops them when sentence 2
- * names one Claude model alone, as the ruled example does.
+ * names one Claude model alone, as the ruled example does. `eachOwn` is the switch's shape the research check's fold (the
+ * seat's read of it) words on its own: two or more models, each making its own step, as today's switch does.
  */
 function selectionRuleParts(models: readonly SelectionRuleModel[]) {
   const claude = models.filter((m) => m.claude);
@@ -966,24 +967,26 @@ function selectionRuleParts(models: readonly SelectionRuleModel[]) {
     claude,
     claudeSelectors: orList([...new Set(claude.map((m) => m.selector))]),
     qualified: !(models.length === 1 && claude.length === 1),
+    eachOwn: models.length > 1 && models.every((m) => m.selector === m.name),
   };
 }
 
 /**
  * The privacy page's sentence on the first step, after the AI provider's (S6 B2, W509; B0b card 5 = B), or `null` where
- * the rule is on for no model. It adds no sentence for a model other than Claude's: its step goes where its answer goes
- * (the seat's 7847184562).
+ * the rule is on for no model. Sentence 3 by the switch's shape (the research check's fold): with one Claude model alone,
+ * the ruled words; where each model makes its own step, one sentence sends the question to "the model you asked"; under
+ * any other switch, one sentence per model names the model that makes its step.
  */
 export function selectionPrivacyWords(models: readonly SelectionRuleModel[], cap: number): string | null {
   if (models.length === 0) return null;
-  const { runsFor, claude, claudeSelectors, qualified } = selectionRuleParts(models);
+  const { runsFor, claudeSelectors, qualified, eachOwn } = selectionRuleParts(models);
   const sentences = [`When there are more than ${cap} sources to choose from, a first step narrows the list to the sources the AI is shown.`, runsFor];
-  if (claude.length > 0) {
-    sentences.push(
-      qualified
-        ? `For a question asked of ${orList(claude.map((m) => m.name))}, that step sends your question to ${claudeSelectors} at the same AI provider.`
-        : `That step sends your question to ${claudeSelectors} at the same AI provider.`,
-    );
+  if (!qualified) {
+    sentences.push(`That step sends your question to ${claudeSelectors} at the same AI provider.`);
+  } else if (eachOwn) {
+    sentences.push(`That step sends your question to the model you asked, ${orList(models.map((m) => m.name))}, at the same AI provider.`);
+  } else {
+    for (const m of models) sentences.push(`For a question asked of ${m.name}, that step sends your question to ${m.selector} at the same AI provider.`);
   }
   return sentences.join(' ');
 }
