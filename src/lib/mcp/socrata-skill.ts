@@ -71,6 +71,7 @@ import {
   socrataSkillFallback,
   ALL_SOURCES,
   type CivicGuidanceContext,
+  type CivicRouter,
   type SourceId,
   type SourceOffered,
   type SourceHosting,
@@ -321,14 +322,18 @@ export function portalLockGuidance(
  * locked; the prompt unchanged when it is not. The query routes call this on
  * `buildSystemPrompt`'s result. Replay never does: its portal comes from the
  * record it replays, and the lock does not govern it.
+ *
+ * `router` (S6 B2, the S2 move): the static router for the all-sources path (the default), the loaded inventory's
+ * for an in-loop run, whose lock section names the listed sources.
  */
 export function withPortalLockGuidance(
   systemPrompt: string,
   lockedPortal?: string,
   configured: McpRegistryEnv = readMcpEnvFromProcess(),
   selection?: SourceSelection,
+  router: CivicRouter = civicRouter,
 ): string {
-  return civicRouter.aliasedWithPortalLockGuidance(systemPrompt, lockedPortal, configured, selection);
+  return router.aliasedWithPortalLockGuidance(systemPrompt, lockedPortal, configured, selection);
 }
 
 /** Where a component's guidance came from (ADR-0033 §E, Q65's three kinds). */
