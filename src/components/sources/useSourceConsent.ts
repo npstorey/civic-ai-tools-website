@@ -95,6 +95,11 @@ export interface ConsentSnapshot {
   loaded: boolean;
   status: ConsentStatus | null;
   statement: FlowsStatement | null;
+  /**
+   * Why `statement` is `null`, when `/api/flows` said (S6 B2-Q3): `mcp_unavailable`, the site's sources failed their
+   * integrity check, so a surface shows the run routes' words for it. `null` for every other failed read, and on a good one.
+   */
+  statementCode: 'mcp_unavailable' | null;
   /** A write (a state, Allow, a revoke, a dismissal) is in flight. */
   writing: boolean;
   /** How many refusals the routes have answered since the page loaded. */
@@ -159,7 +164,7 @@ export interface PendingPause {
   afterHold?: true;
 }
 
-const EMPTY: ConsentSnapshot = { loaded: false, status: null, statement: null, writing: false, refusals: 0, failed: false, pauses: {}, routing: null, store: null, pending: {}, pendingOwn: [], pendingUnflag: [], cookieFull: null };
+const EMPTY: ConsentSnapshot = { loaded: false, status: null, statement: null, statementCode: null, writing: false, refusals: 0, failed: false, pauses: {}, routing: null, store: null, pending: {}, pendingOwn: [], pendingUnflag: [], cookieFull: null };
 
 let snapshot: ConsentSnapshot = EMPTY;
 const listeners = new Set<() => void>();
@@ -225,24 +230,35 @@ async function readRouting(): Promise<Pick<ConsentSnapshot, 'routing' | 'store'>
   return (await readRoutingOnce()) ?? (await readRoutingOnce()) ?? { routing: null, store: null };
 }
 
+/**
+ * One read of the flows statement: the statement, or `null` with the route's code when it names the sources' failed
+ * integrity check (S6 B2-Q3, its 503 `mcp_unavailable`). Only the code is kept, never the body's text.
+ */
+async function readStatement(): Promise<Pick<ConsentSnapshot, 'statement' | 'statementCode'>> {
+  const response = await fetch('/api/flows', { method: 'GET', headers: { Accept: 'application/json' } });
+  if (response.ok) return { statement: (await response.json()) as FlowsStatement | null, statementCode: null };
+  const body = (await response.json().catch(() => null)) as { code?: unknown } | null;
+  return { statement: null, statementCode: response.status === 503 && body?.code === 'mcp_unavailable' ? 'mcp_unavailable' : null };
+}
+
 /** Read the status, the statement and the instance's mode again. Concurrent callers share one read. */
 export function refreshConsent(): Promise<void> {
   if (inflight) return inflight;
   inflight = (async () => {
     try {
-      const [status, statement, { routing, store }] = await Promise.all([
+      const [status, { statement, statementCode }, { routing, store }] = await Promise.all([
         // Marked (S4 W2c fix round 1): this client's card names what the first Allow enables, so the route serves those
         // defaults to it; an unmarked read, from a page loaded before, is served every source Ask first.
         fetch('/api/sources/consent?firstAllow=named', { method: 'GET', headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)),
-        fetch('/api/flows', { method: 'GET', headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)),
+        readStatement(),
         readRouting(),
       ]);
       const read = status as ConsentStatus | null;
       if (read?.keptFromCookie === true) keptOnPage = true;
       const shown = keptOnPage && read?.store === 'row' && read.inForce ? { ...read, keptFromCookie: true } : read;
-      set({ loaded: true, status: shown, statement: statement as FlowsStatement | null, routing, store });
+      set({ loaded: true, status: shown, statement, statementCode, routing, store });
     } catch {
-      set({ loaded: true, status: null, statement: null, routing: null, store: null });
+      set({ loaded: true, status: null, statement: null, statementCode: null, routing: null, store: null });
     } finally {
       inflight = null;
     }

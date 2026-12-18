@@ -31,6 +31,7 @@ import { COOKIE_FULL_TEXT } from '@/lib/sources/copy';
 import { errorLogFacts } from '@/lib/streaming';
 import { canAsk } from '@/lib/sources/consent-gate';
 import { sourceRoutingMode } from '@/lib/mcp/source-routing-mode';
+import { InventoryIntegrityError } from '@/lib/mcp/inventory';
 import { decisionStoreFromEnv } from '@/lib/sources/decision';
 import { FIRST_ALLOW_ENABLES } from '@/lib/sources/first-allow';
 
@@ -161,7 +162,15 @@ async function sessionOf(): Promise<Session | null> {
 
 export async function GET(request: Request): Promise<Response> {
   const session = await sessionOf();
-  const { statement, hash, defaults, configured } = await current(firstAllowNamed(request));
+  let read: Awaited<ReturnType<typeof current>>;
+  try {
+    read = await current(firstAllowNamed(request));
+  } catch (error) {
+    // S6 B2-Q3: the source inventory failed its integrity check. The run routes' words and code, as `/api/flows` answers.
+    if (!(error instanceof InventoryIntegrityError)) throw error;
+    return json({ error: error.message, code: error.code }, 503);
+  }
+  const { statement, hash, defaults, configured } = read;
   const dbId = session?.user?.dbId;
   if (dbId) {
     let row = await readConsentRow(dbId);

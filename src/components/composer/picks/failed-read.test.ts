@@ -361,20 +361,20 @@ async function answerOf(run: () => Promise<Response>): Promise<Response> {
   return outcome as Response;
 }
 
-test('B2-Q3 (red): on a failed check, GET /api/flows answers 503 in the run routes\' sources-unavailable words', async () => {
+test('B2-Q3, on a failed check, GET /api/flows answers 503 in the run routes\' sources-unavailable words', async () => {
   const response = await answerOf(() => flowsRoute.GET());
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: UNAVAILABLE, code: 'mcp_unavailable' });
 });
 
-test('B2-Q3 (red): on a failed check, the consent route\'s GET answers 503 in the same words', async () => {
+test('B2-Q3, on a failed check, the consent route\'s GET answers 503 in the same words', async () => {
   SIGNED_IN();
   const response = await answerOf(() => consentRoute.GET(new Request(`${ORIGIN}/api/sources/consent?firstAllow=named`)));
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: UNAVAILABLE, code: 'mcp_unavailable' });
 });
 
-test('B2-Q3 (red): on a failed check, Settings shows those words in the list\'s place, and not N2', async () => {
+test('B2-Q3, on a failed check, Settings shows those words in the list\'s place, and not N2', async () => {
   SIGNED_IN();
   answers();
   await consentAllOn();
