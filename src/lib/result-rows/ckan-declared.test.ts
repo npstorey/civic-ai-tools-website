@@ -66,8 +66,9 @@ interface Driven {
   cite?: RunCiteStep;
 }
 
-/** One run: the model's first turn makes `first`, then the turns in `after`. `json` is the text a json call is answered with. */
-async function drive(mode: Mode, first: ScriptedToolCall[], after: ScriptedReply[], json: string, bound?: number): Promise<Driven> {
+/** One run: the model's first turn makes `first`, then the turns in `after`. `json` is the text a json call is answered
+ *  with, or chooses it by the call's arguments. */
+async function drive(mode: Mode, first: ScriptedToolCall[], after: ScriptedReply[], json: string | ((args: Record<string, unknown>) => string), bound?: number): Promise<Driven> {
   const scripted = await startScriptedModelServer([{ toolCalls: first }, ...after]);
   try {
     const builder = new TraceBuilder(CIVICAITOOLS_TRACE_CONFIG);
@@ -85,7 +86,7 @@ async function drive(mode: Mode, first: ScriptedToolCall[], after: ScriptedReply
       tools,
       executeToolCall: async (name, args) => {
         sent.push({ name, args: structuredClone(args) });
-        return args.response_format === 'json' ? json : MARKDOWN[name];
+        return args.response_format !== 'json' ? MARKDOWN[name] : typeof json === 'string' ? json : json(args);
       },
       finalTurn: 'blocking',
       trace: { builder, parentSpanId: builder.rootSpanId, resolveToolSource: () => 'ckan-server' },
@@ -249,4 +250,43 @@ test('S2-4 (red), the SQL result: total 0 and resource_id null are never read; f
   assert.deepEqual(run.calls[0].resultSummary, { rows: 5, columns: 13 });
   assert.match(run.told[1], /Your calls that returned rows: call 1 \(ckan__ckan_datastore_search_sql, the data the AI chose, 5 rows\)\./);
   assert.doesNotMatch(run.told[1], /null|0 rows/);
+});
+
+// --- S2F-4 (CV-S S2F, the cold read's F5): a citation across the server's cut, at the default bound ---------------------
+
+test('S2F-4 (pin): every cell of the server-cut result cited at the default bound: rows 1-149 accepted, 150-154 not shown, 155 no such row; the record states 154 x 13', async () => {
+  // The cold read's measure (website #857, F5) is the expected value. The site cuts the result again, because numbering
+  // the rows adds characters, so the rows the server kept and the rows the model was shown differ.
+  const records = (JSON.parse(SERVER_CUT) as { records: Array<Record<string, unknown>> }).records;
+  const columns = Object.keys(records[0]);
+  assert.deepEqual([records.length, columns.length], [154, 13], 'premise: the capture\'s rows and columns');
+  const citations: Array<{ call: number; row: number; column: string }> = [];
+  for (let row = 1; row <= records.length + 1; row++) for (const column of columns) citations.push({ call: 1, row, column });
+  const run = await drive('cite', [call('a', SEARCH, { ...SEARCH_ARGS, limit: 3000 })], [cite('b', ...citations), ANSWER], SERVER_CUT);
+  assert.ok(run.told[0].endsWith('\n[Truncated: showing 149 of 154 rows]'), run.told[0].slice(-120));
+  const lines = run.told[1].split('\n');
+  assert.equal(lines[0], '[call 2]');
+  assert.equal(lines.length - 1, citations.length, 'one line per citation');
+  const kinds: Record<string, number> = {};
+  citations.forEach((c, i) => {
+    const line = lines[i + 1];
+    let kind: string;
+    const accepted = /^Citation \d+ is (.*), read from call (\d+), row (\d+), column (.*)\. Write \[cite:\d+\]/.exec(line);
+    if (accepted) {
+      kind = 'accepted';
+      assert.deepEqual([Number(accepted[2]), Number(accepted[3]), accepted[4]], [1, c.row, c.column], `line ${i + 1} names another cell: ${line}`);
+      assert.deepEqual(JSON.parse(accepted[1]), records[c.row - 1][c.column], `line ${i + 1} is not the source's cell: ${line}`);
+    } else if (line === `Nothing was cited for call 1: this site did not show you row ${c.row} of that result, so it cannot be cited. Use the number shown in the row field of a row you were shown, or write that figure without a citation.`) {
+      kind = 'row-not-shown';
+    } else if (line === `Nothing was cited for call 1: it has no row ${c.row}. Use the number shown in the row field of the row that holds the figure.`) {
+      kind = 'no-such-row';
+    } else {
+      kind = `other: ${line}`;
+    }
+    const expected = c.row <= 149 ? 'accepted' : c.row <= 154 ? 'row-not-shown' : 'no-such-row';
+    assert.equal(kind, expected, `row ${c.row}, column ${c.column}`);
+    kinds[kind] = (kinds[kind] ?? 0) + 1;
+  });
+  assert.deepEqual(kinds, { accepted: 1937, 'row-not-shown': 65, 'no-such-row': 13 });
+  assert.deepEqual(run.calls[0].resultSummary, { rows: 154, columns: 13 });
 });
