@@ -27,9 +27,12 @@ type Json = Record<string, unknown>;
 // --- The loopback MCP sources ----------------------------------------------------------------
 
 const ONE_ROW = JSON.stringify({ data: [{ count: '512' }], total_rows: 1 });
+/** Every request a source received, by its path and JSON-RPC method, in order (S6 B2 fold, L3: what is sent). */
+const received: Array<{ path: string; method: string }> = [];
 const mcp = http.createServer(async (req, res) => {
   let body = '';
   for await (const chunk of req) body += chunk;
+  received.push({ path: req.url ?? '', method: body ? String((JSON.parse(body) as { method?: unknown }).method) : '' });
   const msg = body ? (JSON.parse(body) as { id?: unknown; method?: string }) : {};
   if (msg.id === undefined) { res.writeHead(202); res.end(); return; }
   const reply = (payload: Record<string, unknown>) => JSON.stringify({ jsonrpc: '2.0', id: msg.id, ...payload });
@@ -248,4 +251,32 @@ test('B2-3: "Don\'t enable these" on the one card declines all three, with no fu
   const d = await drive({ selected: true, decide: 'off-these' });
   assert.equal(holding(d).length, 1);
   assert.deepEqual(loadSpans(d).map((s) => [s.outcome, s.asked]), [['declined', true], ['declined', true], ['declined', true]]);
+});
+
+// S6 B2, the research check's fold (L3; the seat's read of it): "Don't enable these" whose move did not take, traced as
+// r2 traced Enable these. The decision route writes the decision before it moves the consent (`answerConsentDecision`,
+// `decision.ts`), and answers 200 `moved: false` when the move throws; the run's pause polls the decision it wrote,
+// `off-these`, for the card's members (`createConsentPause`); and the run takes it as Don't enable for each member
+// (`routing-mode.ts`, the one card's branch), so each `load_source` is declined. Nothing is sent to them for this
+// question: no source receives a request of any kind. The card's line for that answer is pinned with the run's answer
+// in `src/components/answer-view/consent-pause-together-card.test.ts`.
+//
+// THE SHAPE THAT CAN FAIL. The same drive answered "Enable these" through the same failing route loads the three, and
+// the sources do receive requests: the instrument reads a request when one is made.
+test('B2-3 fold, L3: "Don\'t enable these" whose move did not take: the route answers moved: false, the run declines all three, and nothing is sent to them', async () => {
+  const answers: Json[] = [];
+  const from = received.length;
+  const d = await drive({ selected: true, decide: 'off-these', byRouteMoveFails: answers });
+  const sent = received.slice(from);
+  assert.deepEqual(answers, [{ status: 200, decision: 'off-these', sourceId: 'socrata', moved: false }], 'premise: the route saved the decision and the move threw');
+  assert.equal(holding(d).length, 1);
+  assert.deepEqual(loadSpans(d).map((s) => [s.outcome, s.asked]), [['declined', true], ['declined', true], ['declined', true]]);
+  assert.deepEqual(sent, [], 'a source was sent a request after Don\'t enable these');
+
+  const contrast: Json[] = [];
+  const fromContrast = received.length;
+  const allowed = await drive({ selected: true, decide: 'allow-these', byRouteMoveFails: contrast });
+  assert.deepEqual(contrast, [{ status: 200, decision: 'allow-these', sourceId: 'socrata', moved: false }]);
+  assert.deepEqual(loadSpans(allowed).map((s) => s.outcome), ['loaded', 'loaded', 'loaded']);
+  assert.ok(received.length > fromContrast, 'the instrument: a drive that loads the sources sends them requests');
 });
