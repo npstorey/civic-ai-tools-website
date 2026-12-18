@@ -237,7 +237,9 @@ test('criterion 6 [D]: "10 minutes" is the entry\'s own expiry, the export the s
 
 // --- The mode's reader (R6-WEB-D's answer B, the seat's ruling) --------------------------------
 
-test('criterion 6 (B): privacy-facts.ts imports the mode from the leaf module, by one line after the registry\'s, and reads it inside the store\'s entry only', () => {
+// S6 B2 (contract r2 §4a, W509) adds the one other statement that depends on the mode: the first step's sentence, which
+// the model endpoint's entry states only on an in-loop site. The mode is read there too, and nowhere else.
+test('criterion 6 (B): privacy-facts.ts imports the mode from the leaf module, by one line after the registry\'s, and reads it inside the store\'s entry and the model endpoint\'s only', () => {
   const source = fs.readFileSync(path.join(SRC, 'lib', 'privacy-facts.ts'), 'utf8');
   const lines = source.split('\n');
   const leaf = lines.findIndex((l) => l === "import { sourceRoutingMode } from './mcp/source-routing-mode.ts';");
@@ -247,9 +249,15 @@ test('criterion 6 (B): privacy-facts.ts imports the mode from the leaf module, b
   const entryStart = source.indexOf("'Rate-limit counter, `KV_REST_API_URL` set': () =>");
   const entryEnd = source.indexOf("'Sign-in provider (GitHub / OIDC) discovery, token and userinfo calls'");
   assert.ok(entryStart > 0 && entryEnd > entryStart, 'premise: the store\'s entry is not where it was');
+  const modelStart = source.indexOf("'Model endpoint': () =>");
+  const modelEnd = source.indexOf("'MCP servers': ({ mcp }) =>");
+  assert.ok(modelStart > 0 && modelEnd > modelStart, 'premise: the model endpoint\'s entry is not where it was');
   const reads = [...source.matchAll(/sourceRoutingMode\(/g)].map((m) => m.index!);
-  assert.ok(reads.length > 0, 'privacy-facts.ts never reads the mode');
-  for (const at of reads) assert.ok(at > entryStart && at < entryEnd, 'the mode is read outside the store\'s entry');
+  assert.ok(reads.some((at) => at > entryStart && at < entryEnd), 'privacy-facts.ts never reads the mode in the store\'s entry');
+  assert.equal(reads.filter((at) => at > modelStart && at < modelEnd).length, 1, 'the model endpoint\'s entry reads the mode once');
+  for (const at of reads) {
+    assert.ok((at > entryStart && at < entryEnd) || (at > modelStart && at < modelEnd), 'the mode is read outside the store\'s entry and the model endpoint\'s');
+  }
 });
 
 test('criterion 6 (B): the leaf module imports nothing', () => {

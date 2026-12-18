@@ -15,9 +15,10 @@ import type { TraceBuilder } from '../evidence/trace.ts';
 import { loadedInventory } from './inventory.ts';
 import { SELECTION_RULE_ID, SELECTION_SPAN_NAME } from '../flows/source-chooser.ts';
 import { DIRECTORY_SET_RULE, READER_PICKED_RULE, type DirectoryEntry, type RoutingRule } from './routing-mode.ts';
+import { SELECTION_CAP, SELECTOR_BY_MODEL } from './selection-switch.ts';
 
-/** The most sources a selection lists (`cap: '25'` in the routing configuration). */
-export const SELECTION_CAP = 25;
+/** The cap, the per-model switch and the models it is on for: defined in a leaf module the pages read too. */
+export { SELECTION_CAP, SELECTOR_BY_MODEL, selectionRuleModels } from './selection-switch.ts';
 
 /**
  * The rule a selection lists by. INTERIM: its id is this site's until A4-1 names it in the hub's bundle; the pinned
@@ -27,17 +28,6 @@ export const SELECTION_RULE: Readonly<RoutingRule> = Object.freeze({ id: SELECTI
 
 /** The selection call's span name (the seat's S4), defined beside the trace readers that read it back. */
 export { SELECTION_SPAN_NAME };
-
-/**
- * The per-model switch (B0a = C; GA3 D5 = B): a model the rule is on for, by its declared id, to the model that selects
- * for it; `null` where the rule is off. A model not named here is off.
- */
-export const SELECTOR_BY_MODEL: Readonly<Record<string, string | null>> = Object.freeze({
-  'anthropic/claude-haiku-5.5': 'anthropic/claude-haiku-5.5',
-  'xiaomi/mimo-v2.6-flash': 'xiaomi/mimo-v2.6-flash',
-  'anthropic/claude-sonnet-5.5': null,
-  'anthropic/claude-opus-5.5': null,
-});
 
 /**
  * The selection call's instructions, the first text of its system message; one line per source follows, `- <alias>:

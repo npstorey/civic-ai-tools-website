@@ -926,19 +926,20 @@ for (const row of WORDS) {
 
 // S6 B2, contract r2 §4a (W510): the Learn page's section on the four models says which questions get a first step and
 // which model makes it, built from the per-model switch (`selection-rule-words.test.ts` pins the builder), after the
-// paragraph that introduces the four models and before the first model's card.
-test('S6 B2 §4a W510 (red): the Learn page states the first step in its section on the four models', () => {
+// four models' cards (the opening paragraph ends "the four models below:", which the cards answer) and before the
+// paragraph on the reviewer.
+test('S6 B2 §4a W510: the Learn page states the first step in its section on the four models', () => {
   const W510_NOW =
     'When there are more than 25 sources to choose from, a first step narrows the list to 25 at most. ' +
     'That step runs only for a question asked of Claude Haiku 5.5 or MiMo-V2.6-Flash. ' +
     'For a question asked of Claude Haiku 5.5, Claude Haiku 5.5 makes that step. ' +
     'MiMo-V2.6-Flash makes that step for its own questions.';
   const page = pageText(PAGES['/learn']);
-  const intro = page.indexOf('This site offers the four models below:');
+  const lastCard = page.indexOf('MiMo-V2.6-Flash (open-weight)');
   const at = page.indexOf(W510_NOW);
-  const firstCard = page.indexOf('Claude Haiku 5.5 (recommended)');
-  assert.ok(intro >= 0 && firstCard > intro, 'premise: the section on the four models');
-  assert.ok(at > intro && at < firstCard, `W510 is not rendered between the section's opening paragraph and its first card: ${at}`);
+  const reviewer = page.indexOf('When an author publishes an analysis they had kept private');
+  assert.ok(lastCard >= 0 && reviewer > lastCard, 'premise: the section on the four models');
+  assert.ok(at > lastCard && at < reviewer, `W510 is not rendered between the last model's card and the paragraph on the reviewer: ${at}`);
 });
 
 test('UX-2 P6 + P10 criterion 11 (P10-41, P10-47): the directory\'s counts in /about\'s lines are read from the data', () => {

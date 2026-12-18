@@ -942,6 +942,73 @@ export const SELECTION_STEP_ROW = {
     `${model} narrowed the list to ${listed} of the ${total} sources this question could use, in a step before the AI answers. The AI can search for the others.`,
 } as const;
 
+/** One model the first step's rule is on for, in the catalog's order: its name, the name of the model that makes its step, and whether it is a Claude model. */
+export interface SelectionRuleModel {
+  name: string;
+  selector: string;
+  claude: boolean;
+}
+
+/** Names joined as a list ends: "A", "A or B", "A, B or C". */
+function orList(names: readonly string[]): string {
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+}
+
+/**
+ * The second sentence and the Claude models' "for a question asked of …" (B0b's words file, its building rule): sentence 2
+ * lists every model the rule is on for; sentence 3 names the Claude models sentence 2 names, and drops them when sentence 2
+ * names one Claude model alone, as the ruled example does.
+ */
+function selectionRuleParts(models: readonly SelectionRuleModel[]) {
+  const claude = models.filter((m) => m.claude);
+  return {
+    runsFor: `That step runs only for a question asked of ${orList(models.map((m) => m.name))}.`,
+    claude,
+    claudeSelectors: orList([...new Set(claude.map((m) => m.selector))]),
+    qualified: !(models.length === 1 && claude.length === 1),
+  };
+}
+
+/**
+ * The privacy page's sentence on the first step, after the AI provider's (S6 B2, W509; B0b card 5 = B), or `null` where
+ * the rule is on for no model. It adds no sentence for a model other than Claude's: its step goes where its answer goes
+ * (the seat's 7847184562).
+ */
+export function selectionPrivacyWords(models: readonly SelectionRuleModel[], cap: number): string | null {
+  if (models.length === 0) return null;
+  const { runsFor, claude, claudeSelectors, qualified } = selectionRuleParts(models);
+  const sentences = [`When there are more than ${cap} sources to choose from, a first step narrows the list to the sources the AI is shown.`, runsFor];
+  if (claude.length > 0) {
+    sentences.push(
+      qualified
+        ? `For a question asked of ${orList(claude.map((m) => m.name))}, that step sends your question to ${claudeSelectors} at the same AI provider.`
+        : `That step sends your question to ${claudeSelectors} at the same AI provider.`,
+    );
+  }
+  return sentences.join(' ');
+}
+
+/**
+ * The Learn page's sentence on the first step, in its section on the four models (S6 B2, W510; B0b card 5 = B), or `null`
+ * where the rule is on for no model. A model other than Claude's that makes its own step gets a sentence of its own.
+ */
+export function selectionLearnWords(models: readonly SelectionRuleModel[], cap: number): string | null {
+  if (models.length === 0) return null;
+  const { runsFor, claude, claudeSelectors, qualified } = selectionRuleParts(models);
+  const sentences = [`When there are more than ${cap} sources to choose from, a first step narrows the list to ${cap} at most.`, runsFor];
+  if (claude.length > 0) {
+    sentences.push(
+      qualified
+        ? `For a question asked of ${orList(claude.map((m) => m.name))}, ${claudeSelectors} makes that step.`
+        : `${claudeSelectors} makes that step.`,
+    );
+  }
+  for (const m of models.filter((candidate) => !candidate.claude)) {
+    sentences.push(m.selector === m.name ? `${m.name} makes that step for its own questions.` : `For a question asked of ${m.name}, ${m.selector} makes that step.`);
+  }
+  return sentences.join(' ');
+}
+
 /**
  * A search's words (S3-B W2, npstorey/civic-ai-tools#318): bundle revision 5's sentences, verbatim, one
  * `find_source` call at a time, after the considered sentences (`composition.routing`, `:88`). Pinned to the

@@ -81,10 +81,14 @@ import {
   PRIVACY_FIRST_ALLOW,
   PRIVACY_SOURCE_TABLE,
   possessive,
+  selectionPrivacyWords,
   SETTINGS_ANALYTICS_HREF,
   WITHDRAW_WITH_ACCOUNTS,
   WITHDRAW_WITHOUT_ACCOUNTS,
 } from './sources/copy.ts';
+import { SELECTION_CAP, selectionRuleModels } from './mcp/selection-switch.ts';
+import { getModelCatalog } from './model-resolver.ts';
+import type { CatalogEntry } from './model-catalog.ts';
 import { FIRST_ALLOW_ENABLES } from './sources/first-allow.ts';
 import { readerBlocks } from './sources/reader-groups.ts';
 import { ANALYTICS_NOTICE_KEY, type AnalyticsNoticeForm } from './analytics-notice.ts';
@@ -735,6 +739,31 @@ function modelRecipientWords(): { words: string; traces: Trace[] } {
 }
 
 /**
+ * The first step's sentence (S6 B2, W509), after the AI provider's: only where the site routes in-loop (`inLoop`, read in
+ * the model endpoint's entry), the one mode whose runs a first step can narrow, and only where the per-model switch is
+ * on for a model this site offers. A catalog this server cannot read offers no model, so it states no step.
+ */
+function selectionStatements(inLoop: boolean): Statement[] {
+  if (!inLoop) return [];
+  let catalog: readonly CatalogEntry[];
+  try {
+    catalog = getModelCatalog();
+  } catch {
+    return [];
+  }
+  const words = selectionPrivacyWords(selectionRuleModels(catalog), SELECTION_CAP);
+  if (words === null) return [];
+  return [
+    statement('recipient-model-selection', [words], [
+      'env:SOURCE_ROUTING',
+      'env:MODEL_CATALOG',
+      'const:src/lib/mcp/selection-switch.ts#SELECTOR_BY_MODEL',
+      'const:src/lib/mcp/selection-switch.ts#SELECTION_CAP',
+    ]),
+  ];
+}
+
+/**
  * One entry per row of docs/deploy.md's outbound-kinds table, keyed by the
  * row's first cell exactly. Each returns the statements for this instance,
  * or none when the instance sends nothing of that kind.
@@ -748,6 +777,7 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
         [words, { code: hostOf(getModelApiBaseUrl()) }, '.'],
         ['env:MODEL_API_BASE_URL', 'const:src/lib/model-client.ts#DEFAULT_BASE_URL', ...traces],
       ),
+      ...selectionStatements(sourceRoutingMode() === 'in-loop'),
     ];
   },
 
