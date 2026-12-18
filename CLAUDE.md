@@ -37,8 +37,11 @@ remote) — don't design an owner-run leg around the assumption that it doesn't.
 | `npm run check:standalone` | `[standalone-assets] OK — 4 runtime-read asset(s) present and byte-identical` — needs a standalone build first; `npm run build:standalone` does both |
 | `npm run dev` | dev server on localhost:3000 |
 
-CI (`.github/workflows/ci.yml`) has three jobs. `build / test / lint / typecheck` runs the first five
-commands plus a `.well-known` byte-identity check. `container image build` (#295) builds the real
+CI (`.github/workflows/ci.yml`) has three jobs. `build / test / lint / typecheck` runs the build,
+typecheck, lint and compose-env commands plus a `.well-known` byte-identity check; `npm test` runs in
+the `test (shard i/n)` matrix jobs it needs, split by file with `--test-shard` passed through
+`NODE_OPTIONS` (`npm test -- --test-shard` is ignored: the flag lands after the globs), and its last
+step fails unless every shard passed. The shards' `# tests` lines sum to the suite's total. `container image build` (#295) builds the real
 image from the `.dockerignore`-filtered context — always-run and unfiltered, because the trigger for
 that defect class is "any file the build type-checks changed", which a paths filter cannot enumerate.
 `executor image build` (#490) builds the notebook executor image (`docker/executor/Dockerfile`) and
