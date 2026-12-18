@@ -42,6 +42,10 @@ async function trace(selection: boolean): Promise<unknown> {
 }
 
 async function estimate(selection: boolean): Promise<string | undefined> {
+  return (await environment(selection)).find((item) => item.label === 'Estimated cost')?.value;
+}
+
+async function environment(selection: boolean): Promise<Array<{ label: string; value: string }>> {
   const pkg = {
     metadata: { schemaVersion: '0.1.0', packageId: 's5-cost', createdAt: '2026-12-18T00:00:00.000Z', signingKeyId: 'platform:fixture', captureMethod: 'chat-flow-stream', contentProfile: 'datHere' },
     prompt: { hash: 'd'.repeat(64), visibility: 'full_text', text: 'q' },
@@ -59,7 +63,7 @@ async function estimate(selection: boolean): Promise<string | undefined> {
     row: { slug: 's5-cost', summary: 'summary', contentProfile: 'datHere', captureMethod: 'chat-flow-stream' },
     instance: 'records.example.test',
   } as never) as unknown as { disclosure: { environment: Array<{ label: string; value: string }> } };
-  return model.disclosure.environment.find((item) => item.label === 'Estimated cost')?.value;
+  return model.disclosure.environment;
 }
 
 const shown = (usd: number) => `~$${usd.toFixed(usd < 0.01 ? 4 : 2)}`;
@@ -79,4 +83,23 @@ test('S5: the estimate prices the selection\'s tokens at the selecting model\'s 
 
 test('S5, the decoy: with no selection span, the estimate is the answer\'s tokens at its own prices, as before', async () => {
   assert.equal(await estimate(false), shown(priced(SONNET, ANSWER.prompt, ANSWER.completion)));
+});
+
+// Contract r2 §4a, Q2 = A of the seat's 7847049135: the token rows count the selection call too, the same calls the
+// estimate prices. Able to fail: the selection's tokens (15,000 and 200) are not zero, so rows that read `cost` alone
+// show other figures. The decoy, with no selection span, shows `cost` as before.
+const row = (items: Array<{ label: string; value: string }>, label: string) => items.find((item) => item.label === label)?.value;
+
+test('Q3: the token rows count the selection call with the answer\'s', async () => {
+  const items = await environment(true);
+  assert.equal(row(items, 'Prompt tokens'), (ANSWER.prompt + SELECTION.prompt_tokens).toLocaleString());
+  assert.equal(row(items, 'Completion tokens'), (ANSWER.completion + SELECTION.completion_tokens).toLocaleString());
+  assert.equal(row(items, 'Total tokens'), (ANSWER.prompt + ANSWER.completion + SELECTION.prompt_tokens + SELECTION.completion_tokens).toLocaleString());
+});
+
+test('Q3, the decoy: with no selection span, the token rows are the record\'s cost, as before', async () => {
+  const items = await environment(false);
+  assert.equal(row(items, 'Prompt tokens'), ANSWER.prompt.toLocaleString());
+  assert.equal(row(items, 'Completion tokens'), ANSWER.completion.toLocaleString());
+  assert.equal(row(items, 'Total tokens'), (ANSWER.prompt + ANSWER.completion).toLocaleString());
 });
