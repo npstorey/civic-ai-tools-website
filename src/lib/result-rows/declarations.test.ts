@@ -35,7 +35,12 @@ test('S2-6 (red): ckan-server declares ckan_datastore_search and ckan_datastore_
   assert.deepEqual(Object.keys(ROWS_DECLARED['ckan-server'] ?? {}), DECLARED_TOOLS, 'one entry per declared tool');
   for (const tool of DECLARED_TOOLS) {
     assert.ok(CKAN.toolNames.includes(tool), `premise: the router's ckan-server offers ${tool}`);
-    assert.deepEqual(rowsDeclarationFor('ckan-server', tool), { rows: ['records'], json: { argument: 'response_format', value: 'json' } }, tool);
+    // CV-S S2F (F2) adds `cut`: the members the server writes beside the records when it cut them.
+    assert.deepEqual(rowsDeclarationFor('ckan-server', tool), {
+      rows: ['records'],
+      json: { argument: 'response_format', value: 'json' },
+      cut: { truncated: '_truncated', originalCount: '_original_count' },
+    }, tool);
   }
 });
 
