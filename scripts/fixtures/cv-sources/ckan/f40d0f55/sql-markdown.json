@@ -1,0 +1,57 @@
+{
+  "_meta": {
+    "forkCommit": "f40d0f55",
+    "serverInfo": {
+      "name": "ckan-mcp-server",
+      "version": "0.4.146"
+    },
+    "tool": "ckan_datastore_search_sql",
+    "arguments": {
+      "server_url": "http://127.0.0.1:24890",
+      "sql": "SELECT * FROM \"5a1c0f3e-0000-4c05-8000-000000000311\" LIMIT 5"
+    },
+    "purpose": "datastore_search_sql, response_format left at its default",
+    "environment": {
+      "CKAN_PRIVATE_HOSTS": "127.0.0.1"
+    },
+    "standIn": {
+      "script": "scripts/fixtures/cv-sources/ckan-standin.mjs",
+      "resource": {
+        "id": "5a1c0f3e-0000-4c05-8000-000000000311",
+        "rows": 3000,
+        "columns": [
+          "_id",
+          "case_enquiry_id",
+          "open_dt",
+          "case_status",
+          "on_time",
+          "reason",
+          "type",
+          "neighborhood",
+          "ward",
+          "precinct",
+          "location_zipcode",
+          "days_open",
+          "latitude",
+          "longitude"
+        ]
+      },
+      "requestsReceived": [
+        "GET /api/3/action/datastore_search_sql"
+      ]
+    },
+    "text": {
+      "characters": 1555,
+      "hasStructuredContent": false,
+      "isError": false
+    }
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "# DataStore SQL Results\n\n**Server**: http://127.0.0.1:24890\n**SQL**: `SELECT * FROM \"5a1c0f3e-0000-4c05-8000-000000000311\" LIMIT 5`\n**Returned**: 5 records\n\n## Fields\n\n- **_id** (int)\n- **case_enquiry_id** (int)\n- **open_dt** (timestamp)\n- **case_status** (text)\n- **on_time** (text)\n- **reason** (text)\n- **type** (text)\n- **neighborhood** (text)\n- **ward** (text)\n- **precinct** (text)\n- **location_zipcode** (text)\n- **days_open** (int)\n- **latitude** (numeric)\n- **longitude** (numeric)\n\n## Records\n\n| case_enquiry_id | open_dt | case_status | on_time | reason | type | neighborhood | ward |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 101005800000 | 2026-07-26T20:03:06 | Closed | ONTIME | Sanitation | Missed Trash/Recycling/Yard Waste/Bulk Item | Riverside | Ward 18 |\n| 101005800001 | 2026-09-11T01:08:39 | Open | ONTIME | Signs & Signals | Sign Repair | Harbor View | Ward 11 |\n| 101005800002 | 2026-05-12T18:33:20 | Open | OVERDUE | Sanitation | Missed Trash/Recycling/Yard Waste/Bulk Item | Westfield | Ward 10 |\n| 101005800003 | 2026-06-13T23:50:09 | Closed | ONTIME | Highway Maintenance | Request for Pothole Repair | Northside | Ward 3 |\n| 101005800004 | 2026-07-02T16:31:10 | Closed | ONTIME | Street Cleaning | Requests for Street Cleaning | Westfield | Ward 22 |\n\n> **Note**: the table above shows only the first 8 of 13 columns. Columns not shown: precinct, location_zipcode, days_open, latitude, longitude. They do hold values — name them explicitly in the SELECT clause, or use `response_format: \"json\"` to get every column.\n\n"
+      }
+    ]
+  }
+}

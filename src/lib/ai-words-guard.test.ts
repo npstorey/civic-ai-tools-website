@@ -203,6 +203,7 @@ const EXCEPTIONS: readonly Exception[] = [
   { path: "src/lib/privacy-facts.ts", kind: 'published-record', text: "This site seals records only: a record you publish is stored and signed, but never listed or shown publicly,", count: 1, rows: 'K10-20 (:1294)' },
   { path: "src/lib/privacy-facts.ts", kind: 'other', other: 'verb', text: ", which records the pages you visit on this site. A published record's address includes its title,", count: 1, rows: 'K10-21 (:1347)' },
   { path: "src/lib/publish-scope.ts", kind: 'other', other: 'code value', text: "records:publish", count: 1, rows: ':34' },
+  { path: "src/lib/result-rows/declarations.ts", kind: 'other', other: 'code value', text: "records", count: 1, rows: ':42 (CV-S S2: the CKAN server\'s member name)' },
   { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "The model chose which sources to load, from those this question could use.", count: 1, rows: 'K10-28 (:804), bundle :88' },
   { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "Every source this question could use was given to the model from the start.", count: 1, rows: 'K10-29 (:814)' },
   { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "The model was shown", count: 1, rows: 'K10-30 (:842), bundle :106' },

@@ -44,6 +44,7 @@ import type { ChatCompletionTool } from 'openai/resources/chat/completions';
 import { callNumberLine, type PresentStep, type PresentStepContext, type PresentStepResult, type ToolCallRecord } from '../model-loop/run-tool-loop.ts';
 import { buildPlainMap, columnsOfRows, datasetOfCall, MAP_POINT_CAP, rowsOfResult, UNNAMED_DATA, type MapPresentation, type NoMapReason } from './plain-map.ts';
 import { isMapFormat, type OutputFormatRef } from './registry.ts';
+import { withSiteSetArgumentsWithheld } from '../result-rows/declarations.ts';
 
 /** The step's tool name and operation type (S7). */
 export const PRESENT_RESULT_TOOL_NAME = 'present_result';
@@ -133,7 +134,8 @@ export function withPresentTool(tools: ChatCompletionTool[], format: OutputForma
   if (!format || !isMapFormat(format)) return tools;
   const taken = tools.find(namesPresentResult);
   if (taken && taken.type === 'function') throw new PresentToolNameError(taken.function.name);
-  return [...tools, presentResultTool()];
+  // CV-S S2 (G0-3): the loop sets a declared tool's argument that asks for rows in this run, so it is not offered.
+  return [...withSiteSetArgumentsWithheld(tools), presentResultTool()];
 }
 
 /** The run's system prompt: `prompt` itself unless the run is in a map format; then `prompt`, then the guidance. */
