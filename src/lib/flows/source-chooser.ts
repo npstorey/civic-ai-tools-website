@@ -332,7 +332,10 @@ export function chooserGroups(loads: readonly ChooserLoad[], offered: readonly C
     const outcome = lastLoad.get(source.sourceId);
     if (outcome === 'loaded') {
       groups.loaded.push(name);
-      const pack = packOf(packCalls.filter((call) => call.toolName.startsWith(`${source.alias}__`)));
+      // S6 B1-4 (website #755): a call credits the loaded source its pack id names (`packSourceOfId`), so a pack's tool
+      // called by its bare upstream name, which the dispatch accepts, credits the pack as an aliased call does. A call
+      // by the source's alias still credits it. A call the dispatch did not send is not among `packCalls`.
+      const pack = packOf(packCalls.filter((call) => call.toolName.startsWith(`${source.alias}__`) || packSourceOfId(call.packId) === source.sourceId));
       if (pack) groups.packs = { ...groups.packs, [name]: pack };
     }
     else if (outcome !== undefined && Object.hasOwn(LOAD_END_REASON, outcome)) groups.askedNotLoaded.push({ name, whyNotSent: LOAD_END_REASON[outcome] });
@@ -344,6 +347,18 @@ export function chooserGroups(loads: readonly ChooserLoad[], offered: readonly C
     // A load that recorded no outcome places nothing: whether it loaded is not stated.
   }
   return groups;
+}
+
+/**
+ * The pack a manifest id names (`mcp.pack_id`), by `sourceId`, or `undefined` for an id no pack has. A pack a router
+ * release retired is read from the router's `retiredPack` (CKAN-2-WEB P1, W7): a record made while Analyze Boston was
+ * offered names it by that pack's inventory id (`boston-ckan@` and its portal), which no manifest holds since router
+ * 0.12.0. Read from the router's code list, which this module (in the browser too) keeps until B3: under the seam
+ * (`src/lib/mcp/inventory.ts`) the packs the app offers are the code list's.
+ */
+export function packSourceOfId(packId: string | undefined): string | undefined {
+  if (packId === undefined) return undefined;
+  return CIVIC_MANIFEST.find((entry) => entry.base !== undefined && entry.id === packId)?.sourceId ?? retiredPack(packId)?.sourceId;
 }
 
 /** The pack one loaded source's calls name: exactly one pack id and base among them, else none. */
