@@ -26,7 +26,10 @@ jobs:
   # and scripts/**/*.test.mjs (including scripts/preflight-env.test.mjs); each
   # matrix job runs one shard of it with Node's `--test-shard=<i>/<n>`, which
   # splits by test file. `n` is the length of the `shard` list below, read
-  # through `strategy.job-total`, so adding a shard is one edit.
+  # through `strategy.job-total`, so adding a shard is one edit. Six is
+  # measured: the whole run took 5.93 min at three shards, 5.73 at four, 4.07
+  # at six and 4.18 at eight, against 6.8 to 9.9 min with one test step.
+  # Past six, install and the required job's own steps set the time.
   #
   # The shard flag travels in NODE_OPTIONS, not as `npm test -- --test-shard`:
   # npm appends its arguments after the script's file globs, and Node ignores
@@ -45,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
 
