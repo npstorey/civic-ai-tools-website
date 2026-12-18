@@ -424,6 +424,18 @@ test('the page names exactly the configured model host', () => {
   assert.ok(!text(RENDERED['custom model endpoint']).includes('openrouter.ai'), 'the page names the default model host under a custom endpoint');
 });
 
+// S6 B2, the words (contract r1 §3.7 and §4; a draft until the research check the seat routes): on the default endpoint
+// the model statement names the company as well as the host. A custom endpoint's company is not known to the site, so
+// its statement names the host alone, as before (the decoy).
+test('S6 B2 words: the model statement names the company and the host on the default endpoint, and the host alone on a custom one', () => {
+  for (const name of ['default', 'plausible', 'google-analytics']) {
+    const model = statements(RENDERED[name]).find((s) => s.id === 'recipient-model');
+    assert.equal(model?.text, 'Your question, and the data the sources return for it, are sent to the AI provider OpenRouter, at openrouter.ai .', `${name}: the model statement`);
+  }
+  const custom = statements(RENDERED['custom model endpoint']).find((s) => s.id === 'recipient-model');
+  assert.equal(custom?.text, `Your question, and the data the sources return for it, are sent to the AI provider at ${CUSTOM_MODEL_HOST} .`);
+});
+
 test("each analytics host on the page is the one the service's tag loads from", () => {
   assert.deepEqual(Object.keys(facts.ANALYTICS_RECIPIENTS).sort(), [...ANALYTICS_SERVICES].sort());
   for (const service of ANALYTICS_SERVICES as string[]) {
