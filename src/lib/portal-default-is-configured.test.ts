@@ -344,11 +344,13 @@ const EXCEPTIONS: readonly Exception[] = [
   // Router 0.8.0 (S2-B): City Record is a pack over Socrata whose filter fixes
   // that portal, named in its header comments, its seven query recipes and
   // their intro, its filter and its inventory id.
+  // Router 0.13.1 (S6 B1, hub #346): its corrected freshness line names the
+  // portal its queries reach, one more.
   {
     path: 'node_modules/@typedstandards/civic-typed-router/dist/civic/nyc-record.js',
     classification: 'server-endpoint',
-    hits: 13,
-    why: "The one portal the NYC City Record pack reads (its City Record Online dataset, dg92-zbpx), fixed by the pack's filter and named in its header comments, its query recipes, the filter, its inventory id and, since router 0.9.0, its `api` member; the pack's, every instance's the same, never a portal a run chooses or inherits.",
+    hits: 14,
+    why: "The one portal the NYC City Record pack reads (its City Record Online dataset, dg92-zbpx), fixed by the pack's filter and named in its header comments, its query recipes, the filter, its inventory id, since router 0.9.0 its `api` member and, since router 0.13.1, its freshness line; the pack's, every instance's the same, never a portal a run chooses or inherits.",
   },
   // Router 0.12.0 (CKAN-2 P2, hub #329; CKAN-2-WEB P1, W13): the hosted CKAN server offers seven tools of its own,
   // each call naming its portal in `server_url`, and the Analyze Boston pack is retired (`boston-ckan.js` is gone).

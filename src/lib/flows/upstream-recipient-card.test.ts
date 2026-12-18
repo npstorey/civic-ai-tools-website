@@ -197,8 +197,12 @@ test('R8 W3 criterion 5 (b): NYC Charter\'s flows entry is byte-identical to the
   // Captured at 2cb2a5e under the change log's configuration (render-flows.ts's), the
   // entry's JSON hashed: Charter's outbound is empty, so it gains no recipient.
   await under({ SOCRATA_MCP_URL: 'https://socrata-mcp.civicaitools.org', NYC_CHARTER_HOSTING: 'sandbox', VERCEL_ENV: 'production', EXECUTOR_DRIVER: 'vercel-sandbox' }, async () => {
-    const charter = ((await buildFlowsStatement()).sources as Array<{ sourceId: string }>).find((s) => s.sourceId === 'nyc-charter');
+    const charter = ((await buildFlowsStatement()).sources as Array<{ sourceId: string; place?: unknown }>).find((s) => s.sourceId === 'nyc-charter')!;
     const { createHash } = await import('node:crypto');
-    assert.equal(createHash('sha256').update(JSON.stringify(charter)).digest('hex'), '5ad4b9c3e333f4f62e5a014cc8a57960fbaa1eaebfb644d17540e294e7d17064');
+    // Re-pinned at S6 B1 (the inventory file loaded): the entry gains the file's `place` and nothing else; with it taken
+    // out the entry is 2cb2a5e's, to the byte.
+    assert.equal(createHash('sha256').update(JSON.stringify(charter)).digest('hex'), '37e7a5e4a3c9bb2de3e37e7887058fd1e4b0aac78e4d15276ea4424c23cbcf0a');
+    const { place: _place, ...without } = charter; // eslint-disable-line @typescript-eslint/no-unused-vars
+    assert.equal(createHash('sha256').update(JSON.stringify(without)).digest('hex'), '5ad4b9c3e333f4f62e5a014cc8a57960fbaa1eaebfb644d17540e294e7d17064');
   });
 });

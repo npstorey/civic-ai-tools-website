@@ -211,3 +211,46 @@ test('S2-B F9 decoy: a record with no considered, or one not well formed, states
   (allSources.extensions['org.civicaitools.composition'] as Loose).routing = { method: 'all-sources' };
   assert.deepEqual(chooserLines(chooserFromPackage(allSources)), [{ text: T.allSources }]);
 });
+
+// --- S6 B1-4 (npstorey/civic-ai-tools-website#755): a loaded pack whose calls were made by bare tool names ------------
+//
+// A model may call a loaded pack's tool by its bare upstream name (`get_data`), which the dispatch accepts
+// (`resolveCalledName`). The loop still states the pack's id (`mcp.pack_id`) and its base (`mcp.source`). The credit
+// reads the pack's id, mapped to the pack's source through the manifest, so a bare name credits the pack as an aliased
+// one does. A call the dispatch did not send (`error.kind` in `NOT_RECEIVED`) credits none, whatever it states.
+//
+// RED at the base: the credit is tied to the call by its `tool.name` prefix (`source-chooser.ts:335`), so a bare name
+// credits nothing and the Loaded line names City Record with no clause.
+
+/** A call the dispatch refused before any request: it states the pack's id and was not sent. */
+const notSent = (toolName: string, packId: string) => ({
+  ...call(toolName, packId),
+  attributes: [...call(toolName, packId).attributes, attr('error', true), attr('error.kind', 'not_offered')],
+});
+
+test('S6 B1-4: a loaded pack whose calls were made by bare tool names shows its pack clause, the definition once', () => {
+  const lines = linesOfRecord([load('nyc_record', 'loaded'), call('get_data', PACK_ID), call('get_data', PACK_ID)]);
+  assert.equal(loadedLine(lines)?.text, D3_LINE);
+  assert.deepEqual(loadedLine(lines)?.parts, D3_PARTS);
+  assert.equal(definitions(lines).length, 1);
+});
+
+test('S6 B1-4: bare and aliased calls of one pack credit it once, and the run page reads what the record page reads', () => {
+  const spans = [load('nyc_record', 'loaded'), call('get_data', PACK_ID), call('nyc_record__get_data', PACK_ID)];
+  assert.equal(loadedLine(linesOfRecord(spans))?.text, D3_LINE);
+  assert.deepEqual(chooserLines(chooserFromTrace(traceOf(spans))!), chooserLines(chooserFromPackage(recordOf(spans))));
+});
+
+test('S6 B1-4 decoy: a call the dispatch did not send credits none, whether its name is bare or aliased', () => {
+  for (const name of ['get_data', 'nyc_record__get_data']) {
+    const lines = linesOfRecord([load('nyc_record', 'loaded'), notSent(name, PACK_ID)]);
+    assert.deepEqual(loadedLine(lines), { text: `${T.loaded}NYC City Record.` }, name);
+    assert.deepEqual(definitions(lines), [], name);
+  }
+});
+
+test('S6 B1-4 decoy: a pack\'s id credits only the source it names: a bare call stating City Record\'s id gives Socrata no clause', () => {
+  const lines = linesOfRecord([load('socrata', 'loaded'), call('get_data', PACK_ID)]);
+  assert.deepEqual(loadedLine(lines), { text: `${T.loaded}Socrata.` });
+  assert.deepEqual(definitions(lines), []);
+});

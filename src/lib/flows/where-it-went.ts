@@ -50,8 +50,8 @@ import { SEARCH_OPERATION } from './search-words.ts';
 import { PRESENT_STEP_NAME } from '../output-format/attribute-names.ts';
 import { CITE_VALUES_TOOL_NAME } from '../cited-values/entry.ts';
 import { NOTEBOOK_EXTENSION_KEY, readNotebookProvenanceOfNotebook } from '../notebook-author/notebook-provenance-reading.ts';
-import { CIVIC_MANIFEST, civicRouter, retiredPack } from '@typedstandards/civic-typed-router';
-import { aliasOf, attributesOf, chooserFromPackage, NOT_RECEIVED, sourceReaderName, spansOfTrace, type SourceChooser } from './source-chooser.ts';
+import { civicRouter } from '@typedstandards/civic-typed-router';
+import { aliasOf, attributesOf, chooserFromPackage, NOT_RECEIVED, packSourceOfId, sourceReaderName, spansOfTrace, type SourceChooser } from './source-chooser.ts';
 
 // --- The model ------------------------------------------------------------------------
 
@@ -263,16 +263,6 @@ function whyNotSentFor(
  *   - `both`: the pack is listed as reached with its calls, and the base with every call its server answered.
  */
 export const PACK_CALL_COUNTED_UNDER: 'pack' | 'base' | 'both' = 'pack';
-
-/**
- * The pack a manifest id names (`mcp.pack_id`), by `sourceId`, or `undefined` for an id no pack has. A pack a router
- * release retired is read from the router's `retiredPack` (CKAN-2-WEB P1, W7): a record made while Analyze Boston was
- * offered names it by that pack's inventory id (`boston-ckan@` and its portal), which no manifest holds since router 0.12.0.
- */
-function packSourceOfId(packId: string | undefined): string | undefined {
-  if (packId === undefined) return undefined;
-  return CIVIC_MANIFEST.find((entry) => entry.base !== undefined && entry.id === packId)?.sourceId ?? retiredPack(packId)?.sourceId;
-}
 
 /**
  * The pack a call's dispatch target belongs to, by `sourceId`, or `undefined` when the target is no pack's (or there

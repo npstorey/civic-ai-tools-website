@@ -99,8 +99,10 @@ const BASE_ROW = await driveRow([
   { content: 'Staten Island had 581,937 complaints.' },
 ]);
 
-/** Measured at the base (`d040fb7`) by this file, the not-asking half. */
-const BASE_PIN = { requests: 3, bodies: '85f9b96c87549f0d091cbdd2c79f593a055d4fd23d15834be01cd99fd8a952ab' };
+/** Measured at the base (`d040fb7`) by this file, the not-asking half. Re-pinned at S6 B1 (router 0.12.0 to 0.13.1):
+ *  the bodies move by the router's moved facts alone (Socrata's and City Record's freshness lines, City Record's pack
+ *  1.2), shown by 0.13.1 with those facts set back to 0.12.0's reproducing `85f9b96c…`. */
+const BASE_PIN = { requests: 3, bodies: '6c7e9af84c8b59d1dcf8b45f063dcc69b3abca11b39c643b7db20c5bd1a84202' };
 
 test('A13 (pin): a row whose plan does not ask runs the base\'s request bodies byte for byte', (t) => {
   const measured = { requests: BASE_ROW.bodies.length, bodies: sha(JSON.stringify(BASE_ROW.bodies)) };

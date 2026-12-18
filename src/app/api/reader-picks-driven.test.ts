@@ -417,7 +417,8 @@ for (const d of [PICKED_STREAM, PICKED_NOTEBOOK]) {
     assert.equal(considered!.rule, 'reader-picked');
     assert.equal(considered!.ruleVersion, '1');
     assert.equal(considered!.listed, 2);
-    assert.equal(considered!.total, router.civicRouter.manifest.length);
+    // S6 B1 (rider 2): the inventory file's entry count, not the code list's eight.
+    assert.equal(considered!.total, 100);
   });
 
   test(`W1-1 (${d.name}): the routing configuration reads rule reader-picked 1, cap none, search none`, () => {
@@ -462,8 +463,11 @@ function autoBytes(): string {
  *  (component and routing, 0.11.0 to 0.12.0), the inventory reference (version 5, `2026-11-18.1`, its hash, eight
  *  entries for nine) and the two hashes over it (the definition and the routing configuration). The inventory's
  *  version is now held apart from the run date in `normal` (it is a date, and equal to the run date on the day it was
- *  published), so the bytes no longer depend on the day the suite runs. */
-const AUTO_BYTES_SHA256 = '6d1bb1ef5c888afd362a517a3aaf46a9073662842fe89afe0bffa0513281c195';
+ *  published), so the bytes no longer depend on the day the suite runs. Re-pinned at S6 B1 (router 0.12.0 to 0.13.1):
+ *  the bytes move by the router's version, the inventory reference, City Record's pack 1.2 and the two freshness
+ *  lines; 0.13.1 with those facts set back reproduces `6d1bb1ef…`. The build (S6 B1, rider 2) moved them again:
+ *  `considered.total` is the inventory file's 100 entries; with it set back to 8, `534796b8…` returns. */
+const AUTO_BYTES_SHA256 = 'd08501c63cd667ed39e6a2e2135463a18e19b8530dd540d900d0badab6910159';
 
 test('W1-1 pin (decoy): an Auto run\'s request and record bytes do not move', () => {
   assert.equal(sha(autoBytes()), AUTO_BYTES_SHA256);
@@ -622,8 +626,9 @@ test('W1-7: the packaged record names no unknown source, and states reader-picke
 
 test('W1-7: the analysis page names the reader\'s choice in revision 5\'s reader-picked words, not directory-set\'s sentence', () => {
   const text = chooserLines(chooserFromPackage(packaged().pkg)).map((line) => line.text).join('\n');
-  // Router 0.12.0 (CKAN-2-WEB P1): the inventory holds eight entries (the Boston pack retired), so the count is of 8.
-  assert.ok(text.includes('The model was shown 2 of the 8 sources'), text);
+  // Router 0.12.0 (CKAN-2-WEB P1): the inventory held eight entries (the Boston pack retired), so the count was of 8.
+  // S6 B1 (rider 2): the app loads the inventory file, and the count is of its 100 entries.
+  assert.ok(text.includes('The model was shown 2 of the 100 sources'), text);
   assert.ok(text.includes('The person who asked this question picked those sources. A picked source was left out if it was turned off, or not set up on the site that ran this question.'), text);
   assert.ok(!text.includes('Those were the sources set up on the site'), text);
   assert.ok(!text.includes('which this site has no words for'), text);

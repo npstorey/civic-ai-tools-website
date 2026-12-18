@@ -22,6 +22,14 @@
 // new holder: the base's CKAN row holds the City of Boston line. Any other change to the statement under that
 // configuration fails its byte comparison.
 //
+// RE-PINNED AT S6 B1 (router 0.12.0 to 0.13.1). All three moved by Socrata's and City Record's freshness lines and
+// nothing else, 60 bytes each (11,979, 12,108 and 13,193 bytes): 0.13.1 with the two lines set back reproduces the
+// three values pinned before. The third still compares the head with CKAN's three base facts put back.
+//
+// RE-PINNED AGAIN AT S6 B1 (the inventory file loaded). Every row gains the file's `place`, and City Record's row its
+// `base`; nothing else moves. Each test pins the new bytes, and asserts that with those two fields taken out
+// (`withoutPlaceAndBase`) the bytes are the three values pinned at the router bump, to the byte.
+//
 // Run with: npm test
 
 import { test } from 'node:test';
@@ -80,17 +88,30 @@ function statementUnder(env: Record<string, string>): FlowsStatement {
   }
 }
 
+/** S6 B1: the statement with the two fields the inventory file adds to its rows taken out. */
+function withoutPlaceAndBase(statement: FlowsStatement): FlowsStatement {
+  return { ...statement, sources: statement.sources.map(({ place: _place, base: _base, ...rest }) => rest) }; // eslint-disable-line @typescript-eslint/no-unused-vars
+}
+
 test('criterion 3: under the 2026-11-14 entry\'s configuration (CKAN unset), the served bytes are the base\'s', () => {
-  const bytes = serializeFlowsStatement(statementUnder(ENTRY_2026_11_14));
-  assert.equal(Buffer.byteLength(bytes), 11919, 'the bytes\' length moved');
-  assert.equal(sha256(bytes), 'e8b9d621ec4376d73adf526058645fe8ebb17247d7b7ad43250a89dfaa3d1634');
+  const statement = statementUnder(ENTRY_2026_11_14);
+  const bytes = serializeFlowsStatement(statement);
+  assert.equal(Buffer.byteLength(bytes), 12416, 'the bytes\' length moved');
+  assert.equal(sha256(bytes), 'ad776af22b38832e741d7e5c0efb798201cd876ca085c6f055a852b39c494d1a');
+  const without = serializeFlowsStatement(withoutPlaceAndBase(statement));
+  assert.equal(Buffer.byteLength(without), 11979, 'more than the place and the base moved (length)');
+  assert.equal(sha256(without), 'a774f57a462fdeefdd455f4109e3ecf54b0c4e3344dde8547f19fcf9df6a7c8b', 'more than the place and the base moved');
 });
 
 test('criterion 3: under production\'s configuration (CKAN unset), the served bytes are the bytes production served before the merge', () => {
-  const bytes = serializeFlowsStatement(statementUnder(PRODUCTION));
+  const statement = statementUnder(PRODUCTION);
+  const bytes = serializeFlowsStatement(statement);
   assert.ok(bytes.includes('"operatorStatement"'), 'premise: the bytes carry the operator\'s no-training statement');
-  assert.equal(Buffer.byteLength(bytes), 12048, 'the bytes\' length moved');
-  assert.equal(sha256(bytes), '042d2c9046c28512bfed9e5fb1c8d93441595abaea23897431e2481741a0f7f6');
+  assert.equal(Buffer.byteLength(bytes), 12545, 'the bytes\' length moved');
+  assert.equal(sha256(bytes), '3535f83bf98eeb001111ef952c4e0126c00ef19ee6a0bb6c57edff8d6a85aa1f');
+  const without = serializeFlowsStatement(withoutPlaceAndBase(statement));
+  assert.equal(Buffer.byteLength(without), 12108, 'more than the place and the base moved (length)');
+  assert.equal(sha256(without), 'e1498b9aa59f696f6d72e86338cddad376422d84271af10d78e240cfd4e0f96e', 'more than the place and the base moved');
 });
 
 /** CKAN's portal line at the base (router 0.11.0's draft, form (i)), its row's `version` and the statement's `date`. */
@@ -121,7 +142,7 @@ test('criterion 3: with CKAN_MCP_URL set, the head differs from the base by exac
   row.recipients[0].keptBy[1] = { ...BASE_PORTAL_LINE };
   row.version = BASE_CKAN_VERSION;
   putBack.date = BASE_DATE;
-  const bytes = serializeFlowsStatement(putBack);
-  assert.equal(Buffer.byteLength(bytes), 13133, 'another part of the statement moved (length)');
-  assert.equal(sha256(bytes), '33eeac2141fed17a846b9ce608f58741cde6f59cab484dc03514363eaa0c7b35', 'another part of the statement moved');
+  const bytes = serializeFlowsStatement(withoutPlaceAndBase(putBack));
+  assert.equal(Buffer.byteLength(bytes), 13193, 'another part of the statement moved (length)');
+  assert.equal(sha256(bytes), 'f03b8043a3d1d501e459b34b0c2f86926ccdd8eb2b3aafe39e3268edf0b94e80', 'another part of the statement moved');
 });

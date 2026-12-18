@@ -17,6 +17,7 @@ import { eq } from 'drizzle-orm';
 import { getPackage } from '@/lib/storage';
 import { canReadRecord } from '@/lib/evidence/sealed-access';
 import { getMissingMcpRoutingError } from '@/lib/mcp/registry';
+import { inventoryUnavailableError } from '@/lib/mcp/inventory';
 import { consentInForce } from '@/lib/sources/consent-gate';
 import type { EvidencePackage } from '@/lib/evidence/packager';
 import { citedValuesSettingOn } from '@/lib/cited-values/setting';
@@ -60,8 +61,9 @@ export async function POST(
   // A replay runs live MCP tool calls, so it needs a configured MCP endpoint
   // exactly like the query routes (#258 C4): SOCRATA_MCP_URL has no coded
   // fallback, and an unconfigured instance refuses rather than replaying
-  // through another deployment's infrastructure.
-  const mcpRoutingError = getMissingMcpRoutingError();
+  // through another deployment's infrastructure. An inventory file that failed
+  // its check refuses the same way (S6 B1).
+  const mcpRoutingError = getMissingMcpRoutingError() ?? inventoryUnavailableError();
   if (mcpRoutingError) {
     console.error('[replay]', mcpRoutingError.message);
     return NextResponse.json(
