@@ -63,6 +63,11 @@ export interface ConsentPausePayload {
   expiresAt: string;
   entryExpiresAt?: string;
   holds: boolean;
+  /**
+   * One card for several sources (S6 B2, B2-3): the listed Ask-first sources not yet answered, `source` first, each
+   * by its reader name, and how many sources the run lists. Absent on a card about one source.
+   */
+  together?: { members: Array<{ sourceId: string; name: string }>; listed: number };
 }
 
 /**

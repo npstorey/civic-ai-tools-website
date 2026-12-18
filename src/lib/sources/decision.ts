@@ -113,6 +113,7 @@ import {
   type StoredSourceState,
 } from './consent.ts';
 import { classIdOfSource, classMembers } from './classes.ts';
+import { readerSourceName } from './source-name.ts';
 import type { ConsentPause, PauseDecision, PauseResult } from '../mcp/routing-mode.ts';
 import type { ConsentPausePayload } from '../streaming.ts';
 
@@ -142,8 +143,10 @@ const KEY_SHAPE = /^[0-9a-f]{32}$/;
 // --- The store ---------------------------------------------------------------------
 
 /** The answers the decision route takes (UX-2 P4b, L10): see the module's header. */
-export type ConsentDecisionValue = 'allow' | 'off' | 'allow-all' | 'not-now' | 'allow-class' | 'off-class';
-export const CONSENT_DECISION_VALUES: readonly ConsentDecisionValue[] = ['allow', 'off', 'allow-all', 'not-now', 'allow-class', 'off-class'];
+export type ConsentDecisionValue = 'allow' | 'off' | 'allow-all' | 'not-now' | 'allow-class' | 'off-class' | 'allow-these' | 'off-these';
+export const CONSENT_DECISION_VALUES: readonly ConsentDecisionValue[] = ['allow', 'off', 'allow-all', 'not-now', 'allow-class', 'off-class', 'allow-these', 'off-these'];
+/** The answers of one card for several sources (S6 B2, B2-3), taken only on that card's entry (`DecisionEntry.members`). */
+const TOGETHER_DECISIONS: readonly ConsentDecisionValue[] = ['allow-these', 'off-these'];
 
 /**
  * What the run does with a decision. S4 W2b: a class answer reaches the run as itself (criterion B3): it loads or
@@ -170,6 +173,8 @@ export interface DecisionEntry {
   /** The reader code, only under a `dbId`. */
   reader?: string;
   decision?: ConsentDecisionValue;
+  /** One card for several sources (S6 B2, B2-3): every source it asks about, `sourceId` first. */
+  members?: string[];
 }
 
 /** The two commands the pause and the decision route send. */
@@ -188,7 +193,8 @@ function isEntry(value: unknown): value is DecisionEntry {
   const entry = value as Record<string, unknown>;
   return typeof entry.sourceId === 'string'
     && (entry.reader === undefined || typeof entry.reader === 'string')
-    && (entry.decision === undefined || isDecisionValue(entry.decision));
+    && (entry.decision === undefined || isDecisionValue(entry.decision))
+    && (entry.members === undefined || (Array.isArray(entry.members) && entry.members.every((id) => typeof id === 'string')));
 }
 
 // --- The key and the reader code -----------------------------------------------------
@@ -301,8 +307,16 @@ export function createConsentPause(input: ConsentPauseInput): ConsentPause {
   let spentMs = 0;
 
   return {
-    async ask(sourceId, report): Promise<PauseResult> {
-      const facts = pauseFacts(input.statement, input.configured, sourceId);
+    async ask(sourceId, report, together): Promise<PauseResult> {
+      const base = pauseFacts(input.statement, input.configured, sourceId);
+      // One card for several sources (S6 B2, B2-3): the members by their reader names, the asking source first. A member
+      // the statement does not carry is not asked about here.
+      const members = together
+        ? [sourceId, ...together.members.filter((id) => id !== sourceId)].filter((id) => input.statement.sources.some((s) => s.sourceId === id))
+        : [];
+      const facts = base && together
+        ? { ...base, together: { members: members.map((id) => ({ sourceId: id, name: readerSourceName(input.statement.sources.find((s) => s.sourceId === id)!) })), listed: together.listed } }
+        : base;
       // The reader's stream may already be gone; that is not the pause's failure.
       const send = (payload: ConsentPausePayload) => {
         try {
@@ -325,7 +339,7 @@ export function createConsentPause(input: ConsentPauseInput): ConsentPause {
 
       const key = newKey();
       const name = `${DECISION_KEY_PREFIX}${key}`;
-      const entry: DecisionEntry = { sourceId, ...(input.dbId && secret ? { reader: readerCode(input.dbId, secret) } : {}) };
+      const entry: DecisionEntry = { sourceId, ...(input.dbId && secret ? { reader: readerCode(input.dbId, secret) } : {}), ...(together ? { members } : {}) };
       try {
         if ((await input.store.set(name, entry, { ex: DECISION_ENTRY_TTL_SECONDS, nx: true })) !== 'OK') return notHeld();
       } catch {
@@ -358,6 +372,8 @@ export function createConsentPause(input: ConsentPauseInput): ConsentPause {
             const decision = runDecisionOf(value.decision);
             // A class answer names the members it answers for, the class the decision route moves (S4 W2b, B3).
             if (decision === 'allow-class' || decision === 'off-class') return { ...heldWith(decision), members: classMembersOf(input.statement, sourceId) };
+            // The one card's answers (B2-3) are for its members, and for nothing a card about one source asked.
+            if (decision === 'allow-these' || decision === 'off-these') return together ? { ...heldWith(decision), members } : heldWith('no-answer');
             return heldWith(decision);
           }
         }
@@ -436,11 +452,15 @@ async function moveFor(
   request: Request,
   session: DecisionSession | null | undefined,
   sourceId: string,
+  together: readonly string[] = [],
 ): Promise<{ setCookie?: string; full?: true }> {
   if (decision === 'not-now') return {};
   const statement = await buildFlowsStatement();
   if (decision === 'allow') return moveSources(request, session, { ids: [sourceId], state: 'on', by: 'source' }, statement);
   if (decision === 'off') return moveSources(request, session, { ids: [sourceId], state: 'off', by: 'source' }, statement);
+  // One card for several sources (B2-3): each member moves as Enable or Don't enable moves it, by its own source.
+  if (decision === 'allow-these') return moveSources(request, session, { ids: [...together], state: 'on', by: 'source' }, statement);
+  if (decision === 'off-these') return moveSources(request, session, { ids: [...together], state: 'off', by: 'source' }, statement);
   const configured = statement.sources.map((s) => s.sourceId);
   if (decision === 'allow-all') return moveSources(request, session, { ids: configured, state: 'on', by: 'all' }, statement);
   const manifest = flowsManifest();
@@ -448,7 +468,10 @@ async function moveFor(
   return moveSources(request, session, { ids: members, state: decision === 'allow-class' ? 'on' : 'off', by: 'class' }, statement);
 }
 
-/** `POST /api/sources/consent/decision`: `{ key, decision }`, `decision` one of the six values (`CONSENT_DECISION_VALUES`). */
+/**
+ * `POST /api/sources/consent/decision`: `{ key, decision }`, `decision` one of the values `CONSENT_DECISION_VALUES`
+ * names; `allow-these` and `off-these` only for a card that asked about several sources (B2-3).
+ */
 export async function answerConsentDecision(
   request: Request,
   session: DecisionSession | null | undefined,
@@ -469,7 +492,7 @@ export async function answerConsentDecision(
   }
   const { key, decision } = (body && typeof body === 'object' ? body : {}) as { key?: unknown; decision?: unknown };
   if (typeof key !== 'string' || !isDecisionValue(decision)) {
-    return json({ error: 'The answer could not be read: send the key and one of allow, off, allow-all, allow-class, off-class or not-now.', code: 'invalid_decision' }, 400);
+    return json({ error: 'The answer could not be read: send the key and one of allow, off, allow-all, allow-class, off-class, allow-these, off-these or not-now.', code: 'invalid_decision' }, 400);
   }
   const unknown = () => json({ error: 'This question is no longer waiting for that answer.', code: 'decision_unknown' }, 404);
   if (!KEY_SHAPE.test(key)) return unknown();
@@ -494,6 +517,10 @@ export async function answerConsentDecision(
     }
   }
   if (entry.decision !== undefined) return json({ error: 'An answer was already given for this question.', code: 'decision_made' }, 409);
+  // The one card's answers answer only a card that asked about several sources (B2-3); nothing is written.
+  if (TOGETHER_DECISIONS.includes(decision) && entry.members === undefined) {
+    return json({ error: 'This question asked about one source: answer it with allow, off, allow-all, allow-class, off-class or not-now.', code: 'invalid_decision' }, 400);
+  }
 
   // The decision first: a refused write leaves the consent as it was.
   let written: unknown;
@@ -507,7 +534,7 @@ export async function answerConsentDecision(
 
   let moved: { setCookie?: string; full?: true };
   try {
-    moved = await moveFor(decision, request, session, entry.sourceId);
+    moved = await moveFor(decision, request, session, entry.sourceId, entry.members);
   } catch {
     // The run polls the decision, which is saved; only the consent did not move. No error's text (errors-out-of-logs.test.ts).
     console.error('[consent-decision] the decision was saved, but the consent could not be moved');

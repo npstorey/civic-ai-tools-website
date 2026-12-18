@@ -1157,3 +1157,43 @@ test('GR1-B 10 (pin): a first-form cookie whose dates the second form holds keep
   assert.equal(now.socrata.since, '1970-01-01', 'a date the second form holds was re-stamped');
   assert.equal(now['nyc-charter'].since, '2026-11-01');
 });
+
+// --- S6 B2, B2-3: the one card's answers, through the real decision route ----------------------------------------
+
+/** A card that asked about several sources (`DecisionEntry.members`), answered through the route. */
+async function decideTogether(reader: Reader, members: string[], value: string): Promise<{ response: Response; key: string }> {
+  const key = decision.newDecisionKey();
+  const entry: Json = { sourceId: members[0], members, ...(reader.store === 'row' ? { reader: decision.readerCode(DB, 'fixture') } : {}) };
+  await kv.set(`${decision.DECISION_KEY_PREFIX}${key}`, entry, { ex: decision.DECISION_ENTRY_TTL_SECONDS, nx: true });
+  return { response: await call(reader, 'POST', decisionRoute, '/api/sources/consent/decision', { key, decision: value }), key };
+}
+
+for (const store of ['cookie', 'row'] as const) {
+  for (const [value, state] of [['allow-these', 'on'], ['off-these', 'off']] as const) {
+    test(`S6 B2, B2-3 (${store}): "${value}" moves each member of the one card ${state} by its own source, and no other source`, async () => {
+      const { ids } = await current();
+      const reader = await consented(store, Object.fromEntries(ids.map((id) => [id, 'ask-first'])));
+      const before = held(reader, ids);
+      const members = ['socrata', 'data-commons', 'nyc-charter'];
+      const { response } = await decideTogether(reader, members, value);
+      assert.equal(response.status, 200, await response.clone().text());
+      const now = held(reader, ids);
+      for (const id of ids) {
+        const want = members.includes(id) ? [id, state, true] : [id, before[id].state, before[id].own];
+        assert.deepEqual([id, now[id].state, now[id].own], want);
+      }
+    });
+  }
+
+  test(`S6 B2, B2-3 (${store}): "allow-these" on a card about one source is refused, and nothing is written or moved`, async () => {
+    const { ids } = await current();
+    const reader = await consented(store, Object.fromEntries(ids.map((id) => [id, 'ask-first'])));
+    const before = held(reader, ids);
+    const response = await decide(reader, 'socrata', 'allow-these');
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).code, 'invalid_decision');
+    assert.deepEqual(held(reader, ids), before);
+    assert.equal(kv.decisionKeys().length, 1, 'premise: the one entry the card wrote');
+    for (const key of kv.decisionKeys()) assert.equal(JSON.parse(kv.entries.get(key)!.value).decision, undefined, 'a decision was written');
+  });
+}

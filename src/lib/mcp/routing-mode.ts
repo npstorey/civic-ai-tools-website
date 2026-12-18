@@ -204,7 +204,17 @@ export type InLoopToolTransport = (name: string, args: Record<string, unknown>, 
  * source as `allow` and `off` do, and the run answers a later load of another
  * member of the class (`PauseResult.members`) the same way, with no pause.
  */
-export type PauseDecision = 'allow' | 'off' | 'allow-all' | 'not-now' | 'no-answer' | 'allow-class' | 'off-class';
+export type PauseDecision = 'allow' | 'off' | 'allow-all' | 'not-now' | 'no-answer' | 'allow-class' | 'off-class' | 'allow-these' | 'off-these';
+
+/**
+ * One card for several sources (S6 B2, B2-3; the seat's S3): under a selection, the first load of an Ask-first source
+ * asks about every listed Ask-first source not yet answered, `members`, on one card, in one hold. `listed` is how many
+ * sources the run lists. `allow-these` and `off-these` answer for every member.
+ */
+export interface PauseTogether {
+  members: readonly string[];
+  listed: number;
+}
 
 /**
  * How a pause ended, and whether it held (S2-B, G0-B1 A): `held` is true when
@@ -229,7 +239,7 @@ export interface PauseResult {
  * none, so their Ask-first loads are declined with no hold.
  */
 export interface ConsentPause {
-  ask(sourceId: string, report: (payload: ConsentPausePayload) => void): Promise<PauseResult>;
+  ask(sourceId: string, report: (payload: ConsentPausePayload) => void, together?: PauseTogether): Promise<PauseResult>;
 }
 
 /** The rule that chose the sources a run lists first, and its version
@@ -466,6 +476,8 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   if (cap !== 'none' && !(/^[1-9][0-9]*$/.test(cap) && firstIds.length <= Number(cap))) {
     throw new RoutingSetsError(`createInLoopRouting: the listed set (${firstIds.length}) does not keep to the cap ${JSON.stringify(cap)}`);
   }
+  // A rule shortened the list (a numeric cap): its Ask-first sources are asked about on one card (B2-3).
+  const shortened = cap !== 'none';
   // The directory the run lists: the listed set, then grown by a search's hits, in manifest order (S3-B W2, O8).
   // Everything below reads it as it stands: the lock section, `load_source`, a load, the loaded set, the
   // composition, the dispatch's refusal.
@@ -565,8 +577,17 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
           let answer = prior;
           if (answer === undefined) {
             let members: readonly string[] = [];
+            // B2-3 (S6 B2; the seat's S3): under a list a rule shortened, one card asks about every listed Ask-first
+            // source not yet answered, this one first, in one hold; each member's answer is the card's.
+            const together = shortened
+              ? [entry, ...directory.filter((candidate) => candidate !== entry && candidate.state !== 'on' && !loadedIds.includes(candidate.sourceId) && asked.get(candidate.sourceId) === undefined && classAnswerFor(candidate) === undefined)]
+              : [];
             try {
-              const result = await pause.ask(entry.sourceId, (payload) => context.reportPause?.(payload));
+              const result = await pause.ask(
+                entry.sourceId,
+                (payload) => context.reportPause?.(payload),
+                ...(together.length > 0 ? [{ members: together.map((member) => member.sourceId), listed: directory.length }] : []),
+              );
               answer = { decision: result.decision, asked: result.held };
               members = result.members ?? [];
             } catch {
@@ -574,7 +595,15 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
               // answer, and whether it asked is not known.
               answer = { decision: 'no-answer', asked: undefined };
             }
-            asked.set(entry.sourceId, answer);
+            if (together.length > 0) {
+              // "Enable these" and "Don't enable these" answer as Enable and Don't enable do, for each member; any other
+              // outcome of the card (no answer in its minute, a hold that could not be put) is each member's too.
+              const each: PauseDecision = answer.decision === 'allow-these' ? 'allow' : answer.decision === 'off-these' ? 'off' : answer.decision;
+              for (const member of together) asked.set(member.sourceId, { decision: each, asked: answer.asked });
+              answer = asked.get(entry.sourceId)!;
+            } else {
+              asked.set(entry.sourceId, answer);
+            }
             if (answer.decision === 'allow-class' || answer.decision === 'off-class') {
               const by = answer.decision === 'allow-class' ? 'allow' : 'off';
               for (const id of members) if (id !== entry.sourceId && !classAnswers.has(id)) classAnswers.set(id, by);

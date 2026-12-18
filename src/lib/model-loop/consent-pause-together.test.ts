@@ -186,7 +186,7 @@ test('S3 decoy: under directory-set, three Ask-first sources unanswered hold 60 
   assert.deepEqual(loadSpans(d).map((s) => s.asked), [true, true, false]);
 });
 
-test('B2-3 with S3 (red): three Ask-first sources in one selection, unanswered, hold once for 60 s, on one card that names all three', async () => {
+test('B2-3 with S3: three Ask-first sources in one selection, unanswered, hold once for 60 s, on one card that names all three', async () => {
   const d = await drive({ selected: true });
   assert.equal(holding(d).length, 1, `the run held ${holding(d).length} times`);
   assert.equal(d.kv.decisionKeys().length, 1, 'one entry for the one card');
@@ -202,13 +202,13 @@ test('B2-3 with S3 (red): three Ask-first sources in one selection, unanswered, 
   ]);
 });
 
-test('B2-3 (red): "Enable these" on the one card loads all three, with no further pause', async () => {
+test('B2-3: "Enable these" on the one card loads all three, with no further pause', async () => {
   const d = await drive({ selected: true, decide: 'allow-these' });
   assert.equal(holding(d).length, 1);
   assert.deepEqual(loadSpans(d).map((s) => [s.outcome, s.asked]), [['loaded', true], ['loaded', true], ['loaded', true]]);
 });
 
-test('B2-3 (red): "Don\'t enable these" on the one card declines all three, with no further pause', async () => {
+test('B2-3: "Don\'t enable these" on the one card declines all three, with no further pause', async () => {
   const d = await drive({ selected: true, decide: 'off-these' });
   assert.equal(holding(d).length, 1);
   assert.deepEqual(loadSpans(d).map((s) => [s.outcome, s.asked]), [['declined', true], ['declined', true], ['declined', true]]);

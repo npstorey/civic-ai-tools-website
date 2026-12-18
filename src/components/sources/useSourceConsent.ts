@@ -353,9 +353,10 @@ export function cancelConsentPauses(): void {
 /**
  * A reader's answer at a pause (UX-2 P4b, L10): Enable (`allow`), "Don't enable" (`off`), "Enable all data sources"
  * (`allow-all`); S4 W2b, above twelve sources: "Enable all {n} {group phrase}" (`allow-class`) and "Don't enable any of
- * the {n}" (`off-class`), each the route's value of the same name (G0-4 = A, C3 = A).
+ * the {n}" (`off-class`), each the route's value of the same name (G0-4 = A, C3 = A). S6 B2, on a card about several
+ * sources (B2-3): "Enable these {n}" (`allow-these`) and "Don't enable these {n}" (`off-these`).
  */
-export type PauseAnswer = 'allow' | 'off' | 'allow-all' | 'allow-class' | 'off-class';
+export type PauseAnswer = 'allow' | 'off' | 'allow-all' | 'allow-class' | 'off-class' | 'allow-these' | 'off-these';
 
 /**
  * A class answer's counts from the page's consent before the answer is written: the group's members, those set on
