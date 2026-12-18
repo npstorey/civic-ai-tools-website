@@ -444,7 +444,9 @@ test('S2-1 (red): the record page marks each cited CKAN value, in the list\'s or
   const model = adaptRecord({ stored: pkg, resolution: null, row: { slug: 'cvs2', summary: 'S', contentProfile: 'default', captureMethod: 'chat-flow-stream' }, instance: null, servedStatement: null });
   const html = renderToStaticMarkup(createElement(SessionProvider, { session: null }, createElement(AnswerLayoutsProvider, { value: { default: ANSWER_FIRST, offered: [ANSWER_FIRST] } }, createElement(AnswerView, { model }))));
   const marks = [...html.matchAll(/<button[^>]*data-part="cited-mark"[^>]*data-cited-n="(\d+)"/g)].map((m) => m[1]);
-  assert.deepEqual(marks, ['1', '2', '3', '4']);
+  // The page draws the answer twice, in its place and again in F (`answer-view-layout.test.ts`, "one mark in the answer
+  // and one in F, the answer again"), so each copy carries the four marks in order.
+  assert.deepEqual(marks, ['1', '2', '3', '4', '1', '2', '3', '4']);
   for (const shown of ['782', 'Riverside', '1,811', '02119']) assert.ok(html.includes(shown), `the page shows ${shown}`);
 });
 

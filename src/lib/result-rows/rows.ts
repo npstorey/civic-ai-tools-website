@@ -26,28 +26,22 @@
  * "An object" is a JSON object as either parser builds it (`JSON.parse`, or `parseRaw` in `cited-values/raw-json.ts`):
  * its prototype is `Object.prototype` (or null). A `RawNumber`, which `parseRaw` builds for a number, is not one.
  *
- * THE DECLARATION. `{ rows: [...] }`, a path, in the form an inventory member takes. S1 declares nothing:
- * `rowsDeclarationFor` answers `undefined` for every tool, so every call takes today's rule. The loop asks it once for
- * each source call, by the tool's name as the model called it, and hands the answer to every reader of that call's
- * result; a table here is the only change a declared tool needs.
+ * THE DECLARATION. `{ rows: [...] }`, a path, in the form an inventory member takes, and, where the source answers
+ * rows only when asked, `json`: the argument the site sets to ask. The table and its lookup are in `declarations.ts`
+ * beside this file (CV-S S2), keyed by source and upstream tool name. The loop asks it once for each source call
+ * (`rowsDeclarationForTool`) and hands the answer to every reader of that call's result.
  */
 
 /** Where a tool's result holds its rows: the path of member names to the list (`[]`, the result itself). */
 export interface RowsDeclaration {
   readonly rows: readonly string[];
+  /** The argument, and its value, the site sets on the call in a run with a step that reads rows (G0-3, G1-7). */
+  readonly json?: { readonly argument: string; readonly value: string };
 }
 
 /** Today's rule, for a result that is not a list: the member `data`. */
 const TODAYS_MEMBER: readonly string[] = Object.freeze(['data']);
 const THE_RESULT_ITSELF: readonly string[] = Object.freeze([]);
-
-/** The declared tools, by the name the model calls them by. Empty at S1: every call takes today's rule. */
-const DECLARED: ReadonlyMap<string, RowsDeclaration> = new Map();
-
-/** The declaration for a tool's result, by the tool's name as the model called it; `undefined` for today's rule. */
-export function rowsDeclarationFor(toolName: string): RowsDeclaration | undefined {
-  return DECLARED.get(toolName);
-}
 
 /** Whether a parsed value is a JSON object: not null, not a list, not a `RawNumber` (G1-5's element test). */
 export function isRowObject(value: unknown): value is Record<string, unknown> {

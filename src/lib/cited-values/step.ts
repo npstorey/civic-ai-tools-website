@@ -35,6 +35,7 @@ import { callNumberLine, type CiteStep, type CiteStepContext, type CiteStepResul
 import { columnsOfRows, datasetOfCall, UNNAMED_DATA } from '../output-format/plain-map.ts';
 import { isRawObject, RawNumber, rawRowsOf, stringifyRaw, type RawJson } from './raw-json.ts';
 import { withRowsAt, type RowsDeclaration } from '../result-rows/rows.ts';
+import { withSiteSetArgumentsWithheld } from '../result-rows/declarations.ts';
 import { recordedValue, shownText, type CitedValue } from './value.ts';
 import { writeAnswer } from './writer.ts';
 import { CITE_VALUES_TOOL_NAME, type CitedValueEntry } from './entry.ts';
@@ -153,7 +154,8 @@ export function withCiteTool(tools: ChatCompletionTool[], step: CiteStep | undef
   if (!step) return tools;
   const taken = tools.find(namesCiteValues);
   if (taken && taken.type === 'function') throw new CiteToolNameError(taken.function.name);
-  return [...tools, citeValuesTool()];
+  // CV-S S2 (G0-3): the loop sets a declared tool's argument that asks for rows in this run, so it is not offered.
+  return [...withSiteSetArgumentsWithheld(tools), citeValuesTool()];
 }
 
 /** The run's system prompt: `prompt` itself with no step; then `prompt`, then the guidance. */
