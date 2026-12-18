@@ -6,8 +6,8 @@
 //   - W513 (the record names the model that made the step) or W414 (it does not), the value of "Sources chosen by" in
 //     "Model + environment", before the router's name and version;
 //   - W508, under the AI provider's row, naming the model that made the step;
-//   - W416 and W417, the phrases for the two rules a page states today, pinned at the line's builder: no page shows the
-//     "Not shown" line under those rules, so a record made before keeps its words.
+//   - W416 and W417, the phrases after the "Not shown" count for the two rules a page states today (the rule that lists
+//     every source set up, and a reader's picks): driven on a directory-set record's page, and pinned at the builder.
 //
 // WHAT IS DRIVEN. `whereItWentFromPackage` rendered through `WhereItWent.tsx` to markup, and `adaptRecord`'s environment,
 // over a record whose composition states the selection's rule and the routing configuration's cap, and whose trace holds
@@ -16,8 +16,8 @@
 // THE SHAPES THAT CAN FAIL. Two records, one whose step Claude Haiku 5.5 made and one whose step MiMo-V2.6-Flash made,
 // each answered by itself (B0a = C), so a line that named a fixed model fails one of them. The shown count (12) is not
 // the offered count (7) and the total (100) is neither, so a "Not shown" count read from the wrong number fails. The
-// decoys: the same record under `directory-set` (no selection) shows none of the new words, and a record that states the
-// rule but holds no selection span names no model (W414, no W508 row).
+// decoys: the same record under `directory-set` (no selection) shows none of the selection's words and its "Not shown"
+// line reads W416, and a record that states the rule but holds no selection span names no model (W414, no W508 row).
 //
 // Run with: npm test
 
@@ -224,11 +224,17 @@ for (const [selector, name] of [[HAIKU, 'Claude Haiku 5.5'], [MIMO, 'MiMo-V2.6-F
 
 // --- The decoys ----------------------------------------------------------------------------------------------------------------
 
-test('§4a, the decoy: the same record under directory-set shows none of the new words, and the card as before', () => {
+test('§4a, the decoy: the same record under directory-set shows none of the selection\'s words, and the card as before', () => {
   const pkg = packageOf({ rule: DIRECTORY_SET, selector: null, answering: HAIKU });
   const text = sectionLines(pkg).join('\n');
-  for (const words of [W.W407, 'Not shown: ', W.W508('Claude Haiku 5.5'), 'Narrowed']) assert.ok(!text.includes(words), `a directory-set record says "${words}"`);
+  for (const words of [W.W407, W.W408, W.W508('Claude Haiku 5.5'), 'Narrowed', 'narrowed']) assert.ok(!text.includes(words), `a directory-set record says "${words}"`);
   assert.equal(card(pkg), copy.SOURCE_CHOOSER_CARD.inLoop(ROUTER_ID, ROUTER_VERSION));
+});
+
+test('§4a (red): a directory-set record\'s "Not shown" line reads W416, after the groups', () => {
+  const lines = sectionLines(packageOf({ rule: DIRECTORY_SET, selector: null, answering: HAIKU }));
+  const at = lines.indexOf(`${notShownHead(TOTAL - OFFERED.length, TOTAL, INVENTORY, INVENTORY_VERSION)}${W.W416}`);
+  assert.ok(at > lines.findIndex((line) => line.startsWith('Not requested: ')), `no W416 line after the groups: ${JSON.stringify(lines.slice(0, 8))}`);
 });
 
 test('§4a (red): a record that states the rule and holds no selection span reads W414, and no W508 row', () => {
