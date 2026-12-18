@@ -62,18 +62,6 @@ test('§4a W509 and W510 (red): the rule on for Claude Haiku 5.5 alone builds th
   assert.equal(words('selectionLearnWords')(haikuAlone, 25), W510_RULED);
 });
 
-test('§4a W510 (red): the switch as it stands names both models in sentence 2', () => {
-  const now = models();
-  assert.deepEqual(now.map((m) => m.name), ['Claude Haiku 5.5', 'MiMo-V2.6-Flash']);
-  assert.equal(
-    words('selectionLearnWords')(now, selection.SELECTION_CAP),
-    'When there are more than 25 sources to choose from, a first step narrows the list to 25 at most. ' +
-      'That step runs only for a question asked of Claude Haiku 5.5 or MiMo-V2.6-Flash. ' +
-      'For a question asked of Claude Haiku 5.5, Claude Haiku 5.5 makes that step. ' +
-      'MiMo-V2.6-Flash makes that step for its own questions.',
-  );
-});
-
 test('§4a (red): sentence 2 is the switch\'s: a switch with one more model changes it', () => {
   const more = models({ [HAIKU]: HAIKU, [MIMO]: MIMO, [SONNET]: HAIKU, [OPUS]: null });
   assert.deepEqual(more.map((m) => m.name), ['Claude Haiku 5.5', 'Claude Sonnet 5.5', 'MiMo-V2.6-Flash']);
@@ -146,4 +134,45 @@ test('fold, W509 (red): one model other than Claude\'s, alone, takes the per-mod
     words('selectionPrivacyWords')(mimoAlone, 25),
     W509_FIRST_TWO('MiMo-V2.6-Flash') + 'For a question asked of MiMo-V2.6-Flash, that step sends your question to MiMo-V2.6-Flash at the same AI provider.',
   );
+});
+
+// --- The research check's fold: W510's sentences 3 and 4, by the switch's shape -------------------------------------------
+//
+// The same three shapes. (1) Every model makes its own step, as today's switch does: sentences 3 and 4 merge into one, the
+// models joined by "and". (2) Claude Haiku 5.5 alone: the ruled W510 (pinned above). (3) Any other switch: the per-model
+// sentences as before.
+
+const W510_FIRST_TWO = (runsFor: string) =>
+  'When there are more than 25 sources to choose from, a first step narrows the list to 25 at most. ' +
+  `That step runs only for a question asked of ${runsFor}. `;
+
+test('fold, W510 (red): today\'s switch, each model its own step: one sentence says each makes that step for their own questions', () => {
+  const now = models();
+  assert.deepEqual(now.map((m) => [m.name, m.selector]), [['Claude Haiku 5.5', 'Claude Haiku 5.5'], ['MiMo-V2.6-Flash', 'MiMo-V2.6-Flash']], 'premise: each model selects for itself');
+  assert.equal(
+    words('selectionLearnWords')(now, selection.SELECTION_CAP),
+    W510_FIRST_TWO('Claude Haiku 5.5 or MiMo-V2.6-Flash') + 'Claude Haiku 5.5 and MiMo-V2.6-Flash each make that step for their own questions.',
+  );
+});
+
+test('fold, W510 (red): another switch where each model makes its own step joins the map\'s models, not today\'s two', () => {
+  const three = models({ [HAIKU]: HAIKU, [SONNET]: SONNET, [MIMO]: MIMO, [OPUS]: null });
+  assert.deepEqual(three.map((m) => m.name), ['Claude Haiku 5.5', 'Claude Sonnet 5.5', 'MiMo-V2.6-Flash']);
+  assert.equal(
+    words('selectionLearnWords')(three, 25),
+    W510_FIRST_TWO('Claude Haiku 5.5, Claude Sonnet 5.5 or MiMo-V2.6-Flash') +
+      'Claude Haiku 5.5, Claude Sonnet 5.5 and MiMo-V2.6-Flash each make that step for their own questions.',
+  );
+});
+
+test('fold, W510: any other switch keeps the per-model sentences', () => {
+  const other = models({ [HAIKU]: HAIKU, [MIMO]: MIMO, [SONNET]: HAIKU, [OPUS]: null });
+  assert.equal(
+    words('selectionLearnWords')(other, 25),
+    W510_FIRST_TWO('Claude Haiku 5.5, Claude Sonnet 5.5 or MiMo-V2.6-Flash') +
+      'For a question asked of Claude Haiku 5.5 or Claude Sonnet 5.5, Claude Haiku 5.5 makes that step. ' +
+      'MiMo-V2.6-Flash makes that step for its own questions.',
+  );
+  const mimoAlone = models({ [HAIKU]: null, [MIMO]: MIMO, [SONNET]: null, [OPUS]: null });
+  assert.equal(words('selectionLearnWords')(mimoAlone, 25), W510_FIRST_TWO('MiMo-V2.6-Flash') + 'MiMo-V2.6-Flash makes that step for its own questions.');
 });
