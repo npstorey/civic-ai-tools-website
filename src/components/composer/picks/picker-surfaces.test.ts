@@ -766,4 +766,6 @@ test('W1-5 pin: the flows statement\'s bytes and hash are the base\'s', () => {
 });
 
 const createHashOf = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
-const STATEMENT_HASH_AT_BASE = '1b2fb5a80abbe26ecc7a9f72ec750db26cf1537b6cd6487499efb4992644bdba';
+// Re-pinned at S6 B1 (router 0.12.0 to 0.13.1): the statement moves by Socrata's and City Record's freshness lines
+// alone; 0.13.1 with the two lines set back reproduces `1b2fb5a8…`.
+const STATEMENT_HASH_AT_BASE = '59a1375f41206a700499ffb42fdadeef1314cc850b827d1dea6a0f60ccabbcee';

@@ -74,11 +74,13 @@ const route = (await import(pathToFileURL(path.join(SRC, 'app', 'api', 'flows', 
 const flows = (await import(pathToFileURL(path.join(SRC, 'lib', 'flows', 'statement.ts')).href)) as Mod;
 const { whereItWentFromPackage } = (await import(pathToFileURL(path.join(SRC, 'lib', 'flows', 'where-it-went.ts')).href)) as Mod;
 
-/** Read at the base, `407b68c`, from the real handler under this configuration. */
+/** Read at the base, `407b68c`, from the real handler under this configuration. Re-pinned at S6 B1 (router 0.12.0 to
+ *  0.13.1): the bytes and the hash move by Socrata's and City Record's freshness lines alone (60 bytes; 0.13.1 with the
+ *  two lines set back reproduces `fac1218b…` at 11,562 bytes); the base version and every source's version do not. */
 const AT_THE_BASE = {
-  bytesSha256: 'fac1218bceb5e99be4c9f05834c9cb48037acd46d4879e83b5cae26fac68e971',
-  length: 11562,
-  hash: 'fac1218bceb5e99be4c9f05834c9cb48037acd46d4879e83b5cae26fac68e971',
+  bytesSha256: '8b81e4aebd7b0a72632f09556c0170eaa7c67354ee3fa21d849745d5a033e8b8',
+  length: 11622,
+  hash: '8b81e4aebd7b0a72632f09556c0170eaa7c67354ee3fa21d849745d5a033e8b8',
   version: 'ce0f4f09dff9d9d998a00cca59b12ee92486752ce9d94ed1eb310eae01c69325',
   sources: {
     socrata: 'ad5fb26f9443c95c520b9523140352a2badc51f6f841db018d8a567f768de3e1',

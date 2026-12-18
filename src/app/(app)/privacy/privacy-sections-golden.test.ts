@@ -17,6 +17,9 @@
 // byte-identical between P7's first commit and its head is the reviewer's
 // check (`git diff <first>..<head> -- <this directory>/privacy-sections.golden.json`).
 //
+// REWRITTEN AT S6 B1 (router 0.12.0 to 0.13.1): its diff is Socrata's and City Record's freshness lines, in the three
+// statements that print them, and nothing else.
+//
 // Run with: npm test
 //   (or: node --test --experimental-strip-types 'src/app/(app)/privacy/privacy-sections-golden.test.ts')
 

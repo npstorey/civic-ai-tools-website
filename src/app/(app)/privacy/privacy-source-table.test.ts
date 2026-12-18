@@ -310,9 +310,11 @@ test('S119: with a database, "What the site keeps" lists the consent as two item
 
 // GR1-B part 2 (KEPT-FLAG = A): the kept item is not part of what a reader agrees to. The flows statement a consent
 // refers to, as `GET /api/flows` serves it through its handler under the S119 test's configuration, is pinned to its
-// bytes' SHA-256 and its version at af529df, so the item's move asks no reader again.
+// bytes' SHA-256 and its version at af529df, so the item's move asks no reader again. Re-pinned at S6 B1 (router 0.12.0
+// to 0.13.1): the bytes move by Socrata's and City Record's freshness lines alone (0.13.1 with the two lines set back
+// reproduces `0c2808ee…`); the version, which no freshness line enters, does not move.
 const FLOWS_AT_AF529DF = {
-  sha256: '0c2808ee9b63eee94b3682d7936175fce34542a483c12ad2f328bcbbb313a9be',
+  sha256: 'ecf78fb32af6b0d3bb85e7e58eae0440e5df2d98fb2dfdf50f4046f5bc8f9312',
   version: '50af798f119d07dd67c24953305634e56c6abcfa26ae44c7f59e19bac4599aa8',
 };
 

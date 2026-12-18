@@ -462,8 +462,10 @@ function autoBytes(): string {
  *  (component and routing, 0.11.0 to 0.12.0), the inventory reference (version 5, `2026-11-18.1`, its hash, eight
  *  entries for nine) and the two hashes over it (the definition and the routing configuration). The inventory's
  *  version is now held apart from the run date in `normal` (it is a date, and equal to the run date on the day it was
- *  published), so the bytes no longer depend on the day the suite runs. */
-const AUTO_BYTES_SHA256 = '6d1bb1ef5c888afd362a517a3aaf46a9073662842fe89afe0bffa0513281c195';
+ *  published), so the bytes no longer depend on the day the suite runs. Re-pinned at S6 B1 (router 0.12.0 to 0.13.1):
+ *  the bytes move by the router's version, the inventory reference, City Record's pack 1.2 and the two freshness
+ *  lines; 0.13.1 with those facts set back reproduces `6d1bb1ef…`. */
+const AUTO_BYTES_SHA256 = '534796b8a7d8e24f2fb4f3e28bb3ca683a53df4b58ce54516db5d34d49ba0cfb';
 
 test('W1-1 pin (decoy): an Auto run\'s request and record bytes do not move', () => {
   assert.equal(sha(autoBytes()), AUTO_BYTES_SHA256);

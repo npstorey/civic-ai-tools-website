@@ -99,12 +99,14 @@ function surfaces(): Surfaces {
 
 const fingerprint = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-/** Each decoy's fingerprint, measured at 2d649c4 (router 0.9.0, no F1). */
+/** Each decoy's fingerprint, measured at 2d649c4 (router 0.9.0, no F1). Re-pinned at S6 B1 (router 0.13.1): the
+ *  fingerprint carries the flows statement's sources, which move by Socrata's and City Record's freshness lines alone;
+ *  0.13.1 with the two lines set back reproduces the values pinned before. */
 const BASE_FINGERPRINT: Record<Exclude<Condition, 'other'>, string> = {
-  'off': '8f1c2a44ca80061d1e2194df395226e24d722a82431b35478a0bbaf4e17138e8',
-  'off-with-default': '8f1c2a44ca80061d1e2194df395226e24d722a82431b35478a0bbaf4e17138e8',
-  'own': '6673be0477d8a016ae9ee64c4094d45f7aba95b87bf50fa8500a5155902a1d31',
-  'on-no-portal': '8f1c2a44ca80061d1e2194df395226e24d722a82431b35478a0bbaf4e17138e8',
+  'off': 'cd01f7d19951bb0b5753f10a29d99958ed0fb49dab9164b5339dfc52bdc5ecdb',
+  'off-with-default': 'cd01f7d19951bb0b5753f10a29d99958ed0fb49dab9164b5339dfc52bdc5ecdb',
+  'own': '6019d8604b32d78cd69520f68c905302a708654ab19b42f8fb6ba6f272a7e103',
+  'on-no-portal': 'cd01f7d19951bb0b5753f10a29d99958ed0fb49dab9164b5339dfc52bdc5ecdb',
 };
 
 test('F1 (c): under a lock to another Socrata portal, City Record is not offered, listed, named or found', () => {

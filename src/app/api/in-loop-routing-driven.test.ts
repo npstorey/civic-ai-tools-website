@@ -850,9 +850,10 @@ const EXPECTED_CONSIDERED = {
 
 // CKAN-1 P3 (router 0.11.0): inventory version 4, `2026-11-13.1`, nine entries (the CKAN server and its Boston pack).
 // CKAN-2-WEB P1 (router 0.12.0): inventory version 5, `2026-11-18.1`, eight entries (the pack retired).
-test('S2-B W4 premise: the installed router\'s inventory is civic 2026-11-18.1, eight entries, and the drives\' directory set lists four', () => {
+// S6 B1 (router 0.13.1): the code list is held to version 8, `2026-12-10.2`, by its eight ids; the file holds a hundred.
+test('S2-B W4 premise: the installed router\'s inventory is civic 2026-12-10.2, its code list eight entries, and the drives\' directory set lists four', () => {
   assert.equal(CIVIC_INVENTORY.id, 'civic');
-  assert.equal(CIVIC_INVENTORY.version, '2026-11-18.1');
+  assert.equal(CIVIC_INVENTORY.version, '2026-12-10.2');
   assert.equal(router.civicRouter.manifest.length, 8);
   assert.deepEqual(DIRECTORY_IDS, ['socrata', 'data-commons', 'boston-opencontext', 'nyc-record']);
 });
@@ -933,7 +934,8 @@ test('S2-B W6: the pack drive\'s trace and record credit the pack and state its 
   assert.deepEqual(stated[0], { id: SOCRATA_SERVER_ID, reportedName: 'socrata-mcp-server', reportedVersion: '0.9.2' }, 'the base is not stated as { id } with its report alone');
   const pack = stated[1];
   assert.equal(pack.version, PACK_CREDIT);
-  assert.equal(PACK_CREDIT, '1.1+ef1b4b6089e9');
+  // S6 B1: router 0.13.1's City Record pack is 1.2 (its freshness line corrected).
+  assert.equal(PACK_CREDIT, '1.2+e36b7ef89aad');
   assert.match(pack.guidanceHash ?? '', /^[0-9a-f]{64}$/);
   assert.equal(pack.guidanceOrigin, 'inline');
   const record = (packageFrom(traceOf(PACK), toolCallsOf(PACK)).pkg.extensions?.['org.civicaitools.composition'] as Json).components;

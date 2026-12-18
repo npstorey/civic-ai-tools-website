@@ -286,20 +286,22 @@ const sha = (value: unknown) => createHash('sha256').update(typeof value === 'st
  * re-captured by the same computation (six was `4639a51a…`, three `b7317566…`, the sections `dd048bc3…`). The privacy
  * page's old words become "the AI" and "the AI provider", and Socrata's description its first sentence; the golden,
  * `p4b-ruled-words.test.ts` and `consent-texts-ruled.test.ts` pin the words. The statement, its version and its hash
- * are unchanged, asserted here, so nobody is asked again.
+ * are unchanged, asserted here, so nobody is asked again. S6 B1 (router 0.12.0 to 0.13.1) moved the statement's bytes,
+ * its hash and the privacy page's statements by Socrata's and City Record's freshness lines alone (0.13.1 with the two
+ * lines set back reproduces each value pinned before); the versions do not move.
  */
 const BASE: Record<'six' | 'three', { statement: string; version: string; hash: string; privacy: string }> = {
   six: {
-    statement: 'ad7aca3dd4fa6c871565ea3e07d13b75532bf105f1149e4d6d85a6dba0cc6486',
+    statement: 'fba1976f9f1173a03f5660128680fe1ecab6741d0c3ed8569b03f10cee75ee27',
     version: '2489d0dda25a79b3286c380379c6d2c8202e66a77fe5b4f493f558a7ce190f9c',
-    hash: '1ee9511a279f58b523082c0dfb3c83125a9a6056929147496f3bb3e5c12e20bc',
-    privacy: '2bb4e29dcc2be1c3147063c53b98ed70e1a7b8c0478758ca3537f76d647af30a',
+    hash: 'd43a1b59154e69ef952146676a772e2652e8e6d05b4337c96b3ecfb2e7aa3298',
+    privacy: 'c21cb08476e58238c48e7efa1ea9bad54a58d3a0f706bc415c394dae033de625',
   },
   three: {
-    statement: 'b7bab42b2422402ed60b49f3113ce2177677cf53b85be2c941e05abdf9c88fff',
+    statement: 'cacbbe1e954f1f7b8c545474e19911f506276cd46884f4635a3c47cb707e0136',
     version: 'ce0f4f09dff9d9d998a00cca59b12ee92486752ce9d94ed1eb310eae01c69325',
-    hash: 'cfc7839f4e4064989e5ab43f4fc4b3830a72e7ea2e4af56102f7304b066a38c8',
-    privacy: 'ba5511a5f4cd226f20fccc3c927b1b73b58cc0c4f126b98dbaf68e51423c793c',
+    hash: '2f6cde4cbf5f41cf915b98248e8cd16ec5c08b6c2f98db6a193b63fa3b69fff8',
+    privacy: '8f9210f3ac121b1c337e2eea8df00485163651a702c7b356b16cd633601b57c6',
   },
 };
 const BASE_PRIVACY_CONSENT_SECTIONS = '9ba9270c35cfec5dc4f05538a6bba0cb43564338fc1932549abd4c7c7a032226';

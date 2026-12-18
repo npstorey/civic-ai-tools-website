@@ -372,7 +372,10 @@ async function measure(run: SettingRun, env: Record<string, string> = {}): Promi
   }
 }
 
-/** Measured at the base (`d040fb7`, harness 0.16.0) by this file, the setting unset. */
+/** Measured at the base (`d040fb7`, harness 0.16.0) by this file, the setting unset. Re-pinned at S6 B1 (router 0.12.0
+ *  to 0.13.1): the records move by the router's version, the inventory reference and City Record's pack 1.2, and the
+ *  in-loop prompt and bodies by the directory's two freshness lines; 0.13.1 with those facts set back reproduces every
+ *  value pinned before. */
 const PINS: Record<string, Measured> = {
   'auto, all sources': {
     requests: 2,
@@ -380,15 +383,15 @@ const PINS: Record<string, Measured> = {
     systemPrompts: 'b3317efe6fe4b8ac47b798e1e4a6a5b7c8eed33008ce9ce708bede900923c15c',
     bodies: '28c92518043965f274ceea3edff5a97807a04f5ed6e45375593f6c44b86e34cd',
     delivered: '808b91f21a8d3800d5141fd8f2d6feec85fe134231d2f2415caac4a8eebd44ec',
-    record: 'f435caeef644c63c462f1e0da858c58e5ed372a8af2c34848bcfb5164dc2c319',
+    record: 'd97d5ebab613aa8396977be7870caab7700b4a03aff424c3c8aacfebaf6cfd2a',
   },
   'auto, in loop': {
     requests: 3,
     tools: '06aa508bf4dcb45238527574a4e30f203c030e97fc74d761be390ae578fb99eb',
-    systemPrompts: '895de42ce1334b5752f4f327b79e66463fb9ba483bf0bc5664b7474e2032c795',
-    bodies: '74e75a07418c28f672aebd85a89ff704876a1ba133860a37271083507319274f',
+    systemPrompts: '4efb58fbc773c14a1a2df5d85c40267566c7b4ccd1ef7c5309fac9fe4ba9c162',
+    bodies: '7d66fb6207871619d1a07f65f4234d58afe11dc93c5cf52e74e8bc85ba6963c5',
     delivered: '808b91f21a8d3800d5141fd8f2d6feec85fe134231d2f2415caac4a8eebd44ec',
-    record: '708b7170a67d483129768c9fbe24efaf048cf25e250bfd6aecd4b9bdcc83f4e8',
+    record: '457fcdaf4c7eaeed168d0eba30661c43542083d8cb3732927890a9aa56d18bdd',
   },
   'map format': {
     requests: 4,
@@ -396,7 +399,7 @@ const PINS: Record<string, Measured> = {
     systemPrompts: 'c00fb1551ada4d439a1b6a5eee1116ac2eeb37a0ffa06291609e8570dbc88015',
     bodies: '99b3cec34e68b159ec42e4ecc700080738795174419b174261982df2f1a5382f',
     delivered: '808b91f21a8d3800d5141fd8f2d6feec85fe134231d2f2415caac4a8eebd44ec',
-    record: '0c04b98dfeedbcbf3492826bce9a9e4bdd7b508145185dc87916841dc3ca97fd',
+    record: '6c550e377d76998e95f5df11079eca7b4a6b1a6e79e81b23aa5c359dd784c61f',
   },
   'answering turn': {
     requests: 3,
@@ -404,7 +407,7 @@ const PINS: Record<string, Measured> = {
     systemPrompts: '059d8bda33f864b9f3afe3bb50823662cfe848565252fa3b3a2f4640c1ed14b1',
     bodies: 'e89953c8466a33e0a889eb293e4f3cc7502fd595473da735c2264bffb7843793',
     delivered: '808b91f21a8d3800d5141fd8f2d6feec85fe134231d2f2415caac4a8eebd44ec',
-    record: '6174a46e7a26dc0fea76454807d213a6863e5c4bcde7d4d031d0071b0bdc4f44',
+    record: 'a6bd617a25b55723d372e9b3d8a0aa01da35de558b9a412955a7d1fee084c308',
   },
 };
 
@@ -573,7 +576,8 @@ const ROUTE_DRIVES: Record<string, (env?: Record<string, string>) => Promise<Rou
   replay: measureReplay,
 };
 
-/** Measured at the base (`d040fb7`) by this file, the setting unset. */
+/** Measured at the base (`d040fb7`) by this file, the setting unset. Re-pinned at S6 B1 (router 0.13.1): the Sandbox
+ *  route's notebook and record move by the router's version and City Record's pack 1.2, as `PINS` above. */
 const ROUTE_PINS: Record<string, RouteMeasured> = {
   'JSON route': {
     requests: 3,
@@ -587,8 +591,8 @@ const ROUTE_PINS: Record<string, RouteMeasured> = {
     tools: '21512c3694efc7f1b271d2485348e5b0aefb2ad605b63f34d1ea49557546a5ae',
     systemPrompts: 'b3317efe6fe4b8ac47b798e1e4a6a5b7c8eed33008ce9ce708bede900923c15c',
     bodies: '28c92518043965f274ceea3edff5a97807a04f5ed6e45375593f6c44b86e34cd',
-    delivered: 'c348f5c20b554fb57927d2a926f04c03050b36236ee20ee1e2a0da1fb9a3df52',
-    record: '654b7105cddb6d35921e9eb59a208f975f78b777b10391ea465df93be8b208d0',
+    delivered: 'b8d7eee63271942766e237a68d569183ed615cf5925ae3829a32e75b1e2bfe1b',
+    record: 'dec2da420741a03a92cd2587258b673c1ac3a4fdac9c71a329fd138fcfa76043',
   },
   replay: {
     requests: 2,

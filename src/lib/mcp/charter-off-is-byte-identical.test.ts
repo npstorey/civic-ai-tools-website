@@ -185,7 +185,9 @@ test('premise: the three sources are configured and the switch is unset', () => 
   // CKAN-2-WEB P1 (hub #329): router 0.12.0. With `CKAN_MCP_URL` unset the CKAN server is offered nowhere, and every
   // prompt and offered-tools array is 0.11.0's (its CHANGELOG); the retired pack's not-configured row leaves the
   // record's offered set, and the router component states 0.12.0. Those two are what moves.
-  assert.equal(ROUTER_VERSION, '0.12.0', 'premise: the installed router is the pin this criterion is for');
+  // S6 B1 (hub #346): router 0.13.1. Its prompts and offered-tools arrays are 0.12.0's (the two asserted below); the
+  // router component's version is what moves.
+  assert.equal(ROUTER_VERSION, '0.13.1', 'premise: the installed router is the pin this criterion is for');
   for (const [key, text] of Object.entries(withoutPackText)) {
     assert.ok(text.includes('boston_opencontext__ckan__'), `premise: ${key} names Boston OpenContext's tools under the new alias`);
     assert.ok(!text.includes('boston__'), `premise: ${key} names a tool under the old alias, or the pack's`);
@@ -240,5 +242,5 @@ test('criterion P: the composition moves exactly the two named facts', async () 
   assert.equal(observed.components.length, base.length + 1);
   assert.equal((observed.components[3] as { id: string }).id, 'nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx');
   assert.deepEqual(base.at(-1), { id: '@typedstandards/civic-typed-router', version: '0.2.0' });
-  assert.deepEqual(observed.components.at(-1), { id: '@typedstandards/civic-typed-router', version: '0.12.0' });
+  assert.deepEqual(observed.components.at(-1), { id: '@typedstandards/civic-typed-router', version: '0.13.1' });
 });

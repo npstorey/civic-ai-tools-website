@@ -433,8 +433,9 @@ for (const d of [COMPARE_STREAM, NOTEBOOK]) {
       { id: 'socrata-mcp-server@https://github.com/npstorey/socrata-mcp-server', guidanceHash: sha(blocks.socrata), guidanceOrigin: 'fallback', ...keys('socrata') },
       { id: 'Data Commons MCP Server@https://api.datacommons.org/mcp', guidanceHash: sha(blocks['data-commons']), guidanceOrigin: 'endpoint', ...keys('data-commons') },
       { id: 'opencontext@https://data-mcp.boston.gov/mcp', guidanceHash: sha(blocks['boston-opencontext']), guidanceOrigin: 'inline', ...keys('boston-opencontext') },
-      // S2-B: the pack's component as router 0.9.0's composition states it (its credit is P3's, W6).
-      { id: 'nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx', version: '1.1+ef1b4b6089e9', guidanceHash: sha(blocks['nyc-record']), guidanceOrigin: 'inline' },
+      // S2-B: the pack's component as router 0.9.0's composition states it (its credit is P3's, W6). S6 B1: router
+      // 0.13.1's pack is 1.2 (its freshness line corrected), and its hash with it.
+      { id: 'nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx', version: '1.2+e36b7ef89aad', guidanceHash: sha(blocks['nyc-record']), guidanceOrigin: 'inline' },
       { id: '@typedstandards/civic-typed-router', version: ROUTER_VERSION },
     ]);
   });

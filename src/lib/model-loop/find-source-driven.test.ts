@@ -337,8 +337,10 @@ test('W2-9: no request to a source or any other host holds the search\'s words; 
 
 // --- W2-3 (B1), the pin: listed equals searchable, as every route passes them --------------------------------------------
 
-/** The first request's bytes (system prompt, then tools) for the searchable set listed whole, measured at 2d649c4. */
-const EQUAL_SETS_FIRST_REQUEST_SHA256 = '8b6a9b1940943d48d3132a658f1d65a5aa9c1e15f54141b59b5e99f1a7fbbc72';
+/** The first request's bytes (system prompt, then tools) for the searchable set listed whole, measured at 2d649c4.
+ *  Re-pinned at S6 B1 (router 0.13.1): the directory's Socrata and City Record freshness lines move the prompt; 0.13.1
+ *  with the two lines set back reproduces `8b6a9b19…`. */
+const EQUAL_SETS_FIRST_REQUEST_SHA256 = '004dfffdea6ee1a9bbfa30a3b19b8d24cdb920ea5650e90ed707532223d63ca0';
 
 test('W2-3 pin: a run whose listed set equals its searchable set carries exactly load_source, and its first request does not move', async () => {
   const equal = await createInLoopRouting({
