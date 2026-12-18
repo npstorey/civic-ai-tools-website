@@ -27,9 +27,12 @@ jobs:
   # matrix job runs one shard of it with Node's `--test-shard=<i>/<n>`, which
   # splits by test file. `n` is the length of the `shard` list below, read
   # through `strategy.job-total`, so adding a shard is one edit. Six is
-  # measured: the whole run took 5.93 min at three shards, 5.73 at four, 4.07
-  # at six and 4.18 at eight, against 6.8 to 9.9 min with one test step.
-  # Past six, install and the required job's own steps set the time.
+  # measured, one run per reading unless stated: the whole run took 5.93 and
+  # 5.62 min at three shards, 5.73 at four, 4.07 and 5.50 at six and 4.18 at
+  # eight, against 6.8 to 9.9 min with one test step. The same step varies
+  # by about a third between runs, so these separate three from six, not six
+  # from eight; past six, install and the required job's own steps
+  # (about 2 to 2.8 min after the shards) set the time.
   #
   # The shard flag travels in NODE_OPTIONS, not as `npm test -- --test-shard`:
   # npm appends its arguments after the script's file globs, and Node ignores
