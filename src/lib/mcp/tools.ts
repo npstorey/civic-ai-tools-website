@@ -2,6 +2,7 @@ import type { ChatCompletionTool } from 'openai/resources/chat/completions';
 import { civicRouter, type CivicRouter, type SourceSelection } from '@typedstandards/civic-typed-router';
 import { readMcpEnvFromProcess, type McpRegistryEnv } from './registry.ts';
 import { withholdArgumentsFromTools } from './withheld-arguments.ts';
+import { loadedInventory } from './inventory.ts';
 
 // Unified OpenAI-style function-calling schema spanning every MCP source the
 // website talks to. The client in `./client.ts` uses the tool name to route
@@ -91,8 +92,11 @@ export function offeredMcpTools(
  * manifest order. The package's own schema and text; a new object on every
  * call. Its name is reserved: the package refuses a manifest whose alias or
  * tool is named `load_source`, so no source's tool can share it.
+ *
+ * Built from the loaded inventory's router (S6 B2, the S2 move), so every source the run lists is one it can name:
+ * under the seam that router holds the eight the static one does, and the tool is byte-equal to before.
  */
-export function loadSourceTool(configured: McpRegistryEnv, directory: readonly string[], router: CivicRouter = civicRouter): ChatCompletionTool {
+export function loadSourceTool(configured: McpRegistryEnv, directory: readonly string[], router: CivicRouter = loadedInventory().router): ChatCompletionTool {
   return router.aliasedLoadSourceTool({ configured, selection: [...directory] }) as unknown as ChatCompletionTool;
 }
 

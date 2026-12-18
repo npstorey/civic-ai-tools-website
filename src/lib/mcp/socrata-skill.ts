@@ -520,11 +520,11 @@ export function packComponentVersion(pack: { version: string; hash: string }): s
  * Every list a trace or a record states comes from `componentsOf`, which calls
  * this last.
  */
-export function checkPackBases(components: readonly CompositionComponent[]): void {
+export function checkPackBases(components: readonly CompositionComponent[], router: CivicRouter = civicRouter): void {
   const ids = new Set(components.map((component) => component.id));
-  for (const entry of civicRouter.manifest) {
+  for (const entry of router.manifest) {
     if (entry.base === undefined || !ids.has(entry.id)) continue;
-    const base = civicRouter.manifest.find((candidate) => candidate.sourceId === entry.base);
+    const base = router.manifest.find((candidate) => candidate.sourceId === entry.base);
     if (!base || !ids.has(base.id)) {
       throw new Error(`components: the pack ${entry.id} is stated without its base ${base?.id ?? entry.base}`);
     }
@@ -542,6 +542,9 @@ export function checkPackBases(components: readonly CompositionComponent[]): voi
  * base is stated whenever it is: a base the run did not compose is added as
  * `{ id }` at its manifest position, with no guidance (G0-B8 A; the prompt is
  * unchanged). `checkPackBases` runs last.
+ *
+ * `router` is the one that composed `prompt`: the static router for an all-sources run, the loaded inventory's for an
+ * in-loop run (S6 B2, the S2 move), so a loaded pack the static manifest does not hold is still stated.
  */
 async function componentsOf(
   prompt: string,
@@ -549,12 +552,13 @@ async function componentsOf(
   fetches: RecordingFetchers,
   portal: string | undefined,
   configured: McpRegistryEnv,
+  router: CivicRouter = civicRouter,
 ): Promise<CompositionComponent[]> {
   const offered = new Set(composed);
   // The bases of the packs composed, each stated whether or not it was composed itself.
-  const bases = new Set(civicRouter.manifest.flatMap((entry) => (offered.has(entry.sourceId) && entry.base !== undefined ? [entry.base] : [])));
+  const bases = new Set(router.manifest.flatMap((entry) => (offered.has(entry.sourceId) && entry.base !== undefined ? [entry.base] : [])));
   const components: CompositionComponent[] = [];
-  for (const entry of civicRouter.manifest) {
+  for (const entry of router.manifest) {
     if (!offered.has(entry.sourceId)) {
       if (bases.has(entry.sourceId)) components.push({ id: entry.id });
       continue;
@@ -597,7 +601,7 @@ async function componentsOf(
     });
   }
   components.push({ id: routerPackage.name, version: routerPackage.version });
-  checkPackBases(components);
+  checkPackBases(components, router);
   return components;
 }
 
@@ -623,10 +627,13 @@ export interface ComposeDirectoryPromptInput {
  * heading, the paragraph that names `load_source`, and one line per source
  * from its alias, description and freshness. It is the manifest's own text:
  * no source is asked for anything, so listing a source contacts nothing.
+ *
+ * Over the loaded inventory's router (S6 B2, the S2 move): every source the run lists has its line. Under the seam
+ * that router holds the static router's eight, and the directory is byte-equal to before.
  */
 export function composeDirectoryPrompt(input: ComposeDirectoryPromptInput): string {
   const { configured, directory, now = new Date() } = input;
-  return civicRouter.directoryPrompt({ configured, today: now.toISOString().split('T')[0], selection: [...directory] });
+  return loadedInventory().router.directoryPrompt({ configured, today: now.toISOString().split('T')[0], selection: [...directory] });
 }
 
 /** The inputs of one in-loop request's composition (#644 W1). */
@@ -663,7 +670,9 @@ export async function composeInLoopSystemPrompt(
 ): Promise<{ prompt: string; components: CompositionComponent[] }> {
   const { portal, configured, directory, loaded, now = new Date() } = input;
   const fetches = recordingFetchers();
-  const prompt = await civicRouter.aliasedInLoopSystemPrompt({
+  // The loaded inventory's router (S6 B2, the S2 move), as the directory's: a loaded source is composed and stated.
+  const router = loadedInventory().router;
+  const prompt = await router.aliasedInLoopSystemPrompt({
     portal,
     configured,
     today: now.toISOString().split('T')[0],
@@ -677,7 +686,7 @@ export async function composeInLoopSystemPrompt(
   // flag): the prompt composes nothing outside the directory, so neither do
   // the components.
   const composed = directory.filter((id) => loaded.includes(id));
-  return { prompt, components: await componentsOf(prompt, composed, fetches, portal, configured) };
+  return { prompt, components: await componentsOf(prompt, composed, fetches, portal, configured, router) };
 }
 
 /**
