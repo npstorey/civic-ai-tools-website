@@ -436,6 +436,27 @@ test('S6 B2 words: the model statement names the company and the host on the def
   assert.equal(custom?.text, `Your question, and the data the sources return for it, are sent to the AI provider at ${CUSTOM_MODEL_HOST} .`);
 });
 
+// S6 B2, contract r2 §4a (W509, the seat's 7847184562): on a site that routes in-loop, the model statement is followed by
+// the first step's sentence, built from the per-model switch (`selection-rule-words.test.ts` pins the builder). A site
+// that sends every source from the start has no first step and no sentence (the decoy).
+test('S6 B2 §4a W509 (red): an in-loop page states the first step after the AI provider\'s sentence; an all-sources page does not', () => {
+  const W509_NOW =
+    'When there are more than 25 sources to choose from, a first step narrows the list to the sources the AI is shown. ' +
+    'That step runs only for a question asked of Claude Haiku 5.5 or MiMo-V2.6-Flash. ' +
+    'For a question asked of Claude Haiku 5.5, that step sends your question to Claude Haiku 5.5 at the same AI provider.';
+  for (const name of ['pause, code', 'pause, no code', 'pause, memory']) {
+    const ids = statements(RENDERED[name]).map((s) => s.id);
+    const at = ids.indexOf('recipient-model');
+    assert.ok(at >= 0, `${name}: premise: the model statement`);
+    assert.equal(ids[at + 1], 'recipient-model-selection', `${name}: the first step's sentence does not follow the AI provider's`);
+    assert.equal(statements(RENDERED[name])[at + 1].text, W509_NOW, `${name}: the first step's sentence`);
+  }
+  for (const name of ['default', 'pause, all-sources', 'full']) {
+    assert.ok(!statements(RENDERED[name]).some((s) => s.id === 'recipient-model-selection'), `${name}: an all-sources page states a first step`);
+    assert.ok(!text(RENDERED[name]).includes('a first step narrows'), `${name}: an all-sources page states a first step`);
+  }
+});
+
 test("each analytics host on the page is the one the service's tag loads from", () => {
   assert.deepEqual(Object.keys(facts.ANALYTICS_RECIPIENTS).sort(), [...ANALYTICS_SERVICES].sort());
   for (const service of ANALYTICS_SERVICES as string[]) {
