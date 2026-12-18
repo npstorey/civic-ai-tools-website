@@ -1,14 +1,38 @@
 /**
- * S6 B1, the red commit: this module's interface, with the base's behaviour. No path loads the inventory file: the
- * manifest is the router's code list, `CIVIC_MANIFEST`, and the router is `civicRouter`. No hash is checked, no seam
- * admits anything, and the test hook does nothing. The build replaces this body with the loader; the tests beside it
- * are written against the loader and fail here at their assertions.
+ * The inventory file the app loads (S6 B1, npstorey/civic-ai-tools#346; G0-6 = A): the hub's `civic` inventory at its
+ * tag `civic-inventory/2026-12-10.2`, kept in the website byte for byte, checked by its hash, and loaded through the
+ * router's own loader (`manifestFromInventory`). The router reads no file; this module is the one reader.
+ *
+ * SERVER ONLY. The file is 324,955 bytes and a bundled JSON import, so a client module that reached this one would ship
+ * it to the browser. No `'use client'` module reaches it, by any chain of imports: `inventory-server-only.test.ts`
+ * walks every client module's import closure and fails if one does. Client modules keep `CIVIC_MANIFEST` from code;
+ * what the browser needs of the loaded manifest it reads from a server route (`/api/sources/picker`).
+ *
+ * THE CHECK, at module load. The document's canonical hash (the router's `canonicalJson`, then SHA-256) must be the
+ * one the tag's `.sha256` states. A bundled import has no raw bytes at run time, so the raw SHA-256 is checked by a
+ * test over the file's bytes (`inventory.test.ts`). A document that fails the check, or that the router's loader
+ * refuses, is not loaded: the outcome is kept, and every reader of the loaded manifest gets the typed error
+ * (`InventoryIntegrityError`), whose words are the reader-facing "sources unavailable" copy and nothing else. The
+ * routes that build a run read `inventoryUnavailableError()` beside their configuration refusal, so no run starts.
+ *
+ * THE SEAM (rider 1 of the seat's 7621256700). Until B3, one named function, `admittedSources`, keeps the app to the
+ * eight ids `CIVIC_MANIFEST` names. Everything the app offers is built over its output: the router this module builds
+ * (`loaded.router`) has exactly those entries. B3 removes the seam; the file does not change then.
+ *
+ * WHAT A RECORD STATES IT CONSIDERED (rider 2; R1 = (i)). The reference names the file (`<version>+<hash12>`), and
+ * `total` is the file's entry count. What the run could be offered is stated by `sourcesOffered`, built over the
+ * seam's output, so a source the seam leaves out has no entry.
  */
 
+import inventoryFile from './inventory/civic-inventory.2026-12-10.2.json' with { type: 'json' };
 import {
-  CIVIC_INVENTORY,
+  canonicalJson,
+  CIVIC_KINDS,
   CIVIC_MANIFEST,
-  civicRouter,
+  createCivicRouter,
+  heldEntries,
+  manifestFromInventory,
+  sha256Hex,
   type CivicManifestEntry,
   type CivicRouter,
   type HeldEntry,
@@ -18,13 +42,21 @@ import { friendlyStreamError } from '../streaming.ts';
 
 /** The file this build carries, as the hub's tag states it. */
 export const INVENTORY_FILE = Object.freeze({
+  /** Where the file is kept, from the repository's root. */
   path: 'src/lib/mcp/inventory/civic-inventory.2026-12-10.2.json',
   id: 'civic',
   version: '2026-12-10.2',
+  /** The SHA-256 of the file's bytes: the tag's blob. Checked by a test over the bytes. */
   rawSha256: 'd1087346c2223b632c52bbaf12d3e842540740b7d3830ec9c58339e4dc59ffb7',
+  /** The tag's `.sha256`: the SHA-256 of the router's `canonicalJson` of the document. Checked at module load. */
   canonicalSha256: '46c80c9a71c58559b4f390b5894f20f259155614bcb8d0f3e71345db30017934',
 });
 
+/**
+ * The inventory failed its check, or the router's loader refused it. Its `message` is the reader-facing copy for an
+ * unavailable source (`friendlyStreamError`), so a route that sends it shows no hash, path or field; `detail` is for
+ * the operator's log.
+ */
 export class InventoryIntegrityError extends Error {
   readonly code = 'mcp_unavailable' as const;
   readonly detail: string;
@@ -35,52 +67,110 @@ export class InventoryIntegrityError extends Error {
   }
 }
 
+/** The ids the seam admits: the eight `CIVIC_MANIFEST` names. */
 export const ADMITTED_SOURCE_IDS: readonly string[] = Object.freeze(CIVIC_MANIFEST.map((entry) => entry.sourceId));
 
-/** The base admits whatever it is given. */
+/**
+ * THE SEAM. The entries of the loaded manifest the app offers: those whose id `CIVIC_MANIFEST` names, in the file's
+ * order, never a held one. `admit` is for tests that load a fixture inventory (B1-1); the app passes nothing.
+ */
 export function admittedSources(loaded: readonly CivicManifestEntry[], admit: readonly string[] = ADMITTED_SOURCE_IDS): CivicManifestEntry[] {
-  void admit;
-  return [...loaded];
+  return loaded.filter((entry) => entry.held === undefined && admit.includes(entry.sourceId));
 }
 
+/** The loaded inventory: the whole manifest, what the loader held, and the seam's output with its router. */
 export interface LoadedInventory {
+  /** The document as loaded. */
   readonly document: InventoryDocument;
+  /** Every entry of the file, held ones included, in the file's order. */
   readonly manifest: readonly CivicManifestEntry[];
+  /** The entries the loader held. */
   readonly held: readonly HeldEntry[];
+  /** The seam's output. */
   readonly admitted: readonly CivicManifestEntry[];
+  /** The router over the seam's output: what the app offers, searches and states as offered. */
   readonly router: CivicRouter;
+  /** The file, as a record names it: `<version>+<hash12>`. */
   readonly reference: Readonly<{ id: string; version: string; hash: string }>;
+  /** The file's entry count. */
   readonly total: number;
 }
 
-/** The base reads no document: the router's code list. */
+/**
+ * Load `document`: check its canonical hash against `expectedCanonicalSha256`, build its manifest with the router's
+ * loader, and build the router over the seam's output. Throws `InventoryIntegrityError` on a hash that differs or a
+ * document the loader refuses.
+ */
 export function loadInventory(
   document: InventoryDocument,
   expectedCanonicalSha256: string = INVENTORY_FILE.canonicalSha256,
   admit: readonly string[] = ADMITTED_SOURCE_IDS,
 ): LoadedInventory {
-  void expectedCanonicalSha256;
-  void admit;
+  let hash: string;
+  try {
+    hash = sha256Hex(canonicalJson(document));
+  } catch (error) {
+    throw new InventoryIntegrityError(`the inventory could not be hashed: ${(error as Error).name}`);
+  }
+  if (hash !== expectedCanonicalSha256) {
+    throw new InventoryIntegrityError(`the inventory's canonical hash is ${hash}, not ${expectedCanonicalSha256}`);
+  }
+  let manifest: CivicManifestEntry[];
+  try {
+    manifest = manifestFromInventory(document, CIVIC_KINDS);
+  } catch (error) {
+    throw new InventoryIntegrityError(`the router's loader refused the inventory: ${(error as Error).message}`);
+  }
+  const admitted = admittedSources(manifest, admit);
   return Object.freeze({
     document,
-    manifest: CIVIC_MANIFEST,
-    held: [],
-    admitted: CIVIC_MANIFEST,
-    router: civicRouter,
-    reference: Object.freeze({ id: CIVIC_INVENTORY.id, version: `${CIVIC_INVENTORY.version}+${CIVIC_INVENTORY.hash.slice(0, 12)}`, hash: CIVIC_INVENTORY.hash }),
-    total: civicRouter.manifest.length,
+    manifest: Object.freeze(manifest),
+    held: Object.freeze(heldEntries(manifest)),
+    admitted: Object.freeze(admitted),
+    router: createCivicRouter(admitted),
+    reference: Object.freeze({ id: document.id, version: `${document.version}+${hash.slice(0, 12)}`, hash }),
+    total: document.entries.length,
   });
 }
 
-/** The base has no test hook: nothing is loaded in place of anything. */
+type Outcome = { loaded: LoadedInventory; error?: undefined } | { loaded?: undefined; error: InventoryIntegrityError };
+
+function outcomeOf(load: () => LoadedInventory): Outcome {
+  try {
+    return { loaded: load() };
+  } catch (error) {
+    if (error instanceof InventoryIntegrityError) return { error };
+    return { error: new InventoryIntegrityError(`the inventory did not load: ${(error as Error).name}`) };
+  }
+}
+
+/** The file's outcome, decided once, at module load. */
+const FILE_OUTCOME: Outcome = outcomeOf(() => loadInventory(inventoryFile as unknown as InventoryDocument));
+if (FILE_OUTCOME.error) console.error('[inventory] the inventory file failed its check', { errorClass: FILE_OUTCOME.error.name });
+
+let outcomeForTests: Outcome | null = null;
+
+/**
+ * Tests only: load `document` in place of the file until reset with `null`. With no `canonicalSha256` the file's is
+ * expected, so a changed byte fails the check; a fixture inventory passes its own. `admit` widens the seam for a
+ * fixture (B1-1). No request, header, cookie or environment variable reaches this; no app module calls it.
+ */
 export function setInventoryForTests(input: { document: InventoryDocument; canonicalSha256?: string; admit?: readonly string[] } | null): void {
-  void input;
+  outcomeForTests = input === null ? null : outcomeOf(() => loadInventory(input.document, input.canonicalSha256, input.admit));
 }
 
+function outcome(): Outcome {
+  return outcomeForTests ?? FILE_OUTCOME;
+}
+
+/** The loaded inventory. Throws `InventoryIntegrityError` when the file failed its check. */
 export function loadedInventory(): LoadedInventory {
-  return loadInventory({ schema: 'none', id: CIVIC_INVENTORY.id, version: CIVIC_INVENTORY.version, entries: [] } as unknown as InventoryDocument);
+  const current = outcome();
+  if (current.error) throw current.error;
+  return current.loaded;
 }
 
+/** The typed error when the file failed its check, else null: what the routes that build a run refuse on. */
 export function inventoryUnavailableError(): InventoryIntegrityError | null {
-  return null;
+  return outcome().error ?? null;
 }

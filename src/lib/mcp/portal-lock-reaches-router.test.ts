@@ -101,8 +101,16 @@ const fingerprint = (value: unknown): string => createHash('sha256').update(JSON
 
 /** Each decoy's fingerprint, measured at 2d649c4 (router 0.9.0, no F1). Re-pinned at S6 B1 (router 0.13.1): the
  *  fingerprint carries the flows statement's sources, which move by Socrata's and City Record's freshness lines alone;
- *  0.13.1 with the two lines set back reproduces the values pinned before. */
+ *  0.13.1 with the two lines set back reproduces the values pinned before. Re-pinned again at S6 B1 (the inventory file
+ *  loaded): the statement's rows gain the file's `place`, and City Record's its `base`, and nothing else moves: with
+ *  those two fields taken out the fingerprints are the ones pinned at the router bump (`WITHOUT_PLACE_AND_BASE`). */
 const BASE_FINGERPRINT: Record<Exclude<Condition, 'other'>, string> = {
+  'off': '2a86f83367a0b24f674b6dc3e53684a38333c22523dd0d90c5f505df81c1b50e',
+  'off-with-default': '2a86f83367a0b24f674b6dc3e53684a38333c22523dd0d90c5f505df81c1b50e',
+  'own': '1ed9142c5580754e03498e322c143bbffb1f94f4cb843e5afd53dd8bec15079d',
+  'on-no-portal': '2a86f83367a0b24f674b6dc3e53684a38333c22523dd0d90c5f505df81c1b50e',
+};
+const WITHOUT_PLACE_AND_BASE: Record<Exclude<Condition, 'other'>, string> = {
   'off': 'cd01f7d19951bb0b5753f10a29d99958ed0fb49dab9164b5339dfc52bdc5ecdb',
   'off-with-default': 'cd01f7d19951bb0b5753f10a29d99958ed0fb49dab9164b5339dfc52bdc5ecdb',
   'own': '6019d8604b32d78cd69520f68c905302a708654ab19b42f8fb6ba6f272a7e103',
@@ -136,7 +144,11 @@ test('F1 (c): under a lock to another Socrata portal, the router\'s search finds
 for (const condition of ['off', 'off-with-default', 'own', 'on-no-portal'] as const) {
   test(`F1 decoy (${condition}): every surface reads as at the base`, () => {
     setCondition(condition);
-    assert.equal(fingerprint(surfaces()), BASE_FINGERPRINT[condition]);
+    const now = surfaces();
+    assert.equal(fingerprint(now), BASE_FINGERPRINT[condition]);
+    const rows = now.statementSources as Array<Record<string, unknown>>;
+    const without = { ...now, statementSources: rows.map(({ place: _place, base: _base, ...rest }) => rest) }; // eslint-disable-line @typescript-eslint/no-unused-vars
+    assert.equal(fingerprint(without), WITHOUT_PLACE_AND_BASE[condition], 'more than the place and the base moved');
   });
 }
 

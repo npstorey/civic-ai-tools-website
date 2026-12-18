@@ -17,6 +17,7 @@ import { packOfDispatchTarget, whereItWentFromCalls } from '@/lib/flows/where-it
 import { resolveModelIdentity, ModelNotOfferedError } from '@/lib/model-resolver';
 import type { ModelIdentity } from '@/lib/model-catalog';
 import { configuredMcpServers, dispatchTargetOf, getMissingMcpRoutingError, readMcpEnvFromProcess, routedSourceId, skillRoutingTraceAttributes } from '@/lib/mcp/registry';
+import { inventoryUnavailableError } from '@/lib/mcp/inventory';
 import { resolveRunPortal } from '@/lib/site-config';
 import { PORTAL_LOCK_NOT_CONFIGURED_MESSAGE } from '@/lib/portal-lock';
 import { TraceBuilder, hash, CIVICAITOOLS_TRACE_CONFIG, outputFormatAttributes, outputFormatResultAttributes, runRecordAttributes } from '@/lib/evidence/trace';
@@ -190,8 +191,9 @@ export async function POST(request: NextRequest) {
     // source (#258 C4). SOCRATA_MCP_URL has no coded fallback — an
     // unconfigured instance refuses the query rather than routing it through
     // another deployment's infrastructure. Same shape and ordering rationale
-    // as the model-credential guard above.
-    const mcpRoutingError = getMissingMcpRoutingError();
+    // as the model-credential guard above. An inventory file that failed its
+    // check refuses the same way, with the same words (S6 B1).
+    const mcpRoutingError = getMissingMcpRoutingError() ?? inventoryUnavailableError();
     if (mcpRoutingError) {
       console.error('[compare-stream]', mcpRoutingError.message);
       const encoder = new TextEncoder();

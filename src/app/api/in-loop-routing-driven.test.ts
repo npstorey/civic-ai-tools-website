@@ -649,8 +649,9 @@ test('R10 P1 criterion 4: adaptRecord over the packaged in-loop record shows the
   assert.deepEqual(chooserLines(model.whereItWent?.chooser), [
     // The property kept: the in-loop sentence opens the line. S2-B F9 (case 1; bundle `:70`, `:88`): the record
     // carries composition.considered, so that entry's two sentences follow it, the inventory by its id as written.
-    // Router 0.12.0 (CKAN-2-WEB P1): eight inventory entries, the Boston pack retired.
-    { text: `${T.inLoop} The model was shown 4 of the 8 sources in the source inventory civic (version ${INVENTORY_REFERENCE.version}). Those were the sources set up on the site that ran this question, less any turned off for it.` },
+    // Router 0.12.0 (CKAN-2-WEB P1): eight inventory entries, the Boston pack retired. S6 B1 (rider 2): the app loads
+    // the inventory file, and `total` is its entry count, so the sentence counts the file's entries.
+    { text: `${T.inLoop} The model was shown 4 of the ${INVENTORY_FILE_TOTAL} sources in the source inventory civic (version ${INVENTORY_REFERENCE.version}). Those were the sources set up on the site that ran this question, less any turned off for it.` },
     { text: `${T.loaded}Socrata.` },
     { text: `${T.askedNotLoaded}${T.none}.` },
     // S2-B: NYC City Record, in the directory set since router 0.8.0, is never asked about either.

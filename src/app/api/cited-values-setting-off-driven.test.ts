@@ -375,7 +375,10 @@ async function measure(run: SettingRun, env: Record<string, string> = {}): Promi
 /** Measured at the base (`d040fb7`, harness 0.16.0) by this file, the setting unset. Re-pinned at S6 B1 (router 0.12.0
  *  to 0.13.1): the records move by the router's version, the inventory reference and City Record's pack 1.2, and the
  *  in-loop prompt and bodies by the directory's two freshness lines; 0.13.1 with those facts set back reproduces every
- *  value pinned before. */
+ *  value pinned before. The in-loop record moved again at the build (S6 B1, rider 2): `considered.total` is the file's
+ *  100 entries, not the code list's 8; with the total set back to 8 the build reproduces the value before. Every record
+ *  moved again at the build: the flows statement's hash the record carries moves by the file's `place` on every row and
+ *  City Record's `base`; with those two fields left out of the rows the build reproduces each value before. */
 const PINS: Record<string, Measured> = {
   'auto, all sources': {
     requests: 2,
@@ -383,7 +386,7 @@ const PINS: Record<string, Measured> = {
     systemPrompts: 'b3317efe6fe4b8ac47b798e1e4a6a5b7c8eed33008ce9ce708bede900923c15c',
     bodies: '28c92518043965f274ceea3edff5a97807a04f5ed6e45375593f6c44b86e34cd',
     delivered: '808b91f21a8d3800d5141fd8f2d6feec85fe134231d2f2415caac4a8eebd44ec',
-    record: 'd97d5ebab613aa8396977be7870caab7700b4a03aff424c3c8aacfebaf6cfd2a',
+    record: '5067059f8fb10bec381e5493ecf3c7a9b637b9768abb15bc4a1274e40c4b87f7',
   },
   'auto, in loop': {
     requests: 3,
@@ -391,7 +394,7 @@ const PINS: Record<string, Measured> = {
     systemPrompts: '4efb58fbc773c14a1a2df5d85c40267566c7b4ccd1ef7c5309fac9fe4ba9c162',
     bodies: '7d66fb6207871619d1a07f65f4234d58afe11dc93c5cf52e74e8bc85ba6963c5',
     delivered: '808b91f21a8d3800d5141fd8f2d6feec85fe134231d2f2415caac4a8eebd44ec',
-    record: '457fcdaf4c7eaeed168d0eba30661c43542083d8cb3732927890a9aa56d18bdd',
+    record: '65ece1451bbaa0efbc433ddab84ac9448c80e48bd41f020e26cb5c8338eeea52',
   },
   'map format': {
     requests: 4,
@@ -399,7 +402,7 @@ const PINS: Record<string, Measured> = {
     systemPrompts: 'c00fb1551ada4d439a1b6a5eee1116ac2eeb37a0ffa06291609e8570dbc88015',
     bodies: '99b3cec34e68b159ec42e4ecc700080738795174419b174261982df2f1a5382f',
     delivered: '808b91f21a8d3800d5141fd8f2d6feec85fe134231d2f2415caac4a8eebd44ec',
-    record: '6c550e377d76998e95f5df11079eca7b4a6b1a6e79e81b23aa5c359dd784c61f',
+    record: 'ddc40fd281a5e9d22357b1e5e40988ecbf23f791ced9192fe259990d9dffd99e',
   },
   'answering turn': {
     requests: 3,
@@ -407,7 +410,7 @@ const PINS: Record<string, Measured> = {
     systemPrompts: '059d8bda33f864b9f3afe3bb50823662cfe848565252fa3b3a2f4640c1ed14b1',
     bodies: 'e89953c8466a33e0a889eb293e4f3cc7502fd595473da735c2264bffb7843793',
     delivered: '808b91f21a8d3800d5141fd8f2d6feec85fe134231d2f2415caac4a8eebd44ec',
-    record: 'a6bd617a25b55723d372e9b3d8a0aa01da35de558b9a412955a7d1fee084c308',
+    record: 'd537d8378f79a697bd3d420ede0b40399f676171ee63e0a75f0cff9a468e65af',
   },
 };
 
@@ -577,7 +580,8 @@ const ROUTE_DRIVES: Record<string, (env?: Record<string, string>) => Promise<Rou
 };
 
 /** Measured at the base (`d040fb7`) by this file, the setting unset. Re-pinned at S6 B1 (router 0.13.1): the Sandbox
- *  route's notebook and record move by the router's version and City Record's pack 1.2, as `PINS` above. */
+ *  route's notebook and record move by the router's version and City Record's pack 1.2, as `PINS` above, and again at
+ *  the build by the flows statement's hash, as `PINS` above. */
 const ROUTE_PINS: Record<string, RouteMeasured> = {
   'JSON route': {
     requests: 3,
@@ -591,8 +595,8 @@ const ROUTE_PINS: Record<string, RouteMeasured> = {
     tools: '21512c3694efc7f1b271d2485348e5b0aefb2ad605b63f34d1ea49557546a5ae',
     systemPrompts: 'b3317efe6fe4b8ac47b798e1e4a6a5b7c8eed33008ce9ce708bede900923c15c',
     bodies: '28c92518043965f274ceea3edff5a97807a04f5ed6e45375593f6c44b86e34cd',
-    delivered: 'b8d7eee63271942766e237a68d569183ed615cf5925ae3829a32e75b1e2bfe1b',
-    record: 'dec2da420741a03a92cd2587258b673c1ac3a4fdac9c71a329fd138fcfa76043',
+    delivered: 'ed93c5e3f50f3c169bd44207afce08a8ba351fb1f6743fa0be1475a34040b2e3',
+    record: '0642b678577ba47cbdbcd4d757a38936858636c1ece1aa81e1eb4490fd028c47',
   },
   replay: {
     requests: 2,

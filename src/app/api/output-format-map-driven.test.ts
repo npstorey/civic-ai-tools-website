@@ -849,18 +849,21 @@ const digest = (text: string) => createHash('sha256').update(normalize(text)).di
  * record carries (the composition extension's `flowsStatement.hash`, the root's `analysis.flows_statement`) and which
  * its `contentHash` covers. Re-measured at the fix by this file; `send` and `prompt` are unchanged. S6 B1 (router 0.12.0
  * to 0.13.1) moved both records, and the in-loop send and prompt by the directory's two freshness lines; 0.13.1 with
- * the router's moved facts set back reproduces every value pinned before.
+ * the router's moved facts set back reproduces every value pinned before. The build (S6 B1, rider 2) moved the in-loop
+ * record again: `considered.total` is the inventory file's 100 entries; with it set back to 8 the value before returns.
+ * The build moved both records once more: the flows statement's hash moves by the file's `place` on every row and City
+ * Record's `base`; with those two fields left out of the rows both values before return.
  */
 const BASE_DIGESTS = {
   'Auto, all sources': {
     send: 'da928405d44523d5d618eb39e330ca0e2b76d2497ba712b6b3525275fba09604',
     prompt: '49691ee9b808728dd2254a8c71e0a587872272f646ef42c5b4e88f2fb3b25901',
-    record: '5c54d0ed8af7a659c936a0e0ddd675d396b4c059d044feb04b1b1fd550a4d6d5',
+    record: '5f89c7c51f0509e0c92732233d60b3c0c69d8ca4be0fd23aab361ff966522e52',
   },
   'Auto, in loop': {
     send: 'c6ce58d3efd3cf7fba82b0d23ba49b70408432a678ff9183e7deaeda62393460',
     prompt: 'b18f0207e4e6e781b01c3b09e3ffb5d0ea22607ff87a4cd9dbf594c0aa063466',
-    record: 'd761a2965c7df74ebd9874661f5695c66e0ad1a314f63e0d4457259173cb2092',
+    record: '37680b12d6afb8fc3e3ec036640c6b9de8302e7798bbd57fed67b7493b908c58',
   },
 } as const;
 
@@ -1654,30 +1657,34 @@ function lessNotShown(part: unknown): unknown {
  * flows-statement family (`flowsStatement.hash`, the root's `analysis.flows_statement`, `contentHash`). Its reply words
  * move no record byte. Re-measured at the fix by this file. S6 B1 (router 0.12.0 to 0.13.1) moved every entry again:
  * the router's version and City Record's pack 1.2 in the components, the flows statement's two freshness lines in its
- * hash, and the in-loop prompt's directory; 0.13.1 with those facts set back reproduces every value pinned before.
+ * hash, and the in-loop prompt's directory; 0.13.1 with those facts set back reproduces every value pinned before. The
+ * build (S6 B1, rider 2) moved the six in-loop drives again: `considered.total` is the inventory file's 100 entries;
+ * with it set back to 8 every value before returns. The build moved every entry once more: the flows statement's hash,
+ * which every record carries, moves by the inventory file's `place` on every row and City Record's `base`; with those
+ * two fields left out of the rows every value before returns (all 21 drives).
  */
 const FX3_RECORD_AT_BASE: Record<string, string> = {
-  'map: points': '4516121251232735a0b90dce875b81f59d2111fa5bc859d59403af19a9337fb0',
-  'map: over the cap': '362c71f7290d724c6daa8065abd620cf0e6d2908f58b70a6aabc8a675a18f152',
-  'map: in loop': 'fb500516c7bb48fff8c1a8d2f74ce6f50e5d96e06fffebeb514a2b220febd02e',
-  'map: a result that names no call': '9f8628b870358bccb1bf1b19f97842146e5d372bb71ce95690d2a15b0af9e130',
-  'map: a label the result lacks': 'f95ae8ae2f5369870b1b9f7479697187084e8c62e87d6d2e7f21b62f3320d485',
-  'map: the step never called': '7f15d32f7aab3a598d6b7c4535419280d83ebac84e648cac9691b1b5ad4d79a9',
-  'map: no location column': '3c7aa5d3f8ebe3a303eeab45e081bbeec90195e24cb0fe995d27e940c0f6218d',
-  'map: none of 2 rows located': 'd2bbd5d32245f60ee599e7ee673ee53c28bf584a3834d27b7878fc1201c7ed61',
-  'map: the one row not located': '1f0113e0d642a9d8e62703011fc0068b76e1d15f77597392cfcb2d580ea6e010',
-  'map: no rows': '9b458b4c930eaa45a30b38faa34fc5a719a6267ea9f915412a5ed3fc30c3fe11',
-  'map: the named call failed': '6eba16164b2e325d791ede95f96b7b2a320c88e2d4bb5c7fcb506485674f15fe',
-  "map: the site's own plain map": '8f26409d7f4a60ec8735e65b856d183368dff0e033382cbc730125a3341afe56',
-  'map: accepted, then refused': '644cadbf4b548a6788f030fcbda22143ae5b8f0e7f8c0f7261dfa1e46803f118',
-  'map: refused twice, the last for a failed call': '29c31c6e2e597f86c2478f124337d5b81e429881321b6770e52c8b52388ea142',
-  'map: one of two requests failed, then the step': 'b7771db1636a7b7c8d6544c2815a78c696b8ae3f61b992366ef5ee1c46a4d1a5',
-  'map: the only request failed, then the step': '83921eb5d64b2bf79d6d204246b2e701f42cadfc6632da6e0f48802485486118',
-  "map: the staging run's shape": '1c971e91a060d73a8a5ce7f2625f859831f0be3cde8eda60aeb00bf85b32b9bd',
-  'map: the staging shape, the load named first': 'ab9ac50309bb705365b52be417ae602e415c9c21177c98ea6010b106818633eb',
-  'map: the sample chosen, then corrected': '489a6f4045d80d4fa50ab42ac62bdbd34ce71dc614428d40fdb1f553fd2e0169',
-  'map: no location column, then one located row': 'b3c21d012b43119c21e7924a8dcc021c1fe5420b7eab06a21e7ab7d5830929dc',
-  'map: one located row, then no location column': 'f2b9af77b37ffcd0e1e47a745b53abc264d139173e217d0ef2b9a6ef863661e5',
+  'map: points': 'd074f8f0a4c8f48622300de700c84053cc1cf1fb125c1cc0647091fce4919bce',
+  'map: over the cap': '668d458bdc02f38209924241b13ccb022124a6bb139ba7334ecdad25f8432503',
+  'map: in loop': '144c4e7186e53c3ac98bf8d81d56b810cd61611e55b67f12e8a24f6e6c8c24a2',
+  'map: a result that names no call': '2d7e20aaca9187b3cb26d8ec08b9148fe13ada3af61b7422618118d5d126a498',
+  'map: a label the result lacks': '03faba3ba6bc25d698902a5bf74aa48cab1ae6ef4f6ac277ff09ce9258b4e525',
+  'map: the step never called': '0b67b50281cbaf18137077f10190c832b669e243c5e571909de1fe37a9de0f79',
+  'map: no location column': '1bcb93e52b9653bc2f62b1f923a02e8dab7d8b34ff136506c4523f5b00bb2ff8',
+  'map: none of 2 rows located': '0347030f89bed525969a88fc5f62d8b376ee96ea9b304abaac720ba95c1447b5',
+  'map: the one row not located': '1ca7b5311311164935ee481f800ecf5eb5e01266664b49fc34066a5a296f9090',
+  'map: no rows': 'f023fed2dbd05c5d91b766bd30cf88676d70bf94b12f79b969bd498d3f2b8d24',
+  'map: the named call failed': 'bbc6c9d9fc61be9e502153252bfe4fbf57091aafd03330dad1f3bf76a0115224',
+  "map: the site's own plain map": 'bd8052c02966db100b69f4fbf66ee22a87212a0fb90cbf590280c84a539c6ad3',
+  'map: accepted, then refused': 'fdeba7a2f82c7f1c5a64d211fd1504493b818db23aaba06a87f94401b5f2c5c3',
+  'map: refused twice, the last for a failed call': '0f1ad613c2b0394f2f815ef4655858c0d3a22d57f41950f55b09108494011472',
+  'map: one of two requests failed, then the step': '3ff3a943bd5e61c5f47556252f9747eb640877035fa359a9812002b13ac373e6',
+  'map: the only request failed, then the step': 'd7cabfad48d26a78a2e17b02ef90268d09e48424a5c01310946cb3c6577393f0',
+  "map: the staging run's shape": '35d603291aea54a41b86ae82ae2f9da4d8bb2a805b2101ead06799ad31f25c9b',
+  'map: the staging shape, the load named first': 'cb5980eaf710453af33799c7d74e3e2890083606b428a60d8071c6d1de5c1679',
+  'map: the sample chosen, then corrected': '61ba526e5e66b7c4aa171259d87a16e97ee7b6471392002ad0c792f94dd7dc79',
+  'map: no location column, then one located row': 'cb5b238778ae270b71e3722d2d285803b6c8807eaf57b499e0aae06d76a39549',
+  'map: one located row, then no location column': 'dd614e7bd54d84d054f17d9afa501f8a15733bf83e7e085a83233841a590cd40',
 };
 /**
  * Measured at `5a9fe0d` by this test's first run: each map drive's record map part, less `notShownLine`, digested. OF4

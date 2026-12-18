@@ -766,6 +766,15 @@ export const REACH_SENTENCE = {
 } as const;
 
 /**
+ * A generated pack's what-line (S6 B1; GB0 card 2 = B): one sentence the site writes from the pack's own fields, its
+ * first place name and its portal's domain, for a pack the words table has no entry for: "<first place name> open
+ * data, from <portal domain>."
+ */
+export function generatedPackWhat(placeName: string, portalDomain: string): string {
+  return `${placeName} open data, from ${portalDomain}.`;
+}
+
+/**
  * City Record's second reach sentence (S2-B, R1 as ruled, D1 = A): `before` +
  * its entry's publisher, linked to its entry's link + `after`. The example
  * queries are the pack's guidance, taken from the connector this site ran

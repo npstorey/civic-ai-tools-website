@@ -11,7 +11,8 @@
  * "Change".
  *
  * THE LIST. Before any words (R1), the site's set-up sources in Settings' order, the flows statement's. With words,
- * the router's own search over its whole manifest (`./search.ts`), in the ranking's order: a set-up source as the
+ * the router's own search over the entries the server serves (`./search.ts`, `./entries.ts`; S6 B1: the loaded
+ * inventory's, read on the server only), in the ranking's order: a set-up source as the
  * Settings row (`SourceRow`) with a pick control (S4); a source the site has not set up with its name, its "what"
  * line and S6a, no control and no pick (D2 = A). A query the search can match no word of reads as no words; S3 shows
  * only for a query with a searchable word and no hit. A pack the portal lock removes is never a hit (G0-6 = A).
@@ -28,7 +29,6 @@
  */
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { CIVIC_MANIFEST } from '@typedstandards/civic-typed-router';
 import type { FlowsSource, FlowsStatement } from '@/lib/flows/statement';
 import { SETTINGS_TEXT } from '@/lib/sources/copy';
 import { readerSourceName, sourceRowLines } from '@/lib/sources/source-name';
@@ -37,29 +37,36 @@ import SourceRow from '@/components/sources/SourceRow';
 import type { ConfirmedChange, SourceStateControlProps } from '@/components/sources/SourceStateControl';
 import { ownSources, panelStates, useSourceConsent, type SourceStateValue } from '@/components/sources/useSourceConsent';
 import { readerBlocks } from '@/lib/sources/reader-groups';
-import { useDefaultPortal, usePortalLocked } from '@/components/DefaultPortalProvider';
 import { PICKER_TEXT } from '../copy';
-import { hasSearchableWord, readerRanking, readerSearchConfiguration } from './search';
+import { usePickerEntries } from './entries';
+import { hasSearchableWord, readerRanking, type PickerEntries } from './search';
 import { closePicker, setPickerQuery, togglePick, usePicks } from './store';
-
-const MANIFEST = CIVIC_MANIFEST as unknown as ReadonlyArray<{ sourceId: string; displayName: string }>;
 
 /** One row of the list: a source the statement lists, or a hit this site has not set up. */
 type PickerRow =
   | { kind: 'set-up'; sourceId: string; source: FlowsSource; name: string }
   | { kind: 'not-set-up'; sourceId: string; name: string; what: string | null };
 
-/** The rows for `query`: R1's list before any words, the ranking's hits after. */
-export function pickerRows(query: string, statement: FlowsStatement | null, configured: ReturnType<typeof readerSearchConfiguration>): { rows: PickerRow[]; searched: boolean } {
+/**
+ * The rows for `query`: R1's list before any words, the ranking's hits after. The ranking reads the entries the server
+ * serves (`served`, S6 B1); until they are read, or when the read failed, the list is R1's, as before any words.
+ */
+export function pickerRows(query: string, statement: FlowsStatement | null, served: PickerEntries | null): { rows: PickerRow[]; searched: boolean } {
   const sources = statement?.sources ?? [];
   const setUp = (source: FlowsSource): PickerRow => ({ kind: 'set-up', sourceId: source.sourceId, source, name: readerSourceName(source) });
-  if (!hasSearchableWord(query)) return { rows: sources.map(setUp), searched: false };
-  const rows = readerRanking(query, configured).flatMap((id): PickerRow[] => {
+  if (!hasSearchableWord(query) || served === null) return { rows: sources.map(setUp), searched: false };
+  const rows = readerRanking(query, served).flatMap((id): PickerRow[] => {
     const source = sources.find((s) => s.sourceId === id);
     if (source) return [setUp(source)];
-    const entry = MANIFEST.find((e) => e.sourceId === id);
+    const entry = served.entries.find((e) => e.sourceId === id);
     if (!entry) return [];
-    const { what } = sourceRowLines({ sourceId: id, publisher: 'not stated', variant: { variant: 'remote', kind: 'remote', runsAt: 'other' } as FlowsSource['variant'] });
+    const { what } = sourceRowLines({
+      sourceId: id,
+      publisher: 'not stated',
+      variant: { variant: 'remote', kind: 'remote', runsAt: 'other' } as FlowsSource['variant'],
+      ...(entry.place ? { place: entry.place } : {}),
+      ...(entry.base !== undefined ? { base: entry.base } : {}),
+    });
     return [{ kind: 'not-set-up', sourceId: id, name: readerSourceName(entry), what }];
   });
   return { rows, searched: true };
@@ -132,8 +139,7 @@ function NotSetUpRow({ row }: { row: Extract<PickerRow, { kind: 'not-set-up' }> 
 export default function PickerPanel({ docked }: { docked: boolean }) {
   const consent = useSourceConsent({ load: false });
   const picks = usePicks();
-  const locked = usePortalLocked();
-  const defaultPortal = useDefaultPortal();
+  const served = usePickerEntries();
   const headingId = `pick-panel-heading-${useId()}`;
   const [confirmed, setConfirmed] = useState<ConfirmedChange>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -162,7 +168,7 @@ export default function PickerPanel({ docked }: { docked: boolean }) {
   const ids = statement?.sources.map((s) => s.sourceId) ?? [];
   const states = panelStates(consent, ids);
   const inForce = consent.status?.inForce === true;
-  const { rows, searched } = pickerRows(picks.query, statement, readerSearchConfiguration(locked, defaultPortal));
+  const { rows, searched } = pickerRows(picks.query, statement, served);
   // S4 W2a: the sources set on their own (the mark, inside a group), and the row Settings renders, with its pick.
   const own = ownSources(consent);
   const grouped = new Set(readerBlocks(statement?.sources ?? []).flatMap((block) => (block.kind === 'group' ? block.members.map((m) => m.sourceId) : [])));

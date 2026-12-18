@@ -178,7 +178,15 @@ test('B1-1: the Settings row (also the picker\'s set-up row) renders the pack\'s
   assert.ok(text.includes(REACH), text);
   assert.ok(text.includes(FRESHNESS), text);
   assert.ok(!text.includes(EXAMPLES), 'the row prints City Record\'s examples sentence');
-  assert.ok(!text.includes('not stated'), `the row says "not stated": ${text}`);
+  // Card 2's "no pack prints 'not stated'" is about the pack's words: no unstated publisher. The log holders' lines
+  // ("Who holds its logs") are the hosting's postures, which the pack shares with its base and with City Record, whose
+  // row prints the same holder line; they are not the pack's words.
+  assert.ok(!text.includes(REACH_SENTENCE.unstated.trim()), `the row's reach sentence says the publisher is not stated: ${text}`);
+  const unstatedHolders = (t: string) => t.match(/[^:;.]+: not stated/g) ?? [];
+  const record = statement().sources.find((source) => source.sourceId === 'nyc-record')!;
+  const recordText = (await rowOf(record)).text();
+  assert.deepEqual(unstatedHolders(text), unstatedHolders(recordText), `the pack's row says "not stated" where City Record's does not: ${text}`);
+  assert.equal(text.split('not stated').length - 1, unstatedHolders(text).length, `the row says "not stated" outside a log holder's line: ${text}`);
 });
 
 test('B1-1: the picker\'s entries are served from the seam\'s output, the pack among them with its words\' fields', async () => {

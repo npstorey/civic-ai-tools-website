@@ -94,9 +94,9 @@
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { kv } from '@vercel/kv';
-import { CIVIC_MANIFEST } from '@typedstandards/civic-typed-router';
+import { manifestConfiguredSources } from '@typedstandards/civic-typed-router';
 import { getMissingRateLimitSecretError, RATE_LIMIT_SECRET_VARIABLE } from '../rate-limit.ts';
-import { buildFlowsStatement, flowsManifest, flowsSourceInputs, type FlowsLinks, type FlowsSource, type FlowsStatement } from '../flows/statement.ts';
+import { buildFlowsStatement, flowsManifest, flowsSourceInputs, flowsSourceInputsHooked, type FlowsLinks, type FlowsSource, type FlowsStatement } from '../flows/statement.ts';
 import { hostingVariantInForce, type McpRegistryEnv } from '../mcp/registry.ts';
 import { readConsentRow, writeConsentRow } from './consent-store.ts';
 import {
@@ -222,7 +222,7 @@ function sameCode(a: string, b: string): boolean {
  * What a pause shows of a source: its statement entry, the hosts its variant may reach, and the statement's links.
  * S4 W2b (W1's cost): the entry and its variant are read through the statement's inputs (`flowsSourceInputs`), so a
  * test that sets the statement's hook (A14) sets the pause's hosts with it, as it sets the statement the card reads.
- * Outside a test the inputs are `CIVIC_MANIFEST` and the variant this process's configuration puts in force, read here
+ * Outside a test the inputs are the loaded inventory's admitted entries (S6 B1) and the variant this process's configuration puts in force, read here
  * from `configured`, as before.
  */
 export function pauseFacts(
@@ -234,8 +234,12 @@ export function pauseFacts(
   if (!source) return null;
   const manifest = flowsManifest();
   const entry = manifest.find((candidate) => candidate.sourceId === sourceId);
-  const hooked = manifest !== CIVIC_MANIFEST;
-  const variant = entry ? (hooked ? flowsSourceInputs().variantInForce(entry) : hostingVariantInForce(entry, configured)) : undefined;
+  // S6 B1: the manifest is the loaded inventory's (the seam's output), so the hook is read by name, not by the
+  // manifest's identity; selection over it is the router's `manifestConfiguredSources`.
+  const hooked = flowsSourceInputsHooked();
+  const variant = entry
+    ? (hooked ? flowsSourceInputs().variantInForce(entry) : hostingVariantInForce(entry, configured, manifestConfiguredSources(manifest, configured)))
+    : undefined;
   const outbound = variant?.kind === 'npm-package' ? [...variant.outbound] : [];
   return { source, outbound, links: statement.links };
 }
