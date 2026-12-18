@@ -1,6 +1,7 @@
 // CV-S S2 (website #857): the CKAN server's two declared datastore tools, driven through the one loop (`runToolLoop`)
 // with the site's own offer of them (`mcpTools`) and the steps' composers. Acceptance S2-2, S2-3 and S2-4, the loop's
-// half of S2-6, and S1-4's row line on a declared CKAN result (seat ruling 7828379112).
+// half of S2-6, and S1-4's row line on a declared CKAN result (seat ruling 7828379112). CV-S S2F adds S2F-3 (a citation
+// of a call that returned no rows) and S2F-4 (every cell of the server-cut result cited at the default bound).
 //
 // WHAT IS DRIVEN. The loop, the citing step (`createCiteStep`, `withCiteTool`), the map step (`createPresentStep`,
 // `withPresentTool`), the trace builder and the record's cited-values check (`citedValuesOfTrace`). The source is
@@ -250,6 +251,33 @@ test('S2-4 (red), the SQL result: total 0 and resource_id null are never read; f
   assert.deepEqual(run.calls[0].resultSummary, { rows: 5, columns: 13 });
   assert.match(run.told[1], /Your calls that returned rows: call 1 \(ckan__ckan_datastore_search_sql, the data the AI chose, 5 rows\)\./);
   assert.doesNotMatch(run.told[1], /null|0 rows/);
+});
+
+// --- S2F-3 (CV-S S2F, the cold read's F3): a citation of a call that returned no rows ------------------------------------
+
+/** Derived from the capture: `limit: 0` answers the envelope with no records (S2-4's limit-0 case above). */
+const NO_RECORDS = JSON.stringify({ ...(JSON.parse(captureText('search-json.json')) as Record<string, unknown>), records: [] });
+const NO_ROWS_SENTENCE = (n: number) => `Nothing was cited for call ${n}: it returned no rows, so nothing in it can be cited.`;
+
+test('S2F-3 (red): a citation of the limit-0 call, beside a call that returned rows, gets the no-rows sentence and the calls that returned rows', async () => {
+  const run = await drive(
+    'cite',
+    [call('a', SEARCH, SEARCH_ARGS), call('b', SEARCH, { ...SEARCH_ARGS, limit: 0 })],
+    [cite('c', { call: 2, row: 1, column: 'days_open' }), ANSWER],
+    (args) => (args.limit === 0 ? NO_RECORDS : captureText('search-json.json')),
+  );
+  assert.deepEqual(run.calls.slice(0, 2).map((c) => c.resultSummary), [{ rows: 5, columns: 13 }, { rows: 0, columns: 0 }], 'premise: one call returned rows, one none');
+  const lines = run.told[2].split('\n');
+  assert.equal(lines[0], '[call 3]');
+  assert.equal(lines.length, 2, run.told[2]);
+  assert.match(lines[1], new RegExp(`^${NO_ROWS_SENTENCE(2).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} Your calls that returned rows: call 1 \\(ckan__ckan_datastore_search, [^;]*, 5 rows\\)\\.$`), lines[1]);
+  assert.doesNotMatch(lines[1], /Its columns are|0 rows|call 2 \(/);
+});
+
+test('S2F-3 (red): a citation of the limit-0 call in a run where no call returned rows gets the no-rows sentence alone', async () => {
+  const run = await drive('cite', [call('a', SEARCH, { ...SEARCH_ARGS, limit: 0 })], [cite('b', { call: 1, row: 1, column: 'days_open' }), ANSWER], NO_RECORDS);
+  assert.deepEqual(run.calls[0].resultSummary, { rows: 0, columns: 0 }, 'premise: the call returned no rows');
+  assert.equal(run.told[1], `[call 2]\n${NO_ROWS_SENTENCE(1)}`);
 });
 
 // --- S2F-4 (CV-S S2F, the cold read's F5): a citation across the server's cut, at the default bound ---------------------
