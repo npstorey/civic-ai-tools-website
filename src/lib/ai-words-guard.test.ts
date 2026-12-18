@@ -219,6 +219,7 @@ const EXCEPTIONS: readonly Exception[] = [
   { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "The model was given", count: 1, rows: 'K10-55 (:1030), bundle :448' },
   { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "The text of the system prompt the model was given, kept outside the signed record. It is shown only if it matches the hash this record states.", count: 1, rows: 'K10-56 (:1039)' },
   { path: "src/lib/sources/copy.ts", kind: 'hub-quoted', text: "The text of the system prompt the model was given, as the signed record includes it.", count: 1, rows: 'K10-57 (:1041)' },
+  { path: "src/lib/sources/copy.ts", kind: 'identity', text: "That step sends your question to the model you asked,", count: 1, rows: 'S6 B2 W509, the research check\'s fold (:987): the model the reader picked, named after it' },
   { path: "src/lib/streaming.ts", kind: 'other', other: 'code value', text: "no model api key", count: 1, rows: ':370' },
   { path: "src/lib/streaming.ts", kind: 'other', other: 'domain noun', text: "Search legislative records", count: 1, rows: ':1232' },
   { path: "src/lib/streaming.ts", kind: 'other', other: 'domain noun', text: "bills, laws and other legislative records", count: 1, rows: ':1230' },
@@ -401,11 +402,12 @@ const S4_PATHS = ['src/lib/sources/copy.ts', 'src/lib/sources/consent.ts', 'src/
 
 // S4 W4-B (K10 = A): S4's files hold no path entry; every token left in them is named whole. The kept counts by file
 // are the inventory's: the statement's 3 (K10-S's 2 and the key), privacy-facts' 12 kept, identity and key rows, and
-// copy.ts's 15 hub-quoted rows (K10-H); consent.ts and source-name.ts hold none.
-test('the guard (S4 W4-B, K10 = A): S4\'s files hold no path entry, and their exact entries are the 30 kept tokens', () => {
+// copy.ts's 15 hub-quoted rows (K10-H); consent.ts and source-name.ts hold none. S6 B2 adds copy.ts's one identity row,
+// W509's "the model you asked" as the research check's fold words it, so copy.ts keeps 16 and the files 31.
+test('the guard (S4 W4-B, K10 = A): S4\'s files hold no path entry, and their exact entries are the 31 kept tokens', () => {
   assert.deepEqual(EXCEPTIONS.filter((e) => S4_PATHS.includes(e.path) && e.text === undefined && e.phrase === undefined).map((e) => e.path), [], 'a path entry in S4\'s files');
   const kept = Object.fromEntries(S4_PATHS.map((p) => [p, EXCEPTIONS.filter((e) => e.path === p).reduce((n, e) => n + e.count, 0)]));
-  assert.deepEqual(kept, { 'src/lib/sources/copy.ts': 15, 'src/lib/sources/consent.ts': 0, 'src/lib/sources/source-name.ts': 0, 'src/lib/privacy-facts.ts': 12, 'src/lib/flows/statement.ts': 3 });
+  assert.deepEqual(kept, { 'src/lib/sources/copy.ts': 16, 'src/lib/sources/consent.ts': 0, 'src/lib/sources/source-name.ts': 0, 'src/lib/privacy-facts.ts': 12, 'src/lib/flows/statement.ts': 3 });
   assert.deepEqual(EXCEPTIONS.filter((e) => e.kind === 'flows-statement').map((e) => e.path), ['src/lib/flows/statement.ts', 'src/lib/flows/statement.ts'], 'K10-S: the statement\'s two sentences');
   assert.equal(EXCEPTIONS.filter((e) => e.kind === 'hub-quoted').length, 15, 'K10-H: the fifteen hub-quoted sentences');
 });
