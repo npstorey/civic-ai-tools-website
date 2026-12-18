@@ -98,11 +98,30 @@ const LISTED = (BASE.tools as unknown as Array<{ type: string; function: { name:
 interface Seen { method: string; tool?: string; args?: Record<string, unknown> }
 const seen: Seen[] = [];
 let sessions = 0;
+/**
+ * The pinned server's own `tools/call` result for a datastore call (S2-7, CV-S website #857): its captures
+ * (`scripts/fixtures/cv-sources/ckan/f40d0f55/`, README there), `{resource_id, fields, records, total}` under
+ * `response_format: "json"` and its markdown otherwise, the server's default. Whatever resource or statement the call
+ * names, the stand-in answers the captured one.
+ */
+const capturedResult = (file: string): Record<string, unknown> =>
+  (JSON.parse(fs.readFileSync(path.join(SRC, '..', 'scripts', 'fixtures', 'cv-sources', 'ckan', 'f40d0f55', file), 'utf8')) as { result: Record<string, unknown> }).result;
+const DATASTORE_RESULTS: Record<string, { json: Record<string, unknown>; markdown: Record<string, unknown> }> = {
+  ckan_datastore_search: { json: capturedResult('search-json.json'), markdown: capturedResult('search-markdown.json') },
+  ckan_datastore_search_sql: { json: capturedResult('sql-json.json'), markdown: capturedResult('sql-markdown.json') },
+};
+/** Every other tool: markdown text, the server's default form. Not a capture; no test reads it. */
+const OTHER_TOOL_TEXT = '# Results\n\nA stand-in answer in the server\'s default form, markdown.';
+
 /** What the stand-in answers a `tools/call` with, by upstream name; set per run where a test needs another answer. */
-const answerFor = (_tool: string, args: Record<string, unknown>): { status: number; body: Record<string, unknown> } =>
-  String(args.server_url ?? '').toLowerCase().includes('unlisted-w2')
-    ? { status: 200, body: { result: { content: [{ type: 'text', text: UNLISTED_WORDS }], isError: true } } }
-    : { status: 200, body: { result: { content: [{ type: 'text', text: JSON.stringify({ success: true, result: { records: [{ count: 42 }], total: 1 } }) }] } } };
+const answerFor = (tool: string, args: Record<string, unknown>): { status: number; body: Record<string, unknown> } => {
+  if (String(args.server_url ?? '').toLowerCase().includes('unlisted-w2')) {
+    return { status: 200, body: { result: { content: [{ type: 'text', text: UNLISTED_WORDS }], isError: true } } };
+  }
+  const datastore = DATASTORE_RESULTS[tool];
+  if (datastore !== undefined) return { status: 200, body: { result: args.response_format === 'json' ? datastore.json : datastore.markdown } };
+  return { status: 200, body: { result: { content: [{ type: 'text', text: OTHER_TOOL_TEXT }] } } };
+};
 
 const stand = http.createServer(async (req, res) => {
   let raw = '';
