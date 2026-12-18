@@ -59,6 +59,7 @@ import { PortalLockedCallError, portalOutsideLock } from '../portal-lock.ts';
 import { injectPackFilter, packCallRefusal, packFilterOf, serverCallRefusal } from '../mcp/pack-filter.ts';
 import { stripWithheldArguments } from '../mcp/withheld-arguments.ts';
 import { BaseChangedError, createBaseCheck, type BaseCheck, type BaseReader } from '../mcp/base-check.ts';
+import type { RowsDeclaration } from '../result-rows/rows.ts';
 
 /** The base check's read: the client's `tools/list` read, loaded when a pack call first needs it. */
 const readBase: BaseReader = async (baseSourceId) => (await import('../mcp/client.ts')).readServerTools(baseSourceId);
@@ -192,6 +193,9 @@ export interface PresentStepResult {
 export interface PresentStepContext {
   calls: readonly ToolCallRecord[];
   results: readonly (string | undefined)[];
+  /** Where each result holds its rows, by the same position (`rowsDeclarationFor`); absent or `undefined` for today's
+   *  rule. */
+  rowsDeclarations?: readonly (RowsDeclaration | undefined)[];
 }
 
 /**
@@ -249,7 +253,7 @@ export interface CiteStep {
   toolName: string;
   /** The text the model receives for a source's whole result, before the bound, and a line for after its call number
    *  (`''` for none). Never what the record hashes: `tool.response_hash` stays the source's result's. */
-  forModel(result: string): { text: string; note: string };
+  forModel(result: string, declaration?: RowsDeclaration): { text: string; note: string };
   /** Answer a citing call. `args` is the call's argument set, or `undefined` when it did not parse. */
   cite(args: Record<string, unknown> | undefined, context: CiteStepContext): CiteStepResult;
   /** The delivered answer, from the answer as the model wrote it (the ordinary path). */
@@ -259,11 +263,11 @@ export interface CiteStep {
 /** The rows of a bounded answer the model was shown: all of them when nothing was cut, the kept ones when rows were
  *  dropped (the loop's own `[Truncated: showing N of M rows]`), none when the text was cut by characters; `undefined`
  *  when the result is not rows. */
-function rowsShown(bounded: string): number | undefined {
+export function rowsShown(bounded: string, declaration?: RowsDeclaration): number | undefined {
   const cutByRows = /\n\[Truncated: showing (\d+) of \d+ rows\]$/.exec(bounded);
   if (cutByRows) return Number(cutByRows[1]);
   if (/\n\[Truncated: result was \d+ characters\]$/.test(bounded)) return 0;
-  return summarizeToolResult(bounded)?.rows;
+  return summarizeToolResult(bounded, declaration)?.rows;
 }
 
 /** Whether a tool's name, in either spelling, is the citing step's. */
@@ -966,7 +970,7 @@ function reportedCount(value: unknown): number | undefined {
  * after it: 444,691 characters fed back, 8.9 times the budget. Sizing against
  * a sample can only ever be right for the one shape the sample matches.
  */
-function truncateToolResult(result: string, maxChars: number): string {
+export function truncateToolResult(result: string, maxChars: number, declaration?: RowsDeclaration): string {
   if (result.length <= maxChars) return result;
 
   try {
@@ -1075,7 +1079,7 @@ function keepRowsWithinBudget(
  * "how large is the source dataset." Reporting `total_rows` there would claim
  * the model analyzed rows it never saw.
  */
-function summarizeToolResult(result: string): { rows: number; columns: number } | undefined {
+export function summarizeToolResult(result: string, declaration?: RowsDeclaration): { rows: number; columns: number } | undefined {
   try {
     const parsed: unknown = JSON.parse(result);
     const rows: unknown[] | undefined = Array.isArray(parsed)

@@ -34,6 +34,7 @@ import type { CiteOutcome } from '@typedstandards/civic-typed-harness';
 import { callNumberLine, type CiteStep, type CiteStepContext, type CiteStepResult, type ToolCallRecord } from '../model-loop/run-tool-loop.ts';
 import { columnsOfRows, datasetOfCall, UNNAMED_DATA } from '../output-format/plain-map.ts';
 import { isRawObject, RawNumber, rawRowsOf, stringifyRaw, type RawJson } from './raw-json.ts';
+import type { RowsDeclaration } from '../result-rows/rows.ts';
 import { recordedValue, shownText, type CitedValue } from './value.ts';
 import { writeAnswer } from './writer.ts';
 import { CITE_VALUES_TOOL_NAME, type CitedValueEntry } from './entry.ts';
@@ -168,8 +169,8 @@ const fill = (template: string, values: Record<string, unknown>): string =>
  * other cell as the source wrote it (`stringifyRaw`); and the line naming that field when it is not `row`. A result
  * that is not rows is handed back as it is.
  */
-export function numberRowsForModel(result: string): { text: string; note: string } {
-  const read = rawRowsOf(result);
+export function numberRowsForModel(result: string, declaration?: RowsDeclaration): { text: string; note: string } {
+  const read = rawRowsOf(result, declaration);
   if (!read) return { text: result, note: '' };
   let field = ROW_FIELD;
   while (read.rows.some((row) => Object.hasOwn(row, field))) field = `_${field}`;

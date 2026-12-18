@@ -26,6 +26,7 @@
  */
 import { getDatasetName } from '../streaming.ts';
 import { MAP_POINT_CAP, mapCaption } from './map-words.ts';
+import type { RowsDeclaration } from '../result-rows/rows.ts';
 
 /** The most points a plain map draws (C4 = A), defined beside the sentences that state it (`map-words.ts`). */
 export { MAP_POINT_CAP };
@@ -94,7 +95,7 @@ export function assertUniqueFeatureIds(map: { features: ReadonlyArray<{ id?: unk
 
 /** The rows of a call's result: a bare array or a `{ data: [...] }` envelope of objects; `undefined` when it is not
  *  rows (as the loop's `summarizeToolResult` reads a result). */
-export function rowsOfResult(result: string): Record<string, unknown>[] | undefined {
+export function rowsOfResult(result: string, declaration?: RowsDeclaration): Record<string, unknown>[] | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(result);
