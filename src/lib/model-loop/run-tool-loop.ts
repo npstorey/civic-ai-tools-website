@@ -59,7 +59,8 @@ import { PortalLockedCallError, portalOutsideLock } from '../portal-lock.ts';
 import { injectPackFilter, packCallRefusal, packFilterOf, serverCallRefusal } from '../mcp/pack-filter.ts';
 import { stripWithheldArguments } from '../mcp/withheld-arguments.ts';
 import { BaseChangedError, createBaseCheck, type BaseCheck, type BaseReader } from '../mcp/base-check.ts';
-import { findRows, rowsDeclarationFor, withRowsAt, type RowsDeclaration } from '../result-rows/rows.ts';
+import { findRows, withRowsAt, type RowsDeclaration } from '../result-rows/rows.ts';
+import { rowsDeclarationForTool } from '../result-rows/declarations.ts';
 
 /** The base check's read: the client's `tools/list` read, loaded when a pack call first needs it. */
 const readBase: BaseReader = async (baseSourceId) => (await import('../mcp/client.ts')).readServerTools(baseSourceId);
@@ -193,8 +194,8 @@ export interface PresentStepResult {
 export interface PresentStepContext {
   calls: readonly ToolCallRecord[];
   results: readonly (string | undefined)[];
-  /** Where each result holds its rows, by the same position (`rowsDeclarationFor`); absent or `undefined` for today's
-   *  rule. */
+  /** Where each result holds its rows, by the same position (`rowsDeclarationForTool`); absent or `undefined` for
+   *  today's rule. */
   rowsDeclarations?: readonly (RowsDeclaration | undefined)[];
 }
 
@@ -1131,8 +1132,8 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
   // Each call's whole result, by its position in `toolCalls`, kept only for a present step (OF3a): the model sees a
   // truncated result, and the step reads the rows the source returned.
   const results: (string | undefined)[] = [];
-  // Where each kept result holds its rows (`rowsDeclarationFor`, `result-rows/rows.ts`), by the same position, for the
-  // steps that read them; `undefined` for today's rule, which is every call at S1.
+  // Where each kept result holds its rows (`rowsDeclarationForTool`, `result-rows/declarations.ts`), by the same
+  // position, for the steps that read them; `undefined` for today's rule.
   const rowsDeclarations: (RowsDeclaration | undefined)[] = [];
   // OF3-FX1 (website #810): under a present step every answer the model receives begins with its call's number, the
   // position `toolCalls.push` returns, so the AI names a call by the number it was shown instead of counting. With no
@@ -1539,6 +1540,13 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
       // the record and the span, so the record states the arguments the source receives.
       if (!argumentsMalformed) stripWithheldArguments(name, args);
       if (portal && !argumentsMalformed && isTool(name, 'get_data') && !args.portal) args.portal = portal;
+      // Where this call's result holds its rows (`result-rows/declarations.ts`), asked once, by either spelling, and
+      // handed to every reader of the result below. CV-S S2 (G0-3, G1-2, G1-7): in a run with a step that reads rows, a
+      // declared tool's argument that asks for rows is set here, above the record and the span, replacing whatever
+      // the model passed, so the record, the span and the source state the same arguments. With neither step the
+      // arguments are the model's.
+      const declared = rowsDeclarationForTool(name);
+      if (numberedCalls && !argumentsMalformed && declared?.json) args[declared.json.argument] = declared.json.value;
 
       /**
        * The one-portal switch (#436, ruling D7): decided AFTER injection, so
@@ -1625,8 +1633,6 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
         const result = await boundToolCall(executeToolCall(name, args), name, toolTimeoutMs);
         const toolDuration = Date.now() - toolStartTime;
         toolEntry.duration_ms = toolDuration;
-        // Where this call's result holds its rows, asked once by the tool's name and handed to every reader of it.
-        const declared = rowsDeclarationFor(name);
         toolEntry.resultSummary = summarizeToolResult(result, declared);
         // Kept whole for the present and citing steps only (OF3a, CV2a); with neither, nothing of the result outlives
         // this call.

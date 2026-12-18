@@ -18,11 +18,11 @@ export const WITHHELD_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
 type FunctionTool = { type: string; function: { name: string; parameters?: unknown } };
 type Parameters = { properties?: Record<string, unknown>; required?: unknown };
 
-/** `tool` without the arguments this site withholds from it: the same object when it withholds none. */
-function withoutWithheld<T>(tool: T): T {
+/** `tool` without the arguments `removed` names for it: the same object when it names none. */
+function withoutArguments<T>(tool: T, removed: (toolName: string) => readonly string[] | undefined): T {
   const fn = (tool as unknown as FunctionTool).function;
   if ((tool as unknown as FunctionTool).type !== 'function' || fn === undefined) return tool;
-  const withheld = WITHHELD_ARGUMENTS[upstreamToolName(fn.name)];
+  const withheld = removed(fn.name);
   const parameters = fn.parameters as Parameters | undefined;
   if (withheld === undefined || parameters?.properties === undefined) return tool;
   const properties = Object.fromEntries(Object.entries(parameters.properties).filter(([key]) => !withheld.includes(key)));
@@ -30,10 +30,16 @@ function withoutWithheld<T>(tool: T): T {
   return { ...tool, function: { ...fn, parameters: { ...parameters, properties, ...required } } } as T;
 }
 
+/** The tool schemas with the arguments `removed` names for each tool taken out: the same array when it names none.
+ *  Also the form of the argument a declared tool's site sets (`result-rows/declarations.ts`). */
+export function withArgumentsRemoved<T>(tools: T[], removed: (toolName: string) => readonly string[] | undefined): T[] {
+  const result = tools.map((tool) => withoutArguments(tool, removed));
+  return result.every((tool, i) => tool === tools[i]) ? tools : result;
+}
+
 /** The tool schemas with every withheld argument removed: the same array when no schema withholds one. */
 export function withholdArgumentsFromTools<T>(tools: T[]): T[] {
-  const result = tools.map(withoutWithheld);
-  return result.every((tool, i) => tool === tools[i]) ? tools : result;
+  return withArgumentsRemoved(tools, (name) => WITHHELD_ARGUMENTS[upstreamToolName(name)]);
 }
 
 /** Strip the withheld arguments from a call's `args`, named in either spelling. Mutates `args`. */
