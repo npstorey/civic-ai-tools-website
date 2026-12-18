@@ -87,3 +87,13 @@ test('S4, the control: the same span named llm_inference enters both', async () 
   assert.equal(inferenceActivities(await traceWith('llm_inference')).length, 2, 'the control: the signed graph holds the selection as an inference activity');
   await assert.rejects(enteredNeither('llm_inference'));
 });
+
+// S5, the first premise's fix (contract r1 §3.2 and §4): the model row names the answering model, not the selector, even
+// where a selection's span carries the answer's name ahead of the answer's own. Able to fail: the selecting model
+// (Haiku 5.5) is not the answering model (Sonnet 5.5), and its span comes first.
+test('S5 (red): with a selection span named llm_inference ahead of the answer\'s, the model row names the answering model', async () => {
+  const trace = await traceWith('llm_inference');
+  assert.equal((spansOfTrace(trace) as Json[]).filter((s) => s.name === 'llm_inference').length, 2, 'premise: two llm_inference spans');
+  assert.equal(modelRow(await traceWith('llm_inference', false)), HAIKU.declared, 'premise: the first is the selection\'s, by Haiku 5.5');
+  assert.equal(modelRow(trace), SONNET);
+});
