@@ -13,6 +13,7 @@ import { modelRequestParameters, type ModelIdentity } from '../model-catalog.ts'
 import { getGenAiSystem, getModelClient } from '../model-client.ts';
 import type { TraceBuilder } from '../evidence/trace.ts';
 import { loadedInventory } from './inventory.ts';
+import { SELECTION_SPAN_NAME } from '../flows/source-chooser.ts';
 import { DIRECTORY_SET_RULE, READER_PICKED_RULE, type DirectoryEntry, type RoutingRule } from './routing-mode.ts';
 
 /** The most sources a selection lists (`cap: '25'` in the routing configuration). */
@@ -24,12 +25,8 @@ export const SELECTION_CAP = 25;
  */
 export const SELECTION_RULE: Readonly<RoutingRule> = Object.freeze({ id: 'fast-model-selection', version: '1' });
 
-/**
- * The selection call's span name (the seat's S4). Not `llm_inference`: a span of that name is the record page's model
- * row and an inference activity of the signed graph, tied to the run's model, prompt and skill. INTERIM until A4-1
- * names the span's kind.
- */
-export const SELECTION_SPAN_NAME = 'source_selection';
+/** The selection call's span name (the seat's S4), defined beside the trace readers that read it back. */
+export { SELECTION_SPAN_NAME };
 
 /**
  * The per-model switch (B0a = C; GA3 D5 = B): a model the rule is on for, by its declared id, to the model that selects

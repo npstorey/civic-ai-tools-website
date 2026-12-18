@@ -69,7 +69,7 @@ const priced = (model: string, prompt: number, completion: number): number => {
   return usd!;
 };
 
-test('S5 (red): the estimate prices the selection\'s tokens at the selecting model\'s prices, beside the answer\'s at its own', async () => {
+test('S5: the estimate prices the selection\'s tokens at the selecting model\'s prices, beside the answer\'s at its own', async () => {
   const answer = priced(SONNET, ANSWER.prompt, ANSWER.completion);
   const selection = priced(HAIKU.declared, SELECTION.prompt_tokens, SELECTION.completion_tokens);
   assert.notEqual(shown(answer + selection), shown(answer), 'premise: the selection moves the figure');

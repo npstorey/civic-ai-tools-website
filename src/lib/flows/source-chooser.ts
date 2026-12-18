@@ -198,6 +198,14 @@ const asRecord = (value: unknown): Record<string, unknown> | undefined =>
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
 
+/**
+ * The selection call's span name (S6 B2, the seat's S4), kept here with the trace readers so a pure reader of a record
+ * needs no model client to name it; `src/lib/mcp/source-selection.ts` writes it. Not `llm_inference`: a span of that
+ * name is the record page's model row and an inference activity of the signed graph, tied to the run's model, prompt
+ * and skill. INTERIM until A4-1 names the span's kind.
+ */
+export const SELECTION_SPAN_NAME = 'source_selection';
+
 /** The spans of an OTLP trace (`resourceSpans[].scopeSpans[].spans[]`), or null when it is not one. */
 export function spansOfTrace(trace: unknown): unknown[] | null {
   const resourceSpans = asRecord(trace)?.resourceSpans;

@@ -358,13 +358,14 @@ function readSpans(spans: readonly unknown[]): { contacts: Contact[]; model: str
   const contacts: Contact[] = [];
   let model: string | null = null;
   let service: string | null = null;
-  let modelRead = false;
   for (const raw of spans) {
     if (raw === null || typeof raw !== 'object') continue;
     const span = raw as SpanLike;
     const attrs = attributesOf(span);
-    if (span.name === 'llm_inference' && !modelRead) {
-      modelRead = true;
+    // The model row names the model that answered: the LAST inference span (S6 B2, S5). A selection is made before the
+    // loop's first inference, so a selection's span that carried this name would come first; every inference of the
+    // loop itself names the run's one model, so the last reads as the first did on every record before.
+    if (span.name === 'llm_inference') {
       model = text(attrs.get('gen_ai.request.model')) ?? null;
       service = text(attrs.get('gen_ai.system')) ?? null;
     } else if (span.name === 'mcp_tool_call') {

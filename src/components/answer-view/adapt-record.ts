@@ -73,7 +73,7 @@ import { whereItWentFromPackage } from '../../lib/flows/where-it-went.ts';
 import { mapPartFromRecord } from '../../lib/output-format/map-part.ts';
 import { PRESENT_STEP_NAME } from '../../lib/output-format/attribute-names.ts';
 import { SEARCH_OPERATION, searchReadingsByQuery, searchStepOutcome } from '../../lib/flows/search-words.ts';
-import { chooserCardItems, chooserFromPackage } from '../../lib/flows/source-chooser.ts';
+import { attributesOf, chooserCardItems, chooserFromPackage, SELECTION_SPAN_NAME, spansOfTrace } from '../../lib/flows/source-chooser.ts';
 import { withCurrentLoadAliases } from '../../lib/flows/recorded-alias.ts';
 import { CONTENT_SHAPE } from '../../lib/sources/copy.ts';
 import { CITED_VALUES_EXTENSION_KEY } from '../../lib/cited-values/record.ts';
@@ -183,6 +183,33 @@ function environmentExtension(pkg: EvidencePackage): {
  */
 export function mcpServerHosts(servers: Array<{ url: string; name?: string }> | undefined): string | undefined {
   return servers?.map(readerServerName).join(', ');
+}
+
+/**
+ * The record's estimated cost (S6 B2, S5): `cost`'s tokens at its model's prices, and each selection call's tokens, as
+ * its span states them, at the selecting model's own prices. `cost` is the loop's count and holds no selection call,
+ * which is made outside the loop, so nothing is counted twice. `null`, the honest blank, when any model priced here has
+ * no known price; a selection whose span states no tokens adds nothing.
+ */
+function recordCostUsd(pkg: EvidencePackage): number | null {
+  let total = estimateCostUsd(pkg.cost.model, pkg.cost.promptTokens || 0, pkg.cost.completionTokens || 0);
+  for (const span of spansOfTrace(pkg.trace) ?? []) {
+    if (total === null) return null;
+    if (span === null || typeof span !== 'object' || (span as { name?: unknown }).name !== SELECTION_SPAN_NAME) continue;
+    const attrs = attributesOf(span);
+    // An OTLP trace states an integer as a string (`intValue: "15000"`).
+    const count = (key: string): number => {
+      const value = Number(attrs.get(key));
+      return Number.isFinite(value) && value > 0 ? value : 0;
+    };
+    const prompt = count('gen_ai.response.prompt_tokens');
+    const completion = count('gen_ai.response.completion_tokens');
+    if (prompt === 0 && completion === 0) continue;
+    const model = attrs.get('gen_ai.request.model');
+    const part = typeof model === 'string' ? estimateCostUsd(model, prompt, completion) : null;
+    total = part === null ? null : total + part;
+  }
+  return total;
 }
 
 /**
@@ -309,7 +336,7 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
   // (W1 ruling D7), for every format.
   const env = environmentExtension(pkg);
   const envMcpHosts = mcpServerHosts(env?.mcpServers);
-  const cost = estimateCostUsd(pkg.cost.model, pkg.cost.promptTokens || 0, pkg.cost.completionTokens || 0);
+  const cost = recordCostUsd(pkg);
   const skillHash = pkg.skillMetadata?.systemPromptHash;
   // "Data sources used" (CKAN-2-WEB P2, M6 = A): this site's line, a pack by its name and portal, CKAN by its portals.
   const dataSourcesSummary = dataSourcesLine(pkg.dataSources, pkg.trace);
