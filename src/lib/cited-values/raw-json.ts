@@ -10,6 +10,7 @@
  * Strings, booleans and null are read as `JSON.parse` reads them. An object's members are own properties in the order
  * `JSON.parse` gives (a `__proto__` member included, as data). Text that is not JSON throws a `SyntaxError`.
  */
+import { findRows, type RowsDeclaration } from '../result-rows/rows.ts';
 
 /** A JSON number, as its text. */
 export class RawNumber {
@@ -134,19 +135,16 @@ export function isRawObject(value: RawJson | undefined): value is { [key: string
   return value !== null && value !== undefined && typeof value === 'object' && !Array.isArray(value) && !(value instanceof RawNumber);
 }
 
-/** The rows of a result, read as `rowsOfResult` reads them (a bare array of objects, or an object whose `data` is
- *  one), numbers kept; `undefined` when it is not rows. With the envelope, so a caller can write it back. */
-export function rawRowsOf(text: string): { rows: { [key: string]: RawJson }[]; envelope?: { [key: string]: RawJson } } | undefined {
+/** The rows of a result, read by the one rule (`findRows`, `result-rows/rows.ts`), numbers kept; `undefined` when it is
+ *  not rows. With the parsed result and the path the rows were read at, so a caller can write them back
+ *  (`withRowsAt`). */
+export function rawRowsOf(text: string, declaration?: RowsDeclaration): { rows: { [key: string]: RawJson }[]; path: readonly string[]; root: RawJson } | undefined {
   let parsed: RawJson;
   try {
     parsed = parseRaw(text);
   } catch {
     return undefined;
   }
-  if (Array.isArray(parsed)) return parsed.every(isRawObject) ? { rows: parsed as { [key: string]: RawJson }[] } : undefined;
-  if (isRawObject(parsed) && Array.isArray(parsed.data)) {
-    const data = parsed.data;
-    return data.every(isRawObject) ? { rows: data as { [key: string]: RawJson }[], envelope: parsed } : undefined;
-  }
-  return undefined;
+  const found = findRows(parsed, declaration);
+  return found === undefined ? undefined : { rows: found.rows as { [key: string]: RawJson }[], path: found.path, root: parsed };
 }

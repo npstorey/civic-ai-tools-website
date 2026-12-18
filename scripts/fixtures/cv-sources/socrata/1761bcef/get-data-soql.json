@@ -1,0 +1,41 @@
+{
+  "_meta": {
+    "serverCommit": "1761bcef",
+    "serverInfo": {
+      "name": "socrata-mcp-server",
+      "version": "0.9.2"
+    },
+    "tool": "get_data",
+    "arguments": {
+      "type": "query",
+      "domain": "data.standin.test",
+      "dataset_id": "cv5s-0311",
+      "query": "SELECT case_enquiry_id, neighborhood, location_zipcode, days_open LIMIT 5"
+    },
+    "purpose": "get_data with a full SoQL query",
+    "standIn": {
+      "script": "scripts/fixtures/cv-sources/capture-socrata.mjs",
+      "rows": "the CKAN stand-in's 3,000-row resource (ckan-standin.mjs), `_id` removed, every value as text",
+      "transport": "scripts/fixtures/cv-sources/socrata-transport-preload.mjs",
+      "requestsReceived": [
+        "POST /api/v3/views/cv5s-0311/query.json {\"query\":\"SELECT case_enquiry_id, neighborhood, location_zipcode, days_open LIMIT 5\"}"
+      ]
+    },
+    "nonProtocolStdout": [
+      "[handleSocrataTool] Received full SoQL query in \"query\" field; ignoring select/where/order/group/having/q parameters."
+    ],
+    "text": {
+      "characters": 849,
+      "isError": false
+    }
+  },
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\n  \"data\": [\n    {\n      \"case_enquiry_id\": \"101005800000\",\n      \"neighborhood\": \"Riverside\",\n      \"location_zipcode\": \"02119\",\n      \"days_open\": \"782\"\n    },\n    {\n      \"case_enquiry_id\": \"101005800001\",\n      \"neighborhood\": \"Harbor View\",\n      \"location_zipcode\": \"02128\",\n      \"days_open\": \"855\"\n    },\n    {\n      \"case_enquiry_id\": \"101005800002\",\n      \"neighborhood\": \"Westfield\",\n      \"location_zipcode\": \"02117\",\n      \"days_open\": \"656\"\n    },\n    {\n      \"case_enquiry_id\": \"101005800003\",\n      \"neighborhood\": \"Northside\",\n      \"location_zipcode\": \"02102\",\n      \"days_open\": \"1389\"\n    },\n    {\n      \"case_enquiry_id\": \"101005800004\",\n      \"neighborhood\": \"Westfield\",\n      \"location_zipcode\": \"02115\",\n      \"days_open\": \"22\"\n    }\n  ],\n  \"is_sample\": false,\n  \"returned_rows\": 5,\n  \"total_rows\": 5,\n  \"has_more\": false\n}"
+      }
+    ],
+    "isError": false
+  }
+}

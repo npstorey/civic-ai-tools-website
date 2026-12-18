@@ -26,6 +26,7 @@
  */
 import { getDatasetName } from '../streaming.ts';
 import { MAP_POINT_CAP, mapCaption } from './map-words.ts';
+import { findRows, type RowsDeclaration } from '../result-rows/rows.ts';
 
 /** The most points a plain map draws (C4 = A), defined beside the sentences that state it (`map-words.ts`). */
 export { MAP_POINT_CAP };
@@ -92,23 +93,16 @@ export function assertUniqueFeatureIds(map: { features: ReadonlyArray<{ id?: unk
   }
 }
 
-/** The rows of a call's result: a bare array or a `{ data: [...] }` envelope of objects; `undefined` when it is not
- *  rows (as the loop's `summarizeToolResult` reads a result). */
-export function rowsOfResult(result: string): Record<string, unknown>[] | undefined {
+/** The rows of a call's result, read by the one rule (`findRows`, `result-rows/rows.ts`); `undefined` when it is not
+ *  rows. */
+export function rowsOfResult(result: string, declaration?: RowsDeclaration): Record<string, unknown>[] | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(result);
   } catch {
     return undefined;
   }
-  const rows = Array.isArray(parsed)
-    ? parsed
-    : parsed !== null && typeof parsed === 'object' && Array.isArray((parsed as { data?: unknown }).data)
-      ? (parsed as { data: unknown[] }).data
-      : undefined;
-  if (!rows) return undefined;
-  if (!rows.every((row) => row !== null && typeof row === 'object' && !Array.isArray(row))) return undefined;
-  return rows as Record<string, unknown>[];
+  return findRows(parsed, declaration)?.rows;
 }
 
 /** Every column the rows carry, in first-seen order (a source may leave a null value's key out of a row). */
