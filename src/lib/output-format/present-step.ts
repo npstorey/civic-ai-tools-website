@@ -168,7 +168,7 @@ function callsWithRows(context: PresentStepContext): string {
   const usable: string[] = [];
   context.calls.forEach((call, i) => {
     const text = context.results[i];
-    const rows = call.failed || text === undefined ? undefined : rowsOfResult(text);
+    const rows = call.failed || text === undefined ? undefined : rowsOfResult(text, context.rowsDeclarations?.[i]);
     if (rows !== undefined) usable.push(callIdentity(i + 1, call, rows.length));
   });
   return usable.length === 0
@@ -219,7 +219,7 @@ export function createPresentStep(): RunPresentStep {
       if (SITE_STEPS.has(call.operationType ?? '') || SITE_STEPS.has(call.name)) return refuse('no-result-named', refusedResult(context));
       if (typeof label !== 'string') return refuse('no-result-named', `label must be the name of one of the columns that call returned. Nothing was mapped.${callsWithRows(context)}`);
       const text = context.results[result - 1];
-      const rows = call.failed || text === undefined ? undefined : rowsOfResult(text);
+      const rows = call.failed || text === undefined ? undefined : rowsOfResult(text, context.rowsDeclarations?.[result - 1]);
       if (!rows) return refuse('result-failed', `C${callIdentity(result, call, undefined).slice(1)} did not return rows this site could read, so nothing was mapped.${callsWithRows(context)}`);
       const columns = columnsOfRows(rows);
       if (rows.length > 0 && !columns.includes(label)) {

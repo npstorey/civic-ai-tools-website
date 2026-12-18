@@ -34,7 +34,7 @@ import type { CiteOutcome } from '@typedstandards/civic-typed-harness';
 import { callNumberLine, type CiteStep, type CiteStepContext, type CiteStepResult, type ToolCallRecord } from '../model-loop/run-tool-loop.ts';
 import { columnsOfRows, datasetOfCall, UNNAMED_DATA } from '../output-format/plain-map.ts';
 import { isRawObject, RawNumber, rawRowsOf, stringifyRaw, type RawJson } from './raw-json.ts';
-import type { RowsDeclaration } from '../result-rows/rows.ts';
+import { withRowsAt, type RowsDeclaration } from '../result-rows/rows.ts';
 import { recordedValue, shownText, type CitedValue } from './value.ts';
 import { writeAnswer } from './writer.ts';
 import { CITE_VALUES_TOOL_NAME, type CitedValueEntry } from './entry.ts';
@@ -166,8 +166,9 @@ const fill = (template: string, values: Record<string, unknown>): string =>
 
 /**
  * The text the model receives for a source's result: its rows, each numbered from 1 in a field first in the row, every
- * other cell as the source wrote it (`stringifyRaw`); and the line naming that field when it is not `row`. A result
- * that is not rows is handed back as it is.
+ * other cell as the source wrote it (`stringifyRaw`), written back where they were read (the declared path, or today's
+ * rule), every other member of the result as the source wrote it; and the line naming that field when it is not
+ * `row`. A result that is not rows is handed back as it is.
  */
 export function numberRowsForModel(result: string, declaration?: RowsDeclaration): { text: string; note: string } {
   const read = rawRowsOf(result, declaration);
@@ -175,9 +176,7 @@ export function numberRowsForModel(result: string, declaration?: RowsDeclaration
   let field = ROW_FIELD;
   while (read.rows.some((row) => Object.hasOwn(row, field))) field = `_${field}`;
   const numbered = read.rows.map((row, k) => members([[field, new RawNumber(String(k + 1))], ...Object.keys(row).map((key): [string, RawJson] => [key, row[key]])]));
-  const text = read.envelope
-    ? stringifyRaw(members(Object.keys(read.envelope).map((key): [string, RawJson] => [key, key === 'data' ? numbered : read.envelope![key]])))
-    : stringifyRaw(numbered);
+  const text = stringifyRaw(withRowsAt(read.root, read.path, numbered) as RawJson);
   return { text, note: field === ROW_FIELD ? '' : `${fill(CITE_VALUES_TEXTS.rowFieldNote, { field })}\n` };
 }
 
@@ -227,7 +226,7 @@ function callsWithRows(context: CiteStepContext): string {
   context.calls.forEach((call, i) => {
     if (call.failed || isSiteStep(call)) return;
     const text = context.results[i];
-    const read = text === undefined ? undefined : rawRowsOf(text);
+    const read = text === undefined ? undefined : rawRowsOf(text, context.rowsDeclarations?.[i]);
     if (read) usable.push(callIdentity(i + 1, call, read.rows.length));
   });
   return usable.length === 0 ? 'none' : usable.join('; ');
@@ -244,7 +243,7 @@ export function readLocation(location: { call: number; row: number; column: stri
   if (isSiteStep(call)) return wrongCall('site-step');
   if (call.failed) return wrongCall('failed-call');
   const whole = context.results[location.call - 1];
-  const read = whole === undefined ? undefined : rawRowsOf(whole);
+  const read = whole === undefined ? undefined : rawRowsOf(whole, context.rowsDeclarations?.[location.call - 1]);
   if (!read) return wrongCall('not-rows');
   const columns = columnsOfRows(read.rows as unknown as Record<string, unknown>[]);
   if (!columns.includes(location.column)) return { refusal: 'no-such-column', fill: { ...at, columns: columns.join(', ') } };
