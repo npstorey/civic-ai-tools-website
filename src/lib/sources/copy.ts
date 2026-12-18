@@ -991,14 +991,24 @@ export function selectionPrivacyWords(models: readonly SelectionRuleModel[], cap
   return sentences.join(' ');
 }
 
+/** Names joined as a list of things that each act: "A", "A and B", "A, B and C". */
+function andList(names: readonly string[]): string {
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
 /**
  * The Learn page's sentence on the first step, in its section on the four models (S6 B2, W510; B0b card 5 = B), or `null`
- * where the rule is on for no model. A model other than Claude's that makes its own step gets a sentence of its own.
+ * where the rule is on for no model. Where each model makes its own step (the research check's fold), one sentence says
+ * so for all of them. Otherwise a model other than Claude's that makes its own step gets a sentence of its own.
  */
 export function selectionLearnWords(models: readonly SelectionRuleModel[], cap: number): string | null {
   if (models.length === 0) return null;
-  const { runsFor, claude, claudeSelectors, qualified } = selectionRuleParts(models);
+  const { runsFor, claude, claudeSelectors, qualified, eachOwn } = selectionRuleParts(models);
   const sentences = [`When there are more than ${cap} sources to choose from, a first step narrows the list to ${cap} at most.`, runsFor];
+  if (eachOwn) {
+    sentences.push(`${andList(models.map((m) => m.name))} each make that step for their own questions.`);
+    return sentences.join(' ');
+  }
   if (claude.length > 0) {
     sentences.push(
       qualified
