@@ -106,7 +106,18 @@ interface Drive {
 const THREE_ASK_FIRST = { socrata: 'ask-first', 'data-commons': 'ask-first', 'boston-opencontext': 'ask-first', 'nyc-record': 'on' };
 const ASK_FIRST_IDS = ['socrata', 'data-commons', 'boston-opencontext'];
 
-async function drive(options: { selected: boolean; decide?: string }): Promise<Drive> {
+/** The request as the decision route reads it, except that its headers cannot be read: the consent's move throws. */
+function moveFails(request: Request): Request {
+  return new Proxy(request, {
+    get(target, prop) {
+      if (prop === 'headers') return { get() { throw new Error('fixture: the consent cannot be read'); } };
+      const value = Reflect.get(target, prop, target) as unknown;
+      return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+    },
+  });
+}
+
+async function drive(options: { selected: boolean; decide?: string; byRouteMoveFails?: Json[] }): Promise<Drive> {
   const c = clock();
   const kv = new FakeDecisionKv(c.now);
   const directory = routingMode.directorySet(configured, { enforced: true, states: THREE_ASK_FIRST }) as Array<{ sourceId: string }>;
@@ -152,6 +163,19 @@ async function drive(options: { selected: boolean; decide?: string }): Promise<D
           c.at.push({
             t: c.t + 2_000,
             act: async () => {
+              if (options.byRouteMoveFails) {
+                // The real decision route, whose move throws after the decision is written (S6 B2 r2 §4a).
+                const request = new Request('https://site.fixture.example/api/sources/consent/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: payload.key, decision: options.decide }) });
+                const original = console.error;
+                console.error = () => {};
+                try {
+                  const response = (await decision.answerConsentDecision(moveFails(request), null, { store: kv })) as Response;
+                  options.byRouteMoveFails.push({ status: response.status, ...((await response.json()) as Json) });
+                } finally {
+                  console.error = original;
+                }
+                return;
+              }
               const entry = JSON.parse(kv.entries.get(name)!.value) as Json;
               await kv.set(name, { ...entry, decision: options.decide }, { xx: true, keepTtl: true });
             },
@@ -204,6 +228,18 @@ test('B2-3 with S3: three Ask-first sources in one selection, unanswered, hold o
 
 test('B2-3: "Enable these" on the one card loads all three, with no further pause', async () => {
   const d = await drive({ selected: true, decide: 'allow-these' });
+  assert.equal(holding(d).length, 1);
+  assert.deepEqual(loadSpans(d).map((s) => [s.outcome, s.asked]), [['loaded', true], ['loaded', true], ['loaded', true]]);
+});
+
+// S6 B2, contract r2 §4a (the seat's 7847049135): what the group path sends after an Enable whose move did not take. The
+// real decision route answers 200 `moved: false`; the decision it wrote first stands, and the run loads all three, so the
+// AI's searches for this question are sent to them. The card's line for that answer is pinned with the run's answer in
+// `src/components/answer-view/consent-pause-together-card.test.ts`.
+test('B2-3: "Enable these" whose move did not take: the route answers moved: false, and the run still loads all three', async () => {
+  const answers: Json[] = [];
+  const d = await drive({ selected: true, decide: 'allow-these', byRouteMoveFails: answers });
+  assert.deepEqual(answers, [{ status: 200, decision: 'allow-these', sourceId: 'socrata', moved: false }]);
   assert.equal(holding(d).length, 1);
   assert.deepEqual(loadSpans(d).map((s) => [s.outcome, s.asked]), [['loaded', true], ['loaded', true], ['loaded', true]]);
 });

@@ -86,6 +86,8 @@ const decisionRoute = await load('app/api/sources/consent/decision/route.ts');
 const flows = await load('lib/flows/statement.ts');
 const consent = await load('lib/sources/consent.ts');
 const sourceName = await load('lib/sources/source-name.ts');
+const decisionLib = await load('lib/sources/decision.ts');
+const registry = await load('lib/mcp/registry.ts');
 
 // --- The ruled words (B0b's words file, card 3 = A), byte for byte -----------------------------------------------------
 
@@ -261,6 +263,74 @@ test('B2-3, the one card (red): its minute ends unanswered: the step card reads 
   assert.equal(headingOf(card).text, W.W314);
   assert.ok(textOf(card).includes(W.W311), `the card does not say W311: ${textOf(card)}`);
   assert.deepEqual(buttonsIn(card), []);
+});
+
+// S6 B2, contract r2 §4a (the seat's 7847049135): "Enable these" whose move did not take. The decision route writes the
+// decision first and moves the consent after (`answerConsentDecision`, `decision.ts`); when the move throws it answers
+// 200 with `moved: false`, and the decision it wrote stands. The run's pause (`createConsentPause`, the one the streaming
+// routes hand the run) reads that decision as `allow-these` for the card's members, and the run takes it as Enable for
+// each (`routing-mode.ts`, the one card's branch): the AI's searches for this question are sent to them, as S113 says of
+// one source. The line says so, and this test pins the run's answer and the line together.
+//
+// THE SHAPE THAT CAN FAIL. The move throws (the request's cookie cannot be read), so the cookie read back after the click
+// still holds the five Ask first; the pause is the run's real one, polled to its answer. The drafted line of r1 said only
+// that they could not be enabled for later questions, and fails here.
+const W_TOGETHER_ALLOWED_NOT_MOVED = "You chose Enable these five. The AI's searches for this question are sent to them. They could not be enabled for later questions. You can enable them in Data source settings.";
+
+/** The request as the decision route reads it, except that its headers cannot be read: the consent's move throws. */
+function moveFails(request: Request): Request {
+  return new Proxy(request, {
+    get(target, prop) {
+      if (prop === 'headers') return { get() { throw new Error('fixture: the consent cannot be read'); } };
+      const value = Reflect.get(target, prop, target) as unknown;
+      return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+    },
+  });
+}
+
+test('B2-3, Enable these whose move did not take (red): the run is answered Enable these for the five, and the card says the AI\'s searches are sent to them', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: T0 });
+  const net = installFetch(ORIGIN, {
+    '/api/flows': () => flowsRoute.GET(),
+    '/api/sources/consent/decision': (request: Request) => (decisionRoute.POST as (r: Request) => Promise<Response>)(moveFails(request)),
+    '/api/sources/consent': (request: Request) => (consentRoute[request.method] as (r: Request) => Promise<Response>)(request),
+  });
+  const statement = (await flows.buildFlowsStatement()) as Json;
+  const ids = (statement.sources as Mod[]).map((s) => s.sourceId as string);
+  const written = await fetch('/api/sources/consent', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ states: Object.fromEntries(ids.map((id) => [id, 'ask-first'])), own: [], flowsVersion: flows.statementHash(statement) }) });
+  assert.equal(written.status, 200, `premise: the consent was written: ${await written.text()}`);
+  // The run's pause, polled once the reader has answered.
+  let answered!: () => void;
+  const reply = new Promise<void>((resolve) => { answered = resolve; });
+  const pause = decisionLib.createConsentPause({ store: kv, statement, configured: registry.readMcpEnvFromProcess(), now: () => Date.now(), sleep: () => reply });
+  let reported: Json | undefined;
+  const asking = pause.ask(FIVE[0], (payload: Json) => { reported = payload; bus.reportConsentPause(payload); }, { members: FIVE, listed: LISTED }) as Promise<Json>;
+  for (let i = 0; i < 200 && reported === undefined; i++) await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(reported && reported.holds === true, 'premise: the run\'s pause held, on the one card');
+  await bus.refreshConsent();
+  const page = await mount(h('div', null, h(Prompt), h(Card, { pause: reported })));
+  mounted.push(page);
+  await page.settle();
+  net.clear();
+  const logged: string[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => { logged.push(args.map(String).join(' ')); };
+  try {
+    await page.click(buttonIn(need(page, 'prompt'), W.W303));
+    await page.settle();
+  } finally {
+    console.error = original;
+  }
+  answered();
+  const result = await asking;
+  assert.deepEqual(decisionsPosted(net), ['allow-these']);
+  assert.deepEqual(logged, ['[consent-decision] the decision was saved, but the consent could not be moved'], 'premise: the route saved the decision and the move threw');
+  const states = cookieStates(net, ids);
+  for (const id of FIVE) assert.notEqual(states[id], 'on', `premise: the move did not take, and ${id} is ${states[id]}`);
+  // What is sent: the run's answer is Enable these, for the five, which the run takes as Enable for each.
+  assert.deepEqual(result, { decision: 'allow-these', held: true, members: FIVE });
+  // The line says it.
+  assert.equal(outcomeIn(need(page, 'step card')), W_TOGETHER_ALLOWED_NOT_MOVED);
 });
 
 test('B2-3, the one card with one member (red): W315 while it waits, with the pause\'s own Enable and Don\'t enable; W316 and W317 when its minute ends', async () => {
