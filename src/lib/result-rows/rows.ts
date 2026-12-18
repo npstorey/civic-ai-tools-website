@@ -37,6 +37,11 @@ export interface RowsDeclaration {
   readonly rows: readonly string[];
   /** The argument, and its value, the site sets on the call in a run with a step that reads rows (G0-3, G1-7). */
   readonly json?: { readonly argument: string; readonly value: string };
+  /**
+   * The members the source writes beside its rows when it kept fewer rows than it was sent (CV-S S2F, F2): `truncated`,
+   * `true` on such a result, and `originalCount`, the count it was sent. Read by `serverCutOf` only.
+   */
+  readonly cut?: { readonly truncated: string; readonly originalCount: string };
 }
 
 /** Today's rule, for a result that is not a list: the member `data`. */
@@ -69,6 +74,27 @@ export function findRows(parsed: unknown, declaration?: RowsDeclaration): { rows
   const list = valueAt(parsed, path);
   if (!Array.isArray(list) || !list.every(isRowObject)) return undefined;
   return { rows: list, path };
+}
+
+/**
+ * The source's own cut of a parsed result (CV-S S2F, F2; the seat's ruling F2 = A): where the declaration names the
+ * members a source writes beside its rows when it cut them (`cut`), and the object that holds the rows carries both, the
+ * first `true` and the second a whole number larger than the rows kept, the rows kept and the count the source was
+ * sent. `undefined` otherwise, a result with no declaration or not rows included. The record's `resultSummary` stays the
+ * rows kept; this is a separate fact, read for the notebook's step text (`ToolCallRecord.serverCut`).
+ */
+export function serverCutOf(parsed: unknown, declaration?: RowsDeclaration): { kept: number; of: number } | undefined {
+  const cut = declaration?.cut;
+  if (!cut) return undefined;
+  const found = findRows(parsed, declaration);
+  if (!found || found.path.length === 0) return undefined;
+  const holder = valueAt(parsed, found.path.slice(0, -1));
+  if (!isRowObject(holder)) return undefined;
+  const truncated = Object.hasOwn(holder, cut.truncated) ? holder[cut.truncated] : undefined;
+  const of = Object.hasOwn(holder, cut.originalCount) ? holder[cut.originalCount] : undefined;
+  const kept = found.rows.length;
+  if (truncated !== true || typeof of !== 'number' || !Number.isInteger(of) || of <= kept) return undefined;
+  return { kept, of };
 }
 
 /**

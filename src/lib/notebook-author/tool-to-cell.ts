@@ -68,6 +68,11 @@ export interface PhaseAToolCall {
   name: string;
   args: Record<string, unknown>;
   resultSummary?: { rows: number; columns: number };
+  /**
+   * The source's own cut of the call's result, as the loop recorded it (`ToolCallRecord.serverCut`, CV-S S2F): on a
+   * CKAN `datastore_search` call the server cut, the step says so. Absent on every other call.
+   */
+  serverCut?: { kept: number; of: number };
   duration_ms?: number;
   operationType?: string;
   reason?: string;
@@ -879,7 +884,9 @@ function renderCkanDatastoreCell(call: PhaseAToolCall, ctx: ToolCellContext): To
     `### Step ${ctx.dataFrameIndex}: Query a CKAN resource on ${host}`,
     '',
     `We fetch rows from CKAN resource \`${resourceId}\`.`,
-    call.resultSummary ? `Original execution returned ${call.resultSummary.rows} rows.` : '',
+    call.serverCut
+      ? ckanServerCutSentence(call.serverCut)
+      : call.resultSummary ? `Original execution returned ${call.resultSummary.rows} rows.` : '',
   ].filter(Boolean).join('\n');
   const codeLines = [`${dfVar} = fetch_ckan(`, `    ${JSON.stringify(serverUrl)},`, `    resource_id=${JSON.stringify(resourceId)},`];
   if (carried('q')) codeLines.push(`    q=${pyRepr(call.args.q, '    ')},`);
@@ -897,6 +904,18 @@ function renderCkanDatastoreCell(call: PhaseAToolCall, ctx: ToolCellContext): To
     citation: { id: resourceId, label: `${host}: ${resourceId}`, url: `${serverUrl.replace(/\/+$/, '')}/api/3/action/datastore_search?resource_id=${encodeURIComponent(resourceId)}` },
     reach: { requests: { address: serverUrl } },
   };
+}
+
+/**
+ * The step's sentence for a `datastore_search` call the CKAN server cut itself (CV-S S2F, F2; the seat's ruling F2 = A,
+ * its words): the original call saw the rows the server kept, and the cell below re-fetches from the portal with the
+ * call's own `limit`, so it can return more. Written only where the live result showed the cut (`serverCut`, set by
+ * the loop); a call without it keeps the sentence above, so a notebook made from anything that does not carry the
+ * field reads as before.
+ */
+function ckanServerCutSentence(cut: { kept: number; of: number }): string {
+  return `Original execution returned ${cut.kept} rows: the CKAN server kept ${cut.kept} of the ${cut.of} rows the portal sent it, to stay under its size limit. ` +
+    'The fetch below asks the portal directly, so it can return more rows than the analysis saw.';
 }
 
 /**
