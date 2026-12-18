@@ -444,6 +444,23 @@ test('B2-6, query-notebook, Haiku 5.5: "Not requested" names only the 25 shown',
   assert.deepEqual(neverAskedOf(NOTEBOOK_RUN), readerNamesOf(loadEnum(firstLoopRequest(NOTEBOOK_RUN))));
 });
 
+test('B2-6, the record page: a record of the Haiku 5.5 run, its fields read from the run\'s root span, names only the 25 shown', async () => {
+  const { chooserFromPackage } = await import('../../lib/flows/source-chooser.ts');
+  const root = rootOf(HAIKU_RUN);
+  const field = (key: string) => JSON.parse(String(root[key]));
+  // The record's composition and environment blocks, as the packager writes them from these attributes (ADR-0033 §C, §E).
+  const pkg = {
+    extensions: {
+      'org.civicaitools.composition': { routing: field('analysis.routing'), considered: field('analysis.considered'), sourcesOffered: field('analysis.sources_offered'), components: field('analysis.components') },
+      'org.civicaitools.environment': { toolDefinitions: field('analysis.tool_definitions') },
+    },
+    trace: traceOf(HAIKU_RUN),
+  };
+  const chooser = chooserFromPackage(pkg) as { groups?: { neverAsked: string[] } };
+  assert.ok(chooser.groups, 'premise: the chooser reads the record');
+  assert.deepEqual([...chooser.groups!.neverAsked].sort(), readerNamesOf(loadEnum(firstLoopRequest(HAIKU_RUN))));
+});
+
 test('B2-6 pin, compare-stream, Sonnet 5.5, the hundred: under directory-set "Not requested" names every source, as before', () => {
   assert.deepEqual(neverAskedOf(SONNET_RUN), readerNamesOf(OFFERED_ALIASES));
 });

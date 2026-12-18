@@ -318,8 +318,12 @@ function parseJson(value: string | undefined): unknown {
 
 // --- The core ------------------------------------------------------------------------------
 
-/** The three groups, from the loads and the offered set; with the pack calls, the loaded sources the record names as packs. */
-export function chooserGroups(loads: readonly ChooserLoad[], offered: readonly ChooserOffered[], packCalls: readonly ChooserPackCall[] = []): ChooserGroups {
+/**
+ * The three groups, from the loads and the offered set; with the pack calls, the loaded sources the record names as packs.
+ * `shown`, on a run whose rule shortened its list (S6 B2, B2-6): the aliases the AI was shown; a source it was not
+ * shown is not named under "Not requested". Absent, every offered source with no load is, as before.
+ */
+export function chooserGroups(loads: readonly ChooserLoad[], offered: readonly ChooserOffered[], packCalls: readonly ChooserPackCall[] = [], shown?: readonly string[]): ChooserGroups {
   const lastLoad = new Map<string, string>();
   for (const load of loads) {
     if (load.outcome === 'not-offered') continue;
@@ -342,7 +346,7 @@ export function chooserGroups(loads: readonly ChooserLoad[], offered: readonly C
     // The directory set (`directorySet`, `routing-mode.ts`): On or Ask first, configured. Compared, never
     // passed on: `reason` here is the offered-reason, not a call's phrase (`reason-phrase-readers.test.ts`).
     else if (outcome === undefined && (source.reason === 'configured' || source.reason === 'selected' || source.reason === 'not-consented')) {
-      groups.neverAsked.push(name);
+      if (shown === undefined || shown.includes(source.alias)) groups.neverAsked.push(name);
     }
     // A load that recorded no outcome places nothing: whether it loaded is not stated.
   }
@@ -377,7 +381,7 @@ function packOf(calls: readonly ChooserPackCall[]): ChooserPack | undefined {
 export function sourceChooser(
   routing: unknown,
   definitionHash: unknown,
-  contacts: { loads: readonly ChooserLoad[]; offered: readonly ChooserOffered[]; packCalls?: readonly ChooserPackCall[]; searches?: readonly SearchReading[] } | null,
+  contacts: { loads: readonly ChooserLoad[]; offered: readonly ChooserOffered[]; packCalls?: readonly ChooserPackCall[]; searches?: readonly SearchReading[]; shown?: readonly string[] } | null,
   components?: unknown,
   considered?: unknown,
 ): SourceChooser {
@@ -385,12 +389,16 @@ export function sourceChooser(
   const method = text(asRecord(routing)?.method);
   if (method === 'in-loop') {
     const stated = consideredOf(considered);
+    // B2-6 (S6 B2): only where the rule that listed the run's sources shortened the list does the shown set narrow
+    // "Not requested"; `directory-set` lists the directory set whole, and `reader-picked` the reader's picks, as before.
+    const shortened = stated !== undefined && stated.rule !== 'directory-set' && stated.rule !== 'reader-picked';
+    const shown = shortened ? contacts?.shown : undefined;
     return {
       method: 'in-loop',
       router: routerOf(components),
       version: text(asRecord(routing)?.version) ?? null,
       definitionHash: text(definitionHash) ?? null,
-      ...(contacts ? { groups: chooserGroups(contacts.loads, contacts.offered, contacts.packCalls) } : {}),
+      ...(contacts ? { groups: chooserGroups(contacts.loads, contacts.offered, contacts.packCalls, shown) } : {}),
       ...(stated ? { considered: stated } : {}),
       ...(contacts?.searches && contacts.searches.length > 0 ? { searches: [...contacts.searches] } : {}),
     };
@@ -420,7 +428,23 @@ export function chooserFromTrace(trace: unknown): SourceChooser | null {
   const offered = offeredList(parseJson(text(attrs.get('analysis.sources_offered'))));
   const components = parseJson(text(attrs.get('analysis.components')));
   const considered = parseJson(text(attrs.get('analysis.considered')));
-  return sourceChooser(routing, attrs.get('analysis.definition_hash'), { loads: loadsOfSpans(spans), offered, packCalls: packCallsOfSpans(spans), searches: searchesOfSpans(spans) }, components, considered);
+  const shown = shownAliases(parseJson(text(attrs.get('analysis.tool_definitions'))));
+  return sourceChooser(routing, attrs.get('analysis.definition_hash'), { loads: loadsOfSpans(spans), offered, packCalls: packCallsOfSpans(spans), searches: searchesOfSpans(spans), ...(shown ? { shown } : {}) }, components, considered);
+}
+
+/**
+ * The aliases a run showed the AI (B2-6): `load_source`'s list in the tools the run states it offered, written at the
+ * run's end, so a source a search added is among them. `undefined` when the tools or that list cannot be read.
+ */
+export function shownAliases(toolDefinitions: unknown): string[] | undefined {
+  if (!Array.isArray(toolDefinitions)) return undefined;
+  for (const tool of toolDefinitions) {
+    const fn = asRecord(asRecord(tool)?.function);
+    if (fn?.name !== 'load_source') continue;
+    const list = asRecord(asRecord(asRecord(fn.parameters)?.properties)?.alias)?.enum;
+    return Array.isArray(list) && list.every((alias) => typeof alias === 'string') ? (list as string[]) : undefined;
+  }
+  return undefined;
 }
 
 /**
@@ -433,10 +457,12 @@ export function chooserFromPackage(pkg: unknown): SourceChooser {
   const composition = asRecord(asRecord(record?.extensions)?.['org.civicaitools.composition']);
   const spans = spansOfTrace(record?.trace);
   const routing = composition && Object.hasOwn(composition, 'routing') ? composition.routing : undefined;
+  // The tools the run offered, as the record states them (ADR-0033 §C).
+  const shown = shownAliases(asRecord(asRecord(record?.extensions)?.['org.civicaitools.environment'])?.toolDefinitions);
   return sourceChooser(
     routing,
     composition?.definitionHash,
-    spans === null ? null : { loads: loadsOfSpans(spans), offered: offeredList(composition?.sourcesOffered), packCalls: packCallsOfSpans(spans), searches: searchesOfSpans(spans) },
+    spans === null ? null : { loads: loadsOfSpans(spans), offered: offeredList(composition?.sourcesOffered), packCalls: packCallsOfSpans(spans), searches: searchesOfSpans(spans), ...(shown ? { shown } : {}) },
     composition?.components,
     composition?.considered,
   );
