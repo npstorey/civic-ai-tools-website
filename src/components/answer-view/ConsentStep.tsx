@@ -271,9 +271,12 @@ export const CONSENT_STEP_TEXT = {
     /**
      * Drafted in S6 B2 for the words check, built as `classAllowedNotMoved` and `classDeclinedNotMoved` are: an answer
      * the route saved whose move did not take, for any reason. No pointer follows either. Not in B0b's words.
+     * `allowedNotMoved` (r2 §4a, the seat's 7847049135) states what the run does, as S113 (`allowedNotMoved` above)
+     * does for one source: the route wrote the decision before the move, so the run takes it as Enable for each member,
+     * and the AI's searches for this question are sent to them. DRAFT, in the research check's list.
      */
     allowedNotMoved: (k: number) =>
-      `You chose Enable these ${countInWords(k)}, but they could not be enabled for later questions. You can enable them in Data source settings.`,
+      `You chose Enable these ${countInWords(k)}. The AI's searches for this question are sent to them. They could not be enabled for later questions. You can enable them in Data source settings.`,
     declinedNotMoved: (k: number) =>
       `You chose Don't enable these ${countInWords(k)}, but they could not be disabled for later questions. You can disable them in Data source settings.`,
   },
