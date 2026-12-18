@@ -36,13 +36,14 @@ import type { SourceSelection } from '@typedstandards/civic-typed-router';
 import { canAsk, consentInForce, picksRefusalPayload } from '@/lib/sources/consent-gate';
 import { pickedRunOf, picksFromBody } from '@/lib/sources/picks';
 import { decisionStoreFromEnv, readerGone, streamingRoutePause } from '@/lib/sources/decision';
-import { afterLoopAttributes, createInLoopRouting, DIRECTORY_SET_RULE, directorySet, entersInLoop, READER_PICKED_RULE, sourceRoutingMode, type InLoopRouting } from '@/lib/mcp/routing-mode';
+import { afterLoopAttributes, createInLoopRouting, directorySet, entersInLoop, sourceRoutingMode, type InLoopRouting } from '@/lib/mcp/routing-mode';
+import { inLoopListing } from '@/lib/mcp/source-selection';
 import {
   queryWithMcpStreaming,
   type CompletionResult,
   type StreamCallbacks,
 } from '@/lib/openrouter-streaming';
-import { errorClassOf, isStreamErrorKind, notebookExecutionErrorMessage, notebookFailureFacts, notebookTracebackForReader, startSseKeepAlive, streamErrorPayload, withoutCredentialsIn, type ConsentPausePayload, type StreamErrorCode } from '@/lib/streaming';
+import { errorClassOf, isStreamErrorKind, notebookExecutionErrorMessage, notebookFailureFacts, notebookTracebackForReader, selectionProgressEvent, startSseKeepAlive, streamErrorPayload, withoutCredentialsIn, type ConsentPausePayload, type StreamErrorCode } from '@/lib/streaming';
 import { TraceBuilder, hash as traceHash, CIVICAITOOLS_TRACE_CONFIG, outputFormatAttributes, RUN_RECORD_ATTRIBUTE, runRecordAttributes } from '@/lib/evidence/trace';
 import { outputFormatFromBody, outputFormatRefusalPayload } from '@/lib/output-format/registry';
 import { getConfiguredKeyId } from '@/lib/evidence/signing';
@@ -365,8 +366,21 @@ export async function POST(request: NextRequest) {
   // stream, so it hands the run a pause.
   // A hold ends when its reader is gone (R9 P1, #668): the request's signal, or a cancelled stream.
   const presence = readerGone(request);
-  const inLoop = entersInLoop(routingMode, directory)
-    ? await createInLoopRouting({ portal, lockedPortal, configured, directory, searchable: directory, rule: picked ? READER_PICKED_RULE : DIRECTORY_SET_RULE, selection, pause: streamingRoutePause(consent, session, configured, presence.signal), citeStep })
+  // The trace is made here so a selection's call (S6 B2, `@/lib/mcp/source-selection`) is a span of it; its root
+  // starts below, once the run's record is known. A run that selects states its selection span starting before the
+  // root does, by the selection's duration; every other run's trace is as before.
+  const trace = new TraceBuilder(CIVICAITOOLS_TRACE_CONFIG);
+  // What the selection reports for the answer's first step row (W507), written once the stream opens below.
+  const listing = entersInLoop(routingMode, directory)
+    ? await inLoopListing({ picked: Boolean(picked), model, question: body.query, directory, trace: { builder: trace, parentSpanId: trace.rootSpanId } })
+    : undefined;
+  const narrowed = listing?.narrowed;
+  const inLoop = listing
+    ? await createInLoopRouting({
+      portal, lockedPortal, configured,
+      directory: listing.directory, searchable: listing.searchable, rule: listing.rule, cap: listing.cap,
+      selection, pause: streamingRoutePause(consent, session, configured, presence.signal), citeStep,
+    })
     : undefined;
   const composition = inLoop
     ? { prompt: inLoop.firstSystemPrompt, assertedDate: inLoop.assertedDate, sourcesOffered: inLoop.sourcesOffered, components: inLoop.components() }
@@ -394,6 +408,11 @@ export async function POST(request: NextRequest) {
   // comment line every interval keeps a load balancer from closing the
   // connection as idle (see SSE_KEEPALIVE_INTERVAL_MS). Stopped before close.
   const stopKeepAlive = startSseKeepAlive(writer);
+  // S6 B2: a run whose list a first step narrowed says so first, closed: the step ended before the stream opened.
+  if (narrowed) {
+    const step = selectionProgressEvent(narrowed);
+    void emit({ type: 'phase_a_progress', message: step.message, phase: step.phase });
+  }
 
   // What this run states about itself (#599 W4, ADR-0033), as one function
   // so the root's start and an in-loop run's end state the same facts.
@@ -423,7 +442,6 @@ export async function POST(request: NextRequest) {
   const componentsOnly = (attributes: Record<string, string>) =>
     ({ [RUN_RECORD_ATTRIBUTE.components]: attributes[RUN_RECORD_ATTRIBUTE.components] });
 
-  const trace = new TraceBuilder(CIVICAITOOLS_TRACE_CONFIG);
   trace.startRoot('executed_notebook', {
     'analysis.prompt_hash': traceHash(body.query),
     'analysis.model': model.declared,

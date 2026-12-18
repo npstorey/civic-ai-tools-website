@@ -25,6 +25,7 @@
 
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { type ComponentType, type ReactElement } from 'react';
@@ -326,6 +327,60 @@ test('pin (decoy): with /api/flows good, the same overlay lists every configured
   const page = await settingsPage(false);
   assert.deepEqual(listPlace(page), [`ul:${IDS.length}`]);
   assert.ok(!page.text().includes(W.N2));
+});
+
+// --- S6 B2, B2-Q3 (the seat's S6): a failed inventory integrity check ------------------------------------------------------
+//
+// The inventory with one byte changed fails its check (`inventory.ts`), as `inventory-fail-closed-driven.test.ts` changes
+// it; the routes are the real ones. A failure of any other kind (the 503 above, `flowsFail`) keeps N2: the decoy.
+
+const inventory = await load('lib/mcp/inventory.ts');
+const { friendlyStreamError } = await load('lib/streaming.ts');
+/** The run routes' words for the sources-unavailable path. */
+const UNAVAILABLE: string = friendlyStreamError({ code: 'mcp_unavailable' });
+function oneByteChanged(): unknown {
+  const text = fs.readFileSync(path.join(SRC, '..', inventory.INVENTORY_FILE.path), 'utf8');
+  const at = text.indexOf('Chicago Open Data');
+  assert.ok(at > 0, 'premise: the inventory names Chicago Open Data');
+  return JSON.parse(`${text.slice(0, at)}Chicagp${text.slice(at + 'Chicago'.length)}`);
+}
+async function withFailedCheck<T>(run: () => Promise<T>): Promise<T> {
+  inventory.setInventoryForTests({ document: oneByteChanged() });
+  assert.ok(inventory.inventoryUnavailableError(), 'premise: the changed byte fails the check');
+  try {
+    return await run();
+  } finally {
+    inventory.setInventoryForTests(null);
+  }
+}
+
+/** The route's answer, or what it threw: a route that throws has answered nothing a reader can read. */
+async function answerOf(run: () => Promise<Response>): Promise<Response> {
+  const outcome: unknown = await withFailedCheck(run).catch((error: unknown) => error);
+  assert.ok(outcome instanceof Response, `the route answered nothing; it threw ${(outcome as Error)?.name}`);
+  return outcome as Response;
+}
+
+test('B2-Q3, on a failed check, GET /api/flows answers 503 in the run routes\' sources-unavailable words', async () => {
+  const response = await answerOf(() => flowsRoute.GET());
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: UNAVAILABLE, code: 'mcp_unavailable' });
+});
+
+test('B2-Q3, on a failed check, the consent route\'s GET answers 503 in the same words', async () => {
+  SIGNED_IN();
+  const response = await answerOf(() => consentRoute.GET(new Request(`${ORIGIN}/api/sources/consent?firstAllow=named`)));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: UNAVAILABLE, code: 'mcp_unavailable' });
+});
+
+test('B2-Q3, on a failed check, Settings shows those words in the list\'s place, and not N2', async () => {
+  SIGNED_IN();
+  answers();
+  await consentAllOn();
+  const page = await withFailedCheck(() => mountPage(h(SettingsOverlay, { mount: 'page' })));
+  assert.deepEqual(listPlace(page), [UNAVAILABLE]);
+  assert.ok(!page.text().includes(W.N2), 'N2 shows on a failed check');
 });
 
 // --- #798's second symptom (part 5) --------------------------------------------------------------------------------------

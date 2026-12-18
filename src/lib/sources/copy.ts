@@ -892,6 +892,9 @@ export const SOURCE_CHOOSER_CONSIDERED = {
     // Bundle revision 5 `:106` (S3-B W1, B9): a run whose sources the reader picked. Pinned to the installed bundle's
     // digest by `chooser-reader-picked-revision-5.test.ts`.
     'reader-picked': { '1': 'The person who asked this question picked those sources. A picked source was left out if it was turned off, or not set up on the site that ran this question.' },
+    // S6 B2 (W407; B0b card 4 = B): a run whose list a first step narrowed (`fast-model-selection`, this site's id until
+    // the hub's bundle names the rule).
+    'fast-model-selection': { '1': 'A first step narrowed the list to those sources before the AI began. The AI could search for the others.' },
   } as Readonly<Record<string, Readonly<Record<string, string>>>>,
   unknownRule: (rule: string, ruleVersion: string) =>
     `They were chosen by a rule recorded as ${rule}, version ${ruleVersion}, which this site has no words for.`,
@@ -900,6 +903,124 @@ export const SOURCE_CHOOSER_CONSIDERED = {
   firstShown: (listed: number, total: number, inventory: string, version: string) =>
     `The model was first shown ${listed} of the ${total} sources in the source inventory ${inventory} (version ${version}).`,
 } as const;
+
+/**
+ * The "Not shown" line (S6 B2, B0b card 4 = B): after the groups on a page whose record states what it considered, the
+ * sources of the inventory the AI was not shown, and what chose the ones it was. The head is the published profile's
+ * DRAFT words ("Not shown: 88 of 100 sources in", the inventory's id and version, "chosen by"); the phrase is the rule's,
+ * by rule and rule version: W408 (the cap the record states), W416 and W417. A phrase that ends its own sentence (W416)
+ * takes no closing stop. A rule with no phrase here has no line.
+ */
+export const SOURCE_CHOOSER_NOT_SHOWN = {
+  head: (notShown: number, total: number, inventory: string, version: string) =>
+    `Not shown: ${notShown} of ${total} sources in ${inventory} ${version} chosen by `,
+  phrases: {
+    'fast-model-selection': { '1': (cap: string) => `a first step that narrowed the list to ${cap} sources at most` },
+    'directory-set': { '1': () => 'a rule. The rule lists every source set up on the site that ran this question, less any turned off for it.' },
+    'reader-picked': { '1': () => 'the person who asked this question, who picked the sources shown' },
+  } as Readonly<Record<string, Readonly<Record<string, (cap: string) => string>>>>,
+  /** The rules whose phrase states the cap: no line where the record states none. */
+  statesCap: new Set(['fast-model-selection']) as ReadonlySet<string>,
+} as const;
+
+/**
+ * The model that narrowed the list, named under the AI provider's row of a published analysis's page (S6 B2, W508;
+ * B0b card 5 = B), by its catalog name.
+ */
+export const SELECTION_PROVIDER_LINE = (model: string) => `Narrowed the list to the sources shown to the AI: ${model}`;
+
+/**
+ * A running answer's first step row, where a first step narrowed the list (S6 B2, B0b card 4 = B and card 5 = B): W405
+ * while it is open; once closed, W507, naming the model that made the step by its catalog name, or W406 where the event
+ * names none. The counts are the run's: `listed` the list's length, `total` its `considered.total`.
+ */
+export const SELECTION_STEP_ROW = {
+  open: 'Narrowing the list of sources for this question',
+  closed: (listed: number, total: number) =>
+    `Narrowed the list to ${listed} of the ${total} sources this question could use. The AI can search for the others.`,
+  closedBy: (model: string, listed: number, total: number) =>
+    `${model} narrowed the list to ${listed} of the ${total} sources this question could use, in a step before the AI answers. The AI can search for the others.`,
+} as const;
+
+/** One model the first step's rule is on for, in the catalog's order: its name, the name of the model that makes its step, and whether it is a Claude model. */
+export interface SelectionRuleModel {
+  name: string;
+  selector: string;
+  claude: boolean;
+}
+
+/** Names joined as a list ends: "A", "A or B", "A, B or C". */
+function orList(names: readonly string[]): string {
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+}
+
+/**
+ * The second sentence and the Claude models' "for a question asked of …" (B0b's words file, its building rule): sentence 2
+ * lists every model the rule is on for; sentence 3 names the Claude models sentence 2 names, and drops them when sentence 2
+ * names one Claude model alone, as the ruled example does. `eachOwn` is the switch's shape the research check's fold (the
+ * seat's read of it) words on its own: two or more models, each making its own step, as today's switch does.
+ */
+function selectionRuleParts(models: readonly SelectionRuleModel[]) {
+  const claude = models.filter((m) => m.claude);
+  return {
+    runsFor: `That step runs only for a question asked of ${orList(models.map((m) => m.name))}.`,
+    claude,
+    claudeSelectors: orList([...new Set(claude.map((m) => m.selector))]),
+    qualified: !(models.length === 1 && claude.length === 1),
+    eachOwn: models.length > 1 && models.every((m) => m.selector === m.name),
+  };
+}
+
+/**
+ * The privacy page's sentence on the first step, after the AI provider's (S6 B2, W509; B0b card 5 = B), or `null` where
+ * the rule is on for no model. Sentence 3 by the switch's shape (the research check's fold): with one Claude model alone,
+ * the ruled words; where each model makes its own step, one sentence sends the question to "the model you asked"; under
+ * any other switch, one sentence per model names the model that makes its step.
+ */
+export function selectionPrivacyWords(models: readonly SelectionRuleModel[], cap: number): string | null {
+  if (models.length === 0) return null;
+  const { runsFor, claudeSelectors, qualified, eachOwn } = selectionRuleParts(models);
+  const sentences = [`When there are more than ${cap} sources to choose from, a first step narrows the list to the sources the AI is shown.`, runsFor];
+  if (!qualified) {
+    sentences.push(`That step sends your question to ${claudeSelectors} at the same AI provider.`);
+  } else if (eachOwn) {
+    sentences.push(`That step sends your question to the model you asked, ${orList(models.map((m) => m.name))}, at the same AI provider.`);
+  } else {
+    for (const m of models) sentences.push(`For a question asked of ${m.name}, that step sends your question to ${m.selector} at the same AI provider.`);
+  }
+  return sentences.join(' ');
+}
+
+/** Names joined as a list of things that each act: "A", "A and B", "A, B and C". */
+function andList(names: readonly string[]): string {
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/**
+ * The Learn page's sentence on the first step, in its section on the four models (S6 B2, W510; B0b card 5 = B), or `null`
+ * where the rule is on for no model. Where each model makes its own step (the research check's fold), one sentence says
+ * so for all of them. Otherwise a model other than Claude's that makes its own step gets a sentence of its own.
+ */
+export function selectionLearnWords(models: readonly SelectionRuleModel[], cap: number): string | null {
+  if (models.length === 0) return null;
+  const { runsFor, claude, claudeSelectors, qualified, eachOwn } = selectionRuleParts(models);
+  const sentences = [`When there are more than ${cap} sources to choose from, a first step narrows the list to ${cap} at most.`, runsFor];
+  if (eachOwn) {
+    sentences.push(`${andList(models.map((m) => m.name))} each make that step for their own questions.`);
+    return sentences.join(' ');
+  }
+  if (claude.length > 0) {
+    sentences.push(
+      qualified
+        ? `For a question asked of ${orList(claude.map((m) => m.name))}, ${claudeSelectors} makes that step.`
+        : `${claudeSelectors} makes that step.`,
+    );
+  }
+  for (const m of models.filter((candidate) => !candidate.claude)) {
+    sentences.push(m.selector === m.name ? `${m.name} makes that step for its own questions.` : `For a question asked of ${m.name}, ${m.selector} makes that step.`);
+  }
+  return sentences.join(' ');
+}
 
 /**
  * A search's words (S3-B W2, npstorey/civic-ai-tools#318): bundle revision 5's sentences, verbatim, one
@@ -1009,6 +1130,15 @@ export const SOURCE_CHOOSER_CARD = {
       : router !== null
         ? `the AI, from a source list given by ${router} ${version}`
         : `the AI, from a source list given by router version ${version}`,
+  /**
+   * In-loop, on a record whose list a first step narrowed (S6 B2, B0b card 4 = B and card 5 = B): W513, naming the model
+   * that made the step by its catalog name, or W414 ("a first step") where the record names none; then the router and
+   * its version as `inLoop` gives them.
+   */
+  narrowed: (selector: string | null, router: string | null, version: string | null) => {
+    const by = `the AI, from a source list that ${selector ?? 'a first step'} narrowed`;
+    return version === null ? by : router !== null ? `${by}, given by ${router} ${version}` : `${by}, given by router version ${version}`;
+  },
   notRecorded: 'not recorded',
   allSources: 'no choice made: every source this question could use was given to the AI from the start',
   unrecognized: (method: string) => `recorded as “${method}”`,

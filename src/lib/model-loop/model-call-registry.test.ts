@@ -101,6 +101,8 @@ const ALLOWED_MODEL_CALLERS: Record<string, string> = {
     'The one rubric call, no loop. Both consumers reach it here since #348 — the publication gate on the platform credential, the interactive route on the caller\'s key.',
   'src/app/api/evidence/generate-summary/route.ts':
     'One summary call, no loop. Out of this wave.',
+  'src/lib/mcp/source-selection.ts':
+    'The source selection (S6 B2): one call by the answering model that names the sources to list, no tools, no loop, not loop-class.',
 };
 
 /**

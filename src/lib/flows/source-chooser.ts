@@ -69,7 +69,8 @@
 import { CIVIC_MANIFEST, RETIRED_PACKS, retiredPack } from '@typedstandards/civic-typed-router';
 import routerPackage from '@typedstandards/civic-typed-router/package.json' with { type: 'json' };
 import { readerSourceName } from '../sources/source-name.ts';
-import { CHOOSER_REASONS, ECHO_LIMIT, SOURCE_CHOOSER_CARD, SOURCE_CHOOSER_CONSIDERED, SOURCE_CHOOSER_PACK, SOURCE_CHOOSER_TEXT } from '../sources/copy.ts';
+import { CHOOSER_REASONS, ECHO_LIMIT, SOURCE_CHOOSER_CARD, SOURCE_CHOOSER_CONSIDERED, SOURCE_CHOOSER_NOT_SHOWN, SOURCE_CHOOSER_PACK, SOURCE_CHOOSER_TEXT } from '../sources/copy.ts';
+import { formatModelName } from '../models.ts';
 import { searchesOfSpans, searchRecordSentences, type SearchReading } from './search-words.ts';
 
 // --- The model ---------------------------------------------------------------------------
@@ -114,6 +115,15 @@ export type SourceChooser =
       considered?: ChooserConsidered;
       /** The run's `find_source` calls, in call order, as the trace states them (S3-B W2); absent when it has none. */
       searches?: SearchReading[];
+      /**
+       * S6 B2: the model that narrowed the list, by the id its selection span states, where the record's rule is the
+       * selection's and that span says it selected; absent otherwise.
+       */
+      selector?: string;
+      /** S6 B2: the cap the record's routing configuration states (`'25'`, `'none'`); absent where it states none. */
+      cap?: string;
+      /** S6 B2: how many sources the AI was shown (`load_source`'s list in the tools the run offered); absent unread. */
+      shownCount?: number;
     }
   | { method: 'all-sources' }
   | { method: 'not-recorded' }
@@ -197,6 +207,34 @@ const asRecord = (value: unknown): Record<string, unknown> | undefined =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' ? value : undefined);
+
+/**
+ * The selection call's span name (S6 B2, the seat's S4), kept here with the trace readers so a pure reader of a record
+ * needs no model client to name it; `src/lib/mcp/source-selection.ts` writes it. Not `llm_inference`: a span of that
+ * name is the record page's model row and an inference activity of the signed graph, tied to the run's model, prompt
+ * and skill. INTERIM until A4-1 names the span's kind.
+ */
+export const SELECTION_SPAN_NAME = 'source_selection';
+
+/**
+ * The selection's rule id (S6 B2), kept here beside the span's name for the same reason; `source-selection.ts` writes it
+ * into the record's `considered` and routing configuration. INTERIM until A4-1 names the rule in the hub's bundle.
+ */
+export const SELECTION_RULE_ID = 'fast-model-selection';
+
+/**
+ * The model a run's selection span names (`gen_ai.request.model`), where that span says it selected
+ * (`selection.outcome: 'selected'`); `undefined` with no such span. A selection that failed lists under `directory-set`.
+ */
+export function selectorOfSpans(spans: readonly unknown[]): string | undefined {
+  for (const span of spans) {
+    if (asRecord(span)?.name !== SELECTION_SPAN_NAME) continue;
+    const attrs = attributesOf(span);
+    const model = attrs.get('gen_ai.request.model');
+    if (attrs.get('selection.outcome') === 'selected' && typeof model === 'string' && model.length > 0) return model;
+  }
+  return undefined;
+}
 
 /** The spans of an OTLP trace (`resourceSpans[].scopeSpans[].spans[]`), or null when it is not one. */
 export function spansOfTrace(trace: unknown): unknown[] | null {
@@ -318,8 +356,12 @@ function parseJson(value: string | undefined): unknown {
 
 // --- The core ------------------------------------------------------------------------------
 
-/** The three groups, from the loads and the offered set; with the pack calls, the loaded sources the record names as packs. */
-export function chooserGroups(loads: readonly ChooserLoad[], offered: readonly ChooserOffered[], packCalls: readonly ChooserPackCall[] = []): ChooserGroups {
+/**
+ * The three groups, from the loads and the offered set; with the pack calls, the loaded sources the record names as packs.
+ * `shown`, on a run whose rule shortened its list (S6 B2, B2-6): the aliases the AI was shown; a source it was not
+ * shown is not named under "Not requested". Absent, every offered source with no load is, as before.
+ */
+export function chooserGroups(loads: readonly ChooserLoad[], offered: readonly ChooserOffered[], packCalls: readonly ChooserPackCall[] = [], shown?: readonly string[]): ChooserGroups {
   const lastLoad = new Map<string, string>();
   for (const load of loads) {
     if (load.outcome === 'not-offered') continue;
@@ -342,7 +384,7 @@ export function chooserGroups(loads: readonly ChooserLoad[], offered: readonly C
     // The directory set (`directorySet`, `routing-mode.ts`): On or Ask first, configured. Compared, never
     // passed on: `reason` here is the offered-reason, not a call's phrase (`reason-phrase-readers.test.ts`).
     else if (outcome === undefined && (source.reason === 'configured' || source.reason === 'selected' || source.reason === 'not-consented')) {
-      groups.neverAsked.push(name);
+      if (shown === undefined || shown.includes(source.alias)) groups.neverAsked.push(name);
     }
     // A load that recorded no outcome places nothing: whether it loaded is not stated.
   }
@@ -377,22 +419,33 @@ function packOf(calls: readonly ChooserPackCall[]): ChooserPack | undefined {
 export function sourceChooser(
   routing: unknown,
   definitionHash: unknown,
-  contacts: { loads: readonly ChooserLoad[]; offered: readonly ChooserOffered[]; packCalls?: readonly ChooserPackCall[]; searches?: readonly SearchReading[] } | null,
+  contacts: { loads: readonly ChooserLoad[]; offered: readonly ChooserOffered[]; packCalls?: readonly ChooserPackCall[]; searches?: readonly SearchReading[]; shown?: readonly string[]; selector?: string } | null,
   components?: unknown,
   considered?: unknown,
+  routingConfiguration?: unknown,
 ): SourceChooser {
   if (routing === undefined) return { method: 'not-recorded' };
   const method = text(asRecord(routing)?.method);
   if (method === 'in-loop') {
     const stated = consideredOf(considered);
+    // B2-6 (S6 B2): only where the rule that listed the run's sources shortened the list does the shown set narrow
+    // "Not requested"; `directory-set` lists the directory set whole, and `reader-picked` the reader's picks, as before.
+    const shortened = stated !== undefined && stated.rule !== 'directory-set' && stated.rule !== 'reader-picked';
+    const shown = shortened ? contacts?.shown : undefined;
+    // S6 B2: the model that narrowed the list is named only where the record's rule is the selection's.
+    const selector = stated?.rule === SELECTION_RULE_ID ? contacts?.selector : undefined;
+    const cap = text(asRecord(routingConfiguration)?.cap);
     return {
       method: 'in-loop',
       router: routerOf(components),
       version: text(asRecord(routing)?.version) ?? null,
       definitionHash: text(definitionHash) ?? null,
-      ...(contacts ? { groups: chooserGroups(contacts.loads, contacts.offered, contacts.packCalls) } : {}),
+      ...(contacts ? { groups: chooserGroups(contacts.loads, contacts.offered, contacts.packCalls, shown) } : {}),
       ...(stated ? { considered: stated } : {}),
       ...(contacts?.searches && contacts.searches.length > 0 ? { searches: [...contacts.searches] } : {}),
+      ...(selector !== undefined ? { selector } : {}),
+      ...(cap !== undefined ? { cap } : {}),
+      ...(contacts?.shown !== undefined ? { shownCount: contacts.shown.length } : {}),
     };
   }
   if (method === 'all-sources') return { method: 'all-sources' };
@@ -420,7 +473,25 @@ export function chooserFromTrace(trace: unknown): SourceChooser | null {
   const offered = offeredList(parseJson(text(attrs.get('analysis.sources_offered'))));
   const components = parseJson(text(attrs.get('analysis.components')));
   const considered = parseJson(text(attrs.get('analysis.considered')));
-  return sourceChooser(routing, attrs.get('analysis.definition_hash'), { loads: loadsOfSpans(spans), offered, packCalls: packCallsOfSpans(spans), searches: searchesOfSpans(spans) }, components, considered);
+  const shown = shownAliases(parseJson(text(attrs.get('analysis.tool_definitions'))));
+  const selector = selectorOfSpans(spans);
+  const routingConfiguration = parseJson(text(attrs.get('analysis.routing_configuration')));
+  return sourceChooser(routing, attrs.get('analysis.definition_hash'), { loads: loadsOfSpans(spans), offered, packCalls: packCallsOfSpans(spans), searches: searchesOfSpans(spans), ...(shown ? { shown } : {}), ...(selector ? { selector } : {}) }, components, considered, routingConfiguration);
+}
+
+/**
+ * The aliases a run showed the AI (B2-6): `load_source`'s list in the tools the run states it offered, written at the
+ * run's end, so a source a search added is among them. `undefined` when the tools or that list cannot be read.
+ */
+export function shownAliases(toolDefinitions: unknown): string[] | undefined {
+  if (!Array.isArray(toolDefinitions)) return undefined;
+  for (const tool of toolDefinitions) {
+    const fn = asRecord(asRecord(tool)?.function);
+    if (fn?.name !== 'load_source') continue;
+    const list = asRecord(asRecord(asRecord(fn.parameters)?.properties)?.alias)?.enum;
+    return Array.isArray(list) && list.every((alias) => typeof alias === 'string') ? (list as string[]) : undefined;
+  }
+  return undefined;
 }
 
 /**
@@ -433,12 +504,16 @@ export function chooserFromPackage(pkg: unknown): SourceChooser {
   const composition = asRecord(asRecord(record?.extensions)?.['org.civicaitools.composition']);
   const spans = spansOfTrace(record?.trace);
   const routing = composition && Object.hasOwn(composition, 'routing') ? composition.routing : undefined;
+  // The tools the run offered, as the record states them (ADR-0033 §C).
+  const shown = shownAliases(asRecord(asRecord(record?.extensions)?.['org.civicaitools.environment'])?.toolDefinitions);
+  const selector = spans === null ? undefined : selectorOfSpans(spans);
   return sourceChooser(
     routing,
     composition?.definitionHash,
-    spans === null ? null : { loads: loadsOfSpans(spans), offered: offeredList(composition?.sourcesOffered), packCalls: packCallsOfSpans(spans), searches: searchesOfSpans(spans) },
+    spans === null ? null : { loads: loadsOfSpans(spans), offered: offeredList(composition?.sourcesOffered), packCalls: packCallsOfSpans(spans), searches: searchesOfSpans(spans), ...(shown ? { shown } : {}), ...(selector ? { selector } : {}) },
     composition?.components,
     composition?.considered,
+    composition?.routingConfiguration,
   );
 }
 
@@ -476,6 +551,21 @@ function consideredSentences(c: ChooserConsidered, searches: readonly SearchRead
     : W.unknownRule(echoCapped(c.rule), echoCapped(c.ruleVersion));
   const returnedASource = searches.some((s) => s.outcome === 'searched' && (s.hits ?? []).length > 0);
   return `${(returnedASource ? W.firstShown : W.shown)(c.listed, c.total, c.inventory, c.version)} ${rule}`;
+}
+
+/**
+ * The "Not shown" line (S6 B2, W408, W416, W417): the inventory's sources the AI was not shown, counted as the total the
+ * record considered less the `shown` it was shown, then the rule's phrase. Null where the rule has no phrase, where its
+ * phrase states a cap the record does not, or where every source was shown.
+ */
+export function notShownLine(c: ChooserConsidered, shown: number, cap?: string | null): string | null {
+  const N = SOURCE_CHOOSER_NOT_SHOWN;
+  if (!Object.hasOwn(N.phrases, c.rule) || !Object.hasOwn(N.phrases[c.rule], c.ruleVersion)) return null;
+  if (N.statesCap.has(c.rule) && (cap === undefined || cap === null || cap === 'none')) return null;
+  const notShown = c.total - shown;
+  if (notShown <= 0) return null;
+  const phrase = N.phrases[c.rule][c.ruleVersion](cap ?? '');
+  return `${N.head(notShown, c.total, c.inventory, c.version)}${phrase}${phrase.endsWith('.') ? '' : '.'}`;
 }
 
 /** The Loaded line: each name, a pack's with the clause and its id as a code part. */
@@ -520,6 +610,9 @@ export function chooserLines(chooser: SourceChooser): ChooserLine[] {
         ? { text: T.askedNotLoaded.trimEnd(), items: g.askedNotLoaded.map((a) => `${a.name}${T.reasonSeparator}${a.whyNotSent}`) }
         : { text: `${T.askedNotLoaded}${T.none}.` };
       const lines: ChooserLine[] = [first, ...searchLines, loadedLine(g), asked, { text: `${T.neverAsked}${names(g.neverAsked)}.` }];
+      // S6 B2: after the groups, the sources not shown, counted from what the AI was shown, else the listed count.
+      const notShown = chooser.considered ? notShownLine(chooser.considered, chooser.shownCount ?? chooser.considered.listed, chooser.cap) : null;
+      if (notShown !== null) lines.push({ text: notShown });
       // R5: once, after the groups, only when a pack clause shows.
       return g.packs === undefined ? lines : [...lines, { text: SOURCE_CHOOSER_PACK.definition, kind: 'definition' }];
     }
@@ -538,7 +631,13 @@ export function chooserCardItems(chooser: SourceChooser): Array<{ label: string;
       return [{ label: C.label, value: C.unrecognized(echoCapped(chooser.value)) }];
     case 'in-loop':
       return [
-        { label: C.label, value: C.inLoop(chooser.router, chooser.version) },
+        {
+          label: C.label,
+          // S6 B2: a record whose list a first step narrowed names that step (W414), and the model that made it (W513).
+          value: chooser.considered?.rule === SELECTION_RULE_ID
+            ? C.narrowed(chooser.selector === undefined ? null : formatModelName(chooser.selector), chooser.router, chooser.version)
+            : C.inLoop(chooser.router, chooser.version),
+        },
         ...(chooser.definitionHash ? [{ label: C.definitionLabel, value: chooser.definitionHash.slice(0, 12), mono: true }] : []),
       ];
   }

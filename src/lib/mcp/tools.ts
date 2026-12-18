@@ -1,7 +1,8 @@
 import type { ChatCompletionTool } from 'openai/resources/chat/completions';
-import { civicRouter, type SourceSelection } from '@typedstandards/civic-typed-router';
+import { civicRouter, type CivicRouter, type SourceSelection } from '@typedstandards/civic-typed-router';
 import { readMcpEnvFromProcess, type McpRegistryEnv } from './registry.ts';
 import { withholdArgumentsFromTools } from './withheld-arguments.ts';
+import { loadedInventory } from './inventory.ts';
 
 // Unified OpenAI-style function-calling schema spanning every MCP source the
 // website talks to. The client in `./client.ts` uses the tool name to route
@@ -48,12 +49,16 @@ export const mcpTools: ChatCompletionTool[] = withholdArgumentsFromTools(civicRo
  * the other half: the model is not INVITED to make those calls. The schemas'
  * names and shapes do not change, so the set of callable tools
  * (`prompt-advertised-tools.test.ts`) is the same locked or not.
+ *
+ * `router` (S6 B2, the S2 move): the router whose vocabulary is read. The all-sources path reads the static
+ * `civicRouter` (the default), so an all-sources run's tools do not grow with the inventory (B2-4); an in-loop run
+ * passes the loaded inventory's router, so a listed source's tools reach the model when it is loaded.
  */
-export function mcpToolsFor(lockedPortal?: string): ChatCompletionTool[] {
-  const tools = civicRouter.aliasedMcpToolsFor(lockedPortal) as unknown as ChatCompletionTool[];
+export function mcpToolsFor(lockedPortal?: string, router: CivicRouter = civicRouter): ChatCompletionTool[] {
+  const tools = router.aliasedMcpToolsFor(lockedPortal) as unknown as ChatCompletionTool[];
   // The arguments this site withholds (`./withheld-arguments.ts`; CKAN-2-WEB P1, criterion 7) are removed from either
-  // set; unlocked, the router's own array is answered with `mcpTools`, so an unlocked run keeps one array.
-  return tools === (civicRouter.aliasedMcpTools as unknown) ? mcpTools : withholdArgumentsFromTools(tools);
+  // set; unlocked, the static router's own array is answered with `mcpTools`, so an unlocked run keeps one array.
+  return router === civicRouter && tools === (civicRouter.aliasedMcpTools as unknown) ? mcpTools : withholdArgumentsFromTools(tools);
 }
 
 /**
@@ -69,13 +74,16 @@ export function mcpToolsFor(lockedPortal?: string): ChatCompletionTool[] {
  * configuration offers; given, only the configured sources it names. An id the
  * manifest does not hold is ignored. The query routes pass
  * `DEFAULT_SOURCE_SELECTION` until a request can carry one (R6).
+ *
+ * `router` as for `mcpToolsFor`: the static router by default, the loaded one for an in-loop run's loaded set.
  */
 export function offeredMcpTools(
   tools: ChatCompletionTool[],
   configured: McpRegistryEnv = readMcpEnvFromProcess(),
   selection?: SourceSelection,
+  router: CivicRouter = civicRouter,
 ): ChatCompletionTool[] {
-  return civicRouter.aliasedOfferedMcpTools(tools, configured, selection);
+  return router.aliasedOfferedMcpTools(tools, configured, selection);
 }
 
 /**
@@ -84,9 +92,12 @@ export function offeredMcpTools(
  * manifest order. The package's own schema and text; a new object on every
  * call. Its name is reserved: the package refuses a manifest whose alias or
  * tool is named `load_source`, so no source's tool can share it.
+ *
+ * Built from the loaded inventory's router (S6 B2, the S2 move), so every source the run lists is one it can name:
+ * under the seam that router holds the eight the static one does, and the tool is byte-equal to before.
  */
-export function loadSourceTool(configured: McpRegistryEnv, directory: readonly string[]): ChatCompletionTool {
-  return civicRouter.aliasedLoadSourceTool({ configured, selection: [...directory] }) as unknown as ChatCompletionTool;
+export function loadSourceTool(configured: McpRegistryEnv, directory: readonly string[], router: CivicRouter = loadedInventory().router): ChatCompletionTool {
+  return router.aliasedLoadSourceTool({ configured, selection: [...directory] }) as unknown as ChatCompletionTool;
 }
 
 /**

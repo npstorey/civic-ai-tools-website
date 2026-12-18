@@ -1,0 +1,466 @@
+// S6 B2 (npstorey/civic-ai-tools#346; website contract r1 §4): the selection, at the routes.
+//
+// B2-1 (red). With the real inventory file loaded, every source it can offer configured and none turned off, an Auto
+// run on a model the rule is on for (Haiku 5.5, MiMo-V2.6-Flash; B0a = C, GA3) lists at most 25, its routing
+// configuration states the rule and `cap: '25'`, `find_source` is offered, and the trace holds the selection's span.
+// THE PER-MODEL SWITCH (red, GA3 D5 = B): at the same configuration an Auto run on Sonnet 5.5 and on Opus 5.5 lists the
+// directory set whole, rule `directory-set`, with no selection request and no selection span.
+// B2-2 (pin). With 25 or fewer listed sources a run is as today: rule `directory-set`, no selection, no search. Driven
+// at today's eight (the seam as the app keeps it) and at exactly 25; a drive at 26 shows the boundary can fail.
+//
+// WHAT IS DRIVEN. The real `/api/compare-stream`, `/api/query-notebook` and `/api/compare` handlers, as
+// `in-loop-routing-driven.test.ts` drives them (`module.registerHooks()` resolves `@/` and stubs the modules that need a
+// request scope, a sign-in provider or a sandbox). The seam is opened in this test only, through the loader's hook
+// (`setInventoryForTests`, every id of the file). The model is a loopback server: the selection's own request is told
+// apart by its instructions (`SELECTION_INSTRUCTIONS`), and is answered with every alias its prompt lists, in REVERSE
+// manifest order, then an alias no source has. No selector is stubbed: the real selection call reaches the loopback.
+//
+// WHAT MAKES IT ABLE TO FAIL. The reply ranks the LAST sources of the manifest first, so a selection that kept the
+// first 25 in manifest order lists the wrong sources; the listed set must come back in manifest order, so one that kept
+// the reply's order fails; and the unknown alias must not be listed. The selection prompt lists, and the Sonnet 5.5 and
+// Opus 5.5 drives' first requests offer, every source this configuration offers, read from the loaded router. The
+// switch is shown able to fail by a run with Sonnet 5.5 mapped to itself (the report gives it).
+//
+// No live endpoint, no credential: every key is a placeholder and every address is loopback.
+//
+// Run with: npm test
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import * as nodeModule from 'node:module';
+import type { AddressInfo } from 'node:net';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+interface ResolveResult { url: string; format?: string | null; shortCircuit?: boolean }
+interface LoadResult { format: string; source?: string; shortCircuit?: boolean }
+type NextResolve = (specifier: string, context?: unknown) => ResolveResult;
+type NextLoad = (url: string, context?: unknown) => LoadResult;
+const { registerHooks } = nodeModule as unknown as {
+  registerHooks(hooks: {
+    resolve?: (specifier: string, context: unknown, nextResolve: NextResolve) => ResolveResult;
+    load?: (url: string, context: unknown, nextLoad: NextLoad) => LoadResult;
+  }): void;
+};
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const SRC = path.resolve(HERE, '..', '..');
+const REPO = path.resolve(SRC, '..');
+
+const QUESTION = 'How many restaurant inspections failed in 2025?';
+const ANSWER = 'One figure was retrieved.';
+
+// --- Loopback only ---------------------------------------------------------------------
+
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+  if (url.hostname !== '127.0.0.1') throw new TypeError('fetch failed');
+  return realFetch(input, init);
+}) as typeof fetch;
+
+// --- Module hooks ------------------------------------------------------------------------
+
+const STUB_PREFIX = 'file:///s6-b2-selection-stub/';
+const DRIVER_URL = pathToFileURL(path.join(SRC, 'lib/sandbox/driver.ts')).href;
+const STUB_SOURCE: Record<string, string> = {
+  'next/headers': `export async function headers() { return new Headers({ 'x-forwarded-for': '203.0.113.62' }); }`,
+  'next-auth': `export async function getServerSession() { return globalThis.__b2Session ?? null; }`,
+  '@/lib/auth': `export const authOptions = {};`,
+  '@/lib/sandbox': `
+     import { NotebookExecutionError } from ${JSON.stringify(DRIVER_URL)};
+     export { NotebookExecutionError };
+     export async function executeNotebook(notebook) {
+       return { notebook, sandboxId: 'fixture-sandbox', executionDuration_ms: 1, pythonVersion: '3.13.0', libraries: {} };
+     }`,
+};
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (Object.prototype.hasOwnProperty.call(STUB_SOURCE, specifier)) {
+      return { url: `${STUB_PREFIX}${encodeURIComponent(specifier)}.mjs`, format: 'module', shortCircuit: true };
+    }
+    if (specifier === 'next/server') return nextResolve('next/server.js', context);
+    if (specifier.startsWith('@/')) {
+      const base = path.join(SRC, specifier.slice(2));
+      for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')]) {
+        try {
+          if (fs.statSync(candidate).isFile()) return { url: pathToFileURL(candidate).href, shortCircuit: true };
+        } catch { /* next extension */ }
+      }
+      throw new Error(`S6 B2 selection test hook: cannot resolve ${specifier}`);
+    }
+    return nextResolve(specifier, context);
+  },
+  load(url, context, nextLoad) {
+    if (url.startsWith(STUB_PREFIX)) {
+      const key = decodeURIComponent(url.slice(STUB_PREFIX.length).replace(/\.mjs$/, ''));
+      return { format: 'module', source: STUB_SOURCE[key], shortCircuit: true };
+    }
+    return nextLoad(url, context);
+  },
+});
+
+// --- A loopback MCP server: counts every request; nothing here should reach it -----------------
+
+const MCP_REQUESTS: string[] = [];
+const mcp = http.createServer(async (req, res) => {
+  for await (const chunk of req) void chunk;
+  MCP_REQUESTS.push(req.url ?? '');
+  res.writeHead(500);
+  res.end();
+});
+await new Promise<void>((resolve) => mcp.listen(0, '127.0.0.1', () => resolve()));
+mcp.unref();
+const MCP_ORIGIN = `http://127.0.0.1:${(mcp.address() as AddressInfo).port}`;
+
+// --- The loopback model ------------------------------------------------------------------------
+
+const selection = await import('../../lib/mcp/source-selection.ts');
+const SELECTION_REPLY_UNKNOWN = 'not_a_source_anywhere';
+
+/** The aliases a selection prompt lists, in the order it lists them (manifest order). */
+function promptAliases(system: string): string[] {
+  return [...system.matchAll(/^- ([a-z0-9_]+):/gm)].map((match) => match[1]);
+}
+
+const MODEL_REQUESTS: Array<{ body: Record<string, unknown> }> = [];
+const systemOf = (body: Record<string, unknown>): string => {
+  const messages = (body.messages ?? []) as Array<{ role?: string; content?: unknown }>;
+  const system = messages.find((m) => m.role === 'system');
+  return typeof system?.content === 'string' ? system.content : '';
+};
+const isSelectionRequest = (body: Record<string, unknown>) =>
+  selection.SELECTION_INSTRUCTIONS !== '' && systemOf(body).startsWith(selection.SELECTION_INSTRUCTIONS);
+
+const model = http.createServer((req, res) => {
+  const chunks: Buffer[] = [];
+  req.on('data', (c: Buffer) => chunks.push(c));
+  req.on('end', () => {
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<string, unknown>;
+    MODEL_REQUESTS.push({ body });
+    const usage = { prompt_tokens: 1200, completion_tokens: 80, total_tokens: 1280 };
+    if (body.stream === true) {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      const frame = (payload: Record<string, unknown>) =>
+        `data: ${JSON.stringify({ id: 'chatcmpl-s6-b2', object: 'chat.completion.chunk', created: 1, model: 'fake/model', ...payload })}\n\n`;
+      res.write(frame({ choices: [{ index: 0, delta: { content: ANSWER }, finish_reason: null }] }));
+      res.write(frame({ choices: [], usage }));
+      res.end('data: [DONE]\n\n');
+      return;
+    }
+    const content = isSelectionRequest(body)
+      ? [...promptAliases(systemOf(body)).reverse(), SELECTION_REPLY_UNKNOWN].join('\n')
+      : ANSWER;
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({
+      id: 'chatcmpl-s6-b2', object: 'chat.completion', created: 1, model: 'fake/model',
+      choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+      usage,
+    }));
+  });
+});
+await new Promise<void>((resolve) => model.listen(0, '127.0.0.1', () => resolve()));
+model.unref();
+const MODEL_ORIGIN = `http://127.0.0.1:${(model.address() as AddressInfo).port}`;
+
+// --- Environment, before any app module loads --------------------------------------------------
+
+for (const name of [
+  'SITE_PORTAL_LOCKED', 'SITE_DEFAULT_PORTAL', 'MODEL_API_KEY', 'OPENAI_API_KEY', 'MODEL_API_KIND', 'MODEL_API_AUTH',
+  'KV_REST_API_URL', 'KV_REST_API_TOKEN', 'EXECUTOR_DRIVER', 'SOURCE_ROUTING', 'SITE_CITED_VALUES',
+]) {
+  delete process.env[name];
+}
+process.env.RATE_LIMIT_SECRET = 'fixture';
+// Every source the file can offer, configured (the hosted ones in their sandbox setting, which a listing never wakes).
+process.env.SOCRATA_MCP_URL = `${MCP_ORIGIN}/socrata/mcp`;
+process.env.DATA_COMMONS_MCP_URL = `${MCP_ORIGIN}/dc/mcp`;
+process.env.DATA_COMMONS_API_KEY = 'placeholder';
+process.env.BOSTON_OPENCONTEXT_MCP_URL = `${MCP_ORIGIN}/boston/mcp`;
+process.env.CKAN_MCP_URL = `${MCP_ORIGIN}/ckan/mcp`;
+process.env.NYC_CHARTER_HOSTING = 'sandbox';
+process.env.NYC_CHECKBOOK_HOSTING = 'sandbox';
+process.env.NYS_LEGISLATION_HOSTING = 'sandbox';
+process.env.NYS_LEGISLATION_API_KEY = 'placeholder';
+process.env.OPENROUTER_API_KEY = 'placeholder-model-key-s6-b2';
+process.env.MODEL_API_BASE_URL = `${MODEL_ORIGIN}/v1`;
+// The four models, declared by their catalog ids, each at a fixture endpoint name.
+const HAIKU = 'anthropic/claude-haiku-5.5';
+const MIMO = 'xiaomi/mimo-v2.6-flash';
+const SONNET = 'anthropic/claude-sonnet-5.5';
+const OPUS = 'anthropic/claude-opus-5.5';
+const endpointOf = (id: string) => `fixture-endpoint-${id.split('/')[1]}`;
+process.env.MODEL_CATALOG = JSON.stringify([
+  { id: HAIKU, name: 'Fixture Haiku', provider: 'Example Provider', supports_tools: true, endpointModel: endpointOf(HAIKU), model: HAIKU, default: true, evaluator: 1 },
+  { id: MIMO, name: 'Fixture MiMo', provider: 'Example Provider', supports_tools: true, endpointModel: endpointOf(MIMO), model: MIMO },
+  { id: SONNET, name: 'Fixture Sonnet', provider: 'Example Provider', supports_tools: true, endpointModel: endpointOf(SONNET), model: SONNET, evaluator: 2 },
+  { id: OPUS, name: 'Fixture Opus', provider: 'Example Provider', supports_tools: true, endpointModel: endpointOf(OPUS), model: OPUS },
+]);
+const { REFERENCE_IDENTITY_ENV } = await import('../../lib/evidence/reference-identity-fixture.ts');
+for (const [name, value] of Object.entries(REFERENCE_IDENTITY_ENV)) process.env[name] ??= value;
+process.env.PUBLISHER_KEY_ID = 'platform:test-suite-kid';
+
+const { _resetDefaultModelClientForTests } = await import('../../lib/model-client.ts');
+_resetDefaultModelClientForTests();
+const inventory = await import('../../lib/mcp/inventory.ts');
+const { readMcpEnvFromProcess } = await import('../../lib/mcp/registry.ts');
+const { consentCookieForTests } = await import('../../lib/sources/consent-cookie-for-tests.ts');
+
+const FILE = JSON.parse(fs.readFileSync(path.join(REPO, inventory.INVENTORY_FILE.path), 'utf8')) as { entries: Array<{ sourceId: string }> };
+const ALL_IDS = FILE.entries.map((entry) => entry.sourceId);
+
+// --- The drives ---------------------------------------------------------------------------------
+
+type Json = Record<string, unknown>;
+interface Drive { name: string; body: string; requests: Json[]; mcpRequests: number }
+
+const NOTEBOOK_SESSION = globalThis as unknown as { __b2Session: unknown };
+const post = (route: string, body: unknown) =>
+  new Request(`http://localhost${route}`, { method: 'POST', headers: { cookie: consentCookieForTests() }, body: JSON.stringify(body) }) as never;
+
+const compareStreamRoute = await import('./compare-stream/route.ts');
+const notebookRoute = await import('./query-notebook/route.ts');
+const compareRoute = await import('./compare/route.ts');
+
+type RouteName = 'compare-stream' | 'query-notebook' | 'compare';
+async function drive(name: string, route: RouteName, modelId: string, admit: readonly string[] | null): Promise<Drive> {
+  inventory.setInventoryForTests(admit === null ? null : { document: FILE as never, admit });
+  process.env.SOURCE_ROUTING = 'in-loop';
+  const from = MODEL_REQUESTS.length;
+  const mcpFrom = MCP_REQUESTS.length;
+  try {
+    let response: Response;
+    if (route === 'compare-stream') {
+      response = await compareStreamRoute.POST(post('/api/compare-stream', { query: QUESTION, model: modelId, mcpOnly: true }));
+    } else if (route === 'compare') {
+      response = await compareRoute.POST(post('/api/compare', { query: QUESTION, model: modelId }));
+    } else {
+      NOTEBOOK_SESSION.__b2Session = { user: { id: 'fixture-account' } };
+      try {
+        response = await notebookRoute.POST(post('/api/query-notebook', { query: QUESTION, model: modelId }));
+      } finally {
+        NOTEBOOK_SESSION.__b2Session = null;
+      }
+    }
+    const body = await response.text();
+    return { name, body, requests: MODEL_REQUESTS.slice(from).map((r) => r.body), mcpRequests: MCP_REQUESTS.length - mcpFrom };
+  } finally {
+    delete process.env.SOURCE_ROUTING;
+    inventory.setInventoryForTests(null);
+  }
+}
+
+// The directory at exactly 25 and at 26: the first 25 (26) sources the file offers under this configuration, admitted.
+// Every source offered here, by alias in manifest order: the directory set whole, since every source is On.
+inventory.setInventoryForTests({ document: FILE as never, admit: ALL_IDS });
+const OFFERED_IDS = inventory.loadedInventory().router.offeredSkillSources(readMcpEnvFromProcess());
+const OFFERED_ENTRIES = inventory.loadedInventory().router.manifest.filter((entry) => OFFERED_IDS.includes(entry.sourceId));
+const OFFERED_ALIASES = OFFERED_ENTRIES.map((entry) => entry.alias);
+inventory.setInventoryForTests(null);
+
+const HAIKU_RUN = await drive('compare-stream, Haiku 5.5, the hundred', 'compare-stream', HAIKU, ALL_IDS);
+const MIMO_RUN = await drive('compare-stream, MiMo-V2.6-Flash, the hundred', 'compare-stream', MIMO, ALL_IDS);
+const SONNET_RUN = await drive('compare-stream, Sonnet 5.5, the hundred', 'compare-stream', SONNET, ALL_IDS);
+const OPUS_RUN = await drive('compare-stream, Opus 5.5, the hundred', 'compare-stream', OPUS, ALL_IDS);
+const NOTEBOOK_RUN = await drive('query-notebook, Haiku 5.5, the hundred', 'query-notebook', HAIKU, ALL_IDS);
+const COMPARE_RUN = await drive('compare, Haiku 5.5, the hundred', 'compare', HAIKU, ALL_IDS);
+const EIGHT_RUN = await drive('compare-stream, Haiku 5.5, the seam', 'compare-stream', HAIKU, null);
+const TWENTY_FIVE_RUN = await drive('compare-stream, Haiku 5.5, 25 sources', 'compare-stream', HAIKU, OFFERED_IDS.slice(0, 25));
+const TWENTY_SIX_RUN = await drive('compare-stream, Haiku 5.5, 26 sources', 'compare-stream', HAIKU, OFFERED_IDS.slice(0, 26));
+
+// --- Readers -------------------------------------------------------------------------------------
+
+type Tool = { function: { name: string; parameters?: { properties?: { alias?: { enum?: string[] } } } } };
+const toolsOf = (request: Json) => (request.tools ?? []) as Tool[];
+const toolNames = (request: Json) => toolsOf(request).map((tool) => tool.function.name);
+const loadEnum = (request: Json) => toolsOf(request).find((tool) => tool.function.name === 'load_source')?.function.parameters?.properties?.alias?.enum ?? [];
+
+function selectionRequests(d: Drive): Json[] {
+  return d.requests.filter((r) => isSelectionRequest(r));
+}
+
+function firstLoopRequest(d: Drive): Json {
+  const first = d.requests.find((r) => toolNames(r).includes('load_source'));
+  assert.ok(first, `${d.name}: premise — no request offered load_source:\n${d.body.slice(0, 800)}`);
+  return first!;
+}
+
+interface Span { name: string; parentSpanId?: string; attributes: Array<{ key: string; value: { stringValue?: string; intValue?: string; boolValue?: boolean } }> }
+
+function traceOf(d: Drive): Json {
+  const events = d.body.split('\n').filter((l) => l.startsWith('data: ')).flatMap((l) => {
+    try { return [JSON.parse(l.slice('data: '.length)) as Json]; } catch { return []; }
+  });
+  const trace = (events.find((e) => e.type === 'trace')?.data ?? events.find((e) => e.type === 'publish_inputs')?.trace) as Json | undefined;
+  assert.ok(trace, `${d.name}: premise — the route emitted no trace:\n${d.body.slice(0, 800)}`);
+  return trace!;
+}
+
+const spansOf = (trace: Json): Span[] =>
+  (trace as { resourceSpans: Array<{ scopeSpans: Array<{ spans: Span[] }> }> }).resourceSpans[0].scopeSpans[0].spans;
+const attrsOf = (span: Span): Record<string, string | boolean | undefined> =>
+  Object.fromEntries(span.attributes.map((a) => [a.key, a.value.stringValue ?? a.value.intValue ?? a.value.boolValue]));
+
+function rootOf(d: Drive): Record<string, string | boolean | undefined> {
+  const root = spansOf(traceOf(d)).find((s) => !s.parentSpanId);
+  assert.ok(root, `${d.name}: premise — the trace has no root span`);
+  return attrsOf(root!);
+}
+
+const configurationOf = (d: Drive) => JSON.parse(String(rootOf(d)['analysis.routing_configuration'])) as { rule: { id: string; version: string }; cap: string; search: unknown };
+const consideredOf = (d: Drive) => JSON.parse(String(rootOf(d)['analysis.considered'])) as { total: number; listed: number; rule: string; ruleVersion: string };
+
+/** The directory the Haiku 5.5 drive's selection chose from: the aliases its prompt lists. */
+function selectionDirectory(d: Drive): string[] {
+  const requests = selectionRequests(d);
+  assert.equal(requests.length, 1, `${d.name}: one selection request`);
+  return promptAliases(systemOf(requests[0]));
+}
+
+/** What the reply should select: the last 25 of the directory (the reply ranks them first), in manifest order. */
+const expectedListed = (directory: readonly string[]) => directory.slice(-selection.SELECTION_CAP);
+
+// --- B2-1 (red) --------------------------------------------------------------------------------
+
+for (const [d, declared] of [[HAIKU_RUN, HAIKU], [MIMO_RUN, MIMO]] as const) {
+  test(`B2-1, ${d.name}: the run lists at most 25, chosen by the model's own selection, with find_source offered`, () => {
+    const first = firstLoopRequest(d);
+    const listed = loadEnum(first);
+    assert.ok(listed.length <= selection.SELECTION_CAP, `lists ${listed.length}, more than 25`);
+    const directory = selectionDirectory(d);
+    assert.deepEqual(directory, OFFERED_ALIASES, 'the selection chooses from the directory set whole');
+    assert.ok(directory.length > selection.SELECTION_CAP, `premise: the directory holds more than 25 (${directory.length})`);
+    assert.deepEqual(listed, expectedListed(directory), 'the selection\'s 25, in manifest order, and no unknown alias');
+    assert.ok(toolNames(first).includes('find_source'), 'find_source is offered');
+    assert.ok(!listed.includes(SELECTION_REPLY_UNKNOWN));
+    // The selection is the answering model's (B0a = C), sent no tools, and holds the question.
+    const [request] = selectionRequests(d);
+    assert.equal(request.model, endpointOf(declared));
+    assert.equal(request.tools, undefined, 'the selection call sends no tools');
+    assert.ok(JSON.stringify(request.messages).includes(QUESTION));
+    assert.equal(d.mcpRequests, 0, 'no source was contacted');
+  });
+
+  test(`B2-1, ${d.name}: the routing configuration states the rule and cap '25', and the trace holds the selection's span`, () => {
+    const configuration = configurationOf(d);
+    assert.deepEqual(configuration.rule, { id: selection.SELECTION_RULE.id, version: selection.SELECTION_RULE.version });
+    assert.equal(configuration.cap, '25');
+    assert.notEqual(configuration.search, 'none');
+    const considered = consideredOf(d);
+    assert.equal(considered.rule, selection.SELECTION_RULE.id);
+    assert.equal(considered.listed, selection.SELECTION_CAP);
+    const spans = spansOf(traceOf(d)).filter((s) => s.name === selection.SELECTION_SPAN_NAME);
+    assert.equal(spans.length, 1, 'one selection span');
+    const attrs = attrsOf(spans[0]);
+    assert.equal(attrs['gen_ai.request.model'], declared);
+    assert.equal(attrs['gen_ai.response.prompt_tokens'], '1200');
+    assert.equal(attrs['gen_ai.response.completion_tokens'], '80');
+  });
+}
+
+test('B2-1, query-notebook, Haiku 5.5: lists 25 with find_source, and the trace holds the selection span under the rule', () => {
+  const first = firstLoopRequest(NOTEBOOK_RUN);
+  assert.deepEqual(loadEnum(first), expectedListed(selectionDirectory(NOTEBOOK_RUN)));
+  assert.ok(toolNames(first).includes('find_source'));
+  assert.equal(configurationOf(NOTEBOOK_RUN).cap, '25');
+  assert.equal(configurationOf(NOTEBOOK_RUN).rule.id, selection.SELECTION_RULE.id);
+  assert.equal(spansOf(traceOf(NOTEBOOK_RUN)).filter((s) => s.name === selection.SELECTION_SPAN_NAME).length, 1);
+});
+
+test('B2-1, compare, Haiku 5.5: lists 25 with find_source (this route writes no trace)', () => {
+  const first = firstLoopRequest(COMPARE_RUN);
+  assert.deepEqual(loadEnum(first), expectedListed(selectionDirectory(COMPARE_RUN)));
+  assert.ok(toolNames(first).includes('find_source'));
+});
+
+// --- The per-model switch (red; GA3 D5 = B) ------------------------------------------------------
+
+for (const d of [SONNET_RUN, OPUS_RUN]) {
+  test(`the switch, ${d.name}: the directory set whole, rule directory-set, no selection request or span, no search`, () => {
+    assert.equal(selectionRequests(d).length, 0, 'no selection request');
+    const first = firstLoopRequest(d);
+    assert.ok(OFFERED_ALIASES.length > selection.SELECTION_CAP, `premise: more than 25 offered (${OFFERED_ALIASES.length})`);
+    assert.deepEqual(loadEnum(first), OFFERED_ALIASES, 'the directory set whole');
+    assert.deepEqual(toolNames(first), ['load_source']);
+    assert.deepEqual(configurationOf(d).rule, { id: 'directory-set', version: '1' });
+    assert.equal(configurationOf(d).cap, 'none');
+    assert.equal(spansOf(traceOf(d)).filter((s) => s.name === selection.SELECTION_SPAN_NAME).length, 0);
+  });
+}
+
+// --- B2-2 (pin) ----------------------------------------------------------------------------------
+
+for (const [d, size] of [[EIGHT_RUN, undefined], [TWENTY_FIVE_RUN, 25]] as const) {
+  test(`B2-2, ${d.name}: rule directory-set, no selection, no search`, () => {
+    assert.equal(selectionRequests(d).length, 0, 'no selection request');
+    const first = firstLoopRequest(d);
+    if (size !== undefined) assert.equal(loadEnum(first).length, size, `premise: the directory holds ${size}`);
+    assert.deepEqual(toolNames(first), ['load_source']);
+    assert.deepEqual(configurationOf(d).rule, { id: 'directory-set', version: '1' });
+    assert.equal(configurationOf(d).cap, 'none');
+    assert.equal(configurationOf(d).search, 'none');
+    assert.equal(spansOf(traceOf(d)).filter((s) => s.name === selection.SELECTION_SPAN_NAME).length, 0);
+  });
+}
+
+test('B2-2, the boundary can fail: at 26 sources the same run selects 25 and offers find_source', () => {
+  assert.equal(selectionDirectory(TWENTY_SIX_RUN).length, 26);
+  const first = firstLoopRequest(TWENTY_SIX_RUN);
+  assert.equal(loadEnum(first).length, 25);
+  assert.ok(toolNames(first).includes('find_source'));
+  assert.equal(configurationOf(TWENTY_SIX_RUN).cap, '25');
+});
+
+// --- B2-6 (red): "Not requested" names only what the AI was shown ---------------------------------
+//
+// The run's own trace, read by the chooser the run's surfaces read it with. The Haiku 5.5 run listed 25 of 99 and loaded
+// none. THE DECOY: those 25 were shown and not loaded, so they stay under "Not requested"; the 74 the selection left out
+// were never shown, so none of them is named there. A chooser that kept every offered source, or that emptied the
+// group under the rule, fails. The Sonnet 5.5 run, under directory-set, names all 99 as before.
+
+const { chooserFromTrace, sourceReaderName } = await import('../../lib/flows/source-chooser.ts');
+const readerNamesOf = (aliases: readonly string[]) =>
+  aliases.map((alias) => sourceReaderName(OFFERED_ENTRIES.find((entry) => entry.alias === alias)!.sourceId, alias)).sort();
+const neverAskedOf = (d: Drive) => {
+  const chooser = chooserFromTrace(traceOf(d));
+  assert.ok(chooser && chooser.method === 'in-loop' && chooser.groups, `${d.name}: premise — the chooser reads the run`);
+  return [...(chooser as { groups: { neverAsked: string[] } }).groups.neverAsked].sort();
+};
+
+test('B2-6, compare-stream, Haiku 5.5, the hundred: "Not requested" names the 25 shown and not loaded, and none of the 74 not shown', () => {
+  const shown = loadEnum(firstLoopRequest(HAIKU_RUN));
+  assert.equal(shown.length, selection.SELECTION_CAP, 'premise: 25 shown');
+  const notShown = OFFERED_ALIASES.filter((alias) => !shown.includes(alias));
+  assert.ok(notShown.length > 0, 'premise: some sources were not shown');
+  const neverAsked = neverAskedOf(HAIKU_RUN);
+  for (const name of readerNamesOf(notShown)) assert.ok(!neverAsked.includes(name), `"${name}" was not shown, and is named under "Not requested"`);
+  assert.deepEqual(neverAsked, readerNamesOf(shown), 'the decoy: every source shown and not loaded stays under "Not requested"');
+});
+
+test('B2-6, query-notebook, Haiku 5.5: "Not requested" names only the 25 shown', () => {
+  assert.deepEqual(neverAskedOf(NOTEBOOK_RUN), readerNamesOf(loadEnum(firstLoopRequest(NOTEBOOK_RUN))));
+});
+
+test('B2-6, the record page: a record of the Haiku 5.5 run, its fields read from the run\'s root span, names only the 25 shown', async () => {
+  const { chooserFromPackage } = await import('../../lib/flows/source-chooser.ts');
+  const root = rootOf(HAIKU_RUN);
+  const field = (key: string) => JSON.parse(String(root[key]));
+  // The record's composition and environment blocks, as the packager writes them from these attributes (ADR-0033 §C, §E).
+  const pkg = {
+    extensions: {
+      'org.civicaitools.composition': { routing: field('analysis.routing'), considered: field('analysis.considered'), sourcesOffered: field('analysis.sources_offered'), components: field('analysis.components') },
+      'org.civicaitools.environment': { toolDefinitions: field('analysis.tool_definitions') },
+    },
+    trace: traceOf(HAIKU_RUN),
+  };
+  const chooser = chooserFromPackage(pkg) as { groups?: { neverAsked: string[] } };
+  assert.ok(chooser.groups, 'premise: the chooser reads the record');
+  assert.deepEqual([...chooser.groups!.neverAsked].sort(), readerNamesOf(loadEnum(firstLoopRequest(HAIKU_RUN))));
+});
+
+test('B2-6 pin, compare-stream, Sonnet 5.5, the hundred: under directory-set "Not requested" names every source, as before', () => {
+  assert.deepEqual(neverAskedOf(SONNET_RUN), readerNamesOf(OFFERED_ALIASES));
+});

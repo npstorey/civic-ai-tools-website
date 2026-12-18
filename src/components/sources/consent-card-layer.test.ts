@@ -293,21 +293,42 @@ const sha = (value: unknown) => createHash('sha256').update(typeof value === 'st
  * City Record's `base`, and nothing else: with those two fields taken out the hash is the one pinned at the router bump
  * (`WITHOUT_PLACE_AND_BASE`). The versions and the privacy page's statements do not move: the place reaches no rendered
  * sentence at B1.
+ * Moved at S6 B2 (contract r1 §3.7; a draft until its research check): the two `privacy` values, by the model
+ * statement's company name and its trace alone. With those two taken out the values pinned before return
+ * (`PRIVACY_BEFORE_B2`, asserted below). The statement, its version and its hash do not move, so nobody is asked again.
  */
 const BASE: Record<'six' | 'three', { statement: string; version: string; hash: string; privacy: string }> = {
   six: {
     statement: '54825f3fdcb2fb32d1f329f046954a5d2cc443613841bc32f0e97bcf41e167dc',
     version: '2489d0dda25a79b3286c380379c6d2c8202e66a77fe5b4f493f558a7ce190f9c',
     hash: '9c2ac4a54f04dacd18c52ec5457026ea0bd83f0d4d7ed46e617421c9da99167a',
-    privacy: 'c21cb08476e58238c48e7efa1ea9bad54a58d3a0f706bc415c394dae033de625',
+    privacy: 'b1b8401a73de004c64767347f5a41fc3c25488882e8675d7934821ec77665c32',
   },
   three: {
     statement: '41cc92a7c6a97f298a75328bf35a1d294257929d8365e676f96485156eb8d931',
     version: 'ce0f4f09dff9d9d998a00cca59b12ee92486752ce9d94ed1eb310eae01c69325',
     hash: 'a8d2c4378b631987022e2a3840cea2ff9dceb435acdc321d7ce3b1037f7d9734',
-    privacy: '8f9210f3ac121b1c337e2eea8df00485163651a702c7b356b16cd633601b57c6',
+    privacy: 'bb8b6783b99714471f8dcb2071b68b415c01490a881f0c02a7f410107f9f610e',
   },
 };
+/** The privacy page's statements before S6 B2's words: the model statement without the company's name and trace. */
+const PRIVACY_BEFORE_B2: Record<'six' | 'three', string> = {
+  six: 'c21cb08476e58238c48e7efa1ea9bad54a58d3a0f706bc415c394dae033de625',
+  three: '8f9210f3ac121b1c337e2eea8df00485163651a702c7b356b16cd633601b57c6',
+};
+/** S6 B2's words read back to the ones before them, each found exactly once. */
+function withoutB2Words(json: string): string {
+  const pairs: Array<[string, string]> = [
+    ['are sent to the AI provider OpenRouter, at ', 'are sent to the AI provider at '],
+    [',"const:src/lib/privacy-facts.ts#DEFAULT_MODEL_PROVIDER_NAME"', ''],
+  ];
+  let out = json;
+  for (const [now, before] of pairs) {
+    assert.equal(out.split(now).length - 1, 1, `premise: S6 B2's "${now}" once on the page`);
+    out = out.replace(now, before);
+  }
+  return out;
+}
 /** The hash at the router bump: the statement's with the place and the base taken out (S6 B1). */
 const WITHOUT_PLACE_AND_BASE: Record<'six' | 'three', string> = {
   six: 'd43a1b59154e69ef952146676a772e2652e8e6d05b4337c96b3ecfb2e7aa3298',
@@ -326,6 +347,7 @@ for (const config of ['six', 'three'] as const) {
         privacy: sha(facts.buildPrivacySections(null)),
       };
       assert.deepEqual(now, BASE[config], 'the statement, its version or hash, or the privacy page moved: a re-ask, or a changed page');
+      assert.equal(sha(withoutB2Words(JSON.stringify(facts.buildPrivacySections(null)))), PRIVACY_BEFORE_B2[config], 'the privacy page moved by more than S6 B2\'s words');
       const without = { ...statement, sources: statement.sources.map(({ place: _place, base: _base, ...rest }: Record<string, unknown>) => rest) }; // eslint-disable-line @typescript-eslint/no-unused-vars
       assert.equal(statementHash(without), WITHOUT_PLACE_AND_BASE[config], 'more than the place and the base moved');
     });

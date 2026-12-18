@@ -6,6 +6,13 @@ import { PageToc } from '@/components/ui/PageToc';
 import { STREAMING_SOURCE_BASE, STREAMING_SOURCE_LINES } from '@/lib/streaming-source-links';
 import { buildFlowsStatement } from '@/lib/flows/statement';
 import { sourcesSentence } from '@/lib/flows/sources-sentence';
+import { selectionLearnWords } from '@/lib/sources/copy';
+import { SELECTION_CAP, selectionRuleModels } from '@/lib/mcp/selection-switch';
+import { BUILT_IN_CATALOG } from '@/lib/model-catalog';
+
+// S6 B2 (W510): which questions get a first step and which model makes it, from the per-model switch over the four
+// models this section describes.
+const SELECTION_LEARN_WORDS = selectionLearnWords(selectionRuleModels(BUILT_IN_CATALOG), SELECTION_CAP);
 
 export const metadata = {
   title: pageTitle('Learn'),
@@ -446,6 +453,8 @@ export default async function LearnPage() {
             </p>
           </div>
         </div>
+
+        {SELECTION_LEARN_WORDS && <p style={prose}>{SELECTION_LEARN_WORDS}</p>}
 
         <p style={prose}>
           When an author publishes an analysis they had kept private, a second model first reviews it against a fixed

@@ -64,6 +64,7 @@ import {
 import { groupOf, readerBlocks } from '@/lib/sources/reader-groups';
 import { readerSourceName, sourceRowLines } from '@/lib/sources/source-name';
 import { matchingSources } from '@/lib/sources/source-search';
+import { friendlyStreamError } from '@/lib/streaming';
 import { useHostLinks } from '@/components/HostLinksProvider';
 import { HARNESS_SENTENCE, WHY_THESE_MODELS } from '@/components/composer/copy';
 import { readAddressSource } from '@/components/SourceLanding';
@@ -269,9 +270,12 @@ function DataSources() {
       )}
       {shown.length === 0 && searchable.length > 0 && <p style={MUTED}>{SETTINGS_TEXT.noMatch}</p>}
       {/* FIX-1 D9 = A (website #786 item 4): `/api/flows` could not be read, so there is no list; N2 in its place says
-          why, and how to read it again (opening Settings reads it, `useSourceConsent`'s mount). */}
+          why, and how to read it again (opening Settings reads it, `useSourceConsent`'s mount). S6 B2-Q3: where the route
+          said the sources failed their integrity check, the run routes' words for it take N2's place. */}
       {consent.loaded && statement === null ? (
-        <p data-part="sources-not-loaded" style={MUTED}>{SETTINGS_TEXT.notLoaded}</p>
+        <p data-part="sources-not-loaded" style={MUTED}>
+          {consent.statementCode === 'mcp_unavailable' ? friendlyStreamError({ code: 'mcp_unavailable' }) : SETTINGS_TEXT.notLoaded}
+        </p>
       ) : query.trim() === '' ? (
         // S4 W2a (B1): the sources by group; a search lists the matching rows flat, each with its mark.
         <SourceGroups
