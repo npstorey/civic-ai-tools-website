@@ -1,7 +1,9 @@
 # Source captures for the one row reader (CV-S, website `#857`)
 
-Results returned by pinned source servers to a local stand-in portal, captured 2026-12-17. Nothing here reached a
-live portal or a hosted server: every request went to `127.0.0.1`. Values and place names are synthetic.
+The CKAN and Socrata captures (`ckan/`, `socrata/`) are results returned by pinned source servers to a local stand-in
+portal, captured 2026-12-17. None of them reached a live portal or a hosted server: every request went to
+`127.0.0.1`. Their values and place names are synthetic. The Data Commons records (`data-commons/`) are not: they come
+from a check run against the hosted Data Commons server (below).
 
 The files are copied byte for byte from the measurement branch `cvs/s0-measure` (head `f2c2d21b`, not merged), which
 also holds the capture scripts, the stand-ins and the re-run commands that `_meta` names. Each file is
