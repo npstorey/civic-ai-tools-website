@@ -193,8 +193,21 @@ export function mcpServerHosts(servers: Array<{ url: string; name?: string }> | 
  */
 function recordCostUsd(pkg: EvidencePackage): number | null {
   let total = estimateCostUsd(pkg.cost.model, pkg.cost.promptTokens || 0, pkg.cost.completionTokens || 0);
-  for (const span of spansOfTrace(pkg.trace) ?? []) {
+  for (const call of selectionCalls(pkg)) {
     if (total === null) return null;
+    const part = call.model !== undefined ? estimateCostUsd(call.model, call.prompt, call.completion) : null;
+    total = part === null ? null : total + part;
+  }
+  return total;
+}
+
+/**
+ * Each selection call the record's trace states tokens for: its model and its tokens, as its span states them. A span
+ * that states no tokens is left out. The estimate prices these calls, and the token rows count them (S6 B2 r2, Q3).
+ */
+function selectionCalls(pkg: EvidencePackage): Array<{ model: string | undefined; prompt: number; completion: number }> {
+  const calls: Array<{ model: string | undefined; prompt: number; completion: number }> = [];
+  for (const span of spansOfTrace(pkg.trace) ?? []) {
     if (span === null || typeof span !== 'object' || (span as { name?: unknown }).name !== SELECTION_SPAN_NAME) continue;
     const attrs = attributesOf(span);
     // An OTLP trace states an integer as a string (`intValue: "15000"`).
@@ -206,10 +219,25 @@ function recordCostUsd(pkg: EvidencePackage): number | null {
     const completion = count('gen_ai.response.completion_tokens');
     if (prompt === 0 && completion === 0) continue;
     const model = attrs.get('gen_ai.request.model');
-    const part = typeof model === 'string' ? estimateCostUsd(model, prompt, completion) : null;
-    total = part === null ? null : total + part;
+    calls.push({ model: typeof model === 'string' ? model : undefined, prompt, completion });
   }
-  return total;
+  return calls;
+}
+
+/**
+ * The token rows (S6 B2 r2, Q3 = A): the record's `cost` count, which holds the loop's calls, plus each selection call's
+ * tokens, the same calls the estimate prices. A count the record does not state stays "—".
+ */
+function recordTokenRows(pkg: EvidencePackage): { prompt: string; completion: string; total: string } {
+  const calls = selectionCalls(pkg);
+  const prompt = calls.reduce((sum, call) => sum + call.prompt, 0);
+  const completion = calls.reduce((sum, call) => sum + call.completion, 0);
+  const shown = (value: number | undefined, extra: number) => (typeof value === 'number' ? (value + extra).toLocaleString() : '—');
+  return {
+    prompt: shown(pkg.cost.promptTokens, prompt),
+    completion: shown(pkg.cost.completionTokens, completion),
+    total: shown(pkg.cost.totalTokens, prompt + completion),
+  };
 }
 
 /**
@@ -337,6 +365,7 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
   const env = environmentExtension(pkg);
   const envMcpHosts = mcpServerHosts(env?.mcpServers);
   const cost = recordCostUsd(pkg);
+  const tokens = recordTokenRows(pkg);
   const skillHash = pkg.skillMetadata?.systemPromptHash;
   // "Data sources used" (CKAN-2-WEB P2, M6 = A): this site's line, a pack by its name and portal, CKAN by its portals.
   const dataSourcesSummary = dataSourcesLine(pkg.dataSources, pkg.trace);
@@ -355,9 +384,9 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
     // The system prompt's hash, its first twelve characters, under the label
     // section B shows it by in full (R10 P1b fix round 1: one value, one name).
     ...(skillHash ? [{ label: 'System prompt hash', value: skillHash.slice(0, 12), mono: true }] : []),
-    { label: 'Prompt tokens', value: pkg.cost.promptTokens?.toLocaleString() || '—' },
-    { label: 'Completion tokens', value: pkg.cost.completionTokens?.toLocaleString() || '—' },
-    { label: 'Total tokens', value: pkg.cost.totalTokens?.toLocaleString() || '—' },
+    { label: 'Prompt tokens', value: tokens.prompt },
+    { label: 'Completion tokens', value: tokens.completion },
+    { label: 'Total tokens', value: tokens.total },
     { label: 'Estimated cost', value: cost !== null ? `~$${cost.toFixed(cost < 0.01 ? 4 : 2)}` : '—' },
     { label: 'Duration', value: pkg.cost.durationMs ? `${(pkg.cost.durationMs / 1000).toFixed(1)}s` : '—' },
     { label: 'Tool calls', value: String(pkg.queries.length) },
