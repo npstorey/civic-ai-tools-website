@@ -22,9 +22,58 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # THE TEST SUITE, SPLIT ACROSS RUNNERS. `npm test` covers src/**/*.test.ts
+  # and scripts/**/*.test.mjs (including scripts/preflight-env.test.mjs); each
+  # matrix job runs one shard of it with Node's `--test-shard=<i>/<n>`, which
+  # splits by test file. `n` is the length of the `shard` list below, read
+  # through `strategy.job-total`, so adding a shard is one edit. Six is
+  # measured, one run per reading unless stated: the whole run took 5.93 and
+  # 5.62 min at three shards, 5.73 at four, 4.07 and 5.50 at six and 4.18 at
+  # eight, against 6.8 to 9.9 min with one test step. The same step varies
+  # by about a third between runs, so these separate three from six, not six
+  # from eight; past six, install and the required job's own steps
+  # (about 2 to 2.8 min after the shards) set the time.
+  #
+  # The shard flag travels in NODE_OPTIONS, not as `npm test -- --test-shard`:
+  # npm appends its arguments after the script's file globs, and Node ignores
+  # an option that follows them. Measured on Node 24.22.1: that form ran all
+  # 6010 tests in every shard. Through NODE_OPTIONS the three shards ran 1968,
+  # 2039 and 2003, which sum to the unsharded 6010, so the per-file processes
+  # that inherit NODE_OPTIONS do not shard again.
+  #
+  # Each shard installs and runs on its own, with no dependency cache (see
+  # setup-node's comment in `verify`). `fail-fast: false` lets every shard
+  # report its own failures. These jobs are not the required check:
+  # `verify` below is, and it fails unless every shard succeeded.
+  test-shard:
+    name: test (shard ${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: NODE_OPTIONS=--test-shard=${{ matrix.shard }}/${{ strategy.job-total }} npm test
+
   verify:
     name: build / test / lint / typecheck
     runs-on: ubuntu-latest
+    # Runs after every shard, whatever the shards did, so a red shard turns
+    # this job red: the last step below reads the shards' result. Without the
+    # `if:`, a failed shard would leave this job `skipped`, and a skipped
+    # required check is not a red one.
+    needs: test-shard
+    if: ${{ !cancelled() }}
     steps:
       - uses: actions/checkout@v7
 
@@ -54,10 +103,8 @@ jobs:
       - name: Build (keyless — no secrets available to this job)
         run: npm run build
 
-      # Covers src/**/*.test.ts and scripts/**/*.test.mjs — including
-      # scripts/preflight-env.test.mjs, which until now gated nothing.
-      - name: Test
-        run: npm test
+      # `npm test` runs in the `test-shard` jobs above; the last step of this
+      # job fails unless every one of them succeeded.
 
       - name: Lint
         run: npm run lint
@@ -73,8 +120,8 @@ jobs:
       # map against the app's own inventory (scripts/preflight-env.mjs
       # ENV_SPEC) and fails on a variable the app reads that compose cannot
       # deliver. Credential-free like every step here: it reads two checked-in
-      # files and no environment. `npm test` above also gates it (the guard's
-      # test file globs in), and the dedicated step is what makes the failure
+      # files and no environment. `npm test` in the shard jobs also gates it (the
+      # guard's test file globs in), and the dedicated step is what makes the failure
       # legible in the log.
       - name: Compose env coverage
         run: npm run check:compose-env
@@ -104,6 +151,19 @@ jobs:
             exit 1
           fi
           echo "byte-identical (sha256 $(sha256sum "$SOURCE" | cut -d' ' -f1))"
+
+      # THE SHARDS' RESULT. Runs even when a step above failed, so a red test
+      # and a red lint both show. `needs.test-shard.result` is `success` only
+      # when every matrix job succeeded; `failure`, `cancelled` and `skipped`
+      # all fail here.
+      - name: Every test shard passed
+        if: ${{ !cancelled() }}
+        run: |
+          if [ "${{ needs.test-shard.result }}" != "success" ]; then
+            echo "::error::the test-shard jobs ended '${{ needs.test-shard.result }}'; read their logs for the failing tests"
+            exit 1
+          fi
+          echo "every test shard passed"
 
   # THE FILTERED-CONTEXT BUILD (#295). Every step in `verify` above runs on the
   # runner, where the whole repository is present. `docker build` does not: the
