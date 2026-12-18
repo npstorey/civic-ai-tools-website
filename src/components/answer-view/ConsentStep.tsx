@@ -242,6 +242,41 @@ export const CONSENT_STEP_TEXT = {
    */
   declinedNotMoved: "You chose Don't enable, but it could not be disabled for later questions. You can disable it in Data source settings.",
   declinedNotMovedFull: `You chose Don't enable, but it could not be disabled, ${COOKIE_IS_FULL}`,
+  /**
+   * S6 B2, B2-3: the one card for several sources, card 3 = A with "Enable these / Don't enable these" (B0b's words),
+   * for `k` members of the `n` sources a run lists. The wait line and the pointers are today's (T301 to T303); a card
+   * with one member keeps the pause's own Enable and Don't enable and their outcomes.
+   */
+  together: {
+    /** W301; W315 with one member: the heading while the card waits. */
+    waiting: (k: number, n: number) =>
+      k === 1
+        ? `One of the ${countInWords(n)} sources for this question is not answered yet. Nothing has been sent to it.`
+        : `${capital(countInWords(k))} of the ${countInWords(n)} sources for this question are not answered yet. Nothing has been sent to them.`,
+    /** W314; W316 with one member: the heading once the card is answered or its minute ends. */
+    closed: (k: number, n: number) => `The site asked about ${countInWords(k)} of the ${countInWords(n)} sources for this question.`,
+    /** W302. */
+    short: "Enable these sends them the AI's searches, now and for later questions. Don't enable these sends them nothing and disables them.",
+    /** W303 and W304. */
+    enable: (k: number) => `Enable these ${countInWords(k)}`,
+    dontEnable: (k: number) => `Don't enable these ${countInWords(k)}`,
+    /** W305 and W306; the pointer follows each (T303). */
+    allowed: (k: number) => `You chose Enable these ${countInWords(k)}. They are enabled now.`,
+    declined: (k: number) => `You chose Don't enable these ${countInWords(k)}. They are disabled now, and nothing is sent to them.`,
+    /** W311; W317 with one member: the card's minute ended with no answer. */
+    ended: (k: number) =>
+      k === 1
+        ? 'You did not answer in time, so it was not used for this question. Nothing was sent to it. It is still not answered.'
+        : `You did not answer in time, so these ${countInWords(k)} were not used for this question. Nothing was sent to them. They are still not answered.`,
+    /**
+     * Drafted in S6 B2 for the words check, built as `classAllowedNotMoved` and `classDeclinedNotMoved` are: an answer
+     * the route saved whose move did not take, for any reason. No pointer follows either. Not in B0b's words.
+     */
+    allowedNotMoved: (k: number) =>
+      `You chose Enable these ${countInWords(k)}, but they could not be enabled for later questions. You can enable them in Data source settings.`,
+    declinedNotMoved: (k: number) =>
+      `You chose Don't enable these ${countInWords(k)}, but they could not be disabled for later questions. You can disable them in Data source settings.`,
+  },
 } as const;
 
 /**
@@ -250,7 +285,7 @@ export const CONSENT_STEP_TEXT = {
  * readings where two taken forms meet are stated in the phase report: S30 (C4 = A) while the question waits and S158[2]
  * after the hold for a full cookie; S158[1] on both for a move that threw.
  */
-export function pauseOutcome(slot: Pick<PendingPause, 'decision' | 'moved' | 'code' | 'group' | 'afterHold'>, accounts: boolean): string | null {
+export function pauseOutcome(slot: Pick<PendingPause, 'decision' | 'moved' | 'code' | 'group' | 'afterHold'> & { payload?: Pick<ConsentPausePayload, 'together'> }, accounts: boolean): string | null {
   const T = CONSENT_STEP_TEXT;
   const after = slot.afterHold === true;
   const notMoved = slot.moved === false;
@@ -277,6 +312,15 @@ export function pauseOutcome(slot: Pick<PendingPause, 'decision' | 'moved' | 'co
       if (!g) return T.declined;
       if (!notMoved) return T.classDeclined(g.n, g.phrase, g.left);
       return full ? signIn(T.classDeclinedFull(g.n, g.phrase, g.left)) : T.classDeclinedNotMoved(g.n);
+    // S6 B2, B2-3: the one card's answers, for its members.
+    case 'allow-these': {
+      const k = slot.payload?.together?.members.length ?? 0;
+      return notMoved ? T.together.allowedNotMoved(k) : T.together.allowed(k);
+    }
+    case 'off-these': {
+      const k = slot.payload?.together?.members.length ?? 0;
+      return notMoved ? T.together.declinedNotMoved(k) : T.together.declined(k);
+    }
     default:
       return null;
   }
@@ -290,7 +334,9 @@ export function pauseOutcome(slot: Pick<PendingPause, 'decision' | 'moved' | 'co
 export function pauseOutcomePointed(slot: Pick<PendingPause, 'decision' | 'moved' | 'afterHold'>): boolean {
   if (slot.moved === false || slot.decision === undefined) return false;
   if (slot.afterHold === true) return slot.decision === 'allow' || slot.decision === 'off';
-  return slot.decision === 'off' || slot.decision === 'allow-all' || slot.decision === 'allow-class' || slot.decision === 'off-class';
+  // The one card (S6 B2): after each of its confirmations, W305 and W306 (T303).
+  return slot.decision === 'off' || slot.decision === 'allow-all' || slot.decision === 'allow-class' || slot.decision === 'off-class'
+    || slot.decision === 'allow-these' || slot.decision === 'off-these';
 }
 
 /** How every scroll the question surface makes moves: at once when the reader asked for reduced motion. */
@@ -460,6 +506,25 @@ function WiderAnswers({ scope, disabled, onAnswer, compact }: { scope: PauseScop
 }
 
 /**
+ * The one card's two answers (S6 B2, card 3 = A): W303 and W304, which answer for every member; with one member, the
+ * pause's own Enable and Don't enable. Equal in size and style, as the pair is.
+ */
+function TogetherAnswers({ k, disabled, onAnswer, compact }: { k: number; disabled: boolean; onAnswer: (answer: PauseAnswer) => void; compact: boolean }) {
+  const button = compact ? PROMPT_BUTTON : BUTTON;
+  const one = k === 1;
+  return (
+    <div data-part="consent-together-answers" style={compact ? { display: 'flex', gap: '8px', flexWrap: 'wrap' } : { display: 'flex', gap: '12px', flexWrap: 'wrap', margin: '8px 0 8px' }}>
+      <button type="button" style={button} disabled={disabled} onClick={() => onAnswer(one ? 'allow' : 'allow-these')}>
+        {one ? CONSENT_STEP_TEXT.enable : CONSENT_STEP_TEXT.together.enable(k)}
+      </button>
+      <button type="button" style={button} disabled={disabled} onClick={() => onAnswer(one ? 'off' : 'off-these')}>
+        {one ? CONSENT_STEP_TEXT.dontEnable : CONSENT_STEP_TEXT.together.dontEnable(k)}
+      </button>
+    </div>
+  );
+}
+
+/**
  * The pause's wider answers depend on how many sources are configured and on the asking source's group (S4 W2b), which
  * the page's statement says. A page whose consent was not read yet reads it once, as a surface that loads does; until
  * then, and if it cannot be read, no wider answer is offered (`pauseScope`).
@@ -540,6 +605,22 @@ export function ConsentPausePrompt() {
     return () => clearTimeout(timer);
   }, [key]);
   if (key === undefined || entry === undefined) return null;
+  const together = entry.payload.together;
+  if (together) {
+    // S6 B2, B2-3: the one card (card 3 = A). One member keeps the pause's own line and pair.
+    const k = together.members.length;
+    const heading = CONSENT_STEP_TEXT.together.waiting(k, together.listed);
+    return (
+      <div data-part="consent-pause-prompt" role="group" aria-label={heading} style={PROMPT}>
+        <div style={{ margin: 0, flex: '1 1 260px' }}>
+          <p data-part="consent-heading" style={{ margin: 0, color: 'var(--text-primary)' }}>{heading}</p>
+          <p style={{ margin: '2px 0 0' }}>{k === 1 ? CONSENT_STEP_TEXT.short : CONSENT_STEP_TEXT.together.short}</p>
+          <p style={{ margin: '2px 0 0' }}><Pointer sentence={CONSENT_STEP_TEXT.change} /></p>
+        </div>
+        <TogetherAnswers k={k} compact disabled={entry.deciding} onAnswer={(answer) => { void decideConsentPause(key, answer); }} />
+      </div>
+    );
+  }
   const name = readerSourceName(entry.payload.source);
   const scope = pauseScope(consent.statement?.sources, entry.payload.source.sourceId);
   // The prompt shows only while the hold is open and unanswered, so it always heads with S146 (C3-D-H B).
@@ -620,6 +701,40 @@ export default function ConsentStep({ pause, runMovedOn = false, place = 'steps'
   // S4 W4-B (K8 = A): the card says when it waits for its answer with its buttons showing, so a phone-width analytics
   // notice stays aside until it is answered (`STEP_CARD_WAITING_SELECTOR`). Nothing reads it here.
   const awaitsAnswer = place === 'steps' && waiting && key !== undefined && !promptHolds;
+
+  if (pause.together) {
+    // S6 B2, B2-3: the one card (card 3 = A). It takes its answer only while its minute runs: after the hold there are
+    // no drafted words for an answer about several sources, so it closes with W311 (W317 with one member).
+    const k = pause.together.members.length;
+    const T = CONSENT_STEP_TEXT.together;
+    const heading = headingWaits ? T.waiting(k, pause.together.listed) : T.closed(k, pause.together.listed);
+    const asks = waiting && !holdEnded && key !== undefined && !promptHolds;
+    return (
+      <div data-part="consent-step" data-consent-source={source.sourceId} data-consent-place={place} data-awaits-answer={asks && place === 'steps' ? '' : undefined} role="group" aria-label={heading} style={promptHolds ? STEP_FRAME : CARD}>
+        <p data-part="consent-heading" style={{ margin: '0 0 4px', color: 'var(--text-primary)' }}>{heading}</p>
+        <ul data-part="consent-together-members" style={{ margin: '0 0 6px', paddingLeft: '18px' }}>
+          {pause.together.members.map((member) => <li key={member.sourceId}>{member.name}</li>)}
+        </ul>
+        {!pause.holds && <p style={{ margin: '0 0 6px' }}>{CONSENT_STEP_TEXT.cannotAsk}</p>}
+        {pause.holds && holdEnded && !answeredInHold && <p data-part="consent-hold-ended" style={{ margin: '0 0 6px' }}>{T.ended(k)}</p>}
+        {promptHolds && !runEnded && <p style={{ margin: '0 0 6px' }}>{CONSENT_STEP_TEXT.wait}</p>}
+        {asks && (
+          <>
+            <p style={{ margin: '0' }}>{k === 1 ? CONSENT_STEP_TEXT.short : T.short}</p>
+            <p style={{ margin: '2px 0 0' }}><Pointer sentence={CONSENT_STEP_TEXT.change} /></p>
+            <p style={{ margin: '2px 0 0' }}>{CONSENT_STEP_TEXT.wait}</p>
+            <TogetherAnswers k={k} compact={false} disabled={slot?.deciding === true} onAnswer={(answer) => { void decideConsentPause(key, answer); }} />
+          </>
+        )}
+        {outcome !== null && (
+          <p data-part="consent-outcome" style={{ margin: '6px 0 0', fontWeight: 600, color: 'var(--text-primary)' }}>
+            {outcome}
+            {pointed ? <> <Pointer sentence={CONSENT_STEP_TEXT.pointer} /></> : null}
+          </p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div data-part="consent-step" data-consent-source={source.sourceId} data-consent-place={place} data-awaits-answer={awaitsAnswer ? '' : undefined} role="group" aria-label={CONSENT_STEP_TEXT.heading(name, headingWaits)} style={promptHolds ? STEP_FRAME : CARD}>
