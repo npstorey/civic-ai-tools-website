@@ -223,9 +223,11 @@ test('B2-4 (pin): the all-sources path the routes take offers the eight\'s 59 to
   }
 });
 
-test('B2-4 (red): the same path given the loaded router offers 241 names, and the pin fails on it', () => {
+// The red, kept as the pin's proof that it can fail: committed first as a direct call (red at its commit), then wrapped.
+test('B2-4 (able to fail): the same path given the loaded router offers 241 names, and the pin fails on it', () => {
   const loadedRouter = inventory.loadedInventory().router;
   const planted = namesOf(tools.offeredMcpTools(tools.mcpToolsFor(undefined, loadedRouter), EVERY, undefined, loadedRouter));
   assert.equal(planted.length, 241, 'premise: the loaded router\'s all-sources tools');
-  assertAllSourcesPin(planted, undefined, 'the path given the loaded router');
+  assert.throws(() => assertAllSourcesPin(planted, undefined, 'the path given the loaded router'), /the all-sources tool names/);
+  assert.throws(() => assertAllSourcesPin(FROZEN_ALL_SOURCES_TOOL_NAMES, 'a prompt the eight did not compose', 'a changed prompt'), /the all-sources prompt/);
 });
