@@ -661,3 +661,82 @@ test(`the candidates' count, ${CKAN_UNSET_UNLISTED_RUN.name}: no selection, and 
   assert.equal(consideredOf(d).total, 98);
   assert.equal(consideredOf(d).listed, 98);
 });
+
+// --- The two totals (S6 B3 leg D; the seat's ruling 7870298121) ----------------------------------------------------------
+//
+// Two numbers, from two named sources (item 3). The record's `considered.total` is the inventory file's entry count in
+// every configuration (item 1): its published definition, "`total`, the inventory's entry count" (the harness README,
+// ADR-0033 amendment 3). W507's `total` is the length of the candidate list the selection was given (item 2): 99 with
+// every source configured, 98 with `CKAN_MCP_URL` unset, one fewer per source stored Off.
+//
+// WHAT MAKES IT ABLE TO FAIL. In every drive here the two numbers differ, and each is read from its own place: the record
+// from the root span's `analysis.considered`, the row from the `source_selection` event's message and its `selection`
+// facts, and the candidates from the run's own selection request. A record that counted the run's list (99, 98, 26, 8)
+// fails; a row that counted the file (100) fails. The 26-source drive admits a narrower set of the same file, as
+// `admitTheEight()` does, so a record computed from the candidates or from the admitted set reads 26 and fails, and a row
+// computed from the loaded inventory reads 100 and fails. The eight-source drive is `admitTheEight()`'s set itself.
+
+const FILE_TOTAL = FILE.entries.length;
+const selectionFactsOf = (d: Drive): Array<{ listed: number; total: number }> =>
+  d.body.split('\n').filter((l) => l.startsWith('data: ')).flatMap((l) => {
+    try {
+      const event = JSON.parse(l.slice('data: '.length)) as Json;
+      return event.phase === 'source_selection' && event.selection !== undefined ? [event.selection as { listed: number; total: number }] : [];
+    } catch { return []; }
+  });
+
+test('the two totals, premise: the file holds 100 entries, the loader reads it so, and no run below is given 100', () => {
+  assert.equal(FILE_TOTAL, 100);
+  assert.equal(inventory.loadedInventory().total, FILE_TOTAL);
+  for (const d of [HAIKU_RUN, CKAN_UNSET_HAIKU_RUN, ONE_OFF_RUN, TWENTY_SIX_RUN]) {
+    assert.notEqual(selectionDirectory(d).length, FILE_TOTAL, `${d.name}: premise — the candidates are not the file`);
+  }
+});
+
+for (const [d, name, rowTotal] of [
+  [HAIKU_RUN, 'Claude Haiku 5.5', 99],
+  [MIMO_RUN, 'MiMo-V2.6-Flash', 99],
+  [SONNET_RUN, 'Claude Haiku 5.5', 99],
+  [OPUS_RUN, 'Claude Haiku 5.5', 99],
+  [NOTEBOOK_RUN, 'Claude Haiku 5.5', 99],
+  [CKAN_UNSET_HAIKU_RUN, 'Claude Haiku 5.5', 98],
+  [CKAN_UNSET_SONNET_RUN, 'Claude Haiku 5.5', 98],
+  [CKAN_UNSET_NOTEBOOK_RUN, 'Claude Haiku 5.5', 98],
+  [ONE_OFF_RUN, 'Claude Haiku 5.5', 98],
+  [TWENTY_SIX_RUN, 'Claude Haiku 5.5', 26],
+] as const) {
+  test(`the two totals, ${d.name}: the record's considered.total is the file's 100`, () => {
+    assert.equal(consideredOf(d).total, FILE_TOTAL);
+    assert.equal(consideredOf(d).total, 100);
+  });
+
+  test(`the two totals, ${d.name}: the W507 row reads 25 of the ${rowTotal} the selection was given, not the record's 100`, () => {
+    assert.equal(selectionDirectory(d).length, rowTotal, 'premise: the selection request lists that many');
+    assert.deepEqual(selectionMessagesOf(d), [W507(name, selection.SELECTION_CAP, rowTotal)]);
+    // compare-stream's event carries the row's facts beside its words; query-notebook's carries the words only.
+    if (d.name.startsWith('compare-stream')) assert.deepEqual(selectionFactsOf(d).map((facts) => facts.total), [rowTotal]);
+    else assert.deepEqual(selectionFactsOf(d), [], `${d.name}: premise — this route's event carries no facts`);
+  });
+}
+
+// Neither number feeds the other (item 3), in one run: under a narrower admitted set (the 26-source drive, as
+// `admitTheEight()` narrows it) the record states the file's 100 while the row states the run's 26.
+test(`the two totals, ${TWENTY_SIX_RUN.name}: one run states 100 in its record and 26 in its row`, () => {
+  const d = TWENTY_SIX_RUN;
+  assert.equal(consideredOf(d).total, 100, 'the record');
+  assert.deepEqual(selectionFactsOf(d).map((facts) => facts.total), [26], 'the row');
+  assert.equal(consideredOf(d).listed, selection.SELECTION_CAP);
+});
+
+// A run with no selection call has no row, and its record still states the file's count: the unnamed model with
+// `CKAN_MCP_URL` unset (given 98), and `admitTheEight()`'s set (given what of the eight this configuration offers).
+for (const d of [CKAN_UNSET_UNLISTED_RUN, EIGHT_RUN]) {
+  test(`the two totals, ${d.name}: no row, and the record's considered.total is the file's 100`, () => {
+    assert.equal(selectionRequests(d).length, 0, 'premise: no selection request');
+    assert.deepEqual(selectionMessagesOf(d), [], 'premise: no row');
+    const given = loadEnum(firstLoopRequest(d)).length;
+    assert.equal(consideredOf(d).listed, given, 'premise: it lists the list it was given');
+    assert.ok(given < FILE_TOTAL, `premise: it was given ${given}, fewer than the file's 100`);
+    assert.equal(consideredOf(d).total, 100);
+  });
+}
