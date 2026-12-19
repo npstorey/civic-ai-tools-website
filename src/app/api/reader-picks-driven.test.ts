@@ -433,6 +433,24 @@ for (const d of [PICKED_STREAM, PICKED_NOTEBOOK]) {
   });
 }
 
+// S6 B3 second fix leg (the seat's 7869439142, item 1): `considered.total` is the length of the list the run was given,
+// measured where the routing is built (its searchable set), not a count of the inventory. A picked run is given its
+// surviving picks, whole, listed and searchable alike, so its total is 2. An Auto run here is given the directory set:
+// the eight this file admits, less the four not configured and the one stored Off. Each count is read from the run's own
+// first request as well as written, so a count of the admitted eight fails both.
+test('the candidates\' count: a picked run\'s considered.total is the 2 picks it was given; an Auto run\'s, the directory set it was given', () => {
+  for (const d of [PICKED_STREAM, PICKED_NOTEBOOK]) {
+    const considered = JSON.parse(rootAttributes(traceOf(d))['analysis.considered']) as Json;
+    assert.equal(considered.total, loadEnum(toolRequests(d)[0])!.length, d.name);
+    assert.equal(considered.total, 2, d.name);
+  }
+  for (const d of [AUTO_STREAM, AUTO_NOTEBOOK]) {
+    const considered = JSON.parse(rootAttributes(traceOf(d))['analysis.considered']) as Json;
+    assert.deepEqual(loadEnum(toolRequests(d)[0]), ['socrata', 'data_commons', 'nyc_record'], `${d.name}: premise — the directory set`);
+    assert.equal(considered.total, 3, d.name);
+  }
+});
+
 test('W1-1 decoy: the Auto runs still read directory-set 1, and their first request is the Auto one', () => {
   for (const d of [AUTO_STREAM, AUTO_NOTEBOOK]) {
     const root = rootAttributes(traceOf(d));

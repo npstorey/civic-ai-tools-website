@@ -69,7 +69,9 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 const STUB_PREFIX = 'file:///s6-b2-selection-stub/';
 const DRIVER_URL = pathToFileURL(path.join(SRC, 'lib/sandbox/driver.ts')).href;
 const STUB_SOURCE: Record<string, string> = {
-  'next/headers': `export async function headers() { return new Headers({ 'x-forwarded-for': '203.0.113.62' }); }`,
+  // The second fix leg's drives come from another address (`DriveOptions.from`): the anonymous limit is ten a day, and the
+  // drives before them use all ten.
+  'next/headers': `export async function headers() { return new Headers({ 'x-forwarded-for': globalThis.__b2ForwardedFor ?? '203.0.113.62' }); }`,
   'next-auth': `export async function getServerSession() { return globalThis.__b2Session ?? null; }`,
   '@/lib/auth': `export const authOptions = {};`,
   '@/lib/sandbox': `
@@ -226,17 +228,25 @@ type Json = Record<string, unknown>;
 interface Drive { name: string; body: string; requests: Json[]; mcpRequests: number }
 
 const NOTEBOOK_SESSION = globalThis as unknown as { __b2Session: unknown };
+/** The second fix leg's drives: a consent with stored states, and environment variables unset for the one run. */
+interface DriveOptions { states?: Record<string, 'on' | 'off' | 'ask-first'>; unset?: readonly string[]; from?: string }
+const FORWARDED_FOR = globalThis as unknown as { __b2ForwardedFor?: string };
+let driveOptions: DriveOptions = {};
 const post = (route: string, body: unknown) =>
-  new Request(`http://localhost${route}`, { method: 'POST', headers: { cookie: consentCookieForTests() }, body: JSON.stringify(body) }) as never;
+  new Request(`http://localhost${route}`, { method: 'POST', headers: { cookie: consentCookieForTests(driveOptions.states ?? {}) }, body: JSON.stringify(body) }) as never;
 
 const compareStreamRoute = await import('./compare-stream/route.ts');
 const notebookRoute = await import('./query-notebook/route.ts');
 const compareRoute = await import('./compare/route.ts');
 
 type RouteName = 'compare-stream' | 'query-notebook' | 'compare';
-async function drive(name: string, route: RouteName, modelId: string, admit: readonly string[] | null): Promise<Drive> {
+async function drive(name: string, route: RouteName, modelId: string, admit: readonly string[] | null, options: DriveOptions = {}): Promise<Drive> {
   inventory.setInventoryForTests(admit === null ? null : { document: FILE as never, admit });
   process.env.SOURCE_ROUTING = 'in-loop';
+  driveOptions = options;
+  if (options.from !== undefined) FORWARDED_FOR.__b2ForwardedFor = options.from;
+  const saved = Object.fromEntries((options.unset ?? []).map((key) => [key, process.env[key]]));
+  for (const key of options.unset ?? []) delete process.env[key];
   const from = MODEL_REQUESTS.length;
   const mcpFrom = MCP_REQUESTS.length;
   try {
@@ -258,6 +268,9 @@ async function drive(name: string, route: RouteName, modelId: string, admit: rea
   } finally {
     delete process.env.SOURCE_ROUTING;
     inventory.setInventoryForTests(null);
+    driveOptions = {};
+    delete FORWARDED_FOR.__b2ForwardedFor;
+    for (const [key, value] of Object.entries(saved)) if (value !== undefined) process.env[key] = value;
   }
 }
 
@@ -285,6 +298,21 @@ const { THE_EIGHT } = await import('../../lib/mcp/inventory-test-helpers.ts');
 const EIGHT_RUN = await drive('compare-stream, Haiku 5.5, the seam', 'compare-stream', HAIKU, THE_EIGHT);
 const TWENTY_FIVE_RUN = await drive('compare-stream, Haiku 5.5, 25 sources', 'compare-stream', HAIKU, OFFERED_IDS.slice(0, 25));
 const TWENTY_SIX_RUN = await drive('compare-stream, Haiku 5.5, 26 sources', 'compare-stream', HAIKU, OFFERED_IDS.slice(0, 26));
+
+// The second fix leg (the seat's 7869439142): the same runs with `CKAN_MCP_URL` unset (production's configuration), and
+// one with a source the reader stored Off. The Off source is one the flows statement names (the consent cookie stores a
+// state only for those), offered here, and neither Socrata nor the CKAN server, so the two shapes stay apart.
+const CKAN_ID = 'ckan-server';
+const { buildFlowsStatementFor } = await import('../../lib/flows/statement.ts');
+const STATEMENT_IDS = buildFlowsStatementFor(null).sources.map((source) => source.sourceId);
+const OFF_ID = OFFERED_IDS.find((id) => STATEMENT_IDS.includes(id) && id !== 'socrata' && id !== CKAN_ID)!;
+const SECOND_LEG_FROM = '203.0.113.63';
+const NO_CKAN = { unset: ['CKAN_MCP_URL'], from: SECOND_LEG_FROM } as const;
+const CKAN_UNSET_HAIKU_RUN = await drive('compare-stream, Haiku 5.5, the hundred, CKAN_MCP_URL unset', 'compare-stream', HAIKU, ALL_IDS, NO_CKAN);
+const CKAN_UNSET_SONNET_RUN = await drive('compare-stream, Sonnet 5.5, the hundred, CKAN_MCP_URL unset', 'compare-stream', SONNET, ALL_IDS, NO_CKAN);
+const CKAN_UNSET_NOTEBOOK_RUN = await drive('query-notebook, Haiku 5.5, the hundred, CKAN_MCP_URL unset', 'query-notebook', HAIKU, ALL_IDS, NO_CKAN);
+const CKAN_UNSET_UNLISTED_RUN = await drive('compare-stream, a model the map does not name, the hundred, CKAN_MCP_URL unset', 'compare-stream', UNLISTED, ALL_IDS, NO_CKAN);
+const ONE_OFF_RUN = await drive('compare-stream, Haiku 5.5, the hundred, one source stored Off', 'compare-stream', HAIKU, ALL_IDS, { states: { [OFF_ID]: 'off' }, from: SECOND_LEG_FROM });
 
 // --- Readers -------------------------------------------------------------------------------------
 
@@ -566,3 +594,65 @@ for (const [d, name] of [[HAIKU_RUN, 'Claude Haiku 5.5'], [MIMO_RUN, 'MiMo-V2.6-
     assert.equal(consideredOf(d).total, ADMITTED_COUNT);
   });
 }
+
+// --- The candidates' count (S6 B3 second fix leg; the seat's ruling 7869439142, item 1) ----------------------------------
+//
+// `considered.total`, and the `total` W507 prints from it, are the length of the candidate list the selection call is
+// actually given, measured at that call site: not a count re-derived from the inventory. MEASURED FIRST (step 1, by the
+// real `directorySet`, `inLoopListing` and `createInLoopRouting` with a capturing selector): with `CKAN_MCP_URL` unset
+// the selection's candidates are 98, and with one source stored Off under the enforced gate they are 98 too
+// (`directorySet` leaves a stored Off out, `routing-mode.ts:126`), while both numbers stayed the admitted 99.
+//
+// WHAT MAKES IT ABLE TO FAIL. 98 differs from the admitted 99 by exactly the unset source (or the Off one), and each
+// expected count is read from the run's own selection request (the aliases its prompt lists) as well as written as a
+// number, so a count taken from the inventory, or from a list other than the one the selection was given, fails. The
+// configured case keeps 99, so a count that merely subtracted one fails there.
+
+const CKAN_ALIAS = OFFERED_ENTRIES.find((entry) => entry.sourceId === CKAN_ID)!.alias;
+const OFF_ALIAS = OFFERED_ENTRIES.find((entry) => entry.sourceId === OFF_ID)!.alias;
+
+test('the candidates\' count, premise (measured): CKAN unset leaves the CKAN server out of the selection, a stored Off leaves its source out, 98 each', () => {
+  assert.ok(OFFERED_IDS.includes(CKAN_ID), 'premise: the CKAN server is offered when configured');
+  assert.ok(OFF_ID !== undefined, 'premise: a statement source to turn Off');
+  assert.equal(selectionDirectory(HAIKU_RUN).length, ADMITTED_COUNT, 'premise: the configured selection chose from 99');
+  for (const d of [CKAN_UNSET_HAIKU_RUN, CKAN_UNSET_SONNET_RUN, CKAN_UNSET_NOTEBOOK_RUN]) {
+    const candidates = selectionDirectory(d);
+    assert.equal(candidates.length, ADMITTED_COUNT - 1, `${d.name}: the candidates`);
+    assert.deepEqual(candidates, OFFERED_ALIASES.filter((alias) => alias !== CKAN_ALIAS), `${d.name}: every offered source but the CKAN server`);
+  }
+  const offCandidates = selectionDirectory(ONE_OFF_RUN);
+  assert.equal(offCandidates.length, ADMITTED_COUNT - 1, `${ONE_OFF_RUN.name}: the candidates`);
+  assert.deepEqual(offCandidates, OFFERED_ALIASES.filter((alias) => alias !== OFF_ALIAS), `${ONE_OFF_RUN.name}: every offered source but the Off one`);
+});
+
+for (const [d, name, total] of [
+  [HAIKU_RUN, 'Claude Haiku 5.5', 99],
+  [SONNET_RUN, 'Claude Haiku 5.5', 99],
+  [NOTEBOOK_RUN, 'Claude Haiku 5.5', 99],
+  [CKAN_UNSET_HAIKU_RUN, 'Claude Haiku 5.5', 98],
+  [CKAN_UNSET_SONNET_RUN, 'Claude Haiku 5.5', 98],
+  [CKAN_UNSET_NOTEBOOK_RUN, 'Claude Haiku 5.5', 98],
+  [ONE_OFF_RUN, 'Claude Haiku 5.5', 98],
+] as const) {
+  test(`the candidates' count, ${d.name}: the step row reads 25 of the ${total} the selection was given`, () => {
+    assert.equal(selectionDirectory(d).length, total, 'premise: the selection request lists that many');
+    assert.deepEqual(selectionMessagesOf(d), [W507(name, selection.SELECTION_CAP, total)]);
+  });
+
+  test(`the candidates' count, ${d.name}: the record's considered.total is the ${total} the selection was given`, () => {
+    assert.equal(consideredOf(d).total, selectionDirectory(d).length);
+    assert.equal(consideredOf(d).total, total);
+  });
+}
+
+// A run with no selection call (a model the rule is off for) still writes `considered.total`: the length of the list it
+// was given, the directory set whole, which is its listed set too.
+test(`the candidates' count, ${CKAN_UNSET_UNLISTED_RUN.name}: no selection, and considered.total is the 98 it was given`, () => {
+  const d = CKAN_UNSET_UNLISTED_RUN;
+  assert.equal(selectionRequests(d).length, 0, 'premise: no selection request');
+  const listed = loadEnum(firstLoopRequest(d));
+  assert.deepEqual(listed, OFFERED_ALIASES.filter((alias) => alias !== CKAN_ALIAS), 'premise: the directory set whole, less the CKAN server');
+  assert.equal(consideredOf(d).total, listed.length);
+  assert.equal(consideredOf(d).total, 98);
+  assert.equal(consideredOf(d).listed, 98);
+});
