@@ -426,9 +426,11 @@ test('W2-7: the packaged record verifies at the pinned verify-core 0.16.1', asyn
 test('W2-7: the analysis page states the search in revision 5\'s words, names the test rule as written, and not directory-set\'s sentence', () => {
   const text = chooserLines(chooserFromPackage(packaged().pkg)).map((line) => line.text).join('\n');
   // Router 0.12.0 (CKAN-2-WEB P1): the inventory held eight entries (the Boston pack retired), so the count was of 8.
-  // S6 B1 (rider 2): the app loads the inventory file. S6 B3 fix leg: the count is of the entries admitted, the eight
-  // this file admits (`admitTheEight()`), not the file's 100.
-  assert.ok(text.includes('The model was first shown 2 of the 8 sources'), text);
+  // S6 B1 (rider 2): the app loads the inventory file. S6 B3 fix leg: the count was of the entries admitted, the eight
+  // this file admits (`admitTheEight()`). S6 B3 second fix leg (the seat's 7869439142): the count is of the list the run
+  // was given, its searchable set (`SEARCHABLE_IDS`). The words are unchanged (rider 3).
+  assert.equal(SEARCHABLE_IDS.length, 4, 'premise: the run was given four, not the eight admitted');
+  assert.ok(text.includes(`The model was first shown 2 of the ${SEARCHABLE_IDS.length} sources`), text);
   assert.ok(text.includes('They were chosen by a rule recorded as test-listed-subset, version 1, which this site has no words for.'), text);
   assert.ok(!text.includes('Those were the sources set up on the site'), text);
   assert.ok(text.includes(`The model searched for sources, using the words: “${Q1}”. The search returned 4 sources. They are listed in the search's order, its best match first: NYC City Record; Data Commons; Socrata; NYS Open Legislation. The site that ran this question did the search itself. It did not send the search to any source.`), text);

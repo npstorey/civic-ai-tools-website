@@ -383,7 +383,9 @@ async function measure(run: SettingRun, env: Record<string, string> = {}): Promi
  *  City Record's `base`; with those two fields left out of the rows the build reproduces each value before. The S6 B3
  *  fix leg moved the in-loop record once more, and nothing else here: `considered.total` is the entries admitted (the
  *  seat's 7868946812), the eight this file admits, not the file's 100; with the total set back to 100, `65ece145…`
- *  returns. */
+ *  returns. The S6 B3 second fix leg moved the in-loop record once more (`0513e154…` to `93007b55…`), and nothing else
+ *  here: `considered.total` is the length of the list the run was given (the seat's 7869439142), its directory set, not
+ *  the eight admitted. The leg's only change outside tests is that count, so the move is that one fact. */
 const PINS: Record<string, Measured> = {
   'auto, all sources': {
     requests: 2,
@@ -399,7 +401,7 @@ const PINS: Record<string, Measured> = {
     systemPrompts: '4efb58fbc773c14a1a2df5d85c40267566c7b4ccd1ef7c5309fac9fe4ba9c162',
     bodies: '7d66fb6207871619d1a07f65f4234d58afe11dc93c5cf52e74e8bc85ba6963c5',
     delivered: '808b91f21a8d3800d5141fd8f2d6feec85fe134231d2f2415caac4a8eebd44ec',
-    record: '0513e1543e4ef85f6cf2a2e6a25629c7e912190e426328374d3ddc287c6face0',
+    record: '93007b55e3cc2b41497303cd2266f6600c539113f344f8369f97ffd554d5035d',
   },
   'map format': {
     requests: 4,

@@ -21,10 +21,11 @@
  * router this module builds (`loaded.router`) has exactly those entries.
  *
  * WHAT A RECORD STATES IT CONSIDERED (rider 2; R1 = (i)). The reference names the file (`<version>+<hash12>`). Its
- * `total` is the admitted count, 99, not the file's 100 (`consideredTotal`, `routing-mode.ts`; S6 B3 fix leg, the seat's
- * ruling 7868946812): a held entry never reaches a run's directory or a selection. `LoadedInventory.total` stays the
- * file's entry count. What the run could be offered is stated by `sourcesOffered`, built over the admitted entries, so a
- * held entry has no entry.
+ * `total` is the length of the candidate list the run was given, measured where it was given, not a count of this file
+ * (`consideredTotal`, `routing-mode.ts`; S6 B3 second fix leg, the seat's ruling 7869439142, which revises the first fix
+ * leg's admitted count): 99 with every source configured, 98 with `CKAN_MCP_URL` unset. A held entry never reaches it.
+ * `LoadedInventory.total` stays the file's entry count. What the run could be offered is stated by `sourcesOffered`,
+ * built over the admitted entries, so a held entry has no entry.
  */
 
 import inventoryFile from './inventory/civic-inventory.2026-12-10.2.json' with { type: 'json' };

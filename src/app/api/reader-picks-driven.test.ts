@@ -420,8 +420,9 @@ for (const d of [PICKED_STREAM, PICKED_NOTEBOOK]) {
     assert.equal(considered!.ruleVersion, '1');
     assert.equal(considered!.listed, 2);
     // S6 B1 (rider 2) made it the inventory file's entry count, 100. S6 B3 fix leg (the seat's 7868946812): the entries
-    // admitted, which this file narrows to the eight (`admitTheEight()`), so the run considered eight, not the file's 100.
-    assert.equal(considered!.total, 8);
+    // admitted, which this file narrows to the eight (`admitTheEight()`). S6 B3 second fix leg (the seat's 7869439142):
+    // the length of the list the run was given, here its two surviving picks, so `total` equals `listed`.
+    assert.equal(considered!.total, 2);
   });
 
   test(`W1-1 (${d.name}): the routing configuration reads rule reader-picked 1, cap none, search none`, () => {
@@ -489,8 +490,11 @@ function autoBytes(): string {
  *  lines; 0.13.1 with those facts set back reproduces `6d1bb1ef…`. The build (S6 B1, rider 2) moved them again:
  *  `considered.total` is the inventory file's 100 entries; with it set back to 8, `534796b8…` returns. The S6 B3 fix
  *  leg set it back: `considered.total` is the entries admitted (the seat's 7868946812), the eight this file admits, and
- *  `534796b8…` returned exactly, so nothing else in these bytes moved; with the total at 100, `d08501c6…` returns. */
-const AUTO_BYTES_SHA256 = '534796b8a7d8e24f2fb4f3e28bb3ca683a53df4b58ce54516db5d34d49ba0cfb';
+ *  `534796b8…` returned exactly, so nothing else in these bytes moved; with the total at 100, `d08501c6…` returns. The
+ *  S6 B3 second fix leg moved them once more (`534796b8…` to `8e59c6cb…`): `considered.total` is the length of the list
+ *  the run was given (the seat's 7869439142), its directory set of three, not the eight admitted. The leg's only change
+ *  outside tests is that count, so the move is that one fact. */
+const AUTO_BYTES_SHA256 = '8e59c6cbfd8f92cd15db54ee182a2bf78dfc88431f2db1c637bc20a7e56437ec';
 
 test('W1-1 pin (decoy): an Auto run\'s request and record bytes do not move', () => {
   assert.equal(sha(autoBytes()), AUTO_BYTES_SHA256);
@@ -650,9 +654,10 @@ test('W1-7: the packaged record names no unknown source, and states reader-picke
 test('W1-7: the analysis page names the reader\'s choice in revision 5\'s reader-picked words, not directory-set\'s sentence', () => {
   const text = chooserLines(chooserFromPackage(packaged().pkg)).map((line) => line.text).join('\n');
   // Router 0.12.0 (CKAN-2-WEB P1): the inventory held eight entries (the Boston pack retired), so the count was of 8.
-  // S6 B1 (rider 2): the app loads the inventory file. S6 B3 fix leg: the count is of the entries admitted, the eight
-  // this file admits, not the file's 100.
-  assert.ok(text.includes('The model was shown 2 of the 8 sources'), text);
+  // S6 B1 (rider 2): the app loads the inventory file. S6 B3 fix leg: the count was of the entries admitted, the eight
+  // this file admits. S6 B3 second fix leg: the count is of the list the run was given, its two surviving picks. The
+  // words are unchanged (rider 3); the seat rules new ones (item 2).
+  assert.ok(text.includes('The model was shown 2 of the 2 sources'), text);
   assert.ok(text.includes('The person who asked this question picked those sources. A picked source was left out if it was turned off, or not set up on the site that ran this question.'), text);
   assert.ok(!text.includes('Those were the sources set up on the site'), text);
   assert.ok(!text.includes('which this site has no words for'), text);

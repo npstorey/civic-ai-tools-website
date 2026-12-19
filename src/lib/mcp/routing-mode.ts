@@ -382,8 +382,8 @@ export interface InLoopRouting {
 /**
  * What an in-loop run states it was routed against (ADR-0033 amendment 3;
  * S2-B W4, G0-B7 A): the source inventory by reference, `version` in the
- * record's form `<version>+<hash12>`, the number of its entries the app admits
- * (`consideredTotal`; S6 B3 fix leg), the number
+ * record's form `<version>+<hash12>`, the length of the list the run was
+ * given (`consideredTotal`; S6 B3 second fix leg), the number
  * the model was shown (the directory set), and the rule that chose them.
  */
 export interface InLoopConsidered {
@@ -404,12 +404,17 @@ export function civicInventoryReference(): InLoopConsidered['inventory'] {
 }
 
 /**
- * `considered.total`, and the count the first step's row prints (W507): the entries of the loaded file the app admits,
- * 99 of its 100 (S6 B3 fix leg; the seat's ruling 7868946812, item 1). A held entry never reaches a run's directory or
- * a selection's candidates, so it is not one a run considered; the reference still names the whole file.
+ * `considered.total`, and the count the first step's row prints (W507): the length of the candidate list a run was
+ * given, measured where it is given (S6 B3 second fix leg; the seat's ruling 7869439142, item 1). It is not a count
+ * re-derived from the inventory. `listedSetFor` passes the directory it hands the selection call; `createInLoopRouting`
+ * passes its searchable set, which every run route builds from that same list (`inLoopListing` returns it as
+ * `searchable`). So the row and the record cannot part: a source not configured (`CKAN_MCP_URL` unset), or stored Off
+ * under the enforced gate (`directorySet`), is not counted, and neither is an entry the loader held. A run that makes no
+ * selection call counts the list it was given too: the directory set whole, or a reader's surviving picks. The
+ * reference still names the whole file.
  */
-export function consideredTotal(): number {
-  return loadedInventory().admitted.length;
+export function consideredTotal(candidates: readonly DirectoryEntry[]): number {
+  return candidates.length;
 }
 
 /** The root-span facts an in-loop run computes after its loop (C5), and what it was routed against (W4). */
@@ -688,10 +693,11 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   // What the run was routed against (W4): fixed at its start, as the first directory is. `listed` counts the first
   // list; a search's hits are not counted (bundle revision 5, `composition.considered`).
   // S6 B1 (rider 2): the reference is the file's; what the run could be offered is `sourcesOffered`, built over the
-  // seam's output below. The total is the admitted count (`consideredTotal`; S6 B3 fix leg), not the file's.
+  // seam's output below. The total is the length of the list the run was given, its searchable set (`consideredTotal`;
+  // S6 B3 second fix leg), not the file's count nor the admitted count.
   const considered: InLoopConsidered = {
     inventory: civicInventoryReference(),
-    total: consideredTotal(),
+    total: consideredTotal(searchable),
     listed: firstIds.length,
     rule: rule.id,
     ruleVersion: rule.version,

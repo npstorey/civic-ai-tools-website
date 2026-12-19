@@ -59,8 +59,8 @@ export type SourceSelector = (input: SelectorInput) => Promise<SelectorAnswer>;
 
 /**
  * What a selection that listed reports for a running answer's first step row (S6 B2, W507): the model that made it, by
- * its declared id, the list's length, the sources the app admits (the run's `considered.total`, `consideredTotal`), and
- * how long it took.
+ * its declared id, the list's length, the length of the candidate list it was given (the run's `considered.total`,
+ * `consideredTotal`), and how long it took.
  */
 export interface NarrowedReport {
   selector: string;
@@ -159,7 +159,8 @@ export async function listedSetFor(input: ListedSetInput): Promise<ListedSet> {
     });
   }
   if (listed.length === 0) return wholeDirectory(directory);
-  const narrowed: NarrowedReport = { selector: selector.declared, listed: listed.length, total: consideredTotal(), durationMs: Date.now() - startedAt };
+  // The total is the list this call gave the selector (S6 B3 second fix leg), the length `selection.from` states too.
+  const narrowed: NarrowedReport = { selector: selector.declared, listed: listed.length, total: consideredTotal(directory), durationMs: Date.now() - startedAt };
   return { listed, rule: SELECTION_RULE, cap: String(SELECTION_CAP), narrowed };
 }
 

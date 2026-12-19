@@ -973,8 +973,9 @@ export const SELECTION_PROVIDER_LINE = (model: string) => `Narrowed the list to 
 /**
  * A running answer's first step row, where a first step narrowed the list (S6 B2, B0b card 4 = B and card 5 = B): W405
  * while it is open; once closed, W507, naming the model that made the step by its catalog name, or W406 where the event
- * names none. The counts are the run's: `listed` the list's length, `total` its `considered.total`, the sources the app
- * admits (99 of the file's 100; a held entry is not one "this question could use").
+ * names none. The counts are the run's: `listed` the list's length, `total` its `considered.total`, the length of the
+ * candidate list the selection was given (S6 B3 second fix leg, the seat's 7869439142): the sources configured and not
+ * turned off, 98 of the file's 100 with `CKAN_MCP_URL` unset. These words are unchanged (rider 3).
  */
 export const SELECTION_STEP_ROW = {
   open: 'Narrowing the list of sources for this question',

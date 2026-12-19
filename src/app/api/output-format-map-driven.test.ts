@@ -857,6 +857,9 @@ const digest = (text: string) => createHash('sha256').update(normalize(text)).di
  * Record's `base`; with those two fields left out of the rows both values before return. The S6 B3 fix leg moved the
  * in-loop record once more, and its send and prompt not at all: `considered.total` is the entries admitted (the seat's
  * 7868946812), the eight this file admits, not the file's 100; with the total set back to 100, `37680b12…` returns.
+ * The S6 B3 second fix leg moved the in-loop record once more (`574b950b…` to `808aae52…`), and its send and prompt not
+ * at all: `considered.total` is the length of the list the run was given (the seat's 7869439142), its directory set, not
+ * the eight admitted. The leg's only change outside tests is that count, so the move is that one fact.
  */
 const BASE_DIGESTS = {
   'Auto, all sources': {
@@ -867,7 +870,7 @@ const BASE_DIGESTS = {
   'Auto, in loop': {
     send: 'c6ce58d3efd3cf7fba82b0d23ba49b70408432a678ff9183e7deaeda62393460',
     prompt: 'b18f0207e4e6e781b01c3b09e3ffb5d0ea22607ff87a4cd9dbf594c0aa063466',
-    record: '574b950bb9cb0a9035048fb68b1f7a6d4e3f0219b22a79a9895b10f17e5e0568',
+    record: '808aae52ae6cd9e0ce3595d46be424a42ee18d94add5cb678791c5f18011b99a',
   },
 } as const;
 
@@ -1667,12 +1670,14 @@ function lessNotShown(part: unknown): unknown {
  * which every record carries, moves by the inventory file's `place` on every row and City Record's `base`; with those
  * two fields left out of the rows every value before returns (all 21 drives). The S6 B3 fix leg moved the same six
  * in-loop drives, and no other: `considered.total` is the entries admitted (the seat's 7868946812), the eight this file
- * admits, not the file's 100; with the total set back to 100 every value before returns.
+ * admits, not the file's 100; with the total set back to 100 every value before returns. The S6 B3 second fix leg moved
+ * the same six in-loop drives, and no other: `considered.total` is the length of the list each run was given (the seat's
+ * 7869439142), its directory set, not the eight admitted. The leg's only change outside tests is that count.
  */
 const FX3_RECORD_AT_BASE: Record<string, string> = {
   'map: points': 'd074f8f0a4c8f48622300de700c84053cc1cf1fb125c1cc0647091fce4919bce',
   'map: over the cap': '668d458bdc02f38209924241b13ccb022124a6bb139ba7334ecdad25f8432503',
-  'map: in loop': 'ef0ad7c910ee0c028e49f7a969af94fe3b96287cfeae00a8ace0ac0990fd5ad1',
+  'map: in loop': 'a93e09a419a1410458160196d33825d2cad1371b8dd9bffb022efb9ece732893',
   'map: a result that names no call': '2d7e20aaca9187b3cb26d8ec08b9148fe13ada3af61b7422618118d5d126a498',
   'map: a label the result lacks': '03faba3ba6bc25d698902a5bf74aa48cab1ae6ef4f6ac277ff09ce9258b4e525',
   'map: the step never called': '0b67b50281cbaf18137077f10190c832b669e243c5e571909de1fe37a9de0f79',
@@ -1686,11 +1691,11 @@ const FX3_RECORD_AT_BASE: Record<string, string> = {
   'map: refused twice, the last for a failed call': '0f1ad613c2b0394f2f815ef4655858c0d3a22d57f41950f55b09108494011472',
   'map: one of two requests failed, then the step': '3ff3a943bd5e61c5f47556252f9747eb640877035fa359a9812002b13ac373e6',
   'map: the only request failed, then the step': 'd7cabfad48d26a78a2e17b02ef90268d09e48424a5c01310946cb3c6577393f0',
-  "map: the staging run's shape": '13ef4b3a9e55ec65cab61724c451066549576a72049f2f99b97e14a14297d9d5',
-  'map: the staging shape, the load named first': '35502636681ba630d4d6fea571f67ea3ed335e2d674068d915c8907db4cb8d23',
-  'map: the sample chosen, then corrected': '16dcf562d9768dc0ce045c22d9012e9b082464e7faef947dbae7e51284256e2a',
-  'map: no location column, then one located row': '8b843ff58b719c0b866bc29443cbd4a1aa4dfa157d4a2df32f8cfd4cd17229b7',
-  'map: one located row, then no location column': '309a6b3efffc9408cb28a715af3bfb3d34bde5504f87150c132d895c008c82da',
+  "map: the staging run's shape": '5bbc6a0cc88c23f9892e92a95bc8b520516e033d8da458c32617d3ca29845adf',
+  'map: the staging shape, the load named first': '49c654f18300b7b60023c52ef9aa74c4e1aeb66bdce7c50d4fbd63c0639722b4',
+  'map: the sample chosen, then corrected': '087cb0ef63c04520f4733ee6a3a406a58f8a1d2f86d4b4d7a68f166d3f8fd490',
+  'map: no location column, then one located row': '5f15c2e5cd1f2fe91d75dfe1248281dc47377d17adf3062fbb38f3588ddb7706',
+  'map: one located row, then no location column': '202d6a7924b164d13651798a5fee2adf4d203d557f9ba3d8e48f50af60f4b00e',
 };
 /**
  * Measured at `5a9fe0d` by this test's first run: each map drive's record map part, less `notShownLine`, digested. OF4
