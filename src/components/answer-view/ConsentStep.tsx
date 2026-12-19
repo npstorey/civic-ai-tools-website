@@ -184,7 +184,7 @@ export const CONSENT_STEP_TEXT = {
    */
   declined: "You chose Don't enable. Nothing is sent to it, and it is disabled now.",
   /** S30 (C4 = A): after Don't enable while the question waited, because the cookie is full. */
-  declinedFull: `You chose Don't enable. Nothing is sent to it for this question. It could not be disabled for later questions, ${COOKIE_IS_FULL}`,
+  declinedFull: `You chose Don't enable. From now on, nothing is sent to it for this question. It could not be disabled for later questions, ${COOKIE_IS_FULL}`,
   /** S102 (C3-ALL = A): after "Enable all data sources". */
   allowedAll: 'You chose Enable all data sources. Every data source is enabled now. A source added later is not enabled until you enable it.',
   /** S16 and S17: after S12, the class enabled but for `left` set on their own. */
@@ -242,7 +242,7 @@ export const CONSENT_STEP_TEXT = {
    * S158[1] says "for later questions" (the owner's gate, OA-1379, G06 B); S158[2] does not change.
    * S6 B3, R5 (R5_L35 = adopt-B3-L35): S158[1] is B3-L35, which says what this question does as well.
    */
-  declinedNotMoved: "You chose Don't enable. Nothing is sent to it for this question. It could not be disabled for later questions. You can disable it in Data source settings.",
+  declinedNotMoved: "You chose Don't enable. From now on, nothing is sent to it for this question. It could not be disabled for later questions. You can disable it in Data source settings.",
   declinedNotMovedFull: `You chose Don't enable, but it could not be disabled, ${COOKIE_IS_FULL}`,
   /**
    * S6 B2, B2-3: the one card for several sources, card 3 = A with "Enable these / Don't enable these" (B0b's words),
