@@ -513,7 +513,9 @@ function statedOfferedSet(pkg: ReplayOfferedSetSource): { from: 'sourcesOffered'
  * otherwise the stated set intersected with the sources routable here and with
  * `replayerSelection`. An empty stated set replays with no source tool, never
  * the full vocabulary. `lacking` names a stated source this instance cannot
- * route, manifest sources first, then any id the manifest does not hold.
+ * route, served sources first, then any id the served manifest does not hold.
+ * The vocabulary is the served manifest for a record of an in-loop run and
+ * the eight the all-sources tools carry for any other (F-B4, S6 B3).
  *
  * `replayerSelection` is the replayer's own On states (#632 C6): a replayer
  * consents for themselves (design §1.6). W1 adds the input and nothing feeds
@@ -532,6 +534,7 @@ export function replayOfferedSet(
   const router = dispatchRouter();
   const vocabulary = recordRoutingMethod(pkg) === 'in-loop' ? router.manifest : CIVIC_MANIFEST;
   const manifestIds = vocabulary.map((entry) => entry.sourceId);
+  const servedIds = router.manifest.map((entry) => entry.sourceId);
   const registry = buildMcpRegistry(configured);
   // A pack is routable when its base is and the configuration offers it: on an instance locked to a portal other
   // than a Socrata pack's own, the router leaves the pack unconfigured (S3-B W2, F1 and A4; G0-6 = A), so a replay
@@ -553,9 +556,11 @@ export function replayOfferedSet(
   return {
     from: stated.from,
     sources: manifestIds.filter((id) => named.has(id) && routable(id) && replayerOn(id)),
+    // What this site lacks is read over every source it serves, not the vocabulary: a served source an all-sources
+    // replay's tools do not carry was not carried by the recorded run's tools either, and the site does offer it.
     lacking: [
-      ...manifestIds.filter((id) => named.has(id) && !routable(id)),
-      ...stated.ids.filter((id) => !manifestIds.includes(id)),
+      ...servedIds.filter((id) => named.has(id) && !routable(id)),
+      ...stated.ids.filter((id) => !servedIds.includes(id)),
     ],
     ...(loadedUnstated.length > 0 ? { loadedUnstated } : {}),
   };
