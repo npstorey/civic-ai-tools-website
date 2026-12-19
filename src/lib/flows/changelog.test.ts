@@ -36,6 +36,17 @@
 //     2026-11-14 statement to the new one gives `source-added` for `ckan-server` and nothing else, and a consent
 //     holding the base's CKAN state (the City of Boston line, `c451a735`) is asked again about CKAN only.
 //
+// S6 B3 (npstorey/civic-ai-tools#346, contract r2 §4, the change-log): the inventory admits 91 Socrata packs beside the
+// eight, so under the 2026-11-19 entry's configuration, unchanged, the statement has 98 source rows. The newest entry is
+// B3's:
+//   - its versions are recomputed here, the seven rows of the 2026-11-19 entry and the 91 added after them;
+//   - the 2026-11-19 entry is history: its text is held to its bytes at `eb65ba0` and its versions to `RECORDED`;
+//   - its consent claims are measured: a consent given against the 2026-11-19 entry stays in force, and
+//     `classifyFlowsChange` from the statement at the eight to the statement at the hundred, under the same
+//     configuration, gives `source-added` (Ask first) for each of the 91 and nothing else;
+//   - it carries the two signed-bytes sentences the seat's ruling A on leg 3a names: F-B2's, and A's own;
+//   - the S2-B W8 test reads the sources the 2026-10-21 entry did not record as the ones B3's entry adds.
+//
 // Run with: npm test
 
 import { test } from 'node:test';
@@ -46,6 +57,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildFlowsStatementFor } from './statement.ts';
 import { classifyFlowsChange, cookieConsentInForce } from '../sources/consent.ts';
+import { THE_EIGHT, admitTheEight, admitTheFile } from '../mcp/inventory-test-helpers.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LOG = fs.readFileSync(path.resolve(HERE, '..', '..', '..', 'docs', 'flows-changelog.md'), 'utf8');
@@ -101,6 +113,18 @@ const RECORDED: Readonly<Record<string, { base: string; sources: Readonly<Record
       'nys-legislation': '83b334e65e930c58f4adca15b11fe59e04e212c978fbd60d1b645693d587adf8',
     },
   },
+  '2026-11-19': {
+    base: '2489d0dda25a79b3286c380379c6d2c8202e66a77fe5b4f493f558a7ce190f9c',
+    sources: {
+      socrata: 'fe99ec852eb7bfa3c95ce0db20cf5d2c7411b79b1e61c5ddbad3c19190a61629',
+      'data-commons': 'a0d757284510792921c7889ed537e75ebbc9890a1f96c71b0fe393bc46ceb334',
+      'nyc-charter': 'e381ddafc6d461ef1fdb913270aaac637d51801909613f6d7dc495fbcf6c7e61',
+      'nyc-checkbook': 'bb350a722fbf9a740096edbb561d00182bd4c9841d3254336a61ebfadeb17ec4',
+      'nyc-record': 'ad4994622fa30487bfa46fbc0e74d6e7f9ed57a03afb9edc6a40ed529b6417ce',
+      'nys-legislation': '83b334e65e930c58f4adca15b11fe59e04e212c978fbd60d1b645693d587adf8',
+      'ckan-server': '08ed6a84b10037053abd0664602c326ea017447fbadc4754d9898f1edb5ad5d5',
+    },
+  },
 };
 
 /** The 2026-11-14 entry's section, its SHA-256 at c451a735 (the base of CKAN-2-WEB P2), when it became history. */
@@ -108,7 +132,12 @@ const ENTRY_TEXT_AT_C451A735: Readonly<Record<string, string>> = {
   '2026-11-14': 'cea0fa0e3839309c251c0bdc80caa9b6a190bc726d4abc4e21f09d9946b2cec8',
 };
 
-for (const [at, texts] of [['f0c1eca', ENTRY_TEXT_AT_F0C1ECA], ['c451a735', ENTRY_TEXT_AT_C451A735]] as const) {
+/** The 2026-11-19 entry's section, its SHA-256 at eb65ba0 (S6 B3 before its change-log entry), when it became history. */
+const ENTRY_TEXT_AT_EB65BA0: Readonly<Record<string, string>> = {
+  '2026-11-19': 'c7f6f9c7c22f6402fbc110935c297e89911baaeb1520e69b52c717ebd51bcb18',
+};
+
+for (const [at, texts] of [['f0c1eca', ENTRY_TEXT_AT_F0C1ECA], ['c451a735', ENTRY_TEXT_AT_C451A735], ['eb65ba0', ENTRY_TEXT_AT_EB65BA0]] as const) {
   for (const [date, sha] of Object.entries(texts)) {
     test(`the ${date} entry's text is its text at ${at}, byte for byte`, () => {
       const entry = entryOf(date);
@@ -135,7 +164,7 @@ test('the 2026-10-20 entry states the statement\'s date it moved to', () => {
 // --- The newest entry: recomputed -----------------------------------------------------------
 
 /** The newest entry. */
-const NEWEST = '2026-11-19';
+const NEWEST = '2026-12-19';
 
 /**
  * The configuration the 2026-11-14 entry names: the 2026-10-21 entry's,
@@ -157,11 +186,13 @@ const ENTRY_2026_11_14_ENV: Record<string, string> = {
   NEXT_PUBLIC_ANALYTICS_ID: 'placeholder-analytics-id',
 };
 /**
- * The configuration the newest entry names: the 2026-11-14 entry's, with
+ * The configuration the 2026-11-19 entry names: the 2026-11-14 entry's, with
  * `CKAN_MCP_URL` set to an address at the CKAN server's host (H = A). The
  * statement reads the address's host only.
  */
-const NEWEST_ENTRY_ENV: Record<string, string> = { ...ENTRY_2026_11_14_ENV, CKAN_MCP_URL: 'https://ckan-mcp.civicaitools.org' };
+const ENTRY_2026_11_19_ENV: Record<string, string> = { ...ENTRY_2026_11_14_ENV, CKAN_MCP_URL: 'https://ckan-mcp.civicaitools.org' };
+/** The configuration the newest entry names: the 2026-11-19 entry's, unchanged (S6 B3 moves the inventory, not the configuration). */
+const NEWEST_ENTRY_ENV: Record<string, string> = ENTRY_2026_11_19_ENV;
 /**
  * What `resolveAnalytics` (`src/lib/analytics.tsx`) answers for the analytics
  * pair above. The statement reads only its `service`; the `.tsx` module is not
@@ -196,19 +227,73 @@ function statementUnder(env: Record<string, string>) {
 const newestStatement = () => statementUnder(NEWEST_ENTRY_ENV);
 /** The statement under the 2026-11-14 entry's configuration. */
 const statement20261114 = () => statementUnder(ENTRY_2026_11_14_ENV);
+/** The statement under the 2026-11-19 entry's configuration with the inventory admitting the eight, as before S6 B3. */
+function statement20261119AtTheEight() {
+  admitTheEight();
+  try {
+    return statementUnder(ENTRY_2026_11_19_ENV).statement;
+  } finally {
+    admitTheFile();
+  }
+}
 
-test(`the ${NEWEST} entry is the newest, and its base version, seven source versions and date are the code's under its configuration`, () => {
+/** The source ids a table row of an entry names (`| \`id\` | \`version\` |`), in the entry's order. */
+const rowIdsOf = (entry: string) => [...entry.matchAll(/^\| `([a-z0-9-]+)` \| `[0-9a-f]{64}` \|/gm)].map((m) => m[1]);
+/** The sources the newest entry lists that the 2026-11-19 entry did not record: the ones S6 B3 adds. */
+const addedByNewest = () => rowIdsOf(entryOf(NEWEST)).filter((id) => RECORDED['2026-11-19'].sources[id] === undefined);
+
+/** The seven rows of the 2026-11-19 entry, in its order. */
+const SEVEN = ['socrata', 'data-commons', 'nyc-charter', 'nyc-checkbook', 'nyc-record', 'nys-legislation', 'ckan-server'];
+
+test(`the ${NEWEST} entry is the newest, and its base version, 98 source versions and date are the code's under its configuration`, () => {
   const { statement, anotherId } = newestStatement();
   assert.equal(anotherId.version, statement.version, 'the analytics id reaches the base version');
   const newest = LOG.slice(LOG.indexOf('\n## ') + 1);
   assert.ok(newest.startsWith(`## ${NEWEST}`), `the newest entry is not ${NEWEST}`);
   const entry = entryOf(NEWEST);
   assert.ok(entry.includes(`**Base \`version\`:** \`${statement.version}\``), `the ${NEWEST} entry's base version is not ${statement.version}`);
-  assert.deepEqual(statement.sources.map((s) => s.sourceId), ['socrata', 'data-commons', 'nyc-charter', 'nyc-checkbook', 'nyc-record', 'nys-legislation', 'ckan-server']);
+  assert.equal(statement.version, RECORDED['2026-11-19'].base, 'the base version moved');
+  const ids = statement.sources.map((s) => s.sourceId);
+  assert.deepEqual(ids.slice(0, 7), SEVEN, 'the first seven rows are not the 2026-11-19 entry\'s');
+  const added = ids.slice(7);
+  assert.equal(added.length, 91, `the statement adds ${added.length} rows, not 91`);
+  assert.deepEqual(added.filter((id) => THE_EIGHT.includes(id)), [], 'an added row is one of the eight');
+  assert.deepEqual(rowIdsOf(entry), ids, `the ${NEWEST} entry's rows are not the statement's, in its order`);
   for (const source of statement.sources) {
     assert.ok(entry.includes(`| \`${source.sourceId}\` | \`${source.version}\` |`), `the ${NEWEST} entry's ${source.sourceId} version is not ${source.version}`);
   }
+  for (const [sourceId, version] of Object.entries(RECORDED['2026-11-19'].sources)) {
+    assert.equal(statement.sources.find((s) => s.sourceId === sourceId)?.version, version, `${sourceId}'s version moved`);
+  }
   assert.ok(entry.includes(`**\`date\`:** ${statement.date}`), `the ${NEWEST} entry does not state the statement's date ${statement.date}`);
+});
+
+// --- S6 B3: the newest entry's consent claims, and its two signed-bytes sentences ---------------
+
+test(`the ${NEWEST} entry's consent effect: a consent given against the 2026-11-19 entry stays in force, and each of the 91 arrives Ask first, re-asking nothing`, () => {
+  const { statement } = newestStatement();
+  const recorded = RECORDED['2026-11-19'];
+  const cookie = {
+    v: 1 as const,
+    flows: recorded.base,
+    states: Object.fromEntries(Object.entries(recorded.sources).map(([sourceId, version]) => [sourceId, { state: 'on' as const, since: '2026-11-19', version }])),
+  };
+  assert.deepEqual(cookieConsentInForce(cookie, statement), { inForce: true, reask: { base: false, sources: [] } });
+  const before = statement20261119AtTheEight();
+  assert.deepEqual(before.sources.map((s) => s.sourceId), SEVEN, 'premise: at the eight the statement has the 2026-11-19 entry\'s seven rows');
+  const added = statement.sources.slice(7).map((s) => s.sourceId);
+  assert.deepEqual(
+    classifyFlowsChange(before, statement).changes,
+    added.map((sourceId) => ({ scope: 'source', rule: 'source-added', effect: 'ask-first', sourceId })),
+  );
+  assert.deepEqual(addedByNewest(), added, `the ${NEWEST} entry does not list the 91 added sources`);
+  assert.ok(entryOf(NEWEST).includes('Nobody is asked again: each of the 91 is new to every reader\'s\n  consent, and arrives Ask first.'), `the ${NEWEST} entry does not state the consent effect as measured`);
+});
+
+test(`the ${NEWEST} entry states the two signed-bytes changes, F-B2's and the seat's ruling A's, one sentence each`, () => {
+  const entry = entryOf(NEWEST);
+  assert.ok(entry.includes('A trace whose pack call has no `mcp.source` now mints a `dataSources` entry\n  for the pack.'), `the ${NEWEST} entry does not carry F-B2's sentence`);
+  assert.ok(entry.includes('A record\'s `sourcesOffered` now states only the sources its run\'s tools\n  offered.'), `the ${NEWEST} entry does not carry ruling A's sentence`);
 });
 
 test('the 2026-11-14 entry\'s consent effect, as measured under its configuration: a consent given against the 2026-10-21 entry is asked again about City Record and nothing else', () => {
@@ -230,10 +315,10 @@ test('the 2026-11-14 entry\'s consent effect, as measured under its configuratio
 // the holder changes (`arrangementChanged`, `consent.ts`), so its readers are asked again about CKAN, and about
 // nothing else. Each claim is the entry's, read below in its words.
 
-/** CKAN's `version` before P2 (`c451a735`) under the newest entry's configuration: its holders were the server's operator and the City of Boston. */
+/** CKAN's `version` before P2 (`c451a735`) under the 2026-11-19 entry's configuration: its holders were the server's operator and the City of Boston. */
 const CKAN_VERSION_AT_C451A735 = '15dd645f0022688f15b45c6d4e8bba980436fa7b4ba70527e8d03dac6b0f7b92';
 
-test(`the ${NEWEST} entry's consent effect: a consent given against the 2026-11-14 entry stays in force, and CKAN arrives Ask first, re-asking nothing`, () => {
+test(`the 2026-11-19 entry's consent effect: a consent given against the 2026-11-14 entry stays in force, and CKAN arrives Ask first, re-asking nothing`, () => {
   const { statement } = newestStatement();
   const recorded = RECORDED['2026-11-14'];
   const cookie = {
@@ -245,10 +330,10 @@ test(`the ${NEWEST} entry's consent effect: a consent given against the 2026-11-
   assert.deepEqual(classifyFlowsChange(statement20261114().statement, statement).changes, [
     { scope: 'source', rule: 'source-added', effect: 'ask-first', sourceId: 'ckan-server' },
   ]);
-  assert.ok(entryOf(NEWEST).includes('On an instance that sets `CKAN_MCP_URL` for the first time, nobody is asked\n  again: CKAN is new to every reader\'s consent, and arrives Ask first.'), `the ${NEWEST} entry does not state the first-time effect as measured`);
+  assert.ok(entryOf('2026-11-19').includes('On an instance that sets `CKAN_MCP_URL` for the first time, nobody is asked\n  again: CKAN is new to every reader\'s consent, and arrives Ask first.'), `the 2026-11-19 entry does not state the first-time effect as measured`);
 });
 
-test(`the ${NEWEST} entry's consent effect: a consent holding CKAN's state before this change is asked again about CKAN, and about nothing else`, () => {
+test(`the 2026-11-19 entry's consent effect: a consent holding CKAN's state before this change is asked again about CKAN, and about nothing else`, () => {
   const { statement } = newestStatement();
   const recorded = RECORDED['2026-11-14'];
   const cookie = {
@@ -260,7 +345,7 @@ test(`the ${NEWEST} entry's consent effect: a consent holding CKAN's state befor
     ]),
   };
   assert.deepEqual(cookieConsentInForce(cookie, statement), { inForce: false, reask: { base: false, sources: ['ckan-server'] } });
-  assert.ok(entryOf(NEWEST).includes('On an instance that set it before this change, a reader who answered\n  before it is asked again about CKAN, and about nothing else.'), `the ${NEWEST} entry does not state the re-ask as measured`);
+  assert.ok(entryOf('2026-11-19').includes('On an instance that set it before this change, a reader who answered\n  before it is asked again about CKAN, and about nothing else.'), `the 2026-11-19 entry does not state the re-ask as measured`);
 });
 
 // --- S2-B W8 (npstorey/civic-ai-tools#309): City Record through the Socrata server -------------
@@ -273,6 +358,10 @@ test(`the ${NEWEST} entry's consent effect: a consent holding CKAN's state befor
 // version is that entry's and every other source's version is too; City
 // Record's moves. At f0c1eca (router 0.6.0) City Record is offered only by its
 // switch, so with the switch unset the statement has no row for it.
+//
+// S6 B3: the statement under that configuration also has the 91 rows B3's entry adds, which the 2026-10-21 entry
+// never recorded. Every source it did record keeps its version, City Record's aside, and the sources it did not
+// record are exactly the ones the newest entry lists as added.
 
 test('S2-B W8: under the 2026-10-21 configuration less the retired switch, City Record is one remote recipient at the Socrata server\'s host', () => {
   const { statement } = statement20261114();
@@ -289,7 +378,9 @@ test('S2-B W8: under the 2026-10-21 configuration less the retired switch, City 
   assert.deepEqual(everyRecipient.filter((r) => r.id.startsWith('source:nyc-record:')).map((r) => r.id), [], 'a recipient is City Record\'s own upstream');
   const recorded = RECORDED['2026-10-21'];
   assert.equal(statement.version, recorded.base, `the base version moved: ${statement.version}`);
-  for (const source of statement.sources.filter((s) => s.sourceId !== 'nyc-record')) {
+  const unrecorded = statement.sources.filter((s) => recorded.sources[s.sourceId] === undefined).map((s) => s.sourceId);
+  assert.deepEqual(unrecorded, addedByNewest(), `the sources the 2026-10-21 entry did not record are not the ones the ${NEWEST} entry adds`);
+  for (const source of statement.sources.filter((s) => s.sourceId !== 'nyc-record' && !unrecorded.includes(s.sourceId))) {
     assert.equal(source.version, recorded.sources[source.sourceId], `${source.sourceId}'s version moved: ${source.version}`);
   }
   assert.notEqual(record!.version, recorded.sources['nyc-record'], 'City Record\'s version did not move');

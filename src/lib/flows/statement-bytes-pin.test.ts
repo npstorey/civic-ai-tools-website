@@ -5,8 +5,8 @@
 // classes beside the statement, never in it (premise 7). Every figure below was read from the real `GET /api/flows`
 // handler at the base, website main `407b68c`, under the configuration this file sets (the eight sources configured,
 // no analytics, no sign-in, no executor, no hosting platform), and is pinned here, so the head must serve the same
-// bytes. An analysis whose record cites that hash still shows its statement as in force ("Where this question went",
-// `where-it-went.ts:474-485` at the base).
+// bytes. An analysis whose record cites that hash still shows its statement as in force over the eight ("Where this
+// question went", `where-it-went.ts:474-485` at the base); at the hundred (S6 B3) it reads as a reference.
 //
 // THE SHAPE THAT CAN FAIL. All eight sources are configured, the one pack among them, and three hosted in the sandbox,
 // so a change to the loop's manifest, the variant it selects, a pack's address or the order of the sources moves a
@@ -132,14 +132,44 @@ test('A5 (pin): over the manifest\'s eight, the bytes /api/flows serves, the has
 
 // S6 B1: the hash moves (the place on every row), so a record citing the hash before B1 reads its statement as a
 // reference from the merge on, as any statement change does (B1-2 lists the hash among the moves).
-test('A5 (pin): an analysis whose record cites that hash still shows its statement as in force', async () => {
-  const statement = await flows.buildFlowsStatement();
+//
+// S6 B3 (contract r2 §4, the change-log): at the hundred the statement carries the 91 rows the newest change log
+// entry adds, so its hash moves again. Over the eight a record citing that hash still reads as in force; from B3's
+// merge on, the statement this site serves is the hundred's, and the same record reads as a reference, dated and
+// linked, as any statement change does. The newest entry lists every row the hundred adds here.
+const LOG = fs.readFileSync(path.resolve(SRC, '..', 'docs', 'flows-changelog.md'), 'utf8');
+const NEWEST_ENTRY = (() => {
+  const start = LOG.indexOf('\n## ');
+  const end = LOG.indexOf('\n## ', start + 1);
+  return LOG.slice(start + 1, end === -1 ? undefined : end);
+})();
+
+function recordCiting(hash: string, date: string) {
   const attr = (key: string, value: string) => ({ key, value: { stringValue: value } });
-  const record = {
+  return {
     trace: { resourceSpans: [{ scopeSpans: [{ spans: [{ name: 'analysis', spanId: 'root', attributes: [attr('analysis.sources_offered', '[]')] }] }] }] },
-    extensions: { 'org.civicaitools.composition': { flowsStatement: { url: 'https://site.fixture.example/api/flows', hash: AT_THE_BASE.hash, date: statement.date }, sourcesOffered: [] } },
+    extensions: { 'org.civicaitools.composition': { flowsStatement: { url: 'https://site.fixture.example/api/flows', hash, date }, sourcesOffered: [] } },
   };
-  const model = whereItWentFromPackage(record, statement);
+}
+
+test('A5 (pin): over the eight, an analysis whose record cites that hash still shows its statement as in force', async (t) => {
+  // E8 (S6 B3), this test only: the subject is the eight's hash.
+  inventoryHelpers.admitTheEight();
+  t.after(() => inventoryHelpers.admitTheFile());
+  const statement = await flows.buildFlowsStatement();
+  const model = whereItWentFromPackage(recordCiting(AT_THE_BASE.hash, statement.date), statement);
   assert.ok(model, 'premise: the record has a trace');
-  assert.deepEqual(model.statement, { kind: 'in-force' }, 'a record citing the base\'s hash no longer reads as in force');
+  assert.deepEqual(model.statement, { kind: 'in-force' }, 'a record citing the base\'s hash no longer reads as in force over the eight');
+});
+
+test('S6 B3: at the hundred, a record citing the eight\'s hash reads its statement as a reference, and the newest change log entry lists every row the hundred adds', async () => {
+  const statement = await flows.buildFlowsStatement();
+  const added = statement.sources.map((s: Mod) => s.sourceId).filter((id: string) => !(id in AT_THE_BASE.sources));
+  assert.equal(added.length, 91, `premise: the hundred adds ${added.length} rows to the eight`);
+  assert.notEqual(flows.statementHash(statement), AT_THE_BASE.hash, 'premise: the hash did not move');
+  const model = whereItWentFromPackage(recordCiting(AT_THE_BASE.hash, '2026-10-20'), statement);
+  assert.ok(model, 'premise: the record has a trace');
+  assert.deepEqual(model.statement, { kind: 'reference', date: '2026-10-20', url: 'https://site.fixture.example/api/flows' });
+  const listed = [...NEWEST_ENTRY.matchAll(/^\| `([a-z0-9-]+)` \| `[0-9a-f]{64}` \|/gm)].map((m) => m[1]);
+  assert.deepEqual(added.filter((id: string) => !listed.includes(id)), [], 'the newest change log entry does not list a row the hundred adds');
 });
