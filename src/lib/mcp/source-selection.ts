@@ -17,7 +17,7 @@ import { getGenAiSystem, getModelClient } from '../model-client.ts';
 import type { TraceBuilder } from '../evidence/trace.ts';
 import { loadedInventory } from './inventory.ts';
 import { SELECTION_RULE_ID, SELECTION_SPAN_NAME } from '../flows/source-chooser.ts';
-import { consideredTotal, DIRECTORY_SET_RULE, READER_PICKED_RULE, type DirectoryEntry, type RoutingRule } from './routing-mode.ts';
+import { DIRECTORY_SET_RULE, READER_PICKED_RULE, type DirectoryEntry, type RoutingRule } from './routing-mode.ts';
 import { SELECTION_CAP, SELECTOR_BY_MODEL } from './selection-switch.ts';
 
 /** The cap, the per-model switch and the models it is on for: defined in a leaf module the pages read too. */
@@ -59,8 +59,9 @@ export type SourceSelector = (input: SelectorInput) => Promise<SelectorAnswer>;
 
 /**
  * What a selection that listed reports for a running answer's first step row (S6 B2, W507): the model that made it, by
- * its declared id, the list's length, the length of the candidate list it was given (the run's `considered.total`,
- * `consideredTotal`), and how long it took.
+ * its declared id, the list's length, the length of the candidate list it was given (`candidateListLength`), and how
+ * long it took. That `total` is not the record's `considered.total`, which is the inventory file's entry count
+ * (`inventoryEntryCount`, `routing-mode.ts`; S6 B3 leg D).
  */
 export interface NarrowedReport {
   selector: string;
@@ -91,6 +92,17 @@ export interface ListedSetInput {
   selector?: SourceSelector;
   /** For tests: the per-model switch. Defaults to `SELECTOR_BY_MODEL`. */
   selectorMap?: Readonly<Record<string, string | null>>;
+}
+
+/**
+ * W507's `total`: the length of the candidate list a selection call is given, measured at that call (S6 B3 second fix
+ * leg, the seat's 7869439142 item 1; kept by leg D, 7870298121 item 2): 99 with every source configured, 98 with
+ * `CKAN_MCP_URL` unset, one fewer per source stored Off under the enforced gate (`directorySet` leaves them out). It is
+ * the length `selection.from` states. It is not the record's `considered.total` (`inventoryEntryCount`,
+ * `routing-mode.ts`), which counts the inventory file and reads nothing from this list (item 3).
+ */
+export function candidateListLength(candidates: readonly DirectoryEntry[]): number {
+  return candidates.length;
 }
 
 /** The directory set whole, under `directory-set`: today's list, and every run's the rule does not shorten. */
@@ -159,8 +171,8 @@ export async function listedSetFor(input: ListedSetInput): Promise<ListedSet> {
     });
   }
   if (listed.length === 0) return wholeDirectory(directory);
-  // The total is the list this call gave the selector (S6 B3 second fix leg), the length `selection.from` states too.
-  const narrowed: NarrowedReport = { selector: selector.declared, listed: listed.length, total: consideredTotal(directory), durationMs: Date.now() - startedAt };
+  // W507's total is the list this call gave the selector, the length `selection.from` states too; not the record's total.
+  const narrowed: NarrowedReport = { selector: selector.declared, listed: listed.length, total: candidateListLength(directory), durationMs: Date.now() - startedAt };
   return { listed, rule: SELECTION_RULE, cap: String(SELECTION_CAP), narrowed };
 }
 

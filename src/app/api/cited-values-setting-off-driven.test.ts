@@ -380,12 +380,10 @@ async function measure(run: SettingRun, env: Record<string, string> = {}): Promi
  *  value pinned before. The in-loop record moved again at the build (S6 B1, rider 2): `considered.total` is the file's
  *  100 entries, not the code list's 8; with the total set back to 8 the build reproduces the value before. Every record
  *  moved again at the build: the flows statement's hash the record carries moves by the file's `place` on every row and
- *  City Record's `base`; with those two fields left out of the rows the build reproduces each value before. The S6 B3
- *  fix leg moved the in-loop record once more, and nothing else here: `considered.total` is the entries admitted (the
- *  seat's 7868946812), the eight this file admits, not the file's 100; with the total set back to 100, `65ece145…`
- *  returns. The S6 B3 second fix leg moved the in-loop record once more (`0513e154…` to `93007b55…`), and nothing else
- *  here: `considered.total` is the length of the list the run was given (the seat's 7869439142), its directory set, not
- *  the eight admitted. The leg's only change outside tests is that count, so the move is that one fact. */
+ *  City Record's `base`; with those two fields left out of the rows the build reproduces each value before. S6 B3's fix
+ *  leg moved the in-loop record to `0513e154…` (`considered.total` the eight admitted) and its second fix leg to
+ *  `93007b55…` (the directory set given), and nothing else here. S6 B3 leg D (the seat's 7870298121) restored the
+ *  file's 100, and `65ece145…`, the value pinned at `a0ebbc9`, returned. */
 const PINS: Record<string, Measured> = {
   'auto, all sources': {
     requests: 2,
@@ -401,7 +399,7 @@ const PINS: Record<string, Measured> = {
     systemPrompts: '4efb58fbc773c14a1a2df5d85c40267566c7b4ccd1ef7c5309fac9fe4ba9c162',
     bodies: '7d66fb6207871619d1a07f65f4234d58afe11dc93c5cf52e74e8bc85ba6963c5',
     delivered: '808b91f21a8d3800d5141fd8f2d6feec85fe134231d2f2415caac4a8eebd44ec',
-    record: '93007b55e3cc2b41497303cd2266f6600c539113f344f8369f97ffd554d5035d',
+    record: '65ece1451bbaa0efbc433ddab84ac9448c80e48bd41f020e26cb5c8338eeea52',
   },
   'map format': {
     requests: 4,

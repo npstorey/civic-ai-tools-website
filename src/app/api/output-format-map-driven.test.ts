@@ -854,12 +854,10 @@ const digest = (text: string) => createHash('sha256').update(normalize(text)).di
  * the router's moved facts set back reproduces every value pinned before. The build (S6 B1, rider 2) moved the in-loop
  * record again: `considered.total` is the inventory file's 100 entries; with it set back to 8 the value before returns.
  * The build moved both records once more: the flows statement's hash moves by the file's `place` on every row and City
- * Record's `base`; with those two fields left out of the rows both values before return. The S6 B3 fix leg moved the
- * in-loop record once more, and its send and prompt not at all: `considered.total` is the entries admitted (the seat's
- * 7868946812), the eight this file admits, not the file's 100; with the total set back to 100, `37680b12…` returns.
- * The S6 B3 second fix leg moved the in-loop record once more (`574b950b…` to `808aae52…`), and its send and prompt not
- * at all: `considered.total` is the length of the list the run was given (the seat's 7869439142), its directory set, not
- * the eight admitted. The leg's only change outside tests is that count, so the move is that one fact.
+ * Record's `base`; with those two fields left out of the rows both values before return. S6 B3's fix leg moved the
+ * in-loop record to `574b950b…` (`considered.total` the eight admitted) and its second fix leg to `808aae52…` (the
+ * directory set given); send and prompt moved at neither. S6 B3 leg D (the seat's 7870298121) restored the file's 100,
+ * and `37680b12…`, the value pinned at `a0ebbc9`, returned.
  */
 const BASE_DIGESTS = {
   'Auto, all sources': {
@@ -870,7 +868,7 @@ const BASE_DIGESTS = {
   'Auto, in loop': {
     send: 'c6ce58d3efd3cf7fba82b0d23ba49b70408432a678ff9183e7deaeda62393460',
     prompt: 'b18f0207e4e6e781b01c3b09e3ffb5d0ea22607ff87a4cd9dbf594c0aa063466',
-    record: '808aae52ae6cd9e0ce3595d46be424a42ee18d94add5cb678791c5f18011b99a',
+    record: '37680b12d6afb8fc3e3ec036640c6b9de8302e7798bbd57fed67b7493b908c58',
   },
 } as const;
 
@@ -1668,16 +1666,15 @@ function lessNotShown(part: unknown): unknown {
  * build (S6 B1, rider 2) moved the six in-loop drives again: `considered.total` is the inventory file's 100 entries;
  * with it set back to 8 every value before returns. The build moved every entry once more: the flows statement's hash,
  * which every record carries, moves by the inventory file's `place` on every row and City Record's `base`; with those
- * two fields left out of the rows every value before returns (all 21 drives). The S6 B3 fix leg moved the same six
- * in-loop drives, and no other: `considered.total` is the entries admitted (the seat's 7868946812), the eight this file
- * admits, not the file's 100; with the total set back to 100 every value before returns. The S6 B3 second fix leg moved
- * the same six in-loop drives, and no other: `considered.total` is the length of the list each run was given (the seat's
- * 7869439142), its directory set, not the eight admitted. The leg's only change outside tests is that count.
+ * two fields left out of the rows every value before returns (all 21 drives). S6 B3's fix leg and its second fix leg
+ * each moved the same six in-loop drives, and no other (`considered.total` the eight admitted, then the directory set
+ * given). S6 B3 leg D (the seat's 7870298121) restored the file's 100, and each of the six returned to its value
+ * pinned at `a0ebbc9`.
  */
 const FX3_RECORD_AT_BASE: Record<string, string> = {
   'map: points': 'd074f8f0a4c8f48622300de700c84053cc1cf1fb125c1cc0647091fce4919bce',
   'map: over the cap': '668d458bdc02f38209924241b13ccb022124a6bb139ba7334ecdad25f8432503',
-  'map: in loop': 'a93e09a419a1410458160196d33825d2cad1371b8dd9bffb022efb9ece732893',
+  'map: in loop': '144c4e7186e53c3ac98bf8d81d56b810cd61611e55b67f12e8a24f6e6c8c24a2',
   'map: a result that names no call': '2d7e20aaca9187b3cb26d8ec08b9148fe13ada3af61b7422618118d5d126a498',
   'map: a label the result lacks': '03faba3ba6bc25d698902a5bf74aa48cab1ae6ef4f6ac277ff09ce9258b4e525',
   'map: the step never called': '0b67b50281cbaf18137077f10190c832b669e243c5e571909de1fe37a9de0f79',
@@ -1691,11 +1688,11 @@ const FX3_RECORD_AT_BASE: Record<string, string> = {
   'map: refused twice, the last for a failed call': '0f1ad613c2b0394f2f815ef4655858c0d3a22d57f41950f55b09108494011472',
   'map: one of two requests failed, then the step': '3ff3a943bd5e61c5f47556252f9747eb640877035fa359a9812002b13ac373e6',
   'map: the only request failed, then the step': 'd7cabfad48d26a78a2e17b02ef90268d09e48424a5c01310946cb3c6577393f0',
-  "map: the staging run's shape": '5bbc6a0cc88c23f9892e92a95bc8b520516e033d8da458c32617d3ca29845adf',
-  'map: the staging shape, the load named first': '49c654f18300b7b60023c52ef9aa74c4e1aeb66bdce7c50d4fbd63c0639722b4',
-  'map: the sample chosen, then corrected': '087cb0ef63c04520f4733ee6a3a406a58f8a1d2f86d4b4d7a68f166d3f8fd490',
-  'map: no location column, then one located row': '5f15c2e5cd1f2fe91d75dfe1248281dc47377d17adf3062fbb38f3588ddb7706',
-  'map: one located row, then no location column': '202d6a7924b164d13651798a5fee2adf4d203d557f9ba3d8e48f50af60f4b00e',
+  "map: the staging run's shape": '35d603291aea54a41b86ae82ae2f9da4d8bb2a805b2101ead06799ad31f25c9b',
+  'map: the staging shape, the load named first': 'cb5980eaf710453af33799c7d74e3e2890083606b428a60d8071c6d1de5c1679',
+  'map: the sample chosen, then corrected': '61ba526e5e66b7c4aa171259d87a16e97ee7b6471392002ad0c792f94dd7dc79',
+  'map: no location column, then one located row': 'cb5b238778ae270b71e3722d2d285803b6c8807eaf57b499e0aae06d76a39549',
+  'map: one located row, then no location column': 'dd614e7bd54d84d054f17d9afa501f8a15733bf83e7e085a83233841a590cd40',
 };
 /**
  * Measured at `5a9fe0d` by this test's first run: each map drive's record map part, less `notShownLine`, digested. OF4

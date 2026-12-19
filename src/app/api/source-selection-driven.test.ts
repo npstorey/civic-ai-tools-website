@@ -553,15 +553,18 @@ test('B2-6 pin, a model the map does not name, the hundred: under directory-set 
 //
 // The step row counts the sources the app admits, since a held source is not one "this question could use". MEASURED
 // FIRST, by these drives: the file holds 100 entries, the loader holds one (`nyc-record-server`), and the selection's own
-// request lists 99 aliases, none of them the held one's. The held entry never reaches the selector's candidates, so the
-// record's `considered.total` moves to the admitted count too, and states what the run considered.
+// request lists 99 aliases, none of them the held one's. The held entry never reaches the selector's candidates. (This
+// leg moved the record's `considered.total` to the admitted count too; leg D returned it to the file's count.)
 //
 // WHAT MAKES IT ABLE TO FAIL. The file's count (100) differs from the admitted count (99) by exactly the held entry; a row
-// or a record that read the file's count fails, and the premise fails if the held entry ever reached the selection.
+// that read the file's count fails, a record that read the selection's list fails, and the premise fails if the held
+// entry ever reached the selection.
 //
-// S6 B3 second fix leg (the seat's 7869439142): the count is now the length of the list the selection was given, not the
-// admitted count. In these drives every admitted source is configured and none is stored Off, so that list is the 99
-// admitted and the pins below still read 99; the section after this one drives the cases where the two part (98).
+// S6 B3 second fix leg (the seat's 7869439142): the row's count is the length of the list the selection was given, not
+// the admitted count. In these drives every admitted source is configured and none is stored Off, so that list is the 99
+// admitted and the row pins below still read 99; the section after this one drives the cases where the two part (98).
+// S6 B3 leg D (the seat's 7870298121): the record's `considered.total` is the file's 100 again, from its own source, so
+// the record pins below read 100 (see "The two totals").
 
 const HELD_ID = 'nyc-record-server';
 const ADMITTED_COUNT = FILE.entries.length - 1;
@@ -594,16 +597,17 @@ for (const [d, name] of [[HAIKU_RUN, 'Claude Haiku 5.5'], [MIMO_RUN, 'MiMo-V2.6-
     assert.deepEqual(selectionMessagesOf(d), [W507(name, selection.SELECTION_CAP, ADMITTED_COUNT)]);
   });
 
-  test(`W507's count, ${d.name}: the record's considered.total is the 99 the run considered`, () => {
-    assert.equal(consideredOf(d).total, selectionDirectory(d).length);
-    assert.equal(consideredOf(d).total, ADMITTED_COUNT);
+  test(`W507's count, ${d.name}: the record's considered.total is the file's 100, not the 99 the selection was given`, () => {
+    assert.equal(selectionDirectory(d).length, ADMITTED_COUNT, 'premise: the selection was given 99');
+    assert.equal(consideredOf(d).total, FILE.entries.length);
   });
 }
 
 // --- The candidates' count (S6 B3 second fix leg; the seat's ruling 7869439142, item 1) ----------------------------------
 //
-// `considered.total`, and the `total` W507 prints from it, are the length of the candidate list the selection call is
-// actually given, measured at that call site: not a count re-derived from the inventory. MEASURED FIRST (step 1, by the
+// The `total` W507 prints is the length of the candidate list the selection call is actually given, measured at that
+// call site: not a count re-derived from the inventory. (The second fix leg made `considered.total` that length too;
+// leg D, the seat's 7870298121, returned it to the file's 100, so the record pins below read 100.) MEASURED FIRST (step 1, by the
 // real `directorySet`, `inLoopListing` and `createInLoopRouting` with a capturing selector): with `CKAN_MCP_URL` unset
 // the selection's candidates are 98, and with one source stored Off under the enforced gate they are 98 too
 // (`directorySet` leaves a stored Off out, `routing-mode.ts:126`), while both numbers stayed the admitted 99.
@@ -644,22 +648,22 @@ for (const [d, name, total] of [
     assert.deepEqual(selectionMessagesOf(d), [W507(name, selection.SELECTION_CAP, total)]);
   });
 
-  test(`the candidates' count, ${d.name}: the record's considered.total is the ${total} the selection was given`, () => {
-    assert.equal(consideredOf(d).total, selectionDirectory(d).length);
-    assert.equal(consideredOf(d).total, total);
+  test(`the candidates' count, ${d.name}: the record's considered.total is the file's 100, not the ${total} the selection was given`, () => {
+    assert.equal(selectionDirectory(d).length, total, 'premise: the selection request lists that many');
+    assert.equal(consideredOf(d).total, FILE.entries.length);
   });
 }
 
-// A run with no selection call (a model the rule is off for) still writes `considered.total`: the length of the list it
-// was given, the directory set whole, which is its listed set too.
-test(`the candidates' count, ${CKAN_UNSET_UNLISTED_RUN.name}: no selection, and considered.total is the 98 it was given`, () => {
+// A run with no selection call (a model the rule is off for) lists the directory set whole, 98 here, and its record
+// states the file's 100 (leg D; the second fix leg had it state the 98 it was given).
+test(`the candidates' count, ${CKAN_UNSET_UNLISTED_RUN.name}: no selection, lists the 98 it was given, and considered.total is the file's 100`, () => {
   const d = CKAN_UNSET_UNLISTED_RUN;
   assert.equal(selectionRequests(d).length, 0, 'premise: no selection request');
   const listed = loadEnum(firstLoopRequest(d));
   assert.deepEqual(listed, OFFERED_ALIASES.filter((alias) => alias !== CKAN_ALIAS), 'premise: the directory set whole, less the CKAN server');
-  assert.equal(consideredOf(d).total, listed.length);
-  assert.equal(consideredOf(d).total, 98);
+  assert.equal(consideredOf(d).listed, listed.length);
   assert.equal(consideredOf(d).listed, 98);
+  assert.equal(consideredOf(d).total, FILE.entries.length);
 });
 
 // --- The two totals (S6 B3 leg D; the seat's ruling 7870298121) ----------------------------------------------------------

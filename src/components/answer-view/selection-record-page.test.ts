@@ -260,8 +260,10 @@ test('§4a (red): the "Not shown" line\'s builder says W416 for directory-set an
 
 // --- Who chose survives the "Not shown" line (S6 B3, the seat's 7870131284 item 2) -------------------------------------------
 //
-// Since the second fix leg, a run with no selection call records `considered.total` as the list it was given, which equals
-// `listed`, so `notShownLine` writes no line for new `directory-set` and `reader-picked` records. Who chose must still show.
+// From the second fix leg until leg D, a run with no selection call recorded `considered.total` as the list it was given,
+// equal to `listed`, so `notShownLine` wrote no line for those `directory-set` and `reader-picked` records. Leg D (the seat's
+// 7870298121) restored the file's count, so new records carry the line again; a record whose total equals what it was
+// shown can still occur (an inventory every source of which was shown). Who chose must still show.
 // It does, in the considered sentences, where the rule's words follow the count (`consideredSentences`). These pin that on
 // the rendered page, for a record whose total equals what it was shown (the shape with no "Not shown" line) and, as the
 // contrast that makes the absence mean something, the same record with a larger total, which does carry the line.
