@@ -112,3 +112,30 @@ test('F12: the boundary. Twelve sources keep today\'s sentence; thirteen take B3
   assert.ok(thirteen.startsWith('This site can answer from 13 data sources. '), thirteen.slice(0, 160));
   assert.ok(thirteen.endsWith(' Data source settings lists all 13.'), thirteen.slice(-160));
 });
+
+// --- B3-L33 by its number of others (B3's cold read item 3a; the seat's 7871234922) -------------------------------------
+//
+// With exactly one other, the sentence reads "The other is {name}."; two or more keep "The others are …" as ruled. Driven
+// on statements built under two self-hosted configurations: Socrata alone set (Data Commons is configured by default, so
+// one other), and Socrata with Boston OpenContext (two). The hundred's 98- and 99-source forms are pinned above, unchanged.
+
+for (const name of ['NYC_CHARTER_HOSTING', 'NYC_CHECKBOOK_HOSTING', 'NYS_LEGISLATION_HOSTING', 'NYS_LEGISLATION_API_KEY', 'BOSTON_OPENCONTEXT_MCP_URL', 'CKAN_MCP_URL']) delete process.env[name];
+const socrataAlone = await buildFlowsStatement();
+process.env.BOSTON_OPENCONTEXT_MCP_URL = 'https://boston.fixture.example/mcp';
+const socrataAndBoston = await buildFlowsStatement();
+
+test('B3-L33 (red): Socrata alone set leaves one other, and the sentence reads "The other is Data Commons."', () => {
+  assert.deepEqual(socrataAlone.sources.filter((s) => s.sourceId === 'socrata' || !('base' in s && s.base)).map((s) => s.sourceId), ['socrata', 'data-commons'], 'premise: Socrata and Data Commons, and the packs over Socrata');
+  assert.equal(
+    sourcesSentence(socrataAlone.sources),
+    `This site can answer from ${socrataAlone.sources.length} data sources. Of these, 93 are reached through Socrata. The other is Data Commons. Data source settings lists all ${socrataAlone.sources.length}.`,
+  );
+});
+
+test('B3-L33: Socrata and Boston OpenContext leave two others, and the sentence keeps "The others are …" as ruled', () => {
+  assert.equal(socrataAndBoston.sources.length, socrataAlone.sources.length + 1, 'premise: one more source');
+  assert.equal(
+    sourcesSentence(socrataAndBoston.sources),
+    `This site can answer from ${socrataAndBoston.sources.length} data sources. Of these, 93 are reached through Socrata. The others are Data Commons; and Boston OpenContext. Data source settings lists all ${socrataAndBoston.sources.length}.`,
+  );
+});
