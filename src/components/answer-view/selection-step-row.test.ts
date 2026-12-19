@@ -116,7 +116,7 @@ async function listingFor(declared: string) {
 
 // S6 B3 fix leg (the seat's ruling 7868946812, item 1): the row counts the sources the app admits, 99, not the file's 100
 // (the loader holds one entry, which is not one "this question could use").
-const TOTAL = 99;
+const TOTAL: number = 99;
 
 test('premise: the admitted count is neither the file\'s count, the directory\'s length nor the listed count', () => {
   const loaded = loadedInventory();
