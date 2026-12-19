@@ -39,6 +39,7 @@ import {
   type InventoryDocument,
 } from '@typedstandards/civic-typed-router';
 import { friendlyStreamError } from '../streaming.ts';
+import { serveLoadedRouter } from './served-sources.ts';
 
 /** The file this build carries, as the hub's tag states it. */
 export const INVENTORY_FILE = Object.freeze({
@@ -148,6 +149,13 @@ function outcomeOf(load: () => LoadedInventory): Outcome {
 const FILE_OUTCOME: Outcome = outcomeOf(() => loadInventory(inventoryFile as unknown as InventoryDocument));
 if (FILE_OUTCOME.error) console.error('[inventory] the inventory file failed its check', { errorClass: FILE_OUTCOME.error.name });
 
+/** Serve the outcome's router to the modules that run on both sides (`served-sources.ts`): the dispatch and every
+ *  shared reader read it. A failed check serves nothing, and no run starts (`inventoryUnavailableError`). */
+function serve(current: Outcome): void {
+  serveLoadedRouter(current.loaded?.router ?? null);
+}
+serve(FILE_OUTCOME);
+
 let outcomeForTests: Outcome | null = null;
 
 /**
@@ -157,6 +165,7 @@ let outcomeForTests: Outcome | null = null;
  */
 export function setInventoryForTests(input: { document: InventoryDocument; canonicalSha256?: string; admit?: readonly string[] } | null): void {
   outcomeForTests = input === null ? null : outcomeOf(() => loadInventory(input.document, input.canonicalSha256, input.admit));
+  serve(outcome());
 }
 
 function outcome(): Outcome {

@@ -100,6 +100,8 @@ registerHooks({
 // --- The loopback base ------------------------------------------------------------
 
 const RECEIVED: Array<{ path: string; method: string; tool?: string; args?: Record<string, unknown> }> = [];
+// The base answers its list as the Socrata server at its pinned release does, so a pack's base check can match.
+const GR = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../lib/mcp/fixtures/socrata-tools-at-gr.json'), 'utf8')) as { serverInfo: { name: string; version: string }; tools: unknown[] };
 
 const mcp = http.createServer(async (req, res) => {
   let body = '';
@@ -111,7 +113,12 @@ const mcp = http.createServer(async (req, res) => {
   const reply = (payload: Record<string, unknown>) => JSON.stringify({ jsonrpc: '2.0', id: msg.id, ...payload });
   if (msg.method === 'initialize') {
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(reply({ result: { protocolVersion: '2024-11-05', capabilities: { tools: {}, prompts: {} }, serverInfo: { name: 's6-b3-pack-fixture', version: '0' } } }));
+    res.end(reply({ result: { protocolVersion: '2024-11-05', capabilities: { tools: {}, prompts: {} }, serverInfo: GR.serverInfo } }));
+    return;
+  }
+  if (msg.method === 'tools/list') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(reply({ result: { tools: p.startsWith('/socrata/') ? GR.tools : [] } }));
     return;
   }
   if (msg.method === 'prompts/get') {
@@ -236,7 +243,7 @@ test('B3-0a (red): each call\'s span names its own pack; the HealthData.gov call
   assert.ok(health, 'no span for the HealthData.gov call');
   assert.equal(attr(health, 'mcp.pack_id')?.stringValue, HEALTH!.id);
   assert.equal(attr(health, 'mcp.source')?.stringValue, 'socrata');
-  assert.notEqual(attr(health, 'error')?.boolValue, true, 'the HealthData.gov call failed');
+  assert.notEqual(attr(health, 'error')?.boolValue, true, `the HealthData.gov call failed: ${JSON.stringify(health?.attributes)}`);
   const chicago = callSpan('data_cityofchicago_org__get_data');
   assert.ok(chicago, 'no span for the Chicago call');
   assert.equal(attr(chicago, 'mcp.pack_id')?.stringValue, CHICAGO!.id, 'the refused call names Chicago\'s pack');

@@ -38,8 +38,9 @@
  * name when the caller supplies no target). A name the dispatch refuses has no
  * target and is never checked: the send refuses it, and nothing reaches the base.
  */
-import { CIVIC_MANIFEST, checkBasePins, type BasePin, type McpListedTool } from '@typedstandards/civic-typed-router';
+import { checkBasePins, type BasePin, type McpListedTool } from '@typedstandards/civic-typed-router';
 import type { PackFilter } from './pack-filter.ts';
+import { dispatchRouter } from './served-sources.ts';
 import type { ServerToolsRead } from './client.ts';
 
 /** How long a read of a base decides for later pack calls in the same run. */
@@ -81,9 +82,10 @@ export interface BaseCheckOptions {
 /** The check a run applies before each pack call: resolves when the call may be sent, throws when it may not. */
 export type BaseCheck = (filter: PackFilter) => Promise<void>;
 
-/** The pack's base and its pins, from the installed manifest entry the filter names. */
+/** The pack's base and its pins, from the entry the filter names in the router the dispatch reads (S6 B3: the loaded
+ *  inventory's, so a pack outside the eight is checked by its own pins). A check runs on the server only. */
 function pinsOf(filter: PackFilter): { base: string; pins: readonly BasePin[] } {
-  const entry = CIVIC_MANIFEST.find((candidate) => candidate.id === filter.packId);
+  const entry = dispatchRouter().manifest.find((candidate) => candidate.id === filter.packId);
   if (!entry || entry.base === undefined || !entry.pack) throw new Error(`no pack entry states the id ${filter.packId}`);
   return { base: entry.base, pins: entry.pack.basePins };
 }

@@ -11,6 +11,9 @@ import {
   type McpRegistryEnv,
   type McpServerConfig,
 } from './registry.ts';
+// The loader serves the loaded router to the dispatch (`served-sources.ts`, S6 B3) when it is evaluated, so it is
+// evaluated before this module's registry is built below: every call this client sends is dispatched over it.
+import './inventory.ts';
 import { civicRouter, type SourceSelection } from '@typedstandards/civic-typed-router';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { McpErrorEnvelope, throwIfErrorResult } from './tool-call-failure.ts';

@@ -24,7 +24,6 @@
 import {
   BOSTON_OPENCONTEXT_TOOL_NAMES,
   CIVIC_MANIFEST,
-  civicRouter,
   configuredSources,
   DATA_COMMONS_TOOL_NAMES,
   exposedToolName,
@@ -33,6 +32,7 @@ import {
   readMcpEnv,
   resolveCalledName,
   SOCRATA_TOOL_NAMES,
+  type CivicRouter,
   type DispatchMap,
   type HostingVariant,
   type ManifestEntry,
@@ -44,6 +44,7 @@ import {
 import { AmbiguousToolNameError } from './tool-name-refusal.ts';
 import { oldExposedNameServer } from './operation-types.ts';
 import { getDefaultPortal, isPortalLocked } from '../site-config.ts';
+import { dispatchRouter } from './served-sources.ts';
 
 export { AmbiguousToolNameError } from './tool-name-refusal.ts';
 
@@ -335,8 +336,11 @@ export function buildToolIndex(
  * servers, the hosted sources, the index and the unconfigured tools are the
  * configuration's. Absent, the registry is the one built before the selection
  * reached the dispatch, key for key.
+ *
+ * `router` (S6 B3) is the one the dispatch reads: the loaded inventory's (`dispatchRouter`), so a pack the file holds
+ * is indexed to its base and offered by the configuration as the router reads it. A test passes its own.
  */
-export function buildMcpRegistry(env: McpRegistryEnv, selection?: SourceSelection): McpRegistry {
+export function buildMcpRegistry(env: McpRegistryEnv, selection?: SourceSelection, router: CivicRouter = dispatchRouter()): McpRegistry {
   const servers: Record<string, McpServerConfig> = {
     // The Socrata server exists in the registry only when the instance
     // configured an endpoint for it. Unconfigured, its tools are recorded in
@@ -423,7 +427,7 @@ export function buildMcpRegistry(env: McpRegistryEnv, selection?: SourceSelectio
   // pack named by `mcp.pack_id` (`../model-loop/run-tool-loop.ts`). With the
   // base absent, the pack's tools are refused per call naming the base's
   // variable, below.
-  for (const target of civicRouter.dispatchMap.values()) {
+  for (const target of router.dispatchMap.values()) {
     if (target.base !== undefined && (servers[target.base] ?? hosted[target.base]) !== undefined) {
       toolIndex[target.exposedName] = target.base;
     }
@@ -438,9 +442,9 @@ export function buildMcpRegistry(env: McpRegistryEnv, selection?: SourceSelectio
   }
   // A pack whose base this instance cannot route: its tools name the
   // variable that configures the base, as the base's own tools do (W3).
-  for (const target of civicRouter.dispatchMap.values()) {
+  for (const target of router.dispatchMap.values()) {
     if (target.base === undefined || Object.hasOwn(toolIndex, target.exposedName)) continue;
-    const baseVariable = CIVIC_MANIFEST.find((entry) => entry.sourceId === target.base)?.configuration.addressVariable;
+    const baseVariable = router.manifest.find((entry) => entry.sourceId === target.base)?.configuration.addressVariable;
     if (baseVariable) unconfiguredTools[target.exposedName] = baseVariable;
   }
   for (const [sourceId, { variable, alias, tools, base }] of Object.entries(OPTIONAL_SOURCES)) {
@@ -459,7 +463,7 @@ export function buildMcpRegistry(env: McpRegistryEnv, selection?: SourceSelectio
     }
   }
 
-  return { servers, hosted, toolIndex, unconfiguredTools, offeredSources: civicRouter.offeredSkillSources(env, selection) };
+  return { servers, hosted, toolIndex, unconfiguredTools, offeredSources: router.offeredSkillSources(env, selection) };
 }
 
 /**
@@ -474,7 +478,7 @@ export function withSelection(
   selection: SourceSelection,
 ): McpRegistry {
   if (selection === undefined) return registry;
-  return { ...registry, offeredSources: civicRouter.offeredSkillSources(configured, selection) };
+  return { ...registry, offeredSources: dispatchRouter().offeredSkillSources(configured, selection) };
 }
 
 /**
@@ -530,7 +534,7 @@ export function configuredAddressForSource(
  * source's server on, so a source is offered exactly when it is routable.
  */
 export function isSourceOffered(configured: McpRegistryEnv, sourceId: string): boolean {
-  return civicRouter.isSourceOffered(configured, sourceId);
+  return dispatchRouter().isSourceOffered(configured, sourceId);
 }
 
 /**
@@ -540,7 +544,7 @@ export function isSourceOffered(configured: McpRegistryEnv, sourceId: string): b
  * when every optional source is configured.
  */
 export function withheldToolNames(configured: McpRegistryEnv): string[] {
-  return civicRouter.aliasedWithheldToolNames(configured);
+  return dispatchRouter().aliasedWithheldToolNames(configured);
 }
 
 /** One server this instance routes to, as a record names it. */
@@ -667,9 +671,13 @@ function resolveToolCall(registry: McpRegistry, toolName: string, map: DispatchM
   }
   const resolution = resolveCalledName(map, registry.offeredSources, toolName);
   if (resolution.ok) {
+    // A pack's tool goes to its base's server (router 0.8.0). The map is read at the call (S6 B3), so a pack the
+    // registry was not built over (one built at module load, before a test loaded a wider inventory) is sent to its
+    // base by the target, as one it was built over is by its index.
+    const base = map.get(resolution.exposedName)?.base;
     const sourceId = Object.hasOwn(registry.toolIndex, resolution.exposedName)
       ? registry.toolIndex[resolution.exposedName]
-      : undefined;
+      : base !== undefined && isRoutable(registry, base) ? base : undefined;
     const server = sourceId === undefined ? undefined : registry.servers[sourceId] ?? registry.hosted[sourceId];
     if (server) {
       return {
@@ -683,7 +691,8 @@ function resolveToolCall(registry: McpRegistry, toolName: string, map: DispatchM
         },
       };
     }
-    const variable = registry.unconfiguredTools[resolution.exposedName];
+    const variable = registry.unconfiguredTools[resolution.exposedName]
+      ?? (base === undefined ? undefined : CIVIC_MANIFEST.find((entry) => entry.sourceId === base)?.configuration.addressVariable);
     return variable ? { ok: false, refusal: 'not-configured', variable } : { ok: false, refusal: 'unknown' };
   }
   if (resolution.reason === 'ambiguous') {
@@ -724,12 +733,13 @@ function resolveToolCall(registry: McpRegistry, toolName: string, map: DispatchM
  *   selection leaves out (R6 W1);
  * - a plain `Error` for a name no source has.
  *
- * `map` is the package's dispatch map; a test passes a larger manifest's.
+ * `map` is the dispatch router's (`dispatchRouter`, S6 B3): the loaded inventory's on the server, read at the call,
+ * so a registry built once at module load dispatches over the router in force. A test passes a larger manifest's.
  */
 export function routeToolCall(
   registry: McpRegistry,
   toolName: string,
-  map: DispatchMap = civicRouter.dispatchMap,
+  map: DispatchMap = dispatchRouter().dispatchMap,
 ): RoutedToolCall {
   const resolved = resolveToolCall(registry, toolName, map);
   if (resolved.ok) return resolved.call;
@@ -754,7 +764,7 @@ export function routeToolCall(
 export function resolveServerForTool(
   registry: McpRegistry,
   toolName: string,
-  map: DispatchMap = civicRouter.dispatchMap,
+  map: DispatchMap = dispatchRouter().dispatchMap,
 ): McpServerConfig | HostedMcpServer | undefined {
   const resolved = resolveToolCall(registry, toolName, map);
   return resolved.ok ? resolved.call.server : undefined;
@@ -799,7 +809,8 @@ export function dispatchTargetOf(
   configured: McpRegistryEnv = readMcpEnvFromProcess(),
   selection?: SourceSelection,
 ): string | undefined {
-  const resolution = resolveCalledName(civicRouter.dispatchMap, buildMcpRegistry(configured, selection).offeredSources, toolName);
+  const router = dispatchRouter();
+  const resolution = resolveCalledName(router.dispatchMap, buildMcpRegistry(configured, selection, router).offeredSources, toolName);
   return resolution.ok ? resolution.exposedName : undefined;
 }
 

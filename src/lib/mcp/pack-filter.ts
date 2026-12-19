@@ -21,8 +21,9 @@
  *     `describeToolFailureForLlm` (`packFilterRefusalForLlm`), which knows this
  *     error by its type.
  */
-import { CIVIC_MANIFEST, civicRouter } from '@typedstandards/civic-typed-router';
+import { CIVIC_MANIFEST } from '@typedstandards/civic-typed-router';
 import { readerSourceName } from '../sources/source-name.ts';
+import { sourceMap, type SourceMap } from './served-sources.ts';
 
 /** A pack's fixed values, as its tool schemas state them. */
 export interface PackFilter {
@@ -38,41 +39,34 @@ export interface PackFilter {
   idPattern?: string;
 }
 
-type Properties = Record<string, { enum?: unknown[]; pattern?: unknown }>;
+/**
+ * Each pack's filter, by its `sourceId`, read from the map in force (`served-sources.ts`, S6 B3): the loaded
+ * inventory's on the server, so a pack outside the eight has its filter (F9). The map reads the fixed values from the
+ * pack's own tool schemas, and refuses a pack over a base other than Socrata's or one whose `get_data` fixes no portal.
+ * Router 0.11.0's CKAN pack, Analyze Boston, was retired by router 0.12.0 (CKAN-2-WEB P1), and its filter with it.
+ */
+const filtersByMap = new WeakMap<SourceMap, ReadonlyMap<string, PackFilter>>();
 
-function propertiesOf(entry: (typeof CIVIC_MANIFEST)[number], upstream: string): Properties {
-  const tool = entry.tools.find((candidate) => candidate.type === 'function' && candidate.function.name === upstream);
-  const parameters = tool?.type === 'function' ? (tool.function.parameters as { properties?: Properties } | undefined) : undefined;
-  return parameters?.properties ?? {};
+function filtersOf(map: SourceMap): ReadonlyMap<string, PackFilter> {
+  let filters = filtersByMap.get(map);
+  if (filters === undefined) {
+    filters = new Map(
+      map.sources.flatMap((entry) => {
+        if (entry.base === undefined || entry.portal === undefined) return [];
+        const filter: PackFilter = {
+          packId: entry.id,
+          source: readerSourceName({ sourceId: entry.sourceId, displayName: entry.displayName }),
+          portal: entry.portal,
+          ...(entry.datasetId !== undefined ? { datasetId: entry.datasetId } : {}),
+          ...(entry.idPattern !== undefined ? { idPattern: entry.idPattern } : {}),
+        };
+        return [[entry.sourceId, filter] as const];
+      }),
+    );
+    filtersByMap.set(map, filters);
+  }
+  return filters;
 }
-
-function onlyValue(property: { enum?: unknown[] } | undefined): string | undefined {
-  return property?.enum?.length === 1 && typeof property.enum[0] === 'string' ? property.enum[0] : undefined;
-}
-
-/** The base whose packs this module reads, by `sourceId`. A pack over any other base stops the module at load. Router
- *  0.11.0's CKAN pack, Analyze Boston, was retired by router 0.12.0 (CKAN-2-WEB P1), and its filter with it. */
-const SOCRATA_BASE = 'socrata';
-
-/** Each pack's filter, by its `sourceId`, read once from the manifest. */
-const FILTERS: ReadonlyMap<string, PackFilter> = new Map(
-  CIVIC_MANIFEST.filter((entry) => entry.base !== undefined).map((entry) => {
-    if (entry.base !== SOCRATA_BASE) throw new Error(`pack ${entry.sourceId}: no filter is read for a pack over ${entry.base}`);
-    const getData = propertiesOf(entry, 'get_data');
-    const fetchId = propertiesOf(entry, 'fetch').id?.pattern;
-    const portal = onlyValue(getData.portal);
-    if (portal === undefined) throw new Error(`pack ${entry.sourceId}: its get_data schema fixes no portal`);
-    const datasetId = onlyValue(getData.dataset_id);
-    const filter: PackFilter = {
-      packId: entry.id,
-      source: readerSourceName({ sourceId: entry.sourceId, displayName: entry.displayName }),
-      portal,
-      ...(datasetId !== undefined ? { datasetId } : {}),
-      ...(typeof fetchId === 'string' ? { idPattern: fetchId } : {}),
-    };
-    return [entry.sourceId, filter] as const;
-  }),
-);
 
 /**
  * The filter of the pack whose exposed tool `toolName` is, or `undefined` for
@@ -82,13 +76,14 @@ const FILTERS: ReadonlyMap<string, PackFilter> = new Map(
  * resolves to a pack is that pack's call.
  */
 export function packFilterOf(toolName: string): PackFilter | undefined {
-  const target = civicRouter.dispatchMap.get(toolName);
-  return target?.base !== undefined ? FILTERS.get(target.sourceId) : undefined;
+  const map = sourceMap();
+  const target = map.sourceForAliasedName(toolName);
+  return target?.base !== undefined ? filtersOf(map).get(target.sourceId) : undefined;
 }
 
-/** The pack filters, by the pack's `sourceId`. */
+/** The pack filters, by the pack's `sourceId`, of the map in force. */
 export function packFilters(): ReadonlyMap<string, PackFilter> {
-  return FILTERS;
+  return filtersOf(sourceMap());
 }
 
 /** Give a pack call the pack's fixed values where it omits them: a Socrata pack's `get_data` its portal and dataset.

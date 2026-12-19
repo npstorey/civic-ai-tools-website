@@ -48,7 +48,6 @@
 
 import type { ChatCompletionTool } from 'openai/resources/chat/completions';
 import {
-  civicRouter,
   FIND_SOURCE_LIMIT,
   FIND_SOURCE_RESULT_TEXT,
   FIND_SOURCE_TOOL_NAME,
@@ -520,7 +519,7 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   // The source a call dispatches to, by the loaded set as it stands: the one the group refusal reads.
   const calledSourceId = (name: string): string | undefined => {
     const target = dispatchTargetOf(name, configured, loadedNow());
-    return target === undefined ? undefined : civicRouter.dispatchMap.get(target)?.sourceId;
+    return target === undefined ? undefined : loaded.router.dispatchMap.get(target)?.sourceId;
   };
   /**
    * GR1-B part 2 (GROUP-REFUSAL = A, npstorey/civic-ai-tools#335): the source a call dispatches to, when the group
