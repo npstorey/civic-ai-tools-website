@@ -26,15 +26,21 @@ export const SELECTOR_BY_MODEL: Readonly<Record<string, string | null>> = Object
 /**
  * The models the rule is on for, in the catalog's order, each with the name of the model that selects for it and whether
  * it is a Claude model: what the privacy and Learn pages' sentences on the first step are built from (W509, W510).
+ *
+ * A model is listed only where `selectorModelFor` (`source-selection.ts`) would return a selector with `catalog` as the
+ * instance's: the map names one, and it is the model itself or an entry of `catalog`. A mapped selector the catalog does
+ * not serve turns the rule off for that model's runs (no selection call is sent), so the pages do not state a step for
+ * it (B3's cold read F3, the seat's 7871234922). The selector is named by its catalog entry, never its raw id.
  */
 export function selectionRuleModels(
   catalog: readonly CatalogEntry[],
   map: Readonly<Record<string, string | null>> = SELECTOR_BY_MODEL,
 ): SelectionRuleModel[] {
-  const nameOf = (id: string) => catalog.find((entry) => declaredModelIdentity(entry) === id)?.name ?? id;
   return catalog.flatMap((entry) => {
     const declared = declaredModelIdentity(entry);
     const selector = Object.hasOwn(map, declared) ? map[declared] : null;
-    return selector ? [{ name: entry.name, selector: nameOf(selector), claude: entry.provider === 'Anthropic' }] : [];
+    if (!selector) return [];
+    const selectorEntry = selector === declared ? entry : catalog.find((candidate) => declaredModelIdentity(candidate) === selector);
+    return selectorEntry ? [{ name: entry.name, selector: selectorEntry.name, claude: entry.provider === 'Anthropic' }] : [];
   });
 }
