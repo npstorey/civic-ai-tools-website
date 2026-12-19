@@ -424,6 +424,18 @@ function writeFakeEndpoints(dir) {
   return file;
 }
 
+/**
+ * E8 (S6 B3): the fake endpoints, with the app admitting only the eight (`src/lib/mcp/inventory-test-helpers.ts`). For a
+ * drive whose subject is a row's mechanics written at the eight, not the count of sources. The harness runs in a child,
+ * which the test-only seam reaches only through this preload.
+ */
+function writeFakeEndpointsAtTheEight(dir) {
+  const file = path.join(dir, 'fake-endpoints-at-the-eight.mjs');
+  const helpers = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src/lib/mcp/inventory-test-helpers.ts')).href;
+  writeFileSync(file, `(await import(${JSON.stringify(helpers)})).admitTheEight();\nawait (${fakeEndpoints.toString()})();\n`);
+  return file;
+}
+
 function fakeEnv(dir, extra = {}) {
   return {
     OPENROUTER_API_KEY: FAKE_KEY,
@@ -1096,6 +1108,8 @@ globalThis.fetch = async (input, init = {}) => {
   return new Response(JSON.stringify({ id: 'd', object: 'chat.completion', created: 1, model: body.model, choices: [{ index: 0, message: { role: 'assistant', content: 'A fixture answer that names no dataset.' }, finish_reason: 'stop' }], usage }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 };
 
+// E8 (S6 B3): the route's side of C1 at the eight, as the harness's side is (writeFakeEndpointsAtTheEight).
+(await import(pathToFileURL(path.join(SRC, 'lib/mcp/inventory-test-helpers.ts')).href)).admitTheEight();
 const { _resetDefaultModelClientForTests } = await import(pathToFileURL(path.join(SRC, 'lib/model-client.ts')).href);
 _resetDefaultModelClientForTests();
 const { consentCookieForTests } = await import(pathToFileURL(path.join(SRC, 'lib/sources/consent-cookie-for-tests.ts')).href);
@@ -1185,7 +1199,8 @@ function harnessFirstRequests(env) {
         ...fakeEnv(dir, { EVAL_MODELS: C1_MODELS.join(','), EVAL_QUERIES: String(index), EVAL_REPEATS: '1', EVAL_ROW_GAP_MS: '0' }),
         ...env,
       },
-      preload: writeFakeEndpoints(dir),
+      // E8 (S6 B3): C1's subject is that a row's first request equals the route's, written at the eight; not the count.
+      preload: writeFakeEndpointsAtTheEight(dir),
     });
     assert.equal(run.status, 0, `harness run\nstdout:\n${run.stdout}\nstderr:\n${run.stderr}`);
     const firsts = chatRequests(fakeLog(path.join(dir, 'requests.jsonl'))).filter((r) => r.messages === 2).map((r) => r.body);
@@ -1531,7 +1546,8 @@ function shortRun(extra) {
   try {
     const index = TEST_QUERIES.findIndex((q) => q.id === 'Q2') + 1;
     const env = fakeEnv(dir, { EVAL_MODELS: 'anthropic/claude-haiku-5.5', EVAL_QUERIES: String(index), EVAL_REPEATS: '1', EVAL_ROW_GAP_MS: '0', ...extra });
-    const result = runHarness(['--cap', '30', '--out-dir', dir], { env, preload: writeFakeEndpoints(dir) });
+    // E8 (S6 B3): C6's subject is the round and token bounds, written with no selection round, as at the eight; not the count.
+    const result = runHarness(['--cap', '30', '--out-dir', dir], { env, preload: writeFakeEndpointsAtTheEight(dir) });
     assert.equal(result.status, 0, `stdout:\n${result.stdout}\nstderr:\n${result.stderr}`);
     return { out: JSON.parse(resultsFile(dir).text), log: fakeLog(path.join(dir, 'requests.jsonl')) };
   } finally {

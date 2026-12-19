@@ -49,6 +49,9 @@ process.env.SOCRATA_MCP_URL = 'http://127.0.0.1:24871/mcp';
 process.env.DATA_COMMONS_MCP_URL = 'http://127.0.0.1:24871/dc/mcp';
 process.env.OPENROUTER_API_KEY = 'not-a-credential-cv2b-eval';
 
+// E8 (S6 B3): the subject is a harness row's request bodies, pinned in bytes at the eight; not the count.
+(await import('../src/lib/mcp/inventory-test-helpers.ts')).admitTheEight();
+
 const evalModels = await import('./eval-models.mjs');
 const { routingFor, recordedLoadStep, loopOptions, planFor } = evalModels;
 const { runToolLoop } = await import('../src/lib/model-loop/run-tool-loop.ts');
