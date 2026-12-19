@@ -9,16 +9,22 @@
  * Until the read answers, and when it fails, there are no entries: the picker lists the site's set-up sources as it
  * does before any words (`pickerRows`). A read that answered is not made again; after a failed one, the next mount of
  * the question box that offers picking reads again.
+ *
+ * S6 B3, F2 (B3's cold read; the seat's 7871234922): every run path awaits this read before it opens its stream
+ * (`useLiveTrace` for `/explore`, `useStreamingComparison` and `useNotebookStream` for `/ask` and `/`), so the
+ * browser's readers hold the served map before a run's events render on every page that runs one, and a read that
+ * failed is made again at the next run. A read in flight is awaited, not made twice.
  */
 
 import { useSyncExternalStore } from 'react';
-import { serveSourceMap, type ServedSourceMap } from '@/lib/mcp/served-sources';
+// Relative, with its extension, as the run hooks import: they load under `node --test` without the `@/` alias.
+import { serveSourceMap, type ServedSourceMap } from '../../../lib/mcp/served-sources.ts';
 import type { PickerEntries } from './search';
 
 export const PICKER_ENTRIES_PATH = '/api/sources/picker';
 
 let entries: PickerEntries | null = null;
-let reading = false;
+let reading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
 function set(next: PickerEntries | null): void {
@@ -51,12 +57,22 @@ function servedMapOf(body: unknown): ServedSourceMap | undefined {
 }
 
 /**
- * Read the entries: a read that answered, or one in flight, is not made again. The answer's sources map is served to
- * the page's modules (`serveSourceMap`; S6 B3, F1), so they name a source of the file as the server does.
+ * Read the entries: a read that answered is not made again, and one in flight is awaited rather than made again. The
+ * answer's sources map is served to the page's modules (`serveSourceMap`; S6 B3, F1), so they name a source of the
+ * file as the server does. Never rejects: a failed read leaves no entries, and the next call reads again.
  */
-export async function loadPickerEntries(): Promise<void> {
-  if (entries !== null || reading) return;
-  reading = true;
+export function loadPickerEntries(): Promise<void> {
+  if (entries !== null) return Promise.resolve();
+  if (reading !== null) return reading;
+  const read = readPickerEntries();
+  reading = read;
+  void read.finally(() => {
+    if (reading === read) reading = null;
+  });
+  return read;
+}
+
+async function readPickerEntries(): Promise<void> {
   try {
     const response = await fetch(PICKER_ENTRIES_PATH);
     if (!response.ok) return;
@@ -66,13 +82,11 @@ export async function loadPickerEntries(): Promise<void> {
     if (wellFormed(body)) set(body);
   } catch {
     // No entries: the picker lists the set-up sources (see above).
-  } finally {
-    reading = false;
   }
 }
 
 /** For tests: back to a fresh page. */
 export function resetPickerEntriesForTests(): void {
-  reading = false;
+  reading = null;
   set(null);
 }

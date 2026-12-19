@@ -8,6 +8,7 @@ import type { ToolFailureKind } from '@/lib/notebook-author/tool-to-cell';
 import type { TraceEvent, PreRecordedTrace } from '@/lib/bpmn/traces';
 import { classifyStreamError, friendlyStreamError, type ProgressPhase } from '@/lib/streaming';
 import { cancelConsentPauses, reportConsentPause, reportConsentRefusal } from '@/components/sources/useSourceConsent';
+import { loadPickerEntries } from '@/components/composer/picks/entries';
 import type { ProgressLogEntry, ProgressGroup, ToolCall } from '@/hooks/useStreamingComparison';
 import { generateGroupLabel } from '@/hooks/useStreamingComparison';
 import {
@@ -356,7 +357,9 @@ export function useLiveTrace(): UseLiveTraceReturn {
       return { ...prev, activeNodes: newActive, isPlaying: true, activeLane: 'Browser' };
     });
 
-    connectSSE({
+    // S6 B3, F2: the picker's sources map is read before the run's stream opens, so this page's readers name a source of
+    // the file as the server does; a read that answered is not made again, a failed one is (`loadPickerEntries`).
+    loadPickerEntries().then(() => (abortController.signal.aborted ? undefined : connectSSE({
       url: '/api/compare-stream',
       body: { query, model, portal, mcpOnly: true },
       signal: abortController.signal,
@@ -535,7 +538,7 @@ export function useLiveTrace(): UseLiveTraceReturn {
           setElapsedMs(Date.now() - startTimeRef.current);
         }
       },
-    }).catch((err) => {
+    }))).catch((err) => {
       if (err instanceof Error && err.name === 'AbortError') return;
       // A cancelled or superseded run's rejection, whatever an engine names it, writes nothing (Amendment 4).
       if (cancelledRef.current || abortController.signal.aborted) return;

@@ -11,6 +11,7 @@ import { isComparisonRunComplete } from '../lib/query-presentation.ts';
 import { classifyStreamError, friendlyStreamError, type ConsentPausePayload, type ProgressPhase, type CompleteEvent } from '../lib/streaming.ts';
 import type { WhereItWentModel } from '../lib/flows/where-it-went.ts';
 import { reportConsentPause, reportConsentRefusal } from '../components/sources/useSourceConsent.ts';
+import { loadPickerEntries } from '../components/composer/picks/entries.ts';
 // The steps — the per-call type, the grouping of progress events into steps
 // and their labels — live in one pure module, shared with the other readers
 // of a run's steps. This hook keeps the React state and calls it.
@@ -128,7 +129,12 @@ export function useStreamingComparison() {
       traceCaptureRef.current = null;
     }
 
+    const controller = abortControllerRef.current;
     try {
+      // S6 B3, F2: the picker's sources map is read before the run's stream opens (a read in flight is awaited, a failed
+      // one made again; `loadPickerEntries`), so this page's readers name a source of the file as the server does.
+      await loadPickerEntries();
+      if (controller.signal.aborted) return;
       await connectSSE({
         url: '/api/compare-stream',
         // The flag is only serialized when set, so a default (two-arm) run's
