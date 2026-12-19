@@ -156,6 +156,8 @@ interface Globals {
 const G: Globals = { stored: [], requester: 0, packages: {} };
 (globalThis as unknown as { __cv2off: Globals }).__cv2off = G;
 
+// E8 (S6 B3): the subject is that the cited-values setting Off leaves requests byte-identical, pinned at the eight; not the count.
+(await import('../../lib/mcp/inventory-test-helpers.ts')).admitTheEight();
 const { consentCookieForTests } = (await import('../../lib/sources/consent-cookie-for-tests.ts')) as typeof import('../../lib/sources/consent-cookie-for-tests.ts');
 
 // --- The source: each dataset's rows, as JSON text written by hand ------------------------------------------------------

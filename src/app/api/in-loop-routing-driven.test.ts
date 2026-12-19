@@ -126,6 +126,8 @@ registerHooks({
 
 // R6 W3 (#632): the consent gate is on, so each gated request carries a consent
 // in force, built by the real encoder (`consentCookieForTests`).
+// E8 (S6 B3): the subject is in-loop routing's mechanics through the routes, written over four sources; B3-4 drives the hundred.
+(await import('../../lib/mcp/inventory-test-helpers.ts')).admitTheEight();
 const { consentCookieForTests } = (await import('../../lib/sources/consent-cookie-for-tests.ts')) as typeof import('../../lib/sources/consent-cookie-for-tests.ts');
 
 // --- The loopback MCP sources ------------------------------------------------

@@ -107,6 +107,8 @@ registerHooks({
   },
 });
 
+// E8 (S6 B3): the subject is a reader's picks through the routes, its decoy, pin and not-selected list written at the eight; not the count.
+(await import('../../lib/mcp/inventory-test-helpers.ts')).admitTheEight();
 const { consentCookieForTests } = (await import('../../lib/sources/consent-cookie-for-tests.ts')) as typeof import('../../lib/sources/consent-cookie-for-tests.ts');
 
 // --- The loopback MCP sources, recording every request by path ---------------------------------------------------

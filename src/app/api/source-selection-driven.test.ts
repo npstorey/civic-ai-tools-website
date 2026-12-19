@@ -267,7 +267,10 @@ const SONNET_RUN = await drive('compare-stream, Sonnet 5.5, the hundred', 'compa
 const OPUS_RUN = await drive('compare-stream, Opus 5.5, the hundred', 'compare-stream', OPUS, ALL_IDS);
 const NOTEBOOK_RUN = await drive('query-notebook, Haiku 5.5, the hundred', 'query-notebook', HAIKU, ALL_IDS);
 const COMPARE_RUN = await drive('compare, Haiku 5.5, the hundred', 'compare', HAIKU, ALL_IDS);
-const EIGHT_RUN = await drive('compare-stream, Haiku 5.5, the seam', 'compare-stream', HAIKU, null);
+// E8 (S6 B3): this drive's subject is that no selection is made at or below 25 sources, shown at the eight; not the count.
+// Before B3 `null` (the file as the app loads it) was the eight; since B3 it is every entry, so the eight are named.
+const { THE_EIGHT } = await import('../../lib/mcp/inventory-test-helpers.ts');
+const EIGHT_RUN = await drive('compare-stream, Haiku 5.5, the seam', 'compare-stream', HAIKU, THE_EIGHT);
 const TWENTY_FIVE_RUN = await drive('compare-stream, Haiku 5.5, 25 sources', 'compare-stream', HAIKU, OFFERED_IDS.slice(0, 25));
 const TWENTY_SIX_RUN = await drive('compare-stream, Haiku 5.5, 26 sources', 'compare-stream', HAIKU, OFFERED_IDS.slice(0, 26));
 

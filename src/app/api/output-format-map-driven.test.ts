@@ -206,6 +206,8 @@ interface Of3aGlobals { stored: string[]; requester: number; session: unknown }
 const OF3A: Of3aGlobals = { stored: [], requester: 0, session: null };
 (globalThis as unknown as { __of3a: Of3aGlobals }).__of3a = OF3A;
 
+// E8 (S6 B3): the subject is the output-format map in the request, pinned at the eight; not the count.
+(await import('../../lib/mcp/inventory-test-helpers.ts')).admitTheEight();
 const { consentCookieForTests } = (await import('../../lib/sources/consent-cookie-for-tests.ts')) as typeof import('../../lib/sources/consent-cookie-for-tests.ts');
 
 // --- The rows each dataset answers with -----------------------------------------------------------------------------
