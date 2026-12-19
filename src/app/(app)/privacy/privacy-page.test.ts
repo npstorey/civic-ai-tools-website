@@ -439,13 +439,16 @@ test('S6 B2 words: the model statement names the company and the host on the def
 // S6 B2, contract r2 §4a (W509, the seat's 7847184562): on a site that routes in-loop, the model statement is followed by
 // the first step's sentence, built from the per-model switch (`selection-rule-words.test.ts` pins the builder). A site
 // that sends every source from the start has no first step and no sentence (the decoy). Sentence 3 is the research
-// check's fold (the seat's read of it): under today's switch each model makes its own step, so one sentence sends the
-// question to "the model you asked".
+// check's fold (the seat's read of it). S6 B3 (GR2-2): the switch is the four-entry map, Claude Sonnet 5.5 and Claude
+// Opus 5.5 selected by Claude Haiku 5.5, so the sentence takes the builder's per-model shape; only the value it reads moved.
 test('S6 B2 §4a W509 (red): an in-loop page states the first step after the AI provider\'s sentence; an all-sources page does not', () => {
   const W509_NOW =
     'When there are more than 25 sources to choose from, a first step narrows the list to the sources the AI is shown. ' +
-    'That step runs only for a question asked of Claude Haiku 5.5 or MiMo-V2.6-Flash. ' +
-    'That step sends your question to the model you asked, Claude Haiku 5.5 or MiMo-V2.6-Flash, at the same AI provider.';
+    'That step runs only for a question asked of Claude Haiku 5.5, Claude Sonnet 5.5, Claude Opus 5.5 or MiMo-V2.6-Flash. ' +
+    'For a question asked of Claude Haiku 5.5, that step sends your question to Claude Haiku 5.5 at the same AI provider. ' +
+    'For a question asked of Claude Sonnet 5.5, that step sends your question to Claude Haiku 5.5 at the same AI provider. ' +
+    'For a question asked of Claude Opus 5.5, that step sends your question to Claude Haiku 5.5 at the same AI provider. ' +
+    'For a question asked of MiMo-V2.6-Flash, that step sends your question to MiMo-V2.6-Flash at the same AI provider.';
   for (const name of ['pause, code', 'pause, no code', 'pause, memory']) {
     const ids = statements(RENDERED[name]).map((s) => s.id);
     const at = ids.indexOf('recipient-model');

@@ -8,8 +8,8 @@
 //
 // THE SHAPES THAT CAN FAIL. Two runs, one on Claude Haiku 5.5 and one on MiMo-V2.6-Flash, each selecting for itself
 // (B0a = C), so a row that named a fixed model fails one of them. The directory holds 30 sources, the selection lists 12
-// and the inventory's total is neither, so a count read from the wrong number fails. The decoy: a run on Claude Sonnet
-// 5.5, for which the rule is off, has no listing to report and no row.
+// and the inventory's total is neither, so a count read from the wrong number fails. The decoy: a run on a model the map
+// does not name has no listing to report and no row (S6 B3: before GR2-2 the decoy was Claude Sonnet 5.5).
 //
 // Run with: npm test
 
@@ -142,8 +142,18 @@ test('§4a, the step row (red): a step whose model is not named reads W406', () 
   assert.equal(streaming.formatSelectionStep({ listed: LISTED, total: TOTAL }), W406(LISTED, TOTAL));
 });
 
-test('§4a, the decoy: a run on Claude Sonnet 5.5, for which the rule is off, has nothing to report', async () => {
-  const listing = await listingFor('anthropic/claude-sonnet-5.5');
+// S6 B3 (GR2-2): Claude Sonnet 5.5 and Claude Opus 5.5 are selected by Claude Haiku 5.5, so their row names Claude Haiku
+// 5.5 as the model that made the step. The decoy moves to a model the map does not name.
+for (const declared of ['anthropic/claude-sonnet-5.5', 'anthropic/claude-opus-5.5']) {
+  test(`§4a and B3-4, the step row: a run on ${declared} shows W507 naming Claude Haiku 5.5, the model that made the step`, async () => {
+    const listing = await listingFor(declared);
+    const log = steps.applyProgressEvent({ progressLog: [], progressGroups: [] }, streaming.selectionProgressEvent(listing.narrowed), 0);
+    assert.equal(rows(log.progressLog)[0], W507('Claude Haiku 5.5', LISTED, TOTAL));
+  });
+}
+
+test('§4a, the decoy: a run on a model the map does not name has nothing to report', async () => {
+  const listing = await listingFor('example/unlisted-model');
   assert.equal(listing.narrowed, undefined);
   assert.equal(listing.rule.id, 'directory-set');
 });

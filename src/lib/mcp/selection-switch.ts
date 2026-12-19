@@ -11,14 +11,16 @@ import type { SelectionRuleModel } from '../sources/copy.ts';
 export const SELECTION_CAP = 25;
 
 /**
- * The per-model switch (B0a = C; GA3 D5 = B): a model the rule is on for, by its declared id, to the model that selects
- * for it; `null` where the rule is off. A model not named here is off.
+ * The per-model switch: a model the rule is on for, by its declared id, to the model that selects for it; `null` where
+ * the rule is off. A model not named here is off. Haiku 5.5 and MiMo-V2.6-Flash select for themselves (B0a = C); Sonnet
+ * 5.5 and Opus 5.5 are selected by Haiku 5.5 (GR2-2, S6 B3; it replaced GA3 D5 = B, under which the rule was off for
+ * both).
  */
 export const SELECTOR_BY_MODEL: Readonly<Record<string, string | null>> = Object.freeze({
   'anthropic/claude-haiku-5.5': 'anthropic/claude-haiku-5.5',
   'xiaomi/mimo-v2.6-flash': 'xiaomi/mimo-v2.6-flash',
-  'anthropic/claude-sonnet-5.5': null,
-  'anthropic/claude-opus-5.5': null,
+  'anthropic/claude-sonnet-5.5': 'anthropic/claude-haiku-5.5',
+  'anthropic/claude-opus-5.5': 'anthropic/claude-haiku-5.5',
 });
 
 /**

@@ -927,13 +927,15 @@ for (const row of WORDS) {
 // S6 B2, contract r2 §4a (W510): the Learn page's section on the four models says which questions get a first step and
 // which model makes it, built from the per-model switch (`selection-rule-words.test.ts` pins the builder), after the
 // four models' cards (the opening paragraph ends "the four models below:", which the cards answer) and before the
-// paragraph on the reviewer. Its last sentence is the research check's fold (the seat's read of it): under today's
-// switch each model makes its own step, so one sentence says so for both.
+// paragraph on the reviewer. Its last sentences are the research check's fold (the seat's read of it). S6 B3 (GR2-2): the
+// switch is the four-entry map, Claude Sonnet 5.5 and Claude Opus 5.5 selected by Claude Haiku 5.5, so the sentences take
+// the builder's per-model shape; only the value they read moved.
 test('S6 B2 §4a W510: the Learn page states the first step in its section on the four models', () => {
   const W510_NOW =
     'When there are more than 25 sources to choose from, a first step narrows the list to 25 at most. ' +
-    'That step runs only for a question asked of Claude Haiku 5.5 or MiMo-V2.6-Flash. ' +
-    'Claude Haiku 5.5 and MiMo-V2.6-Flash each make that step for their own questions.';
+    'That step runs only for a question asked of Claude Haiku 5.5, Claude Sonnet 5.5, Claude Opus 5.5 or MiMo-V2.6-Flash. ' +
+    'For a question asked of Claude Haiku 5.5, Claude Sonnet 5.5 or Claude Opus 5.5, Claude Haiku 5.5 makes that step. ' +
+    'MiMo-V2.6-Flash makes that step for its own questions.';
   const page = pageText(PAGES['/learn']);
   const lastCard = page.indexOf('MiMo-V2.6-Flash (open-weight)');
   const at = page.indexOf(W510_NOW);
