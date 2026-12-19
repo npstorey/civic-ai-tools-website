@@ -292,7 +292,9 @@ globals.__r9p1aRoutes.record = { id: 'rec-r9-p1a', slug: 'r9-p1a', basePackageSt
 type States = Record<string, 'on' | 'ask-first' | 'off'>;
 // S2-B: every configured source, NYC City Record included since router 0.8.0 (a pack over Socrata).
 const ALL_ASK_FIRST: States = { socrata: 'ask-first', 'data-commons': 'ask-first', 'boston-opencontext': 'ask-first', 'nyc-record': 'ask-first' };
-const ALL_OFF: States = { socrata: 'off', 'data-commons': 'off', 'boston-opencontext': 'off', 'nyc-record': 'off' };
+// H (S6 B3): "every source Off" is its subject, so it names every source the statement lists (99 at the hundred): a
+// source with no stored state is asked about first, not refused, so naming four left the other 91 to ask.
+const ALL_OFF: States = Object.fromEntries(((await buildFlowsStatement()).sources as Array<{ sourceId: string }>).map((s) => [s.sourceId, 'off']));
 /** One source On beside an Off and an Ask first: served at the base too, the reasons' reference. */
 const ONE_ON: States = { socrata: 'on', 'data-commons': 'off', 'boston-opencontext': 'ask-first' };
 /** The same Off and Ask first with the On source moved to Ask first: no source On. */

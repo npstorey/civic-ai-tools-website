@@ -182,10 +182,15 @@ beforeEach(() => {
 const { directorySet } = (await import(pathToFileURL(path.join(SRC, 'lib', 'mcp', 'routing-mode.ts')).href)) as Mod;
 const configured = readMcpEnvFromProcess();
 
-/** The cookie a `Set-Cookie` header sets, decoded as the next request would carry it. */
+/**
+ * The cookie a `Set-Cookie` header sets, decoded as the next request would carry it.
+ * H (S6 B3): decoded against the statement's ids, as every app caller decodes it; the default, the static eight's,
+ * drops every other source's entry as unmatched (flagged F-T2).
+ */
+const STATEMENT_IDS: string[] = (await buildFlowsStatement()).sources.map((s: { sourceId: string }) => s.sourceId);
 function cookieFrom(setCookie: string | null): Mod {
   assert.ok(setCookie, 'no cookie was set');
-  const after = consent.readConsentCookie(new Request('https://x.example/', { headers: { cookie: setCookie!.split(';')[0] } }));
+  const after = consent.readConsentCookie(new Request('https://x.example/', { headers: { cookie: setCookie!.split(';')[0] } }), STATEMENT_IDS);
   assert.ok(after, 'the cookie set does not decode');
   return after;
 }
@@ -252,7 +257,12 @@ test('UX-2 P4b criterion 5: after off, a second run\'s directory reads the sourc
   const after = cookieFrom(response.headers.get('set-cookie'));
   const second = directorySet(configured, { enforced: true, states: flat(after.states) }) as Array<{ sourceId: string }>;
   // S2-B: router 0.8.0 configures NYC City Record wherever Socrata is (a pack over its server), On by default.
-  assert.deepEqual(second.map((e) => e.sourceId), ['socrata', 'nyc-record'], 'the second run still lists the declined source');
+  // H (S6 B3): at the hundred every pack over Socrata the file admits is configured the same way, so the expected list
+  // is the first run's, read at the hundred, less the declined source.
+  const listedFirst = first.map((e) => e.sourceId);
+  assert.ok(!second.some((e) => e.sourceId === 'data-commons'), 'the second run still lists the declined source');
+  assert.deepEqual(second.map((e) => e.sourceId), listedFirst.filter((id) => id !== 'data-commons'), 'the second run moved a source other than the declined one');
+  assert.ok(second.some((e) => e.sourceId === 'nyc-record') && second.some((e) => e.sourceId === 'healthdata-gov'), 'premise: the packs over Socrata are listed');
 });
 
 // --- allow-all: "Allow all data sources" ------------------------------------------------------------

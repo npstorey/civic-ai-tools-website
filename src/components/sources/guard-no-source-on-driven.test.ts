@@ -193,16 +193,22 @@ async function guardOn(instance: Instance, states: States): Promise<{ result: st
   });
 }
 
-const SOURCES = ['socrata', 'data-commons', 'boston-opencontext', 'nyc-record'];
+// H (S6 B3): "every source" is the subject, so it is every source the statement lists, read at the hundred: a source
+// with no stored state is asked about first, so naming four left the other packs to ask.
+const NAMED_FOUR = ['socrata', 'data-commons', 'boston-opencontext', 'nyc-record'];
+const SOURCES: string[] = (await buildFlowsStatement()).sources.map((s: { sourceId: string }) => s.sourceId);
 const all = (state: 'on' | 'ask-first' | 'off'): States => Object.fromEntries(SOURCES.map((id) => [id, state]));
 const ALL_ASK_FIRST = all('ask-first');
 const ALL_OFF = all('off');
 const OFF_AND_ASK_FIRST: States = { socrata: 'off', 'data-commons': 'off', 'boston-opencontext': 'ask-first' };
 const ONE_ON: States = { socrata: 'on', 'data-commons': 'off', 'boston-opencontext': 'ask-first' };
 
-test('premise: four sources are configured', async () => {
+test('premise: the four this file configures are configured, and with them every pack over Socrata the file admits', async () => {
   const statement = await buildFlowsStatement();
-  assert.deepEqual(statement.sources.map((s: { sourceId: string }) => s.sourceId), SOURCES);
+  const ids = statement.sources.map((s: { sourceId: string }) => s.sourceId);
+  assert.deepEqual(ids.slice(0, NAMED_FOUR.length), NAMED_FOUR);
+  assert.ok(ids.includes('healthdata-gov') && ids.length > 8, `the statement lists ${ids.length} sources`);
+  assert.deepEqual(SOURCES, ids);
 });
 
 // --- Criterion 3: the guard, branch by branch -----------------------------------------------

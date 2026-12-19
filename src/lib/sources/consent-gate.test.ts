@@ -116,8 +116,11 @@ const DB_ID = '9a1e0000-0000-4000-8000-0000000000a1';
 const statement = await buildFlowsStatement();
 const CONFIGURED: string[] = statement.sources.map((s: { sourceId: string }) => s.sourceId);
 
-test('premise: four sources are configured, so every branch below has an Ask-first source to keep or lose', () => {
-  assert.deepEqual(CONFIGURED, ['socrata', 'data-commons', 'boston-opencontext', 'nyc-record']);
+// H (S6 B3): read at the hundred. The four this file configures come first, and with them every pack over Socrata the
+// file admits, so every branch below still has an Ask-first source to keep or lose.
+test('premise: the four this file configures, and every pack over Socrata the file admits, are configured', () => {
+  assert.deepEqual(CONFIGURED.slice(0, 4), ['socrata', 'data-commons', 'boston-opencontext', 'nyc-record']);
+  assert.ok(CONFIGURED.includes('healthdata-gov') && CONFIGURED.length > 8, `the statement lists ${CONFIGURED.length} sources`);
 });
 
 // --- Driving the gate ------------------------------------------------------------------------
@@ -168,7 +171,8 @@ const NO_SOURCES_ON_BYTES = JSON.stringify({
   reask: { base: false, sources: [] },
 });
 
-const ALL_OFF: States = { socrata: 'off', 'data-commons': 'off', 'boston-opencontext': 'off', 'nyc-record': 'off' };
+// H (S6 B3): "every source Off" names every configured source; one with no stored state is Ask first, not Off.
+const ALL_OFF: States = Object.fromEntries(CONFIGURED.map((id) => [id, 'off']));
 const ALL_ASK_FIRST: States = { socrata: 'ask-first', 'data-commons': 'ask-first', 'boston-opencontext': 'ask-first', 'nyc-record': 'ask-first' };
 const OFF_AND_ASK_FIRST: States = { socrata: 'off', 'data-commons': 'ask-first', 'boston-opencontext': 'off', 'nyc-record': 'off' };
 /** No stored state for Boston: Ask first (D6), the only source a run could reach. */

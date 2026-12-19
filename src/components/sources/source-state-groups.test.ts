@@ -64,9 +64,15 @@ const { buildFlowsStatement, statementHash } = await load('lib/flows/statement.t
 const { readerSourceName } = await load('lib/sources/source-name.ts');
 
 const radios = (s: Surface): HostElement[] => s.elements().filter((el) => el.type === 'input' && el.props.type === 'radio');
+/**
+ * An attribute as a browser reads it. H (S6 B3): `attr` returns the rendered bytes, where React writes `'` as `&#x27;`
+ * and `&` as `&amp;`; the names that hold either (none among the eight) are matched decoded, as a browser decodes them.
+ */
+const decoded = (value: string | null): string | null =>
+  value === null ? null : value.replace(/&#x27;/g, '\'').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 /** Every source control: a `role="group"` named "{name}: Enable or Disable" (S118). */
 const controls = (s: Surface, name?: string): HostElement[] =>
-  s.elements().filter((el) => attr(el, 'role') === 'group' && (name === undefined ? / Enable or Disable$/.test(attr(el, 'aria-label') ?? '') : attr(el, 'aria-label') === `${name}: Enable or Disable`));
+  s.elements().filter((el) => attr(el, 'role') === 'group' && (name === undefined ? / Enable or Disable$/.test(attr(el, 'aria-label') ?? '') : decoded(attr(el, 'aria-label')) === `${name}: Enable or Disable`));
 const pressed = (group: HostElement) => within(group).filter((el) => el.type === 'button' && attr(el, 'aria-pressed') === 'true').map((el) => el.props.children);
 
 const SOURCE = 'socrata';
