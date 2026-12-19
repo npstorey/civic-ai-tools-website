@@ -50,7 +50,7 @@ import { SEARCH_OPERATION } from './search-words.ts';
 import { PRESENT_STEP_NAME } from '../output-format/attribute-names.ts';
 import { CITE_VALUES_TOOL_NAME } from '../cited-values/entry.ts';
 import { NOTEBOOK_EXTENSION_KEY, readNotebookProvenanceOfNotebook } from '../notebook-author/notebook-provenance-reading.ts';
-import { civicRouter } from '@typedstandards/civic-typed-router';
+import { sourceMap } from '../mcp/served-sources.ts';
 import { aliasOf, attributesOf, chooserFromPackage, NOT_RECEIVED, packSourceOfId, sourceReaderName, spansOfTrace, type SourceChooser } from './source-chooser.ts';
 
 // --- The model ------------------------------------------------------------------------
@@ -273,7 +273,8 @@ export const PACK_CALL_COUNTED_UNDER: 'pack' | 'base' | 'both' = 'pack';
  */
 export function packOfDispatchTarget(target: string | undefined): string | undefined {
   if (target === undefined) return undefined;
-  const resolved = civicRouter.dispatchMap.get(target);
+  // The map in force (S6 B3), so a pack outside the eight is counted as its own.
+  const resolved = sourceMap().sourceForAliasedName(target);
   return resolved?.base !== undefined ? resolved.sourceId : undefined;
 }
 

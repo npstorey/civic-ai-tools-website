@@ -35,6 +35,7 @@
  * `declarations.test.ts` fails when the router lists a source that is neither declared nor left out.
  */
 import { civicRouter } from '@typedstandards/civic-typed-router';
+import { sourceMap } from '../mcp/served-sources.ts';
 import { withArgumentsRemoved } from '../mcp/withheld-arguments.ts';
 import type { RowsDeclaration } from './rows.ts';
 
@@ -75,7 +76,8 @@ export function rowsDeclarationFor(sourceId: string | undefined, upstreamName: s
  * its base's declaration. `undefined` means today's rule.
  */
 export function rowsDeclarationForTool(toolName: string): RowsDeclaration | undefined {
-  const aliased = civicRouter.sourceForAliasedName(toolName);
+  // The map in force (S6 B3), so a pack outside the eight reads its base's declaration.
+  const aliased = sourceMap().sourceForAliasedName(toolName);
   if (aliased) return rowsDeclarationFor(aliased.base ?? aliased.sourceId, aliased.upstreamName);
   // The router's bare lookup is a plain-object read, so `toString` answers a function: only a string is a source id.
   const sourceId: unknown = civicRouter.sourceIdForToolName(toolName);
