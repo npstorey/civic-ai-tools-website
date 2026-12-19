@@ -203,7 +203,7 @@ export const CONSENT_STEP_TEXT = {
     + `${left === 0 ? '' : `${leftAsIs(left)} `}They could not be enabled for later questions, ${COOKIE_IS_FULL}`,
   /** S28 (C4 = A): after S13, because the cookie is full. */
   classDeclinedFull: (n: number, phrase: string, left: number) =>
-    `You chose Don't enable any of the ${countInWords(n)}. Nothing is sent to ${left === 0 ? `the ${countInWords(n)}` : `${countInWords(n - left)} of the ${countInWords(n)}`} ${phrase} for this question. `
+    `You chose Don't enable any of the ${countInWords(n)}. From now on, nothing is sent to ${left === 0 ? `the ${countInWords(n)}` : `${countInWords(n - left)} of the ${countInWords(n)}`} ${phrase} for this question. `
     + `${left === 0 ? '' : `${leftAsIs(left)} `}They could not be disabled for later questions, ${COOKIE_IS_FULL}`,
   /**
    * Drafted in S4 W2b fix round 1 (7239440759), for the words check, built as S126 and S158 are: a class answer, or
