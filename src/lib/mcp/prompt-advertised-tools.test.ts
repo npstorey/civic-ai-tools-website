@@ -104,8 +104,9 @@ import {
 } from './socrata-skill.ts';
 import { DATA_COMMONS_SKILL } from './data-commons-skill.ts';
 import { BOSTON_OPENCONTEXT_SKILL } from './boston-skill.ts';
-import { loadSourceTool, mcpTools } from './tools.ts';
+import { loadSourceTool, mcpTools, mcpToolsFor } from './tools.ts';
 import { buildMcpRegistry } from './registry.ts';
+import { dispatchRouter } from './served-sources.ts';
 import { composeDirectoryPrompt } from './socrata-skill.ts';
 import { civicRouter } from '@typedstandards/civic-typed-router';
 
@@ -188,8 +189,25 @@ function routableToolNames(): Set<string> {
     socrataUrl: 'https://socrata.invalid',
     dataCommonsUrl: 'https://data-commons.invalid',
     bostonOpencontextUrl: 'https://boston.invalid',
-  });
+  }, undefined, ROUTING_ROUTER);
   return new Set(Object.keys(registry.toolIndex));
+}
+
+/**
+ * H (S6 B3; the seat's ruling 1 and ruling 2 on leg 2): the registry routes over the loaded inventory's router (its
+ * default, `dispatchRouter()`), which at the hundred routes every admitted pack's tools, while `mcpTools` holds the
+ * static eight's schemas only. A pack's tool reaches the model, when an in-loop run loads it, with the schema the
+ * loaded router gives (`mcpToolsFor(lockedPortal, router)`), and an all-sources run dispatches only to the sources its
+ * tools offer (F-T1). So each routable name's schema is read from the router that routes it: the same router object
+ * is handed to the registry and asked for its schemas.
+ */
+const ROUTING_ROUTER = dispatchRouter();
+function schemaNamesOf(router: typeof ROUTING_ROUTER): Set<string> {
+  return new Set(
+    mcpToolsFor(undefined, router)
+      .filter((tool): tool is Extract<typeof tool, { type: 'function' }> => tool.type === 'function')
+      .map((tool) => tool.function.name),
+  );
 }
 
 /**
@@ -280,8 +298,11 @@ test('#323: the cross-source preamble still describes exactly three sources', ()
 });
 
 test('#323: every routable tool name has a schema, and no constant names one that does not', () => {
-  const callable = callableToolNames();
-  const notCallable = [...routableToolNames()].filter((name) => !callable.has(name));
+  const callable = new Set([...callableToolNames(), ...schemaNamesOf(ROUTING_ROUTER)]);
+  const routable = routableToolNames();
+  // Premise (S6 B3): the router routes the eight's tools and the packs outside them, so the read covers both.
+  assert.ok(routable.has('socrata__get_data') && routable.has('healthdata_gov__get_data'), `routable: ${routable.size} names`);
+  const notCallable = [...routable].filter((name) => !callable.has(name));
 
   // The sweep runs BEFORE the structural assertion, and this ordering is
   // load-bearing rather than stylistic. The sweep is non-empty only when

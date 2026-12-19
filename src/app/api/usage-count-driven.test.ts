@@ -512,6 +512,14 @@ async function drive(surface: Surface, opts: Parameters<typeof request>[1] & { i
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+const { buildFlowsStatement: buildStatementForExpected } = await import('../../lib/flows/statement.ts');
+const CONFIGURED_IDS: string[] = (await buildStatementForExpected()).sources.map((s: { sourceId: string }) => s.sourceId);
+
+test('premise (S6 B3): the configuration offers data-commons, socrata and the packs over Socrata the file admits', () => {
+  for (const id of ['data-commons', 'socrata', 'nyc-record', 'healthdata-gov']) assert.ok(CONFIGURED_IDS.includes(id), `${id} is not configured`);
+  assert.ok(CONFIGURED_IDS.length > 8, `the statement lists ${CONFIGURED_IDS.length} sources`);
+});
+
 function expectedRow(surface: Surface, outcome: 'complete' | 'error') {
   return {
     environment: 'local',
@@ -520,7 +528,9 @@ function expectedRow(surface: Surface, outcome: 'complete' | 'error') {
     model: 'vendor/model-fixture-1',
     outcome,
     // S2-B: router 0.8.0 offers NYC City Record (a pack over Socrata) wherever Socrata is.
-    sourcesOffered: 'data-commons,nyc-record,socrata',
+    // H (S6 B3): at the hundred every pack over Socrata the file admits is offered the same way, so the expected value
+    // is every configured source, read from the flows statement of this file's configuration.
+    sourcesOffered: [...CONFIGURED_IDS].sort().join(','),
     sourcesUsed: 'socrata',
     count: 1,
   };

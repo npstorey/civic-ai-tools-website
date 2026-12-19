@@ -296,6 +296,9 @@ const ALL_SOURCES: Record<string, Drive> = {
 
 // --- Tests -------------------------------------------------------------------------
 
+const { buildFlowsStatement } = await import('../../lib/flows/statement.ts');
+const CONFIGURED_IDS: string[] = (await buildFlowsStatement()).sources.map((s: { sourceId: string }) => s.sourceId);
+
 for (const d of IN_LOOP) {
   test(`${d.name}: the usage row's sources_used is the loaded source whose call answered, and nothing else`, () => {
     // Premise: the run made the calls the fixture is shaped around. The Data
@@ -311,7 +314,10 @@ for (const d of IN_LOOP) {
     assert.equal(allSources.row.sourcesUsed, 'data-commons', 'premise — the all-sources run used Data Commons');
     assert.equal(d.row.sourcesOffered, allSources.row.sourcesOffered);
     // S2-B: router 0.8.0 offers NYC City Record (a pack over Socrata) wherever Socrata is.
-    assert.equal(d.row.sourcesOffered, 'boston-opencontext,data-commons,nyc-record,socrata');
+    // H (S6 B3): at the hundred every pack over Socrata the file admits is offered the same way, so the expected value
+    // is what the configuration offers, read from the flows statement, which lists every configured source.
+    assert.equal(d.row.sourcesOffered, [...CONFIGURED_IDS].sort().join(','));
+    assert.ok(CONFIGURED_IDS.includes('nyc-record') && CONFIGURED_IDS.includes('healthdata-gov') && CONFIGURED_IDS.includes('boston-opencontext'), 'premise: the packs over Socrata and Boston are configured');
   });
 }
 
