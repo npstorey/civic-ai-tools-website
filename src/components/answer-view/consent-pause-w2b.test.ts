@@ -128,7 +128,7 @@ const W = {
   S18: "You chose Don't enable any of the 157. The 157 sources reached through Socrata are disabled now, and nothing is sent to them.",
   S19: "You chose Don't enable any of the 157. 156 of the 157 sources reached through Socrata are disabled now, and nothing is sent to them. One set on its own was left as it is.",
   S27: "You chose Enable all 157 sources reached through Socrata. The AI's searches for this question can go to 156 of them. One set on its own was left as it is. They could not be enabled for later questions, because the cookie that keeps your settings is full.",
-  S28: "You chose Don't enable any of the 157. Nothing is sent to the 157 sources reached through Socrata for this question. They could not be disabled for later questions, because the cookie that keeps your settings is full.",
+  S28: "You chose Don't enable any of the 157. From now on, nothing is sent to the 157 sources reached through Socrata for this question. They could not be disabled for later questions, because the cookie that keeps your settings is full.",
   S29: "You chose Enable. The AI's searches for this question are sent to it. It could not be enabled for later questions, because the cookie that keeps your settings is full.",
   S30: "You chose Don't enable. From now on, nothing is sent to it for this question. It could not be disabled for later questions, because the cookie that keeps your settings is full.",
   S25: 'If you sign in, your settings are kept on your account instead.',
@@ -574,7 +574,7 @@ test('C4 = A (red): at the bound, S12 and S13 read the templates of S27 and S28 
   hook(100);
   for (const [label, form] of [
     ['Enable all 257 sources reached through Socrata', "You chose Enable all 257 sources reached through Socrata. The AI's searches for this question can go to them. They could not be enabled for later questions, because the cookie that keeps your settings is full."],
-    ["Don't enable any of the 257", "You chose Don't enable any of the 257. Nothing is sent to the 257 sources reached through Socrata for this question. They could not be disabled for later questions, because the cookie that keeps your settings is full."],
+    ["Don't enable any of the 257", "You chose Don't enable any of the 257. From now on, nothing is sent to the 257 sources reached through Socrata for this question. They could not be disabled for later questions, because the cookie that keeps your settings is full."],
   ] as const) {
     const p = await paused({ sourceId: 'socrata', cookie: atTheBound });
     await answer(p, 'prompt', label);
