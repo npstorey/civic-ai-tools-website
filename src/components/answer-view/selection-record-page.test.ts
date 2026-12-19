@@ -7,7 +7,9 @@
 //     "Model + environment", before the router's name and version;
 //   - W508, under the AI provider's row, naming the model that made the step;
 //   - W416 and W417, the phrases after the "Not shown" count for the two rules a page states today (the rule that lists
-//     every source set up, and a reader's picks): driven on a directory-set record's page, and pinned at the builder.
+//     every source set up, and a reader's picks): driven on a directory-set record's page, and pinned at the builder;
+//   - S6 B3 (the seat's 7870131284 item 2): a reader-picked or directory-set record whose total equals what it was shown,
+//     so it has no "Not shown" line, still says who chose, in the rule's words after the considered count.
 //
 // WHAT IS DRIVEN. `whereItWentFromPackage` rendered through `WhereItWent.tsx` to markup, and `adaptRecord`'s environment,
 // over a record whose composition states the selection's rule and the routing configuration's cap, and whose trace holds
@@ -136,7 +138,7 @@ function attr(key: string, value: string | number) {
   return { key, value: typeof value === 'string' ? { stringValue: value } : { intValue: String(value) } };
 }
 
-interface Shape { rule: { id: string; version: string }; selector?: string | null; answering: string }
+interface Shape { rule: { id: string; version: string }; selector?: string | null; answering: string; total?: number }
 
 function packageOf(shape: Shape): Json {
   const selection = shape.rule.id === SELECTION_RULE.id;
@@ -163,7 +165,7 @@ function packageOf(shape: Shape): Json {
         components: [{ id: ROUTER_ID, version: ROUTER_VERSION }],
         routing: { method: 'in-loop', version: ROUTER_VERSION },
         definitionHash: 'd'.repeat(64),
-        considered: { inventory: { id: INVENTORY, version: INVENTORY_VERSION, hash: 'e'.repeat(64) }, total: TOTAL, listed: selection ? LISTED : OFFERED.length, rule: shape.rule.id, ruleVersion: shape.rule.version },
+        considered: { inventory: { id: INVENTORY, version: INVENTORY_VERSION, hash: 'e'.repeat(64) }, total: shape.total ?? TOTAL, listed: selection ? LISTED : OFFERED.length, rule: shape.rule.id, ruleVersion: shape.rule.version },
         routingConfiguration: { rule: shape.rule, cap: selection ? '25' : 'none', search: { method: 'bm25', version: '1' }, inventory: { id: INVENTORY, version: INVENTORY_VERSION, hash: 'e'.repeat(64) }, hash: 'f'.repeat(64) },
       },
       'org.civicaitools.environment': {
@@ -255,3 +257,35 @@ test('§4a (red): the "Not shown" line\'s builder says W416 for directory-set an
   assert.equal(line(considered('fast-model-selection'), 12, null), null, 'the selection\'s phrase states a cap: with none recorded, no line');
   assert.equal(line(considered('a-rule-with-no-words'), 7), null, 'a rule this site has no phrase for has no line');
 });
+
+// --- Who chose survives the "Not shown" line (S6 B3, the seat's 7870131284 item 2) -------------------------------------------
+//
+// Since the second fix leg, a run with no selection call records `considered.total` as the list it was given, which equals
+// `listed`, so `notShownLine` writes no line for new `directory-set` and `reader-picked` records. Who chose must still show.
+// It does, in the considered sentences, where the rule's words follow the count (`consideredSentences`). These pin that on
+// the rendered page, for a record whose total equals what it was shown (the shape with no "Not shown" line) and, as the
+// contrast that makes the absence mean something, the same record with a larger total, which does carry the line.
+
+const READER_PICKED = { id: 'reader-picked', version: '1' };
+/** The rule's words, byte for byte (bundle revision 5 `:106`; `chooser-reader-picked-revision-5.test.ts`). */
+const RULE_WORDS = {
+  'reader-picked': 'The person who asked this question picked those sources. A picked source was left out if it was turned off, or not set up on the site that ran this question.',
+  'directory-set': 'Those were the sources set up on the site that ran this question, less any turned off for it.',
+} as const;
+const SHOWN_ALL = `The model was shown ${OFFERED.length} of the ${OFFERED.length} sources in the source inventory ${INVENTORY} (version ${INVENTORY_VERSION}).`;
+
+for (const rule of [READER_PICKED, DIRECTORY_SET]) {
+  const id = rule.id as keyof typeof RULE_WORDS;
+
+  test(`B3 item 2 (red): a ${id} record whose total equals what it was shown says who chose, with no "Not shown" line`, () => {
+    const lines = sectionLines(packageOf({ rule, selector: null, answering: HAIKU, total: OFFERED.length }));
+    assert.ok(!lines.some((line) => line.startsWith('Not shown: ')), `a "Not shown" line where every source was shown: ${JSON.stringify(lines)}`);
+    assert.ok(lines.some((line) => line.endsWith(`${SHOWN_ALL} ${RULE_WORDS[id]}`)), `no line says who chose after the count: ${JSON.stringify(lines.slice(0, 6))}`);
+  });
+
+  test(`B3 item 2, the contrast: the same ${id} record with a larger total keeps the rule's words and carries a "Not shown" line`, () => {
+    const lines = sectionLines(packageOf({ rule, selector: null, answering: HAIKU }));
+    assert.ok(lines.some((line) => line.startsWith(`Not shown: ${TOTAL - OFFERED.length} of ${TOTAL} `)), `premise: no "Not shown" line: ${JSON.stringify(lines)}`);
+    assert.ok(lines.some((line) => line.endsWith(RULE_WORDS[id])), `the rule's words are gone: ${JSON.stringify(lines.slice(0, 6))}`);
+  });
+}
