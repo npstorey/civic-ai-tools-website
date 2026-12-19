@@ -40,7 +40,7 @@ import type OpenAI from 'openai';
 import type { ModelRequestSettings } from '../model-catalog.ts';
 import type { SourceSelection } from '@typedstandards/civic-typed-router';
 import { dispatchTargetOf, readMcpEnvFromProcess, type McpRegistryEnv } from '../mcp/registry.ts';
-import { mcpToolsFor, offeredMcpTools } from '../mcp/tools.ts';
+import { mcpToolsFor, offeredMcpTools, toolSourcesSelection } from '../mcp/tools.ts';
 import { callMcpTool } from '../mcp/client.ts';
 import type { InLoopRouting } from '../mcp/routing-mode.ts';
 import type { CiteStep, ToolCallRecord, ToolLoopOptions, ToolLoopResult } from './run-tool-loop.ts';
@@ -121,7 +121,8 @@ export interface CompareLoopInputs {
   selection?: SourceSelection;
   /**
    * The tool transport, for tests. Defaults to the live MCP client bound to
-   * `selection` (R6 W1), so a call to a source the selection leaves out is
+   * the sources the run's tools offer, which `selection` narrows (R6 W1; F-T1,
+   * S6 B3), so a call to a source the tools leave out is
    * refused before any request — the ONLY seam this factory exposes, and
    * deliberately one level below the loop: substituting it restates no loop
    * configuration at all.
@@ -151,16 +152,23 @@ export interface CompareLoopInputs {
  */
 export function compareLoopOptions(inputs: CompareLoopInputs): ToolLoopOptions {
   const { client, endpointModel, requestSettings, prompt, systemPrompt, portal, lockedPortal, configured, selection, inLoop, citeStep } = inputs;
-  // With no selection, the client itself, as before the selection reached the
-  // dispatch; with one, the same client told the selection.
+  // The same schemas either way; under the lock their text stops inviting
+  // other portals (#436). Only the sources this instance configures
+  // (sprint 238, D2), narrowed by the selection (#599 D3).
+  // CV2: with the setting on, `cite_values` after every other tool (in loop, the routing adds it); off, the same array.
+  const tools = inLoop ? inLoop.firstTools : withCiteTool(offeredMcpTools(mcpToolsFor(lockedPortal), configured, selection), citeStep);
+  // F-T1 (S6 B3): a run dispatches only to the sources its tools offer. The client is told the sources of the tools
+  // above, not the reader's whole selection, which may name a source outside the eight the tools carry; at the eight
+  // the two were one. In loop the routing's transport is bound to its loaded set.
+  const dispatchSelection = toolSourcesSelection(tools);
   const callTool = inputs.callTool
     ?? inLoop?.executeToolCall
-    ?? (selection === undefined ? callMcpTool : (name: string, args: Record<string, unknown>) => callMcpTool(name, args, { selection }));
+    ?? ((name: string, args: Record<string, unknown>) => callMcpTool(name, args, { selection: dispatchSelection }));
   // The target the dispatch sends each call to, from the same selection the
   // client is told (or the loaded set, in loop): the loop core decides a pack's
   // call from it (S2-B F1).
   const dispatchTarget = inLoop?.dispatchTarget
-    ?? ((name: string) => dispatchTargetOf(name, configured ?? readMcpEnvFromProcess(), selection));
+    ?? ((name: string) => dispatchTargetOf(name, configured ?? readMcpEnvFromProcess(), dispatchSelection));
 
   return {
     client,
@@ -168,11 +176,7 @@ export function compareLoopOptions(inputs: CompareLoopInputs): ToolLoopOptions {
     requestSettings,
     prompt,
     systemPrompt,
-    // The same schemas either way; under the lock their text stops inviting
-    // other portals (#436). Only the sources this instance configures
-    // (sprint 238, D2), narrowed by the selection (#599 D3).
-    // CV2: with the setting on, `cite_values` after every other tool (in loop, the routing adds it); off, the same array.
-    tools: inLoop ? inLoop.firstTools : withCiteTool(offeredMcpTools(mcpToolsFor(lockedPortal), configured, selection), citeStep),
+    tools,
     maxIterations: COMPARE_MAX_ITERATIONS,
     maxTokens: COMPARE_MAX_TOKENS,
     // No cumulative token budget: this caller has never had one, and the cap

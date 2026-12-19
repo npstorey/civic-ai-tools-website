@@ -17,6 +17,7 @@ import type { ModelIdentity } from '@/lib/model-catalog';
 import { errorLogFacts, streamErrorPayload } from '@/lib/streaming';
 import { dispatchTargetOf, getMissingMcpRoutingError, readMcpEnvFromProcess, routedSourceId } from '@/lib/mcp/registry';
 import { inventoryUnavailableError } from '@/lib/mcp/inventory';
+import { toolSourcesSelection } from '@/lib/mcp/tools';
 import { resolveRunPortal } from '@/lib/site-config';
 import { PORTAL_LOCK_NOT_CONFIGURED_MESSAGE } from '@/lib/portal-lock';
 import { headers } from 'next/headers';
@@ -240,6 +241,10 @@ Be honest if you don't have access to current or real-time data.`;
     // because the row is written when the error response is built.
     const usageCalls: Array<{ name: string; failed?: boolean }> = [];
     const usage = startUsageCount();
+    // F-T1 (S6 B3): a run dispatches only to the sources its tools offer. All-sources, the source and the pack of each
+    // call are read over the sources of the tools the factory offers, as its transport is; in loop, over the routing's.
+    // Set once the factory below has built the tools; no call is made before that.
+    let dispatchSelection: readonly string[] | undefined = inLoop ? selection : [];
     endUsage = (outcome) => usage.end({
       surface: 'compare',
       session,
@@ -247,24 +252,26 @@ Be honest if you don't have access to current or real-time data.`;
       outcome,
       sourcesOffered: composition.sourcesOffered,
       toolCalls: usageCalls,
-      resolveSource: (name) => routedSourceId(name, configured, selection),
+      resolveSource: (name) => routedSourceId(name, configured, dispatchSelection),
     });
+    const loopOptions = compareLoopOptions({
+      client: getModelClient(),
+      endpointModel: model.endpointModel,
+      requestSettings: model.requestSettings,
+      prompt: query,
+      systemPrompt: systemPromptWithMcp,
+      inLoop,
+      ...(citeStep ? { citeStep } : {}),
+      portal,
+      lockedPortal,
+      configured,
+      selection,
+    });
+    if (!inLoop) dispatchSelection = toolSourcesSelection(loopOptions.tools);
     const [withoutMcpResult, withMcpResult] = await Promise.all([
       queryWithoutMcp(query, model, systemPromptWithoutMcp),
       runToolLoop({
-        ...compareLoopOptions({
-          client: getModelClient(),
-          endpointModel: model.endpointModel,
-          requestSettings: model.requestSettings,
-          prompt: query,
-          systemPrompt: systemPromptWithMcp,
-          inLoop,
-          ...(citeStep ? { citeStep } : {}),
-          portal,
-          lockedPortal,
-          configured,
-          selection,
-        }),
+        ...loopOptions,
         onEvent: (event) => {
           if (event.type === 'tool_complete') usageCalls.push(event.call);
         },
@@ -286,9 +293,9 @@ Be honest if you don't have access to current or real-time data.`;
     // pick stays `not-selected`; S3-B W1, B8).
     const flows = whereItWentFromCalls({
       toolCalls: withMcpResult.toolCalls,
-      resolveSource: inLoop ? inLoop.resolveToolSource : (name) => routedSourceId(name, configured, selection),
+      resolveSource: inLoop ? inLoop.resolveToolSource : (name) => routedSourceId(name, configured, dispatchSelection),
       // F8 (CKAN-1 P3): a call's pack from the same dispatch decision the loop core made for it.
-      resolvePack: (name) => packOfDispatchTarget(inLoop ? inLoop.dispatchTarget(name) : dispatchTargetOf(name, configured, selection)),
+      resolvePack: (name) => packOfDispatchTarget(inLoop ? inLoop.dispatchTarget(name) : dispatchTargetOf(name, configured, dispatchSelection)),
       sourcesOffered: recordReasons(composition.sourcesOffered),
       statement: consent.statement,
       model: model.declared,

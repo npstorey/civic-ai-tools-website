@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { queryWithoutMcpStreaming, queryWithMcpStreaming, type StreamCallbacks, type ProgressOpts } from '@/lib/openrouter-streaming';
-import { mcpToolsFor, offeredMcpTools } from '@/lib/mcp/tools';
+import { mcpToolsFor, offeredMcpTools, toolSourcesSelection } from '@/lib/mcp/tools';
 import { callMcpTool, startRunServerReads, withReportedKeys } from '@/lib/mcp/client';
 import { composeSystemPrompt, withPortalLockGuidance } from '@/lib/mcp/socrata-skill';
 import { canAsk, consentInForce, picksRefusalPayload, type ConsentRefusalPayload } from '@/lib/sources/consent-gate';
@@ -401,10 +401,15 @@ export async function POST(request: NextRequest) {
     // source's tool of that name is refused here; "Auto" offers what it did.
     // CV2a: with the setting on, `cite_values` follows every other tool (in loop, the routing adds it).
     const offeredTools = inLoop ? inLoop.firstTools : withCiteTool(withPresentTool(offeredMcpTools(mcpToolsFor(lockedPortal), configured, selection), outputFormat), citeStep);
+    // F-T1 (S6 B3): a run dispatches only to the sources its tools offer. All-sources, the transport, the dispatch
+    // target, the source and the pack are read over the sources of the tools offered, not the reader's whole
+    // selection, which may name a source outside the eight the tools carry. In loop the routing binds each to its
+    // loaded set, and this stays the reader's selection, as before.
+    const dispatchSelection = inLoop ? selection : toolSourcesSelection(offeredTools);
 
     // Which source a call went to: the resolver the loop tags each span with,
     // and the one "Where this question went" reads the run's calls through (R6 W4).
-    const resolveToolSource = inLoop ? inLoop.resolveToolSource : (name: string) => routedSourceId(name, configured, selection);
+    const resolveToolSource = inLoop ? inLoop.resolveToolSource : (name: string) => routedSourceId(name, configured, dispatchSelection);
 
     // What this run states about itself (#599 W4, ADR-0033): the date its
     // prompt asserted (#475), the servers its configuration had (#495), the
@@ -498,7 +503,7 @@ Be honest if you don't have access to current or real-time data.`;
                 // F8 (CKAN-1 P3): a call's pack from the same dispatch decision the loop core made for it.
                 // In loop, over the loaded set: a call the group refusal later disabled keeps the pack it was made to
                 // (GR1-B part 2, flag 1; the routing's `dispatchTarget` names none for it).
-                resolvePack: (name: string) => packOfDispatchTarget(dispatchTargetOf(name, configured, inLoop ? inLoop.loaded() : selection)),
+                resolvePack: (name: string) => packOfDispatchTarget(dispatchTargetOf(name, configured, inLoop ? inLoop.loaded() : dispatchSelection)),
                 sourcesOffered: recordReasons(composition.sourcesOffered),
                 statement: consent.statement,
                 model: model.declared,
@@ -552,8 +557,8 @@ Be honest if you don't have access to current or real-time data.`;
           // to the loaded set, and its load step.
           // OF3a: in a map format, the site's present step travels with the transport (in loop, the routing holds it).
           inLoop ?? {
-            executeToolCall: (name, args) => callMcpTool(name, args, { selection }),
-            dispatchTarget: (name) => dispatchTargetOf(name, configured, selection),
+            executeToolCall: (name, args) => callMcpTool(name, args, { selection: dispatchSelection }),
+            dispatchTarget: (name) => dispatchTargetOf(name, configured, dispatchSelection),
             ...(presentStep ? { presentStep } : {}),
             ...(citeStep ? { citeStep } : {}),
           },
@@ -616,7 +621,7 @@ Be honest if you don't have access to current or real-time data.`;
             outcome: usageOutcome,
             sourcesOffered: composition.sourcesOffered,
             toolCalls: usageCalls,
-            resolveSource: (name) => routedSourceId(name, configured, selection),
+            resolveSource: (name) => routedSourceId(name, configured, dispatchSelection),
           });
         }
       }

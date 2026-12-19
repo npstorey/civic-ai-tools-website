@@ -23,7 +23,7 @@ import { randomUUID } from 'node:crypto';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { consumeRateLimit, getMissingRateLimitSecretError, isRateLimited } from '@/lib/rate-limit';
-import { mcpToolsFor, offeredMcpTools } from '@/lib/mcp/tools';
+import { mcpToolsFor, offeredMcpTools, toolSourcesSelection } from '@/lib/mcp/tools';
 import { callMcpTool, startRunServerReads, withReportedKeys } from '@/lib/mcp/client';
 import { configuredMcpServers, dispatchTargetOf, getMissingMcpRoutingError, readMcpEnvFromProcess, routedSourceId } from '@/lib/mcp/registry';
 import { inventoryUnavailableError } from '@/lib/mcp/inventory';
@@ -393,9 +393,14 @@ export async function POST(request: NextRequest) {
   // the selection. In loop, `load_source` alone.
   // CV2: with the setting on, `cite_values` follows every other tool (in loop, the routing adds it).
   const offeredTools = inLoop ? inLoop.firstTools : withCiteTool(offeredMcpTools(mcpToolsFor(lockedPortal), configured, selection), citeStep);
+  // F-T1 (S6 B3): a run dispatches only to the sources its tools offer. All-sources, the transport, the dispatch
+  // target, the source and the pack are read over the sources of the tools offered, not the reader's whole selection,
+  // which may name a source outside the eight the tools carry. In loop the routing binds each to its loaded set, and
+  // this stays the reader's selection, as before.
+  const dispatchSelection = inLoop ? selection : toolSourcesSelection(offeredTools);
   // Which source a call went to: the resolver the loop tags each span with,
   // and the one "Where this question went" reads the run's calls through (R6 W4).
-  const resolveToolSource = inLoop ? inLoop.resolveToolSource : (name: string) => routedSourceId(name, configured, selection);
+  const resolveToolSource = inLoop ? inLoop.resolveToolSource : (name: string) => routedSourceId(name, configured, dispatchSelection);
 
   const encoder = new TextEncoder();
   const stream = new TransformStream();
@@ -494,7 +499,7 @@ export async function POST(request: NextRequest) {
         portal,
         lockedPortal,
         configured,
-        selection,
+        selection: dispatchSelection,
         model,
         emit,
         trace,
@@ -582,7 +587,7 @@ export async function POST(request: NextRequest) {
         // F8 (CKAN-1 P3): a call's pack from the same dispatch decision the loop core made for it.
         // In loop, over the loaded set: a call the group refusal later disabled keeps the pack it was made to
         // (GR1-B part 2, flag 1; the routing's `dispatchTarget` names none for it).
-        resolvePack: (name: string) => packOfDispatchTarget(dispatchTargetOf(name, configured, inLoop ? inLoop.loaded() : selection)),
+        resolvePack: (name: string) => packOfDispatchTarget(dispatchTargetOf(name, configured, inLoop ? inLoop.loaded() : dispatchSelection)),
         sourcesOffered: recordReasons(composition.sourcesOffered),
         statement: consent.statement,
         model: model.declared,
@@ -712,7 +717,7 @@ export async function POST(request: NextRequest) {
           outcome: usageOutcome,
           sourcesOffered: composition.sourcesOffered,
           toolCalls: usageCalls,
-          resolveSource: (name) => routedSourceId(name, configured, selection),
+          resolveSource: (name) => routedSourceId(name, configured, dispatchSelection),
         });
       }
     }
@@ -743,8 +748,9 @@ async function runPhaseA(args: {
   portal?: string;
   /** The one Socrata portal a locked instance serves (#436), or absent when unlocked. */
   lockedPortal?: string;
-  /** The run's configuration and selection, as its prompt and tools were
-   *  composed with; the transport and the span's source read the same. */
+  /** The run's configuration, as its prompt and tools were composed with, and
+   *  the selection its transport and its dispatch target read: all-sources, the
+   *  sources its tools offer (F-T1, S6 B3); the span's source reads the same. */
   configured: ReturnType<typeof readMcpEnvFromProcess>;
   selection: SourceSelection;
   model: ModelIdentity;

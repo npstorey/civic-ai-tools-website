@@ -305,11 +305,13 @@ for (const [label, run] of DRIVES) {
 
   if (run.spans !== null) {
     const spans = run.spans;
-    test(`F-T1 (${label}): the refused call's span names no source and no pack; the offered call's names City Record`, () => {
+    // A refused name is recorded with the pack its name states (`namedPack`, run-tool-loop.ts), so the refused span's
+    // `mcp.pack_id` is not asserted here: what marks the refusal is that no source took it and the error says why.
+    test(`F-T1 (${label}): the refused call's span names no source and is refused not-offered; the offered call's names City Record`, () => {
       const call = (tool: string) => spans.find((s) => s.name === 'mcp_tool_call' && attr(s, 'tool.name')?.stringValue === tool);
       const health = call('healthdata_gov__get_data');
-      assert.equal(attr(health, 'mcp.pack_id'), undefined, `${label}: ${JSON.stringify(health?.attributes)}`);
-      assert.notEqual(attr(health, 'mcp.source')?.stringValue, 'socrata', `${label}: ${JSON.stringify(health?.attributes)}`);
+      assert.equal(attr(health, 'mcp.source')?.stringValue, 'unknown', `${label}: ${JSON.stringify(health?.attributes)}`);
+      assert.equal(attr(health, 'error.kind')?.stringValue, 'not_offered', `${label}: ${JSON.stringify(health?.attributes)}`);
       const record = call('nyc_record__get_data');
       assert.equal(attr(record, 'mcp.pack_id')?.stringValue, RECORD!.id);
       assert.equal(attr(record, 'mcp.source')?.stringValue, 'socrata');

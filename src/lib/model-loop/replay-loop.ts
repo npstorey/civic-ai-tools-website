@@ -54,7 +54,7 @@
 import type OpenAI from 'openai';
 import { CIVIC_MANIFEST, civicRouter, isOfferedReason, type OfferedReason, type SourceSelection } from '@typedstandards/civic-typed-router';
 import type { ModelRequestSettings } from '../model-catalog.ts';
-import { mcpTools, offeredMcpTools } from '../mcp/tools.ts';
+import { mcpTools, offeredMcpTools, toolSourcesSelection } from '../mcp/tools.ts';
 import { callMcpTool } from '../mcp/client.ts';
 import { buildMcpRegistry, dispatchTargetOf, readMcpEnvFromProcess, type McpRegistryEnv } from '../mcp/registry.ts';
 import type { ReplayOfferedSet } from '../evidence/consistency-metrics.ts';
@@ -319,18 +319,7 @@ export function replayLoopOptions(inputs: ReplayLoopInputs): ToolLoopOptions {
     toolTimeoutMs = REPLAY_MCP_TOOL_TIMEOUT_MS,
     citeStep,
   } = inputs;
-  // Narrowed, the dispatch follows the same set as the tools array: a call the
-  // replaying model makes to a tool outside it is refused `not_offered` before
-  // any request (R6 W1).
   const { inLoop } = inputs;
-  const callTool = inputs.callTool
-    ?? inLoop?.executeToolCall
-    ?? (selection === undefined ? callMcpTool : (name: string, args: Record<string, unknown>) => callMcpTool(name, args, { selection }));
-  // The target the dispatch sends each call to, from the same set the client
-  // is told (or the loaded set, in loop): the loop core decides a pack's call
-  // from it (S2-B F1).
-  const dispatchTarget = inLoop?.dispatchTarget
-    ?? ((name: string) => dispatchTargetOf(name, inputs.configured ?? readMcpEnvFromProcess(), selection));
   // CV2: with the setting on, `cite_values` after every other tool and the guidance after the prompt (in loop, the
   // routing composed both); off, the same array and the same text.
   const tools = inLoop
@@ -338,6 +327,20 @@ export function replayLoopOptions(inputs: ReplayLoopInputs): ToolLoopOptions {
     : withCiteTool(selection === undefined
       ? mcpTools
       : offeredMcpTools(mcpTools, inputs.configured ?? readMcpEnvFromProcess(), selection), citeStep);
+  // The dispatch follows the same set as the tools array: a call the replaying model makes to a tool outside it is
+  // refused `not_offered` before any request (R6 W1). F-T1 (S6 B3): a run dispatches only to the sources its tools
+  // offer, so the client is told the sources of the tools above, narrowed or not, never the loaded inventory's whole
+  // offer, which holds sources outside the eight the tools carry. In loop the routing's transport is bound to its
+  // loaded set.
+  const dispatchSelection = toolSourcesSelection(tools);
+  const callTool = inputs.callTool
+    ?? inLoop?.executeToolCall
+    ?? ((name: string, args: Record<string, unknown>) => callMcpTool(name, args, { selection: dispatchSelection }));
+  // The target the dispatch sends each call to, from the same set the client
+  // is told (or the loaded set, in loop): the loop core decides a pack's call
+  // from it (S2-B F1).
+  const dispatchTarget = inLoop?.dispatchTarget
+    ?? ((name: string) => dispatchTargetOf(name, inputs.configured ?? readMcpEnvFromProcess(), dispatchSelection));
 
   return {
     client,
