@@ -137,7 +137,8 @@ const W = {
   S156: 'You chose Enable. It is enabled for later questions.',
   S157: "You chose Don't enable. It is disabled for later questions.",
   // S158[1] moved by S4 W2 final words round (OA-1379, G06 B): "for later questions". S158[2] does not change.
-  S158: { 1: "You chose Don't enable, but it could not be disabled for later questions. You can disable it in Data source settings.", 2: "You chose Don't enable, but it could not be disabled, because the cookie that keeps your settings is full." },
+  // S158[1] replaced by S6 B3, R5 (R5_L35 = adopt-B3-L35; npstorey/civic-ai-tools#346): B3-L35. S158[2] does not change.
+  S158: { 1: "You chose Don't enable. Nothing is sent to it for this question. It could not be disabled for later questions. You can disable it in Data source settings.", 2: "You chose Don't enable, but it could not be disabled, because the cookie that keeps your settings is full." },
 };
 /** The pointer (item 13), `CONSENT_STEP_TEXT.pointer`: its words do not move. */
 const POINTER = 'You can change this in Data source settings.';
@@ -659,7 +660,8 @@ const DRAFT = {
   // Moved by S4 W2 fix round 2 (words check WC-10/12/13): "for later questions" scopes what did not move.
   classAllowedNotMoved: 'You chose Enable all 157 sources reached through Socrata, but they could not be enabled for later questions. You can enable them in Data source settings.',
   // Moved by S4 W2 final words round (OA-1379, G06 B): "for later questions", as the Enable forms above.
-  classDeclinedNotMoved: "You chose Don't enable any of the 157, but they could not be disabled for later questions. You can disable them in Data source settings.",
+  // Replaced by S6 B3, R5 (R5_L36 = A): B3-L36 option A, the class pause's button quoted, the count by countInWords.
+  classDeclinedNotMoved: "You chose Don't enable any of the 157. Nothing is sent to them for this question. They could not be disabled for later questions. You can disable them in Data source settings.",
   // Moved by S4 W2 fix round 2 (words check WC-10/12/13).
   allowedAllNotMoved: 'You chose Enable all data sources, but they could not be enabled for later questions. You can enable them in Data source settings.',
   // Moved by S4 W2 fix round 2 (words check WC-10/12/13).
@@ -713,6 +715,35 @@ test('fix round 1, item 2 (red): "Enable all data sources" refused at the cookie
   assert.equal(typeof stepModule.pauseOutcome, 'function', 'ConsentStep has no pauseOutcome');
   assert.equal(stepModule.pauseOutcome({ decision: 'allow-all', moved: false, code: 'consent_cookie_full' }, false), DRAFT.allowedAllFull);
   assert.equal(stepModule.pauseOutcomePointed({ decision: 'allow-all', moved: false }), false);
+});
+
+// S6 B3, R5 (npstorey/civic-ai-tools#346; contract r2 §4): the two not-moved lines the card ruled, at `pauseOutcome`
+// (`ConsentStep.tsx:308`, `:319`), while the question waits and after the hold; the three lines R5 leaves, pinned.
+const B3_L35 = "You chose Don't enable. Nothing is sent to it for this question. It could not be disabled for later questions. You can disable it in Data source settings.";
+const B3_L36 = (n: string) => `You chose Don't enable any of the ${n}. Nothing is sent to them for this question. They could not be disabled for later questions. You can disable them in Data source settings.`;
+
+test('S6 B3 R5 (red): one source, Don\'t enable, not moved, reads B3-L35 while the question waits and after the hold', () => {
+  for (const afterHold of [false, true]) {
+    for (const accounts of [false, true]) {
+      assert.equal(stepModule.pauseOutcome({ decision: 'off', moved: false, afterHold }, accounts), B3_L35, `afterHold ${afterHold}, accounts ${accounts}`);
+    }
+  }
+});
+
+test('S6 B3 R5 (red): a class answer, Don\'t enable, not moved, reads B3-L36 option A while the question waits and after the hold, the count by countInWords', () => {
+  for (const afterHold of [false, true]) {
+    for (const [n, words] of [[5, 'five'], [12, 'twelve'], [93, '93']] as const) {
+      const group = { n, phrase: 'sources reached through Socrata', left: 0 };
+      assert.equal(stepModule.pauseOutcome({ decision: 'off-class', moved: false, group, afterHold }, false), B3_L36(words), `n ${n}, afterHold ${afterHold}`);
+    }
+  }
+});
+
+test('S6 B3 R5: the three lines R5 leaves are unchanged (classAllowedNotMoved, allowedAllNotMoved, S158[2])', () => {
+  const group = { n: 157, phrase: 'sources reached through Socrata', left: 0 };
+  assert.equal(stepModule.pauseOutcome({ decision: 'allow-class', moved: false, group }, false), DRAFT.classAllowedNotMoved);
+  assert.equal(stepModule.pauseOutcome({ decision: 'allow-all', moved: false }, false), DRAFT.allowedAllNotMoved);
+  assert.equal(stepModule.pauseOutcome({ decision: 'off', moved: false, code: 'consent_cookie_full', afterHold: true }, false), W.S158[2]);
 });
 
 test('fix round 1, item 5 (red): a Settings row with a live pause shows one "More about this source", the row\'s own', async () => {
