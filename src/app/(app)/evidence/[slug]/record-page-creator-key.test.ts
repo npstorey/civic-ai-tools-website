@@ -323,6 +323,16 @@ test("the page shows the creator's name, linked to their profile, to any viewer 
   }
 });
 
+// F-B3 (S6 B3, the seat's ruling 5): the page's client components run in the browser, where no loaded router is served
+// and the page makes no picker request, so the page hands them the served map; a source outside the eight is in it.
+test('the page hands its client components the served sources map, a source outside the eight included', () => {
+  for (const viewer of ['creator', 'other'] as const) {
+    const flight = SERVED[`flight:${viewer}`];
+    assert.ok(flight.includes('ServeSourceMap.tsx#default'), `${viewer}: the payload carries no ServeSourceMap reference`);
+    assert.ok(flight.includes('"sourceId":"healthdata-gov"'), `${viewer}: the map the page hands its client components does not name HealthData.gov`);
+  }
+});
+
 test("a sealed record's page is not found for anyone but its creator", async () => {
   const sealed = { ...RECORD, visibility: 'sealed', slug: 'wf-sealed-fixture', basePackageStorageKey: 'https://store.example.test/evidence-packages/committed/0123456789abcdef0123456789abcdef.json' };
   for (const mode of ['flight', 'html'] as const) {

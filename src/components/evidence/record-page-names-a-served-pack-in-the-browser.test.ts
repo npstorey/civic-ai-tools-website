@@ -54,12 +54,17 @@ const load = async (rel: string): Promise<Mod> => (await import(pathToFileURL(pa
 const inventory = await load('lib/mcp/inventory.ts');
 const served = await load('lib/mcp/served-sources.ts');
 const AttestationDialog = (await load('components/evidence/AttestationDialog.tsx')).default as ComponentType<Record<string, unknown>>;
+const ServeSourceMap = (await load('components/evidence/ServeSourceMap.tsx').catch(() => ({ default: null }))).default as ComponentType<Record<string, unknown>> | null;
 const { buildFlowsStatement, statementHash } = await load('lib/flows/statement.ts');
 
 const nameInFile = (sourceId: string): string =>
   String(inventory.loadedInventory().admitted.find((entry: { sourceId: string }) => entry.sourceId === sourceId)?.displayName ?? '').replace(/ MCP Server$/, '');
 const HEALTH = nameInFile('healthdata-gov');
 const RECORD = nameInFile('nyc-record');
+
+// What the record page's server component hands its client components (`page.tsx`: `servedSourceMapOf` of the router
+// the server serves), computed on the server side, before the browser's conditions are set.
+const PAGE_MAP = served.servedSourceMapOf(served.dispatchRouter());
 
 // The browser's conditions: no loaded router is served.
 served.serveLoadedRouter(null);
@@ -108,7 +113,13 @@ async function runConsistency(set: Record<string, unknown>): Promise<Surface> {
   sessions.server = { user: { id: 'gh-fixture-replayer' } };
   sessions.client = { status: 'authenticated', data: { user: { name: 'Fixture' } } };
   answers();
-  const dialog = await mount(h(AttestationDialog, { slug: SLUG, analysisModel: 'fixture/other-model', promptVisibility: 'full_text', open: true, onClose: () => undefined, onAttestationCreated: () => undefined }));
+  // The page's order: the map is served first (`page.tsx` renders `ServeSourceMap` ahead of everything else), then the
+  // client components that read it.
+  assert.ok(ServeSourceMap, 'src/components/evidence/ServeSourceMap.tsx is absent: nothing serves the map to the record page');
+  const dialog = await mount(h('div', null,
+    h(ServeSourceMap!, { map: PAGE_MAP }),
+    h(AttestationDialog, { slug: SLUG, analysisModel: 'fixture/other-model', promptVisibility: 'full_text', open: true, onClose: () => undefined, onAttestationCreated: () => undefined }),
+  ));
   const details = dialog.elements().filter((el) => el.type === 'details' && textOf(el).startsWith('Run an automated check instead'));
   assert.equal(details.length, 1, `X17's disclosure; the sheet reads: ${dialog.text().slice(0, 300)}`);
   (details[0].props.onToggle as (e: unknown) => void)({ currentTarget: { open: true }, target: { open: true } });
@@ -126,6 +137,7 @@ test('F-B3 premise: the browser\'s conditions hold (no loaded router), and the f
   assert.equal(served.loadedRouterServed(), false);
   assert.ok(HEALTH.length > 0 && RECORD.length > 0, `the file's names: ${JSON.stringify({ HEALTH, RECORD })}`);
   assert.ok(!served.sourceMap().source('healthdata-gov'), 'premise: the static map names HealthData.gov');
+  assert.ok(PAGE_MAP.sources.some((source: { sourceId: string }) => source.sourceId === 'healthdata-gov'), 'premise: the page\'s map does not name HealthData.gov');
 });
 
 test('F-B3: in the browser, the dialog names a source the record shows loaded by the file\'s name, outside the eight as inside', async () => {

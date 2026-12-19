@@ -45,6 +45,9 @@ import ReviewsSummaryRow from '@/components/evidence/ReviewsSummaryRow';
 import { REVIEWS_SECTION_ID } from '@/lib/evidence/record-reviews';
 import DashboardLink from '@/components/evidence/DashboardLink';
 import ProvenanceGraphSection from '@/components/evidence/ProvenanceGraphSection';
+import ServeSourceMap from '@/components/evidence/ServeSourceMap';
+import { inventoryUnavailableError } from '@/lib/mcp/inventory';
+import { dispatchRouter, servedSourceMapOf } from '@/lib/mcp/served-sources';
 // Machine-readable metadata shapes (JSON-LD + Highwire citation tags). Pure
 // builders in lib so the SHAPE is unit-testable — including what it omits
 // (#256: no publication date is stored, so none is asserted).
@@ -367,8 +370,13 @@ export default async function EvidencePage({ params }: PageProps) {
     url: jsonLdOrigin ? `${jsonLdOrigin}/records/${slug}` : null,
   });
 
+  // F-B3 (S6 B3, the seat's ruling 5): the page's client components run in the browser, where no loaded router is
+  // served and this page makes no picker request, so the map they read is handed to them here. None on a failed check.
+  const servedMap = inventoryUnavailableError() === null ? servedSourceMapOf(dispatchRouter()) : null;
+
   return (
     <>
+      {servedMap && <ServeSourceMap map={servedMap} />}
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
