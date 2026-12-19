@@ -13,6 +13,7 @@ import type { NotebookCell } from './cells.ts';
 import { codeCell, markdownCell } from './cells.ts';
 import { CIVIC_MANIFEST, RETIRED_PACKS } from '@typedstandards/civic-typed-router';
 import { upstreamToolName } from '../mcp/operation-types.ts';
+import { sourceMap } from '../mcp/served-sources.ts';
 import { FIND_SOURCE_WORDS } from '../sources/copy.ts';
 import { SEARCH_OPERATION, searchNotebookLine, searchQueryOf } from '../flows/search-words.ts';
 import { CITE_VALUES_TOOL_NAME } from '../cited-values/entry.ts';
@@ -1336,6 +1337,12 @@ function searchNoteLines(searches: readonly PhaseAToolCall[]): string[] {
  * The note an in-loop run's loads are stated in: each load by the alias it
  * named and how it ended. An alias no manifest source has is text the model
  * chose, so it is described, never repeated.
+ *
+ * S6 B3 (F1): an alias the map in force holds (the file's, a pack outside the
+ * eight among them) is one of the directory's, so its load reads as a known
+ * alias's (B3-L29: "- `healthdata_gov`: loaded"). An alias the site does not
+ * list now whose record says it loaded reads B3-L30, still never repeated; one
+ * the record does not say loaded keeps the line it had.
  */
 function loadNoteLines(loads: readonly PhaseAToolCall[]): string[] {
   const lines = [
@@ -1348,9 +1355,11 @@ function loadNoteLines(loads: readonly PhaseAToolCall[]): string[] {
   for (const load of loads) {
     const alias = typeof load.args.alias === 'string' ? load.args.alias : undefined;
     // A retired pack's alias (CKAN-2-WEB P1, W12) named a source of the directory when the record was made.
-    const known = alias !== undefined && (CIVIC_MANIFEST.some((entry) => entry.alias === alias) || RETIRED_PACKS.some((pack) => pack.alias === alias));
+    const known = alias !== undefined && (
+      CIVIC_MANIFEST.some((entry) => entry.alias === alias) || sourceMap().sourceOfAlias(alias) !== undefined || RETIRED_PACKS.some((pack) => pack.alias === alias)
+    );
     if (!known) {
-      lines.push('- a request that named no source of the directory: nothing loaded');
+      lines.push(load.loadOutcome === 'loaded' ? '- a source this site does not list now: loaded' : '- a request that named no source of the directory: nothing loaded');
       continue;
     }
     const outcome =

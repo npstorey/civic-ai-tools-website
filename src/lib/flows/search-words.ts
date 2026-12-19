@@ -10,6 +10,7 @@
  */
 
 import { CIVIC_MANIFEST } from '@typedstandards/civic-typed-router';
+import { sourceMap } from '../mcp/served-sources.ts';
 import { FIND_SOURCE_WORDS, ROUTING_CONFIGURATION_TEXT, SOURCE_CHOOSER_SEARCH } from '../sources/copy.ts';
 import { readerSourceName } from '../sources/source-name.ts';
 
@@ -23,10 +24,13 @@ export interface SearchReading {
   hits?: string[];
 }
 
-/** The site's names for a search's hits, in their order; an id the manifest does not hold, as written. */
+/**
+ * The site's names for a search's hits, in their order; an id the manifest does not hold, by the map in force (S6 B3,
+ * F1: the file's name); an id neither holds, as written.
+ */
 export function hitNames(ids: readonly string[]): string[] {
   return ids.map((id) => {
-    const entry = CIVIC_MANIFEST.find((candidate) => candidate.sourceId === id);
+    const entry = CIVIC_MANIFEST.find((candidate) => candidate.sourceId === id) ?? sourceMap().source(id);
     return entry ? readerSourceName({ sourceId: entry.sourceId, displayName: entry.displayName }) : id;
   });
 }

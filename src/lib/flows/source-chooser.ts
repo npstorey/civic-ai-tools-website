@@ -68,6 +68,7 @@
  */
 import { CIVIC_MANIFEST, RETIRED_PACKS, retiredPack } from '@typedstandards/civic-typed-router';
 import routerPackage from '@typedstandards/civic-typed-router/package.json' with { type: 'json' };
+import { sourceMap } from '../mcp/served-sources.ts';
 import { readerSourceName } from '../sources/source-name.ts';
 import { CHOOSER_REASONS, ECHO_LIMIT, SOURCE_CHOOSER_CARD, SOURCE_CHOOSER_CONSIDERED, SOURCE_CHOOSER_NOT_SHOWN, SOURCE_CHOOSER_PACK, SOURCE_CHOOSER_TEXT } from '../sources/copy.ts';
 import { formatModelName } from '../models.ts';
@@ -162,10 +163,10 @@ const LOAD_END_REASON: Readonly<Record<string, string>> = {
 /**
  * A source's reader name, by id; for an id the manifest lacks, a retired pack's name (router 0.12.0's `retiredPack`;
  * CKAN-2-WEB P1, G9: a record made under router 0.11.0 names Analyze Boston, `boston-ckan`), else the alias the record
- * names, else the id.
+ * names, else the id. An id the manifest lacks that the map in force holds reads as the file names it (S6 B3, F1).
  */
 export function sourceReaderName(sourceId: string, alias: string | undefined): string {
-  const entry = CIVIC_MANIFEST.find((e) => e.sourceId === sourceId);
+  const entry = CIVIC_MANIFEST.find((e) => e.sourceId === sourceId) ?? sourceMap().source(sourceId);
   if (entry) return readerSourceName({ sourceId, displayName: entry.displayName });
   return retiredPack(sourceId)?.displayName ?? alias ?? sourceId;
 }
@@ -183,10 +184,12 @@ export function sourceReaderName(sourceId: string, alias: string | undefined): s
  * loaded `boston` loaded Boston OpenContext, and its one record caller
  * (`adaptRecord`) gives it OpenContext's current alias first, from the
  * record's own rows (`withCurrentLoadAliases`).
+ *
+ * An alias the manifest lacks that the map in force holds reads as the file names its source (S6 B3, F1).
  */
 export function loadAliasReaderName(alias: unknown): string | undefined {
   if (typeof alias !== 'string') return undefined;
-  const entry = CIVIC_MANIFEST.find((e) => e.alias === alias);
+  const entry = CIVIC_MANIFEST.find((e) => e.alias === alias) ?? sourceMap().sourceOfAlias(alias);
   if (entry) return readerSourceName({ sourceId: entry.sourceId, displayName: entry.displayName });
   return RETIRED_PACKS.find((pack) => pack.alias === alias)?.displayName;
 }
@@ -395,12 +398,14 @@ export function chooserGroups(loads: readonly ChooserLoad[], offered: readonly C
  * The pack a manifest id names (`mcp.pack_id`), by `sourceId`, or `undefined` for an id no pack has. A pack a router
  * release retired is read from the router's `retiredPack` (CKAN-2-WEB P1, W7): a record made while Analyze Boston was
  * offered names it by that pack's inventory id (`boston-ckan@` and its portal), which no manifest holds since router
- * 0.12.0. Read from the router's code list, which this module (in the browser too) keeps until B3: under the seam
- * (`src/lib/mcp/inventory.ts`) the packs the app offers are the code list's.
+ * 0.12.0. A pack the code list does not name is read from the map in force (S6 B3, F1): the loaded router's on the
+ * server, the one the picker's answer serves in the browser.
  */
 export function packSourceOfId(packId: string | undefined): string | undefined {
   if (packId === undefined) return undefined;
-  return CIVIC_MANIFEST.find((entry) => entry.base !== undefined && entry.id === packId)?.sourceId ?? retiredPack(packId)?.sourceId;
+  return CIVIC_MANIFEST.find((entry) => entry.base !== undefined && entry.id === packId)?.sourceId
+    ?? sourceMap().sources.find((source) => source.base !== undefined && source.id === packId)?.sourceId
+    ?? retiredPack(packId)?.sourceId;
 }
 
 /** The pack one loaded source's calls name: exactly one pack id and base among them, else none. */

@@ -41,6 +41,7 @@ import { coverPortals } from '../../lib/notebook-author/cover-portals.ts';
 import { formatModelName } from '../../lib/models.ts';
 import { readerSourceName } from '../../lib/sources/source-name.ts';
 import { CIVIC_MANIFEST } from '@typedstandards/civic-typed-router';
+import { sourceMap } from '../../lib/mcp/served-sources.ts';
 import type { WhereItWentModel } from '../../lib/flows/where-it-went.ts';
 import { chooserCardItems, chooserFromTrace, runHoldsPortal } from '../../lib/flows/source-chooser.ts';
 import { RUN_PORTAL_LABEL } from '../../lib/sources/copy.ts';
@@ -192,11 +193,13 @@ export const USED_SOURCES_LABEL = 'Data sources used';
  * "Socrata (socrata-mcp.civicaitools.org)", "NYC Checkbook (1.6.3)". A server
  * no source names reads as stored: its host, or its raw value when the URL
  * has no host or does not parse. Rendering only; the record is unchanged.
+ *
+ * A source the code list does not name is read from the map in force (S6 B3, F1): the file's name.
  */
 export function readerServerName(server: { url: string; name?: string }): string {
   let host = '';
   try { host = new URL(server.url).host; } catch { /* not a URL */ }
-  const source = server.name ? CIVIC_MANIFEST.find((e) => e.sourceId === server.name) : undefined;
+  const source = server.name ? CIVIC_MANIFEST.find((e) => e.sourceId === server.name) ?? sourceMap().source(server.name) : undefined;
   if (!source) return host || server.url;
   const name = readerSourceName(source);
   if (host) return `${name} (${host})`;

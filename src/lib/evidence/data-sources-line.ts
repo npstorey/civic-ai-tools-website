@@ -25,10 +25,7 @@
 import { CKAN_SERVER_SOURCE_ID, RETIRED_PACKS } from '@typedstandards/civic-typed-router';
 import { attributesOf, isSentPackCall, spansOfTrace } from '../flows/source-chooser.ts';
 import { packFilters } from '../mcp/pack-filter.ts';
-import { dataSourceRegistry, displayNameForSource, type DataSourceEntry } from './data-sources.ts';
-
-/** The display registry: the one the record's entries are displayed against. */
-const REGISTRY = dataSourceRegistry();
+import { displayNameForSource, displayRegistry, type DataSourceEntry } from './data-sources.ts';
 
 /** The line's separator, as the harness formatter joins it. */
 const SEPARATOR = ' · ';
@@ -82,7 +79,8 @@ function callsOf(trace: unknown): CallRead[] {
 /** Whether a call names an entry: recorded under its source, naming its portal and, when it has one, its dataset. */
 function names(call: CallRead, entry: DataSourceEntry): boolean {
   if (call.source === undefined || call.source !== entry.sourceId) return false;
-  const portalArgument = REGISTRY[entry.sourceId]?.portalArgument ?? 'portal';
+  // The display registry, the one the record's entries are displayed against, for the map in force (S6 B3, F1).
+  const portalArgument = displayRegistry()[entry.sourceId]?.portalArgument ?? 'portal';
   const host = hostOf(entry.portalUrl);
   if (host === undefined || hostOf(call.args[portalArgument]) !== host) return false;
   return entry.datasetId === undefined || call.args.dataset_id === entry.datasetId;

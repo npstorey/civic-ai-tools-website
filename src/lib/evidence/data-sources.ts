@@ -34,6 +34,7 @@ import { CIVIC_MANIFEST, CKAN_SERVER_SOURCE_ID, RETIRED_PACKS } from '@typedstan
 import { sourceIdForToolName } from '../mcp/operation-types.ts';
 import { hostedServerPurl, npmPackageVariants } from '../mcp/registry.ts';
 import { RETIRED_HOSTED_SERVERS } from '../mcp/retired-sources.ts';
+import { sourceMap, type SourceMap } from '../mcp/served-sources.ts';
 import {
   buildDataSources as harnessBuildDataSources,
   resolveToolSource as harnessResolveToolSource,
@@ -132,11 +133,32 @@ export function dataSourceRegistry(runMcpServers?: readonly DatHereMcpServer[]):
       aggregatePortalUrl: recorded ? recorded : hostedServerPurl(retired),
     };
   }
+  // S6 B3 (F1): a pack of the map in force that nothing above names (a pack outside the eight; every pack the code
+  // list names already has its entry above, City Record's from its retired server) gets its base's shape, under its
+  // own id: dataset-keyed for a dataset-keyed base, its name the file's. Last, so no entry above moves. A call is
+  // resolved to the pack's id only when its span states no `mcp.source` (the span wins, and the loop writes the
+  // base's), so a record whose spans state the source mints exactly what it did before; one whose spans do not now
+  // names the pack's portal and dataset rather than dropping the call.
+  for (const source of sourceMap().sources) {
+    if (source.base === undefined || Object.hasOwn(registry, source.sourceId)) continue;
+    const base = registry[source.base];
+    if (base === undefined || base.aggregatePortalUrl !== undefined || base.portalArgument !== undefined) continue;
+    registry[source.sourceId] = {
+      displayName: source.displayName.replace(/ MCP Server$/, ''),
+      agentTitle: `${source.sourceId} MCP Server`,
+      catalogType: base.catalogType,
+    };
+  }
   return registry;
 }
 
-/** The display registry: `dataSourceRegistry()` with no run record (display reads names only). */
-const DISPLAY_REGISTRY: CivicSourceRegistry = dataSourceRegistry();
+/** The display registry (`dataSourceRegistry()` with no run record; display reads names only), for the map in force. */
+let displayRegistryOf: { map: SourceMap; registry: CivicSourceRegistry } | undefined;
+export function displayRegistry(): CivicSourceRegistry {
+  const map = sourceMap();
+  if (displayRegistryOf?.map !== map) displayRegistryOf = { map, registry: dataSourceRegistry() };
+  return displayRegistryOf.registry;
+}
 
 /** Human-friendly display label for a `sourceId`, against this instance's
  *  source registry. Thin wrapper over the harness function — always passes
@@ -146,7 +168,7 @@ const DISPLAY_REGISTRY: CivicSourceRegistry = dataSourceRegistry();
  *  default. */
 export function displayNameForSource(
   sourceId: string | undefined | null,
-  registry: CivicSourceRegistry = DISPLAY_REGISTRY,
+  registry: CivicSourceRegistry = displayRegistry(),
 ): string {
   return harnessDisplayNameForSource(sourceId, registry);
 }
@@ -156,7 +178,7 @@ export function displayNameForSource(
  *  as `displayNameForSource`. */
 export function formatDataSourcesSummary(
   entries: DataSourceEntry[] | undefined,
-  registry: CivicSourceRegistry = DISPLAY_REGISTRY,
+  registry: CivicSourceRegistry = displayRegistry(),
 ): string | null {
   return harnessFormatDataSourcesSummary(entries, registry);
 }

@@ -113,7 +113,8 @@ for (const c of cases) {
     assert.equal(streaming.formatToolProgress('load_source', args), `Loading the ${name} source`);
     assert.match(streaming.formatToolResult(args, undefined, 'load_source', 'loaded') ?? '', new RegExp(`Loaded the ${escape(name)} source`));
     assert.match(streaming.generateToolReason(args, 'load_source'), new RegExp(`to load the ${escape(name)} source`));
-    assert.match(streaming.buildBreadcrumbLabel({ name: 'load_source', args }), new RegExp(`Load ${escape(name)}`));
+    // The breadcrumb keeps today's template, which cuts every source's name at 22 characters.
+    assert.equal(streaming.buildBreadcrumbLabel({ name: 'load_source', args }), `Load ${name.length <= 22 ? name : `${name.slice(0, 21)}\u2026`}`);
   });
 
   test(`F1 (${c.label}): a data call's progress line reads as the pack inside the eight's`, () => {

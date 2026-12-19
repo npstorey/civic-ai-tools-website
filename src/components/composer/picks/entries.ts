@@ -12,6 +12,7 @@
  */
 
 import { useSyncExternalStore } from 'react';
+import { serveSourceMap, type ServedSourceMap } from '@/lib/mcp/served-sources';
 import type { PickerEntries } from './search';
 
 export const PICKER_ENTRIES_PATH = '/api/sources/picker';
@@ -43,7 +44,16 @@ function wellFormed(body: unknown): body is PickerEntries {
   return value !== null && typeof value === 'object' && Array.isArray(value.entries) && Array.isArray(value.searchable);
 }
 
-/** Read the entries: a read that answered, or one in flight, is not made again. */
+/** The sources map the answer carries (S6 B3, F1), when it is well formed. */
+function servedMapOf(body: unknown): ServedSourceMap | undefined {
+  const map = (body as { sourceMap?: { sources?: unknown; targets?: unknown } } | null)?.sourceMap;
+  return map !== undefined && map !== null && Array.isArray(map.sources) && Array.isArray(map.targets) ? (map as ServedSourceMap) : undefined;
+}
+
+/**
+ * Read the entries: a read that answered, or one in flight, is not made again. The answer's sources map is served to
+ * the page's modules (`serveSourceMap`; S6 B3, F1), so they name a source of the file as the server does.
+ */
 export async function loadPickerEntries(): Promise<void> {
   if (entries !== null || reading) return;
   reading = true;
@@ -51,6 +61,8 @@ export async function loadPickerEntries(): Promise<void> {
     const response = await fetch(PICKER_ENTRIES_PATH);
     if (!response.ok) return;
     const body: unknown = await response.json();
+    const map = servedMapOf(body);
+    if (map !== undefined) serveSourceMap(map);
     if (wellFormed(body)) set(body);
   } catch {
     // No entries: the picker lists the set-up sources (see above).
