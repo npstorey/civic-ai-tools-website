@@ -32,7 +32,8 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { FlowsSource, FlowsStatement } from '@/lib/flows/statement';
 import { SETTINGS_TEXT } from '@/lib/sources/copy';
 import { readerSourceName, sourceRowLines } from '@/lib/sources/source-name';
-import SourceGroups from '@/components/sources/SourceGroups';
+import SourceGroups, { PlaceFilter } from '@/components/sources/SourceGroups';
+import { atPlace, placeFilterShown, type PlaceChoice } from '@/lib/sources/source-search';
 import SourceRow from '@/components/sources/SourceRow';
 import type { ConfirmedChange, SourceStateControlProps } from '@/components/sources/SourceStateControl';
 import { ownSources, panelStates, useSourceConsent, type SourceStateValue } from '@/components/sources/useSourceConsent';
@@ -50,16 +51,26 @@ type PickerRow =
 /**
  * The rows for `query`: R1's list before any words, the ranking's hits after. The ranking reads the entries the server
  * serves (`served`, S6 B1); until they are read, or when the read failed, the list is R1's, as before any words.
+ *
+ * S6 B3-1 (card 1 = A): `place` keeps the rows of one level, before words and after; the ranking itself, the picker's
+ * index, is unchanged (R1 = A), and its order is kept.
  */
-export function pickerRows(query: string, statement: FlowsStatement | null, served: PickerEntries | null): { rows: PickerRow[]; searched: boolean } {
+export function pickerRows(
+  query: string,
+  statement: FlowsStatement | null,
+  served: PickerEntries | null,
+  place: PlaceChoice = 'all',
+): { rows: PickerRow[]; searched: boolean } {
   const sources = statement?.sources ?? [];
   const setUp = (source: FlowsSource): PickerRow => ({ kind: 'set-up', sourceId: source.sourceId, source, name: readerSourceName(source) });
-  if (!hasSearchableWord(query) || served === null) return { rows: sources.map(setUp), searched: false };
+  if (!hasSearchableWord(query) || served === null) {
+    return { rows: sources.filter((source) => atPlace(source.place?.level, place)).map(setUp), searched: false };
+  }
   const rows = readerRanking(query, served).flatMap((id): PickerRow[] => {
     const source = sources.find((s) => s.sourceId === id);
-    if (source) return [setUp(source)];
+    if (source) return atPlace(source.place?.level, place) ? [setUp(source)] : [];
     const entry = served.entries.find((e) => e.sourceId === id);
-    if (!entry) return [];
+    if (!entry || !atPlace(entry.place?.level, place)) return [];
     const { what } = sourceRowLines({
       sourceId: id,
       publisher: 'not stated',
@@ -168,7 +179,12 @@ export default function PickerPanel({ docked }: { docked: boolean }) {
   const ids = statement?.sources.map((s) => s.sourceId) ?? [];
   const states = panelStates(consent, ids);
   const inForce = consent.status?.inForce === true;
-  const { rows, searched } = pickerRows(picks.query, statement, served);
+  // S6 B3-1 (card 1 = A): above twelve sources, the place choice narrows the rows to one level, listed flat.
+  const [place, setPlace] = useState<PlaceChoice>('all');
+  const placeShown = placeFilterShown(ids.length);
+  const placeChoice: PlaceChoice = placeShown ? place : 'all';
+  const { rows, searched } = pickerRows(picks.query, statement, served, placeChoice);
+  const flat = searched || placeChoice !== 'all';
   // S4 W2a: the sources set on their own (the mark, inside a group), and the row Settings renders, with its pick.
   const own = ownSources(consent);
   const grouped = new Set(readerBlocks(statement?.sources ?? []).flatMap((block) => (block.kind === 'group' ? block.members.map((m) => m.sourceId) : [])));
@@ -236,13 +252,14 @@ export default function PickerPanel({ docked }: { docked: boolean }) {
           ref={searchRef}
           type="search"
           aria-label={SETTINGS_TEXT.search}
-          placeholder={SETTINGS_TEXT.search}
+          placeholder={SETTINGS_TEXT.searchHint}
           value={picks.query}
           onChange={(event) => setPickerQuery(event.target.value)}
           style={{ width: '100%', boxSizing: 'border-box', padding: '6px 10px', fontSize: '14px', border: '1px solid var(--border-color)', borderRadius: '6px', margin: '0 0 6px' }}
         />
-        {searched && rows.length === 0 ? <p data-part="pick-no-match" style={{ margin: '0 0 6px', color: 'var(--text-secondary)' }}>{SETTINGS_TEXT.noMatch}</p> : null}
-        {rows.length > 0 && !searched ? (
+        {placeShown && <PlaceFilter value={placeChoice} onChange={setPlace} />}
+        {flat && rows.length === 0 ? <p data-part="pick-no-match" style={{ margin: '0 0 6px', color: 'var(--text-secondary)' }}>{SETTINGS_TEXT.noMatch}</p> : null}
+        {rows.length > 0 && !flat ? (
           // S4 W2a (C1 = A): before any words, Settings' grouping, each row with its pick.
           <SourceGroups
             sources={rows.flatMap((row) => (row.kind === 'set-up' ? [row.source] : []))}

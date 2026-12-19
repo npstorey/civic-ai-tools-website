@@ -21,8 +21,9 @@
 
 import { useState, type ReactNode } from 'react';
 import type { FlowsSource } from '@/lib/flows/statement';
-import { GROUP_TEXT, type GroupCounts } from '@/lib/sources/copy';
+import { GROUP_TEXT, PLACE_FILTER_TEXT, type GroupCounts } from '@/lib/sources/copy';
 import { readerBlocks, type ReaderBlock } from '@/lib/sources/reader-groups';
+import { PLACE_CHOICES, type PlaceChoice } from '@/lib/sources/source-search';
 import { EnableDisableButtons, groupOutcome, refusedLine, useLineId, type ConfirmedChange } from './SourceStateControl';
 import { canPauseToAsk, type ConsentSnapshot, type SourceStateValue } from './useSourceConsent';
 
@@ -50,6 +51,39 @@ export interface SourceGroupsProps {
 }
 
 const ROW = { padding: '8px 0', borderTop: '1px solid var(--border-color)' } as const;
+
+/**
+ * The place filter (S6 B3-1, card 1 = A): one row of five choices under the search field, one chosen at a time (W101 to
+ * W106), in Settings and the picker, beside the lists this component draws. The surfaces show it above twelve sources
+ * only (`placeFilterShown`); a choice other than "All places" lists the sources of its level flat, as a search does.
+ *
+ * Buttons with `aria-pressed` in a named group, the site's control (a source's Enable and Disable, P-1 = A), not native
+ * radios: a browser joins radios of one name across a document, the class UX-2 P4b removed (`source-state-groups.test.ts`).
+ */
+export function PlaceFilter({ value, onChange }: { value: PlaceChoice; onChange: (choice: PlaceChoice) => void }) {
+  return (
+    <div
+      role="group"
+      aria-label={PLACE_FILTER_TEXT.label}
+      data-part="place-filter"
+      style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', margin: '0 0 6px' }}
+    >
+      {PLACE_CHOICES.map((choice) => (
+        <button
+          key={choice}
+          type="button"
+          className="source-enable-all"
+          data-choice={choice}
+          aria-pressed={value === choice ? 'true' : 'false'}
+          onClick={() => onChange(choice)}
+          style={value === choice ? { fontWeight: 600, borderColor: 'var(--accent)' } : undefined}
+        >
+          {PLACE_FILTER_TEXT.choices[choice]}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function countsOf(ids: readonly string[], states: Record<string, SourceStateValue>): GroupCounts {
   const of = (state: SourceStateValue) => ids.filter((id) => (states[id] ?? 'ask-first') === state).length;

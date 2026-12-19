@@ -147,31 +147,34 @@ const searchField = (s: Surface): HostElement => {
   assert.equal(found.length, 1, `no one search field: ${s.text().slice(0, 300)}`);
   return found[0];
 };
-const placeGroups = (s: Surface): HostElement[] => s.elements().filter((el) => el.props.role === 'radiogroup');
-function radiosOf(group: HostElement): HostElement[] {
+// The control is a group named W101 of five buttons, one pressed (the site's control, as a source's Enable and Disable;
+// native radios are the class `source-state-groups.test.ts` keeps off a page holding Settings). Before the green this
+// reader looked for a `radiogroup` of radios; the red was the same: no control of either kind was rendered.
+const placeGroups = (s: Surface): HostElement[] => s.elements().filter((el) => el.props['aria-label'] === W101 || el.props.role === 'radiogroup');
+function choicesOf(group: HostElement): HostElement[] {
   const found: HostElement[] = [];
   const walk = (child: unknown): void => {
     if (Array.isArray(child)) { for (const c of child) walk(c); return; }
     if (child === null || typeof child !== 'object' || !('props' in (child as object))) return;
     const el = child as HostElement;
-    if (el.type === 'input' && el.props.type === 'radio') found.push(el);
+    if (el.type === 'button') found.push(el);
     walk((el.props as { children?: unknown }).children);
   };
   walk((group.props as { children?: unknown }).children);
   return found;
 }
-/** The place control: one radiogroup named W101, with the five choices in the ruled order. */
-function placeControl(s: Surface): { group: HostElement; radios: HostElement[] } {
+/** The place control: one group named W101, with the five choices in the ruled order. */
+function placeControl(s: Surface): { group: HostElement; choices: HostElement[] } {
   const groups = placeGroups(s);
-  assert.equal(groups.length, 1, `no one place control (role="radiogroup"): ${groups.length} found`);
-  assert.equal(groups[0].props['aria-label'], W101);
-  const radios = radiosOf(groups[0]);
-  assert.deepEqual(radios.map((r) => r.props.value), CHOICES.map(([value]) => value));
-  return { group: groups[0], radios };
+  assert.equal(groups.length, 1, `no one place control (named "${W101}"): ${groups.length} found`);
+  assert.equal(groups[0].props.role, 'group');
+  const choices = choicesOf(groups[0]);
+  assert.deepEqual(choices.map((c) => c.props['data-choice']), CHOICES.map(([value]) => value));
+  return { group: groups[0], choices };
 }
 async function choose(s: Surface, value: string): Promise<void> {
-  const radio = placeControl(s).radios.find((r) => r.props.value === value)!;
-  await s.check(radio);
+  const choice = placeControl(s).choices.find((c) => c.props['data-choice'] === value)!;
+  await s.click(choice);
   await s.settle();
 }
 
@@ -219,10 +222,10 @@ test('B3-1 (R1 = A): Settings\' search field reads B3-L1 as its hint; its access
 
 test('B3-1: Settings at the hundred shows the place control, W101-W106, "All places" chosen', async () => {
   const s = await settings();
-  const { radios } = placeControl(s);
-  const labels = s.elements().filter((el) => el.type === 'label' && radiosOf(el).length === 1).map((el) => textOf(el));
-  assert.deepEqual(labels, CHOICES.map(([, words]) => words));
-  assert.deepEqual(radios.map((r) => r.props.checked === true), [true, false, false, false, false]);
+  const { choices } = placeControl(s);
+  assert.deepEqual(choices.map((c) => textOf(c)), CHOICES.map(([, words]) => words));
+  assert.deepEqual(choices.map((c) => c.props['aria-pressed'] === 'true'), [true, false, false, false, false]);
+  assert.equal(s.elements().filter((el) => el.type === 'input' && el.props.type === 'radio').length, 0, 'a radio is rendered');
 });
 
 test('B3-1: each place choice narrows Settings\' rows to exactly that level, under the count line', async () => {
@@ -230,6 +233,7 @@ test('B3-1: each place choice narrows Settings\' rows to exactly that level, und
   const s = await settings();
   for (const [value] of CHOICES.slice(1)) {
     await choose(s, value);
+    assert.deepEqual(placeControl(s).choices.filter((c) => c.props['aria-pressed'] === 'true').map((c) => c.props['data-choice']), [value], 'one choice at a time');
     const expected = sources.filter((source) => levelOf(source) === value).map((source) => source.sourceId);
     assert.deepEqual([...rowIds(s)].sort(), [...expected].sort(), `${value}: the rows shown`);
     assert.ok(s.text().includes(shownLine(expected.length, sources.length)), `${value}: no count line "${shownLine(expected.length, sources.length)}"`);

@@ -459,7 +459,8 @@ test('W1-6 (D1 = B, R6): choosing the option closes the menu and opens a named r
   assert.ok(body && !within(body).includes(close!), 'the × is inside the panel\'s scrolling body');
   const field = searchOf(page);
   assert.equal(field.props['aria-label'], W.S2);
-  assert.equal(field.props.placeholder, W.S2);
+  // S6 B3, R1 = A: the hint is B3-L1; the accessible name above stays S2.
+  assert.equal(field.props.placeholder, 'Search by name or place');
 });
 
 test('W1-6 (R6): the × closes the panel, Escape closes it, and choosing the option again, already chosen, opens it again', async () => {

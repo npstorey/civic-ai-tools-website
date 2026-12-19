@@ -43,7 +43,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Tabs } from '@/components/ui/Tabs';
 import ConsentNotices from '@/components/sources/ConsentNotices';
 import LocalOnlyOffer from '@/components/sources/LocalOnlyOffer';
-import SourceGroups from '@/components/sources/SourceGroups';
+import SourceGroups, { PlaceFilter } from '@/components/sources/SourceGroups';
 import SourceRow from '@/components/sources/SourceRow';
 import { groupOutcome, refusedLine, type ConfirmedChange, type SourceStateControlProps } from '@/components/sources/SourceStateControl';
 import { ownSources, panelStates, useSourceConsent, type SourceStateValue } from '@/components/sources/useSourceConsent';
@@ -63,7 +63,7 @@ import {
 } from '@/lib/sources/copy';
 import { groupOf, readerBlocks } from '@/lib/sources/reader-groups';
 import { readerSourceName, sourceRowLines } from '@/lib/sources/source-name';
-import { matchingSources } from '@/lib/sources/source-search';
+import { atPlace, matchingSources, placeFilterShown, type PlaceChoice } from '@/lib/sources/source-search';
 import { friendlyStreamError } from '@/lib/streaming';
 import { useHostLinks } from '@/components/HostLinksProvider';
 import { HARNESS_SENTENCE, WHY_THESE_MODELS } from '@/components/composer/copy';
@@ -117,8 +117,14 @@ function DataSources() {
   const [query, setQuery] = useState('');
   // The last change whose write succeeded: its row confirms it (the panel's rule, UX pass row 5).
   const [confirmed, setConfirmed] = useState<ConfirmedChange>(null);
-  const searchable = sources.map((source) => ({ sourceId: source.sourceId, name: readerSourceName(source), what: sourceRowLines(source).what, source }));
-  const shown = matchingSources(searchable, query);
+  // S6 B3-1 (card 1 = A): the search also reads each source's place names, and above twelve sources a place choice
+  // narrows the list to one level. Either one lists the matching rows flat, under the count line.
+  const [place, setPlace] = useState<PlaceChoice>('all');
+  const searchable = sources.map((source) => ({ sourceId: source.sourceId, name: readerSourceName(source), what: sourceRowLines(source).what, placeNames: source.place?.names, source }));
+  const placeShown = placeFilterShown(searchable.length);
+  const placeChoice: PlaceChoice = placeShown ? place : 'all';
+  const shown = matchingSources(searchable, query).filter((s) => atPlace(s.source.place?.level, placeChoice));
+  const narrowed = query.trim() !== '' || placeChoice !== 'all';
   // S4 W2a: the groups, the sources set on their own (the mark), and one row builder for the groups and the search.
   const blocks = readerBlocks(sources);
   const grouped = new Set(blocks.flatMap((block) => (block.kind === 'group' ? block.members.map((m) => m.sourceId) : [])));
@@ -258,12 +264,13 @@ function DataSources() {
       <input
         type="search"
         aria-label={SETTINGS_TEXT.search}
-        placeholder={SETTINGS_TEXT.search}
+        placeholder={SETTINGS_TEXT.searchHint}
         value={query}
         onChange={(event) => setQuery(event.target.value)}
         style={{ width: '100%', boxSizing: 'border-box', padding: '6px 10px', fontSize: '14px', border: '1px solid var(--border-color)', borderRadius: '6px', margin: '0 0 6px' }}
       />
-      {query.trim() !== '' && (
+      {placeShown && <PlaceFilter value={placeChoice} onChange={setPlace} />}
+      {narrowed && (
         <p role="status" style={{ margin: '0 0 6px', fontSize: '13px', color: 'var(--text-secondary)' }}>
           {sourcesShownLine(shown.length, searchable.length)}
         </p>
@@ -276,7 +283,7 @@ function DataSources() {
         <p data-part="sources-not-loaded" style={MUTED}>
           {consent.statementCode === 'mcp_unavailable' ? friendlyStreamError({ code: 'mcp_unavailable' }) : SETTINGS_TEXT.notLoaded}
         </p>
-      ) : query.trim() === '' ? (
+      ) : !narrowed ? (
         // S4 W2a (B1): the sources by group; a search lists the matching rows flat, each with its mark.
         <SourceGroups
           sources={sources}

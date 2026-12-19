@@ -169,6 +169,8 @@ export const SETTINGS_TEXT = {
   /** S4 W2d: `analytics` is S75, the third tab, between the two (NC = C; the seat's P1, hub #335 comment 7255884183). */
   tabs: { dataSources: 'Data sources', analytics: 'Analytics', about: 'About these settings' },
   search: 'Search data sources',
+  /** S6 B3, R1 = A: B3-L1, the search field's placeholder in Settings and the picker; `search` stays its accessible name. */
+  searchHint: 'Search by name or place',
   noMatch: 'No data source matches.',
   /** FIX-1 D9 = A, N2 (website #786 item 4): in the list's place when `/api/flows` could not be read. Opening Settings reads it again. */
   notLoaded: 'Data sources could not be loaded just now, so none are listed. Close Settings and open it again to try again.',
@@ -176,6 +178,21 @@ export const SETTINGS_TEXT = {
   aboutKeptWithoutAccounts: 'Your consent is kept in a cookie until this browser session ends. The privacy page names the cookie.',
   link: 'Data source settings',
   tabSentence: 'Your data sources are set in Data source settings.',
+} as const;
+
+/**
+ * S6 B3-1 (card 1 = A), the place filter's words in Settings and the picker: W101, the row's accessible name, and W102
+ * to W106, its five choices, keyed by the choice (`PLACE_CHOICES` in `source-search.ts`).
+ */
+export const PLACE_FILTER_TEXT = {
+  label: 'Filter data sources by place',
+  choices: {
+    all: 'All places',
+    local: 'City or county',
+    state: 'State',
+    federal: 'Federal',
+    multiple: 'More than one place',
+  },
 } as const;
 
 /** Item 24: how many of the configured sources a search leaves. */
