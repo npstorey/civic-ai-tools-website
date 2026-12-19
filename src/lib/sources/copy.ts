@@ -181,6 +181,16 @@ export const SETTINGS_TEXT = {
 } as const;
 
 /**
+ * S6 B3, R4: B3-L27, the words where a page, or a section of one, cannot be shown because the source inventory failed
+ * its integrity check. `/privacy` replaces its one section that reads the inventory with `section` (its catch, in
+ * `privacy-facts.ts`); the static pages fail their build instead, so `page` has no caller at this branch.
+ */
+export const INVENTORY_UNAVAILABLE_TEXT = {
+  page: "This page cannot be shown, because this site's list of data sources did not pass its check. It stays unavailable until the site is updated.",
+  section: "This section cannot be shown, because this site's list of data sources did not pass its check. It stays unavailable until the site is updated.",
+} as const;
+
+/**
  * S6 B3-1 (card 1 = A), the place filter's words in Settings and the picker: W101, the row's accessible name, and W102
  * to W106, its five choices, keyed by the choice (`PLACE_CHOICES` in `source-search.ts`).
  */

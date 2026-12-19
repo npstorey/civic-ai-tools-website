@@ -16,8 +16,8 @@
 //
 // WHAT MAKES IT ABLE TO FAIL. With the check passing every page is asserted to carry NO B3-L27 (page or section form) and
 // to list the hundred's sources, so a page that rendered through the catch always fails. On the failed check `/privacy`
-// must carry the section form inside "Each data source", and keep a section that reads no inventory ("Who runs this
-// site"), so a page-wide replacement or a throw fails.
+// must carry the section form inside "Each data source", and keep a section that reads no inventory ("How this page is
+// written"), so a page-wide replacement or a throw fails.
 //
 // RED at the head before this item: one changed byte makes `/privacy` throw at `page.tsx:201`.
 //
@@ -160,7 +160,9 @@ test('R4: on a failed check /privacy answers: "Each data source" reads B3-L27\'s
   assert.ok(text.includes(L27_SECTION), `no B3-L27 section form: ${text.slice(0, 400)}`);
   assert.ok(!text.includes(L27_PAGE), 'the page form, where only a section is replaced');
   assert.equal(text.split(L27_SECTION).length - 1, 1, 'B3-L27 printed more than once');
-  assert.ok(text.includes('Who runs this site'), 'a section that reads no inventory is missing');
+  // "How this page is written" renders under every configuration ("Who runs this site" is left out with no operator set).
+  assert.ok(text.includes('How this page is written'), 'a section that reads no inventory is missing');
+  assert.ok(text.includes('Each data source') || s.elements().some((el) => el.type === 'section' && el.props.id === 'consent-4'), 'the replaced section lost its place');
   assert.ok(!text.includes('Chicagp Open Data') && !text.includes('Chicago Open Data'), 'a source of the failed file is listed');
   const section = s.elements().find((el) => el.type === 'section' && el.props.id === 'consent-4');
   assert.ok(section, 'no "Each data source" section');

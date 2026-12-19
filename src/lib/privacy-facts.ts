@@ -69,6 +69,7 @@ import {
   countInWords,
   GUIDE_LINK_TEXT,
   GUIDE_SENTENCE,
+  INVENTORY_UNAVAILABLE_TEXT,
   KEPT_WITH_ACCOUNTS,
   KEPT_WITHOUT_ACCOUNTS,
   NO_GUIDE_SENTENCE,
@@ -88,6 +89,7 @@ import {
 } from './sources/copy.ts';
 import { SELECTION_CAP, selectionRuleModels } from './mcp/selection-switch.ts';
 import { getModelCatalog } from './model-resolver.ts';
+import { InventoryIntegrityError } from './mcp/inventory.ts';
 import type { CatalogEntry } from './model-catalog.ts';
 import { FIRST_ALLOW_ENABLES } from './sources/first-allow.ts';
 import { readerBlocks } from './sources/reader-groups.ts';
@@ -1810,12 +1812,21 @@ function consentSections(analytics: AnalyticsConfig | null, canAsk: boolean): Pr
   const guide = deploymentGuideUrl();
   const repo = getBrandRepoUrl();
   const [how, again, keep, each, changes] = PRIVACY_CONSENT_SECTIONS;
-  const flows = buildFlowsStatementFor(analytics);
+  // S6 B3, R4: on a failed inventory check (the only error caught here) the page still renders. "Each data source", the
+  // section that lists the sources, is replaced whole by B3-L27's section form, and the first-Allow sentence, which
+  // names sources, is left out. Any other error is thrown on.
+  let flows: FlowsStatement | null;
+  try {
+    flows = buildFlowsStatementFor(analytics);
+  } catch (error) {
+    if (!(error instanceof InventoryIntegrityError)) throw error;
+    flows = null;
+  }
   // G14 C (the owner's gate, OA-1379): on a site that can ask (`canAsk`, read by the caller), what the first Allow
   // enables, after the Allow paragraph, naming the sources in `FIRST_ALLOW_ENABLES` this site configures.
-  const firstAllow = canAsk
+  const firstAllow = canAsk && flows !== null
     ? PRIVACY_FIRST_ALLOW.sentence(
-        FIRST_ALLOW_ENABLES.map((id) => flows.sources.find((source) => source.sourceId === id))
+        FIRST_ALLOW_ENABLES.map((id) => flows!.sources.find((source) => source.sourceId === id))
           .filter((source): source is NonNullable<typeof source> => source !== undefined)
           .map(readerSourceName),
       )
@@ -1849,10 +1860,16 @@ function consentSections(analytics: AnalyticsConfig | null, canAsk: boolean): Pr
   );
   // S4 W2c (C5 = A, B5): the class table, then its key (S39, S40). Its statements sit in the section's list in reading
   // order too, so every reader of the text reads them.
-  const table = sourceTable(flows);
-  at(each).push(table.heads, ...table.rows.flatMap((r) => [r.row, r.more, ...r.lines]));
-  at(each).push(statement('source-table-key', [PRIVACY_SOURCE_TABLE.key.join(' ')], [k('PRIVACY_SOURCE_TABLE'), k('NOT_STATED_DEFINED'), k('NOT_READ_DEFINED')]));
-  sections[PRIVACY_CONSENT_SECTIONS.indexOf(each)].table = table;
+  if (flows === null) {
+    sections[PRIVACY_CONSENT_SECTIONS.indexOf(each)].statements = [
+      statement('source-table-unavailable', [INVENTORY_UNAVAILABLE_TEXT.section], [k('INVENTORY_UNAVAILABLE_TEXT'), FLOWS_TRACE]),
+    ];
+  } else {
+    const table = sourceTable(flows);
+    at(each).push(table.heads, ...table.rows.flatMap((r) => [r.row, r.more, ...r.lines]));
+    at(each).push(statement('source-table-key', [PRIVACY_SOURCE_TABLE.key.join(' ')], [k('PRIVACY_SOURCE_TABLE'), k('NOT_STATED_DEFINED'), k('NOT_READ_DEFINED')]));
+    sections[PRIVACY_CONSENT_SECTIONS.indexOf(each)].table = table;
+  }
   if (repo !== null) {
     at(changes).push(
       statement('consent-changelog', ['The log: ', { link: `${repo.replace(/\/$/, '')}/blob/HEAD/${FLOWS_CHANGELOG_PATH}`, text: FLOWS_CHANGELOG_PATH }, '.'], ['env:SITE_BRAND_REPO_URL', c('FLOWS_CHANGELOG_PATH')]),
