@@ -558,6 +558,10 @@ test('B2-6 pin, a model the map does not name, the hundred: under directory-set 
 //
 // WHAT MAKES IT ABLE TO FAIL. The file's count (100) differs from the admitted count (99) by exactly the held entry; a row
 // or a record that read the file's count fails, and the premise fails if the held entry ever reached the selection.
+//
+// S6 B3 second fix leg (the seat's 7869439142): the count is now the length of the list the selection was given, not the
+// admitted count. In these drives every admitted source is configured and none is stored Off, so that list is the 99
+// admitted and the pins below still read 99; the section after this one drives the cases where the two part (98).
 
 const HELD_ID = 'nyc-record-server';
 const ADMITTED_COUNT = FILE.entries.length - 1;
@@ -586,11 +590,12 @@ test('W507\'s count, premise (measured): the file holds 100 entries, one held, a
 });
 
 for (const [d, name] of [[HAIKU_RUN, 'Claude Haiku 5.5'], [MIMO_RUN, 'MiMo-V2.6-Flash'], [SONNET_RUN, 'Claude Haiku 5.5'], [OPUS_RUN, 'Claude Haiku 5.5'], [NOTEBOOK_RUN, 'Claude Haiku 5.5']] as const) {
-  test(`W507's count, ${d.name}: the step row reads 25 of the 99 sources the app admits`, () => {
+  test(`W507's count, ${d.name}: the step row reads 25 of the 99 sources the selection was given, every one admitted`, () => {
     assert.deepEqual(selectionMessagesOf(d), [W507(name, selection.SELECTION_CAP, ADMITTED_COUNT)]);
   });
 
   test(`W507's count, ${d.name}: the record's considered.total is the 99 the run considered`, () => {
+    assert.equal(consideredOf(d).total, selectionDirectory(d).length);
     assert.equal(consideredOf(d).total, ADMITTED_COUNT);
   });
 }
