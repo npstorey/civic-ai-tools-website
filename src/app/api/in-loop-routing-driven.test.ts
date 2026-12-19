@@ -652,14 +652,15 @@ test('R10 P1 criterion 4: adaptRecord over the packaged in-loop record shows the
     // The property kept: the in-loop sentence opens the line. S2-B F9 (case 1; bundle `:70`, `:88`): the record
     // carries composition.considered, so that entry's two sentences follow it, the inventory by its id as written.
     // Router 0.12.0 (CKAN-2-WEB P1): eight inventory entries, the Boston pack retired. S6 B1 (rider 2): the app loads
-    // the inventory file, and `total` is its entry count, so the sentence counts the file's entries.
-    { text: `${T.inLoop} The model was shown 4 of the ${INVENTORY_FILE_TOTAL} sources in the source inventory civic (version ${INVENTORY_REFERENCE.version}). Those were the sources set up on the site that ran this question, less any turned off for it.` },
+    // the inventory file. S6 B3 fix leg: `total` is the entries admitted, so under this file's seam the sentence counts
+    // the eight, not the file's 100.
+    { text: `${T.inLoop} The model was shown 4 of the ${INVENTORY_ADMITTED_TOTAL} sources in the source inventory civic (version ${INVENTORY_REFERENCE.version}). Those were the sources set up on the site that ran this question, less any turned off for it.` },
     { text: `${T.loaded}Socrata.` },
     { text: `${T.askedNotLoaded}${T.none}.` },
     // S2-B: NYC City Record, in the directory set since router 0.8.0, is never asked about either.
     { text: `${T.neverAsked}Data Commons${T.separator}Boston OpenContext${T.separator}NYC City Record.` },
     // S6 B2 (W416): after the groups, the inventory's sources the AI was not shown, and the rule's phrase.
-    { text: `Not shown: ${INVENTORY_FILE_TOTAL - 4} of ${INVENTORY_FILE_TOTAL} sources in civic ${INVENTORY_REFERENCE.version} chosen by a rule. The rule lists every source set up on the site that ran this question, less any turned off for it.` },
+    { text: `Not shown: ${INVENTORY_ADMITTED_TOTAL - 4} of ${INVENTORY_ADMITTED_TOTAL} sources in civic ${INVENTORY_REFERENCE.version} chosen by a rule. The rule lists every source set up on the site that ran this question, less any turned off for it.` },
   ]);
 });
 
@@ -847,10 +848,17 @@ for (const [label, which] of [[`portal ${OTHER_PORTAL}`, 3], [`dataset_id ${OTHE
 const harness = await import('@typedstandards/civic-typed-harness');
 // S6 B1, rider 2 (R1 = (i), the seat's 7825563527): the reference names the file the app loads, and `total` counts its
 // entries, read here from the file itself, never from the router's code list of eight.
-const INVENTORY_FILE_TOTAL = (JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/lib/mcp/inventory/civic-inventory.2026-12-10.2.json'), 'utf8')) as { entries: unknown[] }).entries.length;
+const INVENTORY_FILE_ENTRIES = (JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/lib/mcp/inventory/civic-inventory.2026-12-10.2.json'), 'utf8')) as { entries: Array<{ sourceId: string }> }).entries;
+const INVENTORY_FILE_TOTAL = INVENTORY_FILE_ENTRIES.length;
+// S6 B3 fix leg (the seat's ruling 7868946812, item 1): `total` is what the run considered, the entries the app admits,
+// not the file's count; the reference still names the whole file. This file admits the eight (`admitTheEight()`, above),
+// so its runs considered those eight: the code list's ids, none of them the entry the loader holds. As the app loads the
+// file the same count is 99 (`source-selection-driven.test.ts`).
+const HELD_IN_FILE = ['nyc-record-server'];
+const INVENTORY_ADMITTED_TOTAL = router.CIVIC_MANIFEST.filter((entry) => !HELD_IN_FILE.includes(entry.sourceId)).length;
 const EXPECTED_CONSIDERED = {
   inventory: INVENTORY_REFERENCE,
-  total: INVENTORY_FILE_TOTAL,
+  total: INVENTORY_ADMITTED_TOTAL,
   listed: DIRECTORY_IDS.length,
   rule: 'directory-set',
   ruleVersion: '1',
@@ -859,16 +867,19 @@ const EXPECTED_CONSIDERED = {
 // CKAN-1 P3 (router 0.11.0): inventory version 4, `2026-11-13.1`, nine entries (the CKAN server and its Boston pack).
 // CKAN-2-WEB P1 (router 0.12.0): inventory version 5, `2026-11-18.1`, eight entries (the pack retired).
 // S6 B1 (router 0.13.1): the code list is held to version 8, `2026-12-10.2`, by its eight ids; the file holds a hundred.
-test('S2-B W4 premise: the installed router\'s inventory is civic 2026-12-10.2, its code list eight entries, the file a hundred, and the drives\' directory set lists four', () => {
+test('S2-B W4 premise: the installed router\'s inventory is civic 2026-12-10.2, its code list eight entries, the file a hundred with one held, this file admits eight, and the drives\' directory set lists four', () => {
   assert.equal(CIVIC_INVENTORY.id, 'civic');
   assert.equal(CIVIC_INVENTORY.version, '2026-12-10.2');
   assert.equal(router.civicRouter.manifest.length, 8);
   assert.equal(INVENTORY_FILE_TOTAL, 100);
+  for (const id of HELD_IN_FILE) assert.ok(INVENTORY_FILE_ENTRIES.some((entry) => entry.sourceId === id), `premise: the file carries ${id}`);
+  assert.equal(INVENTORY_ADMITTED_TOTAL, 8);
+  assert.notEqual(INVENTORY_ADMITTED_TOTAL, INVENTORY_FILE_TOTAL, 'premise: a total read from the file fails');
   assert.deepEqual(DIRECTORY_IDS, ['socrata', 'data-commons', 'boston-opencontext', 'nyc-record']);
 });
 
 for (const d of [IN_LOOP, NOTEBOOK_IN_LOOP, PACK]) {
-  test(`S2-B W4, ${d.name}: the root span states analysis.considered once: the inventory, its hundred entries (S6 B1), the four listed, directory-set version 1`, () => {
+  test(`S2-B W4, ${d.name}: the root span states analysis.considered once: the inventory, the eight it admitted (S6 B3), the four listed, directory-set version 1`, () => {
     const root = spans(traceOf(d)).find((s) => !s.parentSpanId)!;
     const written = root.attributes.filter((a) => a.key === 'analysis.considered');
     assert.equal(written.length, 1, `analysis.considered is written ${written.length} times`);
@@ -895,11 +906,11 @@ function seamOfferedProblems(offered: ReadonlyArray<{ sourceId: string; reason?:
   return problems;
 }
 
-test('S6 B1 rider 2: one record built under the seam with the real file: the reference names the file, total is 100, listed the four, sourcesOffered the seam\'s sources only', () => {
+test('S6 B1 rider 2: one record built under the seam with the real file: the reference names the file, total is the eight it admitted, not the file\'s 100 (S6 B3), listed the four, sourcesOffered the seam\'s sources only', () => {
   const composition = packageOf(IN_LOOP).pkg.extensions?.['org.civicaitools.composition'] as Json;
   const considered = composition.considered as typeof EXPECTED_CONSIDERED;
   assert.deepEqual(considered.inventory, { id: 'civic', version: '2026-12-10.2+46c80c9a71c5', hash: '46c80c9a71c58559b4f390b5894f20f259155614bcb8d0f3e71345db30017934' });
-  assert.equal(considered.total, 100);
+  assert.equal(considered.total, 8);
   assert.equal(considered.listed, DIRECTORY_IDS.length);
   const offered = composition.sourcesOffered as Array<{ sourceId: string; alias: string; reason: string }>;
   assert.ok(Array.isArray(offered) && offered.length > 0, 'premise: the record states sourcesOffered');

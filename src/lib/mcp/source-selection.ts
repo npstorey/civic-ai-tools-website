@@ -17,7 +17,7 @@ import { getGenAiSystem, getModelClient } from '../model-client.ts';
 import type { TraceBuilder } from '../evidence/trace.ts';
 import { loadedInventory } from './inventory.ts';
 import { SELECTION_RULE_ID, SELECTION_SPAN_NAME } from '../flows/source-chooser.ts';
-import { DIRECTORY_SET_RULE, READER_PICKED_RULE, type DirectoryEntry, type RoutingRule } from './routing-mode.ts';
+import { consideredTotal, DIRECTORY_SET_RULE, READER_PICKED_RULE, type DirectoryEntry, type RoutingRule } from './routing-mode.ts';
 import { SELECTION_CAP, SELECTOR_BY_MODEL } from './selection-switch.ts';
 
 /** The cap, the per-model switch and the models it is on for: defined in a leaf module the pages read too. */
@@ -59,7 +59,8 @@ export type SourceSelector = (input: SelectorInput) => Promise<SelectorAnswer>;
 
 /**
  * What a selection that listed reports for a running answer's first step row (S6 B2, W507): the model that made it, by
- * its declared id, the list's length, the inventory's total (the run's `considered.total`), and how long it took.
+ * its declared id, the list's length, the sources the app admits (the run's `considered.total`, `consideredTotal`), and
+ * how long it took.
  */
 export interface NarrowedReport {
   selector: string;
@@ -158,7 +159,7 @@ export async function listedSetFor(input: ListedSetInput): Promise<ListedSet> {
     });
   }
   if (listed.length === 0) return wholeDirectory(directory);
-  const narrowed: NarrowedReport = { selector: selector.declared, listed: listed.length, total: loadedInventory().total, durationMs: Date.now() - startedAt };
+  const narrowed: NarrowedReport = { selector: selector.declared, listed: listed.length, total: consideredTotal(), durationMs: Date.now() - startedAt };
   return { listed, rule: SELECTION_RULE, cap: String(SELECTION_CAP), narrowed };
 }
 

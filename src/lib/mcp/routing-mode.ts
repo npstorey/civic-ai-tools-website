@@ -382,7 +382,8 @@ export interface InLoopRouting {
 /**
  * What an in-loop run states it was routed against (ADR-0033 amendment 3;
  * S2-B W4, G0-B7 A): the source inventory by reference, `version` in the
- * record's form `<version>+<hash12>`, the number of its entries, the number
+ * record's form `<version>+<hash12>`, the number of its entries the app admits
+ * (`consideredTotal`; S6 B3 fix leg), the number
  * the model was shown (the directory set), and the rule that chose them.
  */
 export interface InLoopConsidered {
@@ -395,11 +396,20 @@ export interface InLoopConsidered {
 
 /**
  * The inventory file the app loaded, in the record's reference form (`<version>+<hash12>`; S6 B1, rider 2): the file,
- * not the seam's eight, so `considered.total` is the file's entry count.
+ * not the seam's eight.
  */
 export function civicInventoryReference(): InLoopConsidered['inventory'] {
   const { id, version, hash } = loadedInventory().reference;
   return { id, version, hash };
+}
+
+/**
+ * `considered.total`, and the count the first step's row prints (W507): the entries of the loaded file the app admits,
+ * 99 of its 100 (S6 B3 fix leg; the seat's ruling 7868946812, item 1). A held entry never reaches a run's directory or
+ * a selection's candidates, so it is not one a run considered; the reference still names the whole file.
+ */
+export function consideredTotal(): number {
+  return loadedInventory().admitted.length;
 }
 
 /** The root-span facts an in-loop run computes after its loop (C5), and what it was routed against (W4). */
@@ -677,11 +687,11 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
 
   // What the run was routed against (W4): fixed at its start, as the first directory is. `listed` counts the first
   // list; a search's hits are not counted (bundle revision 5, `composition.considered`).
-  // S6 B1 (rider 2): the reference and the total are the file's; what the run could be offered is `sourcesOffered`,
-  // built over the seam's output below.
+  // S6 B1 (rider 2): the reference is the file's; what the run could be offered is `sourcesOffered`, built over the
+  // seam's output below. The total is the admitted count (`consideredTotal`; S6 B3 fix leg), not the file's.
   const considered: InLoopConsidered = {
     inventory: civicInventoryReference(),
-    total: loaded.total,
+    total: consideredTotal(),
     listed: firstIds.length,
     rule: rule.id,
     ruleVersion: rule.version,

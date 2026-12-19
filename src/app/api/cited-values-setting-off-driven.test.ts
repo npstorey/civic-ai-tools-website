@@ -380,7 +380,10 @@ async function measure(run: SettingRun, env: Record<string, string> = {}): Promi
  *  value pinned before. The in-loop record moved again at the build (S6 B1, rider 2): `considered.total` is the file's
  *  100 entries, not the code list's 8; with the total set back to 8 the build reproduces the value before. Every record
  *  moved again at the build: the flows statement's hash the record carries moves by the file's `place` on every row and
- *  City Record's `base`; with those two fields left out of the rows the build reproduces each value before. */
+ *  City Record's `base`; with those two fields left out of the rows the build reproduces each value before. The S6 B3
+ *  fix leg moved the in-loop record once more, and nothing else here: `considered.total` is the entries admitted (the
+ *  seat's 7868946812), the eight this file admits, not the file's 100; with the total set back to 100, `65ece145…`
+ *  returns. */
 const PINS: Record<string, Measured> = {
   'auto, all sources': {
     requests: 2,
@@ -396,7 +399,7 @@ const PINS: Record<string, Measured> = {
     systemPrompts: '4efb58fbc773c14a1a2df5d85c40267566c7b4ccd1ef7c5309fac9fe4ba9c162',
     bodies: '7d66fb6207871619d1a07f65f4234d58afe11dc93c5cf52e74e8bc85ba6963c5',
     delivered: '808b91f21a8d3800d5141fd8f2d6feec85fe134231d2f2415caac4a8eebd44ec',
-    record: '65ece1451bbaa0efbc433ddab84ac9448c80e48bd41f020e26cb5c8338eeea52',
+    record: '0513e1543e4ef85f6cf2a2e6a25629c7e912190e426328374d3ddc287c6face0',
   },
   'map format': {
     requests: 4,
