@@ -661,7 +661,7 @@ const DRAFT = {
   classAllowedNotMoved: 'You chose Enable all 157 sources reached through Socrata, but they could not be enabled for later questions. You can enable them in Data source settings.',
   // Moved by S4 W2 final words round (OA-1379, G06 B): "for later questions", as the Enable forms above.
   // Replaced by S6 B3, R5 (R5_L36 = A): B3-L36 option A, the class pause's button quoted, the count by countInWords.
-  classDeclinedNotMoved: "You chose Don't enable any of the 157. Nothing is sent to them for this question. They could not be disabled for later questions. You can disable them in Data source settings.",
+  classDeclinedNotMoved: "You chose Don't enable any of the 157. From now on, nothing is sent to them for this question. They could not be disabled for later questions. You can disable them in Data source settings.",
   // Moved by S4 W2 fix round 2 (words check WC-10/12/13).
   allowedAllNotMoved: 'You chose Enable all data sources, but they could not be enabled for later questions. You can enable them in Data source settings.',
   // Moved by S4 W2 fix round 2 (words check WC-10/12/13).
@@ -720,7 +720,7 @@ test('fix round 1, item 2 (red): "Enable all data sources" refused at the cookie
 // S6 B3, R5 (npstorey/civic-ai-tools#346; contract r2 §4): the two not-moved lines the card ruled, at `pauseOutcome`
 // (`ConsentStep.tsx:308`, `:319`), while the question waits and after the hold; the three lines R5 leaves, pinned.
 const B3_L35 = "You chose Don't enable. Nothing is sent to it for this question. It could not be disabled for later questions. You can disable it in Data source settings.";
-const B3_L36 = (n: string) => `You chose Don't enable any of the ${n}. Nothing is sent to them for this question. They could not be disabled for later questions. You can disable them in Data source settings.`;
+const B3_L36 = (n: string) => `You chose Don't enable any of the ${n}. From now on, nothing is sent to them for this question. They could not be disabled for later questions. You can disable them in Data source settings.`;
 
 test('S6 B3 R5 (red): one source, Don\'t enable, not moved, reads B3-L35 while the question waits and after the hold', () => {
   for (const afterHold of [false, true]) {

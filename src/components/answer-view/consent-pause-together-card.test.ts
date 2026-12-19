@@ -342,7 +342,7 @@ test('B2-3, Enable these whose move did not take (red): the run is answered Enab
 // THE SHAPE THAT CAN FAIL. The move throws, so the cookie read back after the click still holds the five Ask first; the
 // pause is the run's real one, polled to its answer. r2's line ("…, but they could not be disabled for later questions.
 // …") never said what is not sent, and fails here.
-const W_TOGETHER_DECLINED_NOT_MOVED = "You chose Don't enable these five. Nothing is sent to them for this question. They could not be disabled for later questions. You can disable them in Data source settings.";
+const W_TOGETHER_DECLINED_NOT_MOVED = "You chose Don't enable these five. From now on, nothing is sent to them for this question. They could not be disabled for later questions. You can disable them in Data source settings.";
 
 test('B2-3 fold, L3: Don\'t enable these whose move did not take (red): the run is answered Don\'t enable these for the five, and the card says nothing is sent to them', async () => {
   mock.timers.enable({ apis: ['setTimeout', 'Date'], now: T0 });
