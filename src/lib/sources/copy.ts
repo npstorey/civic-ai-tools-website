@@ -934,8 +934,9 @@ export const SOURCE_CHOOSER_CONSIDERED = {
     // digest by `chooser-reader-picked-revision-5.test.ts`.
     'reader-picked': { '1': 'The person who asked this question picked those sources. A picked source was left out if it was turned off, or not set up on the site that ran this question.' },
     // S6 B2 (W407; B0b card 4 = B): a run whose list a first step narrowed (`fast-model-selection`, this site's id until
-    // the hub's bundle names the rule).
-    'fast-model-selection': { '1': 'A first step narrowed the list to those sources before the AI began. The AI could search for the others.' },
+    // the hub's bundle names the rule). The second sentence names the set the run could search, the candidate list (the
+    // seat's 7871273369, on B3's cold read F1).
+    'fast-model-selection': { '1': 'A first step narrowed the list to those sources before the AI began. The AI could search for the other sources set up on the site that ran this question, less any turned off for it.' },
   } as Readonly<Record<string, Readonly<Record<string, string>>>>,
   unknownRule: (rule: string, ruleVersion: string) =>
     `They were chosen by a rule recorded as ${rule}, version ${ruleVersion}, which this site has no words for.`,
