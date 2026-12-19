@@ -520,3 +520,49 @@ test('B2-6 and B3-4, compare-stream, Sonnet 5.5, the hundred: "Not requested" na
 test('B2-6 pin, a model the map does not name, the hundred: under directory-set "Not requested" names every source, as before', () => {
   assert.deepEqual(neverAskedOf(UNLISTED_RUN), readerNamesOf(OFFERED_ALIASES));
 });
+
+// --- W507's count (S6 B3 fix leg; the seat's ruling 7868946812, item 1) --------------------------------------------------
+//
+// The step row counts the sources the app admits, since a held source is not one "this question could use". MEASURED
+// FIRST, by these drives: the file holds 100 entries, the loader holds one (`nyc-record-server`), and the selection's own
+// request lists 99 aliases, none of them the held one's. The held entry never reaches the selector's candidates, so the
+// record's `considered.total` moves to the admitted count too, and states what the run considered.
+//
+// WHAT MAKES IT ABLE TO FAIL. The file's count (100) differs from the admitted count (99) by exactly the held entry; a row
+// or a record that read the file's count fails, and the premise fails if the held entry ever reached the selection.
+
+const HELD_ID = 'nyc-record-server';
+const ADMITTED_COUNT = FILE.entries.length - 1;
+const selectionMessagesOf = (d: Drive): string[] =>
+  d.body.split('\n').filter((l) => l.startsWith('data: ')).flatMap((l) => {
+    try {
+      const event = JSON.parse(l.slice('data: '.length)) as Json;
+      return event.phase === 'source_selection' && typeof event.message === 'string' ? [event.message] : [];
+    } catch { return []; }
+  });
+const W507 = (name: string, listed: number, total: number) =>
+  `${name} narrowed the list to ${listed} of the ${total} sources this question could use, in a step before the AI answers. The AI can search for the others.`;
+
+test('W507\'s count, premise (measured): the file holds 100 entries, one held, and the held one never reaches the selection', () => {
+  assert.equal(FILE.entries.length, 100);
+  assert.ok(FILE.entries.some((entry) => entry.sourceId === HELD_ID), 'premise: the file carries the held entry');
+  const loaded = inventory.loadedInventory();
+  assert.deepEqual(loaded.held.map((entry) => entry.sourceId), [HELD_ID]);
+  assert.equal(loaded.admitted.length, ADMITTED_COUNT);
+  const heldAlias = loaded.manifest.find((entry) => entry.sourceId === HELD_ID)!.alias;
+  for (const d of [HAIKU_RUN, MIMO_RUN, SONNET_RUN, OPUS_RUN, NOTEBOOK_RUN]) {
+    const candidates = selectionDirectory(d);
+    assert.equal(candidates.length, ADMITTED_COUNT, `${d.name}: the selection chose from the admitted sources`);
+    assert.ok(!candidates.includes(heldAlias), `${d.name}: the held entry reached the selection`);
+  }
+});
+
+for (const [d, name] of [[HAIKU_RUN, 'Claude Haiku 5.5'], [MIMO_RUN, 'MiMo-V2.6-Flash'], [SONNET_RUN, 'Claude Haiku 5.5'], [OPUS_RUN, 'Claude Haiku 5.5'], [NOTEBOOK_RUN, 'Claude Haiku 5.5']] as const) {
+  test(`W507's count, ${d.name}: the step row reads 25 of the 99 sources the app admits`, () => {
+    assert.deepEqual(selectionMessagesOf(d), [W507(name, selection.SELECTION_CAP, ADMITTED_COUNT)]);
+  });
+
+  test(`W507's count, ${d.name}: the record's considered.total is the 99 the run considered`, () => {
+    assert.equal(consideredOf(d).total, ADMITTED_COUNT);
+  });
+}
