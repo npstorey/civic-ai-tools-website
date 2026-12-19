@@ -125,7 +125,9 @@ test('premise: the candidates\' count is the directory\'s length, and neither th
   assert.equal(loaded.held.length, 1, 'premise: the loader holds one');
   assert.equal(loaded.admitted.length, 99, 'premise: the app admits 99');
   assert.equal(TOTAL, 30);
-  assert.ok(TOTAL !== loaded.total && TOTAL !== loaded.admitted.length && TOTAL !== LISTED, `total ${TOTAL}`);
+  assert.notEqual(TOTAL, loaded.total, 'premise: a total read from the file fails');
+  assert.notEqual(TOTAL, loaded.admitted.length, 'premise: a total read from the admitted count fails');
+  assert.notEqual(TOTAL, LISTED, 'premise: a total read from the listed count fails');
 });
 
 for (const [declared, name] of [['anthropic/claude-haiku-5.5', 'Claude Haiku 5.5'], ['xiaomi/mimo-v2.6-flash', 'MiMo-V2.6-Flash']] as const) {

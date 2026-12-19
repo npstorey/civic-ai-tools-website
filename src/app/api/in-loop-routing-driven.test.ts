@@ -884,7 +884,8 @@ test('S2-B W4 premise: the installed router\'s inventory is civic 2026-12-10.2, 
   // S6 B3 second fix leg: the candidates' count, four, differs from the admitted eight and the file's 100, so a total
   // read from either fails.
   assert.equal(CANDIDATES_TOTAL, 4);
-  assert.ok(CANDIDATES_TOTAL !== INVENTORY_ADMITTED_TOTAL && CANDIDATES_TOTAL !== INVENTORY_FILE_TOTAL, 'premise: the candidates\' count is its own');
+  assert.notEqual(CANDIDATES_TOTAL, INVENTORY_ADMITTED_TOTAL, 'premise: a total read from the admitted count fails');
+  assert.notEqual(CANDIDATES_TOTAL, INVENTORY_FILE_TOTAL, 'premise: a total read from the file fails');
 });
 
 for (const d of [IN_LOOP, NOTEBOOK_IN_LOOP, PACK]) {
