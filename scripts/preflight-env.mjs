@@ -343,6 +343,12 @@ export const ENV_SPEC = [
   // queries through infrastructure it does not operate. Absent, every data
   // query refuses with a typed error naming this variable.
   { name: 'SOCRATA_MCP_URL', tier: 'required', purpose: 'Socrata MCP endpoint (the primary data source) — every data query refuses without it (no fallback)' },
+  // The hosted Socrata server's trusted-client key (socrata-mcp-server#110):
+  // sent as `X-Trusted-Client-Key` on every request to SOCRATA_MCP_URL, so the
+  // instance is outside that server's per-caller request limits. Optional:
+  // unset, no header is sent and nothing else changes; a server that sets no
+  // key of its own ignores the header. Never logged or recorded.
+  { name: 'SOCRATA_TRUSTED_CLIENT_KEY', tier: 'optional', purpose: "Sent to the Socrata MCP server as X-Trusted-Client-Key, exempting this instance from that server's per-caller request limits; must equal the server's TRUSTED_CLIENT_KEY. Unset, no header is sent" },
   // The portal an unqualified question goes to (#407). No coded fallback, for
   // the reason SOCRATA_MCP_URL has none: the literal it replaced named one
   // deployment's city at nine sites, so every instance answered an unqualified

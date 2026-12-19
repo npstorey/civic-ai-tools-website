@@ -158,7 +158,9 @@
  *   EVAL_REPEATS     — repeats of the 15 queries, 1 to 3 (default 3; full run only)
  *   EVAL_ROW_GAP_MS  — the pause between rows, in ms (default 1000)
  *   The site's source configuration (`readMcpEnvFromProcess`): DATA_COMMONS_MCP_URL,
- *                      DATA_COMMONS_API_KEY, BOSTON_OPENCONTEXT_MCP_URL and the
+ *                      DATA_COMMONS_API_KEY, SOCRATA_TRUSTED_CLIENT_KEY (sent to
+ *                      the Socrata server only, as `X-Trusted-Client-Key`),
+ *                      BOSTON_OPENCONTEXT_MCP_URL and the
  *                      hosted sources' `*_HOSTING` switches. Read once per run,
  *                      they decide which sources every row's directory lists,
  *                      exactly as on an instance that sets the same variables.
