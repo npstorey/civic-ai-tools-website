@@ -457,9 +457,11 @@ export async function composeSystemPrompt(input: ComposeSystemPromptInput = {}):
   return {
     prompt,
     assertedDate: today,
-    // S6 B1 (rider 2): what the run could be offered, over the seam's output (`inventory.ts`).
-    sourcesOffered: loadedInventory()
-      .router.sourcesOffered(configured, selection)
+    // What the run's tools offer (S6 B3, the seat's ruling A on leg 3a): this composition is the all-sources run's, whose
+    // tools, prompt and components are the static router's (B2-4), so the sources it states are that router's too. An
+    // in-loop run states its own, over the loaded inventory (`createInLoopRouting`).
+    sourcesOffered: civicRouter
+      .sourcesOffered(configured, selection)
       .map(({ sourceId, alias, reason }) => ({ sourceId, alias, reason })),
     components: await componentsOf(prompt, civicRouter.offeredSkillSources(configured, selection), fetches, portal, configured),
   };
