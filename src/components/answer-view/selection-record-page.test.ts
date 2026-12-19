@@ -98,7 +98,10 @@ const chooserModule = (await import('@/lib/flows/source-chooser')) as unknown as
 // --- The ruled words, byte for byte (B0b `words/words.md`, card 4 = B, card 5 = B) -----------------------------------------
 
 const W = {
-  W407: 'A first step narrowed the list to those sources before the AI began. The AI could search for the others.',
+  // S6 B3 (the seat's 7871273369, the owner's choice on the cold read's F1): the second sentence names the set the run
+  // could search, the candidate list, in place of "The AI could search for the others.", which also counted the held
+  // server, a source not set up and any turned off. The first sentence is unchanged.
+  W407: 'A first step narrowed the list to those sources before the AI began. The AI could search for the other sources set up on the site that ran this question, less any turned off for it.',
   W408: 'a first step that narrowed the list to 25 sources at most',
   W414: 'the AI, from a source list that a first step narrowed, given by',
   W416: 'a rule. The rule lists every source set up on the site that ran this question, less any turned off for it.',
