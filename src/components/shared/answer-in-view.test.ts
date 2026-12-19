@@ -216,6 +216,8 @@ Object.assign(globalThis as Record<string, unknown>, {
 type Mod = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Json = Record<string, unknown>;
 const load = async (rel: string): Promise<Mod> => (await import(pathToFileURL(path.join(SRC, rel)).href)) as Mod;
+// E8 (S6 B3): the subject is the answer kept in view through a pause, the at-or-below-12 branch; not the count.
+(await load('lib/mcp/inventory-test-helpers.ts')).admitTheEight();
 
 const Home = (await load('app/(marketing)/page.tsx')).default as ComponentType;
 const QuerySurface = (await load('components/shared/QuerySurface.tsx')).default as ComponentType<Record<string, unknown>>;

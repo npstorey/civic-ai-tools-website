@@ -114,6 +114,8 @@ Object.assign(globalThis as Record<string, unknown>, {
 
 type Mod = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const load = async (rel: string): Promise<Mod> => (await import(pathToFileURL(path.join(SRC, rel)).href)) as Mod;
+// E8 (S6 B3): the subject is the live panel's mechanics, its word bounds set at three and six sources; not the count.
+(await load('lib/mcp/inventory-test-helpers.ts')).admitTheEight();
 const Home = (await load('app/(marketing)/page.tsx')).default as ComponentType;
 const Panel = (await load('components/sources/SourcesPanel.tsx')).default as ComponentType;
 // UX-2 P4b (#729 comment 6728493444): the Sources panel is removed from the pages; on the home page the rows a reader

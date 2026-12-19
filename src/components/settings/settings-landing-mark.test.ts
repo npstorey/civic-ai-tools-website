@@ -113,6 +113,8 @@ Object.assign(globalThis as Record<string, unknown>, {
 
 type Mod = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const load = async (rel: string): Promise<Mod> => (await import(pathToFileURL(path.join(SRC, rel)).href)) as Mod;
+// E8 (S6 B3): the subject is the landing mark on the settings rows, written at seven rows; not the count.
+(await load('lib/mcp/inventory-test-helpers.ts')).admitTheEight();
 const SettingsOverlay = (await load('components/settings/SettingsOverlay.tsx')).default as ComponentType<Record<string, unknown>>;
 const flowsRoute = await load('app/api/flows/route.ts');
 const consentRoute = await load('app/api/sources/consent/route.ts');

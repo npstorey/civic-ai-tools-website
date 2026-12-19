@@ -67,6 +67,8 @@ const GUIDE = 'https://guide.fixture.example/deploy';
 
 type Mod = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const load = async (rel: string): Promise<Mod> => (await import(pathToFileURL(path.join(SRC, rel)).href)) as Mod;
+// E8 (S6 B3): the subject is the panel's rows and controls, written at five configured; not the count.
+(await load('lib/mcp/inventory-test-helpers.ts')).admitTheEight();
 const flowsRoute = await load('app/api/flows/route.ts');
 const consentRoute = await load('app/api/sources/consent/route.ts');
 const { buildFlowsStatement, statementHash } = await load('lib/flows/statement.ts');
