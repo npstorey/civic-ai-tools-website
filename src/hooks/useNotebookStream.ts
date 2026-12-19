@@ -52,6 +52,8 @@ export interface CapturedToolCall {
    *  Absent means not recorded as failed. */
   failed?: boolean;
   failureKind?: PhaseAToolCall['failureKind'];
+  /** CV3b (website #837): how a citing call ended, off the event; read by its step line. Never posted to publish. */
+  citeOutcome?: string;
 }
 
 export interface NotebookStreamState {
@@ -128,6 +130,8 @@ export interface NotebookStreamState {
   errorKind?: StreamErrorKind | null;
   /** R6 W4: where the question went, from the `complete` phase's `flows`; absent until then. */
   flows?: WhereItWentModel;
+  /** CV3a (website #837): the answer event's `cited_values`, as sent; absent when the answer cites nothing. */
+  citedValues?: unknown;
 }
 
 const NO_STEPS: StepLog = { progressLog: [], progressGroups: [] };
@@ -289,6 +293,8 @@ export function useNotebookStream() {
                 // absent.
                 ...(failed !== undefined ? { failed } : {}),
                 ...(failureKind !== undefined ? { failureKind } : {}),
+                // CV3b (website #837): a citing call's outcome, for its step line; absent on every other call.
+                ...(typeof raw.citeOutcome === 'string' ? { citeOutcome: raw.citeOutcome } : {}),
               },
             ],
           }));
@@ -299,7 +305,8 @@ export function useNotebookStream() {
           // it here as the package `output` for the publish path (#112).
           const content = raw.content as string | undefined;
           if (typeof content === 'string') {
-            setState((prev) => ({ ...prev, answerContent: content }));
+            // CV3a: the list beside the answer, only when the event carries it.
+            setState((prev) => ({ ...prev, answerContent: content, ...(raw.cited_values !== undefined ? { citedValues: raw.cited_values } : {}) }));
           }
           break;
         }

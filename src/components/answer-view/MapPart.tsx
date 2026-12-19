@@ -19,9 +19,24 @@
  * NOTHING HERE RENDERS MARKUP FROM THE DATA: every value is a React text child or an attribute, so a row's name that
  * carries markup shows as text.
  */
-import type { MapPartModel, MapPoint } from '@/lib/output-format/map-part';
-import { MAP_DATA_DOWNLOAD, MAP_TABLE_HEADINGS, MAP_VALUE_NOT_STATED } from '@/lib/output-format/map-words';
+import { useCallback, useState } from 'react';
+import type { MapPartModel, MapPoint, MapSendTarget } from '@/lib/output-format/map-part';
+import {
+  MAP_DATA_DOWNLOAD,
+  MAP_OPEN_BUSY,
+  MAP_OPEN_BUTTON,
+  MAP_OPEN_FAILED,
+  MAP_OPEN_LINE_LIFETIME,
+  MAP_OPEN_LINE_SEND,
+  MAP_OPEN_SWEPT,
+  MAP_OPENING,
+  MAP_SEND_PRIVACY_HREF,
+  MAP_TABLE_HEADINGS,
+  MAP_VALUE_NOT_STATED,
+} from '@/lib/output-format/map-words';
+import { openMapOnProvider } from '@/lib/output-format/map-open';
 import { saveBlobAsFile } from '@/lib/evidence/package-download';
+import { useOfferedOutputFormats } from '@/components/OutputFormatProvider';
 
 const VIEW_WIDTH = 640;
 const PAD = 16;
@@ -100,9 +115,96 @@ function Table({ points, caption }: { points: MapPoint[]; caption: string }) {
 }
 
 const LINE_STYLE: React.CSSProperties = { margin: '0 0 8px', fontSize: '13px', lineHeight: 1.5, color: 'var(--text-secondary)' };
+const ACTION_STYLE: React.CSSProperties = { marginTop: '10px', padding: '6px 12px', fontSize: '13px', border: '1px solid var(--border-color)', borderRadius: '4px', background: 'none', color: 'var(--text-primary)', cursor: 'pointer' };
 
-export default function MapPart({ map }: { map: MapPartModel }) {
+/** Where a click on the button stands: none yet or opened (`idle`), a send open, or how the last one ended. */
+export type MapOpenState = 'idle' | 'sending' | 'busy' | 'failed' | 'swept';
+
+const OUTCOME_LINE: Partial<Record<MapOpenState, string>> = { busy: MAP_OPEN_BUSY, failed: MAP_OPEN_FAILED, swept: MAP_OPEN_SWEPT };
+
+/**
+ * Focus in the swept state: the button that held focus is gone, so S6's line, which replaces it, receives focus. A
+ * stable callback ref, set on the status line in the swept state only: React calls it once, when the swept state
+ * attaches it, and not again on a later render that passes the same function. No hook, so `MapOpen` stays renderable
+ * by itself.
+ */
+const focusWhenAttached = (line: HTMLParagraphElement | null) => {
+  line?.focus();
+};
+
+/**
+ * OF4 (website #810, criteria 1 and 3): the button that opens the drawn map on the map provider's site, and the line
+ * beside it saying what a click sends. While a send is open the button reads "Opening…" and is disabled; when one ends
+ * other than opened, its line shows under the first (`role="status"`, so a screen reader hears it), except that a swept
+ * map's line (S6) shows in place of the button and its line (card 4 = A). The plot, the count
+ * line and the table are the map part's own and never change with it. Words: `map-words.ts` (G0b's ruled S1 to S6).
+ * When S6 replaces the button, S6's line takes `tabindex="-1"` and receives focus, so focus does not fall to the body
+ * (the seat's 7624065903, as corrected by 7625233430). Focus in the other states is as built.
+ * The line's first sentence links to the privacy page's statement about this send (S10), a plain `<a>` to a path on
+ * this site, as the answer view's other privacy links are.
+ */
+export function MapOpen({ state, onOpen }: { state: MapOpenState; onOpen: () => void }) {
+  const sending = state === 'sending';
+  const outcome = OUTCOME_LINE[state];
+  // G0b card 4 = A (the owner's OA-1703): a live answer whose kept map the site no longer holds can never be sent, so the
+  // button and its line give way to S6. Busy and failed keep both: a later click can succeed there. The status line
+  // stays in place, so the element a screen reader hears is the one that was there before the click.
+  const swept = state === 'swept';
+  return (
+    <div data-part="map-open-block" style={{ marginTop: '10px' }}>
+      {!swept && (
+        <button
+          type="button"
+          data-part="map-open"
+          onClick={onOpen}
+          disabled={sending}
+          aria-busy={sending || undefined}
+          style={{ ...ACTION_STYLE, marginTop: 0, ...(sending ? { cursor: 'default', color: 'var(--text-muted)' } : {}) }}
+        >
+          {sending ? MAP_OPENING : MAP_OPEN_BUTTON}
+        </button>
+      )}
+      {!swept && (
+        <p data-part="map-open-line" style={{ ...LINE_STYLE, margin: '6px 0 0', fontSize: '12px' }}>
+          <a href={MAP_SEND_PRIVACY_HREF}>{MAP_OPEN_LINE_SEND}</a> {MAP_OPEN_LINE_LIFETIME}
+        </p>
+      )}
+      <p ref={swept ? focusWhenAttached : undefined} role="status" data-part={outcome !== undefined ? 'map-open-outcome' : 'map-open-status'} tabIndex={swept ? -1 : undefined} style={{ ...LINE_STYLE, margin: outcome !== undefined && !swept ? '6px 0 0' : 0, fontSize: '12px', color: 'var(--text-primary)' }}>
+        {outcome ?? ''}
+      </p>
+    </div>
+  );
+}
+
+/** The button's state, and the click that moves it (shape (i), `openMapOnProvider`). One send at a time. */
+function useMapOpen(send: MapSendTarget | undefined): [MapOpenState, () => void] {
+  const [state, setState] = useState<MapOpenState>('idle');
+  const open = useCallback(() => {
+    if (send === undefined || state === 'sending') return;
+    setState('sending');
+    void openMapOnProvider(send, {
+      open: (url, target) => window.open(url, target),
+      fetch: (url, init) => window.fetch(url, init),
+    }).then((outcome) => setState(outcome === 'opened' ? 'idle' : outcome));
+  }, [send, state]);
+  return [state, open];
+}
+
+/**
+ * Whether the map part offers the button (criterion 1): an instance that offers it (the map format carries `mapSend`
+ * in the root layout's provider: the setting on and a site origin set), something to name (`send`: a live run's kept
+ * map, or a record), and a drawn map with a point to plot.
+ */
+function useMapOpenOffered(map: MapPartModel, send: MapSendTarget | undefined): boolean {
+  const offered = useOfferedOutputFormats();
+  const instanceOffers = offered?.some((f) => f.kind === 'map' && f.mapSend === true) ?? false;
+  return instanceOffers && send !== undefined && map.outcome?.kind === 'drawn' && map.outcome.points.length > 0;
+}
+
+export default function MapPart({ map, send }: { map: MapPartModel; send?: MapSendTarget }) {
   const outcome = map.outcome;
+  const openOffered = useMapOpenOffered(map, send);
+  const [openState, onOpen] = useMapOpen(send);
   if (map.surface === 'run' && outcome === undefined) return null;
   const download = map.download;
   return (
@@ -124,11 +226,13 @@ export default function MapPart({ map }: { map: MapPartModel }) {
               type="button"
               data-part="map-download"
               onClick={() => saveBlobAsFile(new Blob([download.json], { type: 'application/json' }), download.fileName)}
-              style={{ marginTop: '10px', padding: '6px 12px', fontSize: '13px', border: '1px solid var(--border-color)', borderRadius: '4px', background: 'none', color: 'var(--text-primary)', cursor: 'pointer' }}
+              style={ACTION_STYLE}
             >
               {MAP_DATA_DOWNLOAD}
             </button>
           )}
+          {/* OF4 (criterion 1): open the map on the map provider's site; the click is the only send. */}
+          {openOffered && <MapOpen state={openState} onOpen={onOpen} />}
         </>
       )}
       {outcome?.kind === 'none' && <p data-part="map-none" style={LINE_STYLE}>{outcome.sentence}</p>}

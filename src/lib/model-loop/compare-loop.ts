@@ -43,7 +43,8 @@ import { dispatchTargetOf, readMcpEnvFromProcess, type McpRegistryEnv } from '..
 import { mcpToolsFor, offeredMcpTools } from '../mcp/tools.ts';
 import { callMcpTool } from '../mcp/client.ts';
 import type { InLoopRouting } from '../mcp/routing-mode.ts';
-import type { ToolCallRecord, ToolLoopOptions, ToolLoopResult } from './run-tool-loop.ts';
+import type { CiteStep, ToolCallRecord, ToolLoopOptions, ToolLoopResult } from './run-tool-loop.ts';
+import { withCiteTool } from '../cited-values/step.ts';
 
 /**
  * Tool-calling rounds before the loop stops and asks for an answer. Ten, as
@@ -134,6 +135,13 @@ export interface CompareLoopInputs {
    * setting existed.
    */
   inLoop?: InLoopRouting;
+  /**
+   * The run's citing step (CV2, website #837), with the cited-values setting on: `cite_values` follows every other tool
+   * and the loop answers it. In loop the routing composes the tool and the guidance (`createInLoopRouting`'s
+   * `citeStep`); under all sources the route composes the guidance and this factory the tool. Absent, every option is
+   * the base's.
+   */
+  citeStep?: CiteStep;
 }
 
 /**
@@ -142,7 +150,7 @@ export interface CompareLoopInputs {
  * route supplies only what it read off the request.
  */
 export function compareLoopOptions(inputs: CompareLoopInputs): ToolLoopOptions {
-  const { client, endpointModel, requestSettings, prompt, systemPrompt, portal, lockedPortal, configured, selection, inLoop } = inputs;
+  const { client, endpointModel, requestSettings, prompt, systemPrompt, portal, lockedPortal, configured, selection, inLoop, citeStep } = inputs;
   // With no selection, the client itself, as before the selection reached the
   // dispatch; with one, the same client told the selection.
   const callTool = inputs.callTool
@@ -163,7 +171,8 @@ export function compareLoopOptions(inputs: CompareLoopInputs): ToolLoopOptions {
     // The same schemas either way; under the lock their text stops inviting
     // other portals (#436). Only the sources this instance configures
     // (sprint 238, D2), narrowed by the selection (#599 D3).
-    tools: inLoop ? inLoop.firstTools : offeredMcpTools(mcpToolsFor(lockedPortal), configured, selection),
+    // CV2: with the setting on, `cite_values` after every other tool (in loop, the routing adds it); off, the same array.
+    tools: inLoop ? inLoop.firstTools : withCiteTool(offeredMcpTools(mcpToolsFor(lockedPortal), configured, selection), citeStep),
     maxIterations: COMPARE_MAX_ITERATIONS,
     maxTokens: COMPARE_MAX_TOKENS,
     // No cumulative token budget: this caller has never had one, and the cap
@@ -185,6 +194,9 @@ export function compareLoopOptions(inputs: CompareLoopInputs): ToolLoopOptions {
     // Ask-first source is declined with no hold.
     // The search step beside it (S3-B W2), when the routing offers one; the loop refuses `find_source` without it.
     ...(inLoop ? { loadStep: inLoop.loadStep, ...(inLoop.searchStep ? { searchStep: inLoop.searchStep } : {}) } : {}),
+    // CV2: the citing step, answered by the loop and never sent to a source; on this blocking turn the answer is
+    // written whole before the route returns it. Absent with the setting off.
+    ...(citeStep ? { citeStep } : {}),
   };
 }
 

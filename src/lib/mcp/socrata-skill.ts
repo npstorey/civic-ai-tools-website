@@ -78,6 +78,7 @@ import {
 } from '@typedstandards/civic-typed-router';
 import { callMcpPrompt, getServerInstructions } from './client.ts';
 import { npmPackageVariantInForce, readMcpEnvFromProcess, type McpRegistryEnv } from './registry.ts';
+import { loadedInventory } from './inventory.ts';
 import { DATA_COMMONS_PUBLICATION_HOST } from './data-commons-skill.ts';
 import { errorLogFacts } from '../streaming.ts';
 
@@ -451,8 +452,9 @@ export async function composeSystemPrompt(input: ComposeSystemPromptInput = {}):
   return {
     prompt,
     assertedDate: today,
-    sourcesOffered: civicRouter
-      .sourcesOffered(configured, selection)
+    // S6 B1 (rider 2): what the run could be offered, over the seam's output (`inventory.ts`).
+    sourcesOffered: loadedInventory()
+      .router.sourcesOffered(configured, selection)
       .map(({ sourceId, alias, reason }) => ({ sourceId, alias, reason })),
     components: await componentsOf(prompt, civicRouter.offeredSkillSources(configured, selection), fetches, portal, configured),
   };

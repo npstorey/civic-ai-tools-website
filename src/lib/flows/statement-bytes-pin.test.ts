@@ -74,11 +74,17 @@ const route = (await import(pathToFileURL(path.join(SRC, 'app', 'api', 'flows', 
 const flows = (await import(pathToFileURL(path.join(SRC, 'lib', 'flows', 'statement.ts')).href)) as Mod;
 const { whereItWentFromPackage } = (await import(pathToFileURL(path.join(SRC, 'lib', 'flows', 'where-it-went.ts')).href)) as Mod;
 
-/** Read at the base, `407b68c`, from the real handler under this configuration. */
+/** Read at the base, `407b68c`, from the real handler under this configuration. Re-pinned at S6 B1 (router 0.12.0 to
+ *  0.13.1): the bytes and the hash move by Socrata's and City Record's freshness lines alone (60 bytes; 0.13.1 with the
+ *  two lines set back reproduces `fac1218b…` at 11,562 bytes); the base version and every source's version do not.
+ *  Re-pinned again at S6 B1 (the inventory file loaded): every row gains the file's `place`, and City Record's its
+ *  `base`, and nothing else moves: with those two fields taken out the bytes are `8b81e4ae…`, 11,622 bytes, as
+ *  `WITHOUT_PLACE_AND_BASE` asserts below. */
+const WITHOUT_PLACE_AND_BASE = { sha256: '8b81e4aebd7b0a72632f09556c0170eaa7c67354ee3fa21d849745d5a033e8b8', length: 11622 };
 const AT_THE_BASE = {
-  bytesSha256: 'fac1218bceb5e99be4c9f05834c9cb48037acd46d4879e83b5cae26fac68e971',
-  length: 11562,
-  hash: 'fac1218bceb5e99be4c9f05834c9cb48037acd46d4879e83b5cae26fac68e971',
+  bytesSha256: '0629f74e5a5652f4991637fda936de68d2a4b849c205cd3faebf92710304ef1a',
+  length: 12197,
+  hash: '0629f74e5a5652f4991637fda936de68d2a4b849c205cd3faebf92710304ef1a',
   version: 'ce0f4f09dff9d9d998a00cca59b12ee92486752ce9d94ed1eb310eae01c69325',
   sources: {
     socrata: 'ad5fb26f9443c95c520b9523140352a2badc51f6f841db018d8a567f768de3e1',
@@ -110,8 +116,18 @@ test('A5 (pin): over the manifest\'s eight, the bytes /api/flows serves, the has
   );
   assert.equal(flows.computeBaseVersion(statement.recipients), AT_THE_BASE.version);
   for (const source of statement.sources) assert.equal(flows.computeSourceVersion(source), AT_THE_BASE.sources[source.sourceId], source.sourceId);
+  // S6 B1: the move is the two fields the inventory file adds to the rows, and nothing else.
+  assert.ok(statement.sources.every((s: Mod) => s.place !== undefined), 'a row has no place');
+  assert.deepEqual(statement.sources.filter((s: Mod) => s.base !== undefined).map((s: Mod) => [s.sourceId, s.base]), [['nyc-record', 'socrata']]);
+  const without = Buffer.from(flows.serializeFlowsStatement({
+    ...statement,
+    sources: statement.sources.map(({ place: _place, base: _base, ...rest }: Mod) => rest), // eslint-disable-line @typescript-eslint/no-unused-vars
+  }), 'utf8');
+  assert.deepEqual({ sha256: createHash('sha256').update(without).digest('hex'), length: without.length }, WITHOUT_PLACE_AND_BASE);
 });
 
+// S6 B1: the hash moves (the place on every row), so a record citing the hash before B1 reads its statement as a
+// reference from the merge on, as any statement change does (B1-2 lists the hash among the moves).
 test('A5 (pin): an analysis whose record cites that hash still shows its statement as in force', async () => {
   const statement = await flows.buildFlowsStatement();
   const attr = (key: string, value: string) => ({ key, value: { stringValue: value } });

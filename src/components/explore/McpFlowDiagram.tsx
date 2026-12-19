@@ -506,6 +506,7 @@ export default function McpFlowDiagram() {
                 progressLog={liveTrace.progressLog}
                 progressGroups={liveTrace.progressGroups}
                 toolsCalled={liveTrace.toolsCalled}
+                {...(liveTrace.citedValues !== undefined ? { citedValues: liveTrace.citedValues } : {})}
                 queryText={liveQueryText}
                 onAbort={handleLiveCancel}
               />

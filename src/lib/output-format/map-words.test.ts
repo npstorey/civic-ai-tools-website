@@ -107,7 +107,9 @@ test('W11: the record page\'s format line; the line saying it draws no map is go
 test('the menu (C3 = C, the seat\'s 7175128278 and 7172716367): the format\'s line, its cap line, and the two reason lines', () => {
   const map = registry.PLAIN_MAP_FORMAT;
   assert.equal(map.label, 'Map');
-  assert.equal(map.description, 'This site maps rows the AI chose from the data. No map service receives anything.');
+  // OF4 (website #810): the line is G0b's S7 as ruled (the owner's OA-1703); its second sentence replaces "No map
+  // service receives anything.", which a button that sends on a click makes untrue as written.
+  assert.equal(map.description, 'This site maps rows the AI chose from the data. Nothing is sent to a map service unless you choose to open the map there.');
   assert.equal(map.capLine, 'The map shows at most 1,000 points.');
   assert.equal(map.offered, true, 'the plain map is not offered');
   assert.equal(W().MAP_COMPARE_REASON, 'Not offered while a map format is chosen. Switch Output format to Auto to compare.');
@@ -119,10 +121,31 @@ test('the offered list carries the format\'s cap line and kind, with the setting
   const map = offered.find((f) => f.id === 'plain-map');
   assert.deepEqual(map, {
     id: 'plain-map', version: '1', label: 'Map',
-    description: 'This site maps rows the AI chose from the data. No map service receives anything.',
+    description: 'This site maps rows the AI chose from the data. Nothing is sent to a map service unless you choose to open the map there.',
     capLine: 'The map shows at most 1,000 points.', kind: 'map',
   });
   assert.equal(registry.offeredOutputFormats({}), null);
+});
+
+// OF4 G0b (website #810; the owner's OA-1703, 2026-12-11): the map part's words and the steps' words, as ruled, byte for
+// byte. The privacy page's (S8a, S8b, S9, S10) are pinned where the page renders them (`privacy-map-send.test.ts`).
+test('OF4 G0b: S1 to S6, S11 and S12 as ruled, and S2\'s first sentence links to the privacy page\'s statement about the send', () => {
+  assert.equal(W().MAP_PROVIDER_NAME, 'Squidmaps');
+  assert.equal(W().MAP_OPEN_BUTTON, 'Open this map on Squidmaps');
+  assert.equal(W().MAP_OPEN_LINE_SEND, 'This sends Squidmaps the points and labels shown here, not the question.');
+  assert.equal(W().MAP_OPEN_LINE_LIFETIME, 'The map there is temporary unless you save it to an account on Squidmaps. Squidmaps sets how long it lasts. Anyone with the Squidmaps link can see the map until it expires.');
+  assert.equal(
+    W().MAP_OPEN_LINE,
+    'This sends Squidmaps the points and labels shown here, not the question. The map there is temporary unless you save it to an account on Squidmaps. Squidmaps sets how long it lasts. Anyone with the Squidmaps link can see the map until it expires.',
+  );
+  assert.equal(W().MAP_OPENING, 'Opening…');
+  assert.equal(W().MAP_OPEN_BUSY, 'Squidmaps cannot make another map for this site right now. Try again later.');
+  assert.equal(W().MAP_OPEN_FAILED, 'The map could not be opened on Squidmaps. Try again later.');
+  assert.equal(W().MAP_OPEN_SWEPT, 'This site no longer keeps a copy of this map to send to Squidmaps.');
+  assert.equal(W().MAP_STEP_REPLACED, 'A later choice replaced this one.');
+  assert.equal(W().MAP_STEP_REFUSED, 'This site did not map this choice. It named data the site could not use.');
+  assert.equal(W().MAP_SEND_STATEMENT_ID, 'recipient-map-provider');
+  assert.equal(W().MAP_SEND_PRIVACY_HREF, '/privacy#recipient-map-provider');
 });
 
 test('one cap: the sentences state the cap the builder applies', async () => {

@@ -26,6 +26,7 @@ import { consumeRateLimit, getMissingRateLimitSecretError, isRateLimited } from 
 import { mcpToolsFor, offeredMcpTools } from '@/lib/mcp/tools';
 import { callMcpTool, startRunServerReads, withReportedKeys } from '@/lib/mcp/client';
 import { configuredMcpServers, dispatchTargetOf, getMissingMcpRoutingError, readMcpEnvFromProcess, routedSourceId } from '@/lib/mcp/registry';
+import { inventoryUnavailableError } from '@/lib/mcp/inventory';
 import { getDefaultModel, resolveModel, ModelNotOfferedError } from '@/lib/model-resolver';
 import { ModelConfigurationError, getGenAiSystem, getMissingModelCredentialError, getModelApiKind } from '@/lib/model-client';
 import { packOfDispatchTarget, whereItWentFromCalls, type WhereItWentModel } from '@/lib/flows/where-it-went';
@@ -58,6 +59,9 @@ import { buildNotebookExtension } from '@/lib/notebook-author/notebook-extension
 import { executeNotebook, NotebookExecutionError } from '@/lib/sandbox';
 import { notebookRouteRefusal } from '@/lib/notebook-availability';
 import { startUsageCount, type UsageOutcome } from '@/lib/usage/count';
+import { citedValuesSettingOn } from '@/lib/cited-values/setting';
+import { createCiteStep, withCitedValuesGuidance, withCiteTool, type CitedValueEntry, type RunCiteStep } from '@/lib/cited-values/step';
+import { citedValuesAttributes } from '@/lib/cited-values/record';
 
 interface QueryNotebookRequest {
   query: string;
@@ -73,8 +77,9 @@ type NotebookEvent =
   // R6 W4 (§6): the `complete` phase carries where the question went.
   | { type: 'phase'; name: 'A' | 'B' | 'C' | 'D' | 'complete'; message: string; flows?: WhereItWentModel }
   | { type: 'phase_a_progress'; message: string; phase?: string; iteration?: number; toolName?: string; operationType?: string; failed?: boolean; failureKind?: PhaseAToolCall['failureKind']; pause?: ConsentPausePayload }
-  | { type: 'phase_a_tool_call'; name: string; operationType?: string; reason?: string; resultSummary?: { rows: number; columns: number }; args?: Record<string, unknown>; duration_ms?: number; failed?: boolean; failureKind?: PhaseAToolCall['failureKind'] }
-  | { type: 'phase_a_answer'; content: string }
+  | { type: 'phase_a_tool_call'; name: string; operationType?: string; reason?: string; resultSummary?: { rows: number; columns: number }; args?: Record<string, unknown>; duration_ms?: number; failed?: boolean; failureKind?: PhaseAToolCall['failureKind']; citeOutcome?: string }
+  // CV3a (website #837; Q7): `cited_values` after `content`, the citing step's list; absent when nothing is cited.
+  | { type: 'phase_a_answer'; content: string; cited_values?: CitedValueEntry[] }
   // `signingKeyId` is null when this instance has declared no PUBLISHER_KEY_ID:
   // the Signers section then shows honest absence rather than some other
   // deployment's kid. This is a DISPLAY surface, so it reads the non-throwing
@@ -267,8 +272,9 @@ export async function POST(request: NextRequest) {
   // SOCRATA_MCP_URL has no coded fallback. Checked before rate limiting (a
   // misconfigured instance must not burn quota). The JSON body rides the
   // pre-stream error channel the client already handles (SSEError →
-  // friendlyStreamError), carrying the typed code alongside the message.
-  const mcpRoutingError = getMissingMcpRoutingError();
+  // friendlyStreamError), carrying the typed code alongside the message. An
+  // inventory file that failed its check refuses the same way (S6 B1).
+  const mcpRoutingError = getMissingMcpRoutingError() ?? inventoryUnavailableError();
   if (mcpRoutingError) {
     console.error('[query-notebook]', mcpRoutingError.message);
     return new Response(
@@ -321,6 +327,9 @@ export async function POST(request: NextRequest) {
     return new Response(JSON.stringify(outputFormatRefusalPayload()), { status: 403, headers: { 'Content-Type': 'application/json' } });
   }
   const outputFormat = requestFormat.kind === 'asked' ? requestFormat.format : undefined;
+  // CV2 (website #837): with `SITE_CITED_VALUES` on, read per request, the run carries the citing step; off, none, and
+  // every byte is the base's.
+  const citeStep = citedValuesSettingOn() ? createCiteStep() : undefined;
   // The rate limit counts a request before it checks it (`consumeRateLimit`).
   const rateLimitInfo = await consumeRateLimit(identifier, isAuthenticated);
   if (isRateLimited(rateLimitInfo)) {
@@ -357,17 +366,19 @@ export async function POST(request: NextRequest) {
   // A hold ends when its reader is gone (R9 P1, #668): the request's signal, or a cancelled stream.
   const presence = readerGone(request);
   const inLoop = entersInLoop(routingMode, directory)
-    ? await createInLoopRouting({ portal, lockedPortal, configured, directory, searchable: directory, rule: picked ? READER_PICKED_RULE : DIRECTORY_SET_RULE, selection, pause: streamingRoutePause(consent, session, configured, presence.signal) })
+    ? await createInLoopRouting({ portal, lockedPortal, configured, directory, searchable: directory, rule: picked ? READER_PICKED_RULE : DIRECTORY_SET_RULE, selection, pause: streamingRoutePause(consent, session, configured, presence.signal), citeStep })
     : undefined;
   const composition = inLoop
     ? { prompt: inLoop.firstSystemPrompt, assertedDate: inLoop.assertedDate, sourcesOffered: inLoop.sourcesOffered, components: inLoop.components() }
     : await composeSystemPrompt({ portal, configured, selection });
-  const systemPrompt = inLoop ? inLoop.firstSystemPrompt : withPortalLockGuidance(composition.prompt, lockedPortal, configured, selection);
+  // CV2: the citing step's guidance follows every other section (in loop, the routing adds it).
+  const systemPrompt = inLoop ? inLoop.firstSystemPrompt : withCitedValuesGuidance(withPortalLockGuidance(composition.prompt, lockedPortal, configured, selection), citeStep);
   const systemPromptHash = traceHash(systemPrompt);
   // `mcpTools` itself when unlocked; the locked text otherwise (#436, D7).
   // Only the sources this instance configures (sprint 238, D2), narrowed by
   // the selection. In loop, `load_source` alone.
-  const offeredTools = inLoop ? inLoop.firstTools : offeredMcpTools(mcpToolsFor(lockedPortal), configured, selection);
+  // CV2: with the setting on, `cite_values` follows every other tool (in loop, the routing adds it).
+  const offeredTools = inLoop ? inLoop.firstTools : withCiteTool(offeredMcpTools(mcpToolsFor(lockedPortal), configured, selection), citeStep);
   // Which source a call went to: the resolver the loop tags each span with,
   // and the one "Where this question went" reads the run's calls through (R6 W4).
   const resolveToolSource = inLoop ? inLoop.resolveToolSource : (name: string) => routedSourceId(name, configured, selection);
@@ -475,6 +486,7 @@ export async function POST(request: NextRequest) {
         usageCalls,
         inLoop,
         resolveToolSource,
+        citeStep,
       });
 
       await emit({ type: 'phase', name: 'B', message: 'Synthesizing notebook…' });
@@ -570,7 +582,11 @@ export async function POST(request: NextRequest) {
       // record to reference (`src/lib/evidence/prompt-blob.ts`). Before
       // `publish_inputs`, so a publish finds it; it never throws.
       await storeRunPrompt(inLoop ? inLoop.systemPrompt() : systemPrompt);
-      trace.endRoot(inLoop ? afterLoopAttributes(runRecord(), true) : componentsOnly(runRecord()));
+      // CV2 (D1): a completed run's cited values, at the root's end; none when the answer cites nothing.
+      trace.endRoot({
+        ...(inLoop ? afterLoopAttributes(runRecord(), true) : componentsOnly(runRecord())),
+        ...(citeStep ? citedValuesAttributes(citeStep.citedValues()) : {}),
+      });
       await emit({
         type: 'publish_inputs',
         trace: trace.finalize() as unknown as Record<string, unknown>,
@@ -726,8 +742,10 @@ async function runPhaseA(args: {
   inLoop?: InLoopRouting;
   /** Which source a call went to, for each call's span (R6 W4: the same resolver the route reads the calls through). */
   resolveToolSource: (name: string) => string | undefined;
+  /** The run's citing step (CV2), with the setting on; in loop the routing carries the same step. */
+  citeStep?: RunCiteStep;
 }): Promise<CompletionResult> {
-  const { query, portal, lockedPortal, model, emit: emitToStream, trace, systemPrompt, systemPromptHash, tools, usageCalls, inLoop, configured, selection, resolveToolSource } = args;
+  const { query, portal, lockedPortal, model, emit: emitToStream, trace, systemPrompt, systemPromptHash, tools, usageCalls, inLoop, configured, selection, resolveToolSource, citeStep } = args;
   // The callbacks below do not await their writes, so a write that fails
   // after the reader has cancelled the stream must not reject unhandled (R6 W5).
   const emit = (event: NotebookEvent): Promise<void> =>
@@ -773,8 +791,11 @@ async function runPhaseA(args: {
         if (panel !== 'withMcp') return;
         completionResult = result;
         for (const call of result.tools_called ?? []) {
+          // D10 = (a) (CV2, website #837; the seat's 7596389548): with the citing step offered, every call is sent at
+          // its position, a repeat included, so the record's `queries[]` is the numbering the model cited by. With the
+          // setting off, a repeated `name:args` call is sent once, as before.
           const key = `${call.name}:${JSON.stringify(call.args)}`;
-          if (sentToolCalls.has(key)) continue;
+          if (!citeStep && sentToolCalls.has(key)) continue;
           sentToolCalls.add(key);
           void emit({
             type: 'phase_a_tool_call',
@@ -793,9 +814,14 @@ async function runPhaseA(args: {
             // only when the record carried them; absent stays absent.
             ...(call.failed !== undefined ? { failed: call.failed } : {}),
             ...(call.failureKind !== undefined ? { failureKind: call.failureKind } : {}),
+            // CV3b (website #837): a citing call's outcome, for its step line (D8 = A); only a citing call carries it, so
+            // with the setting off every event is the base's.
+            ...(call.citeOutcome !== undefined ? { citeOutcome: call.citeOutcome } : {}),
           });
         }
-        void emit({ type: 'phase_a_answer', content: result.content });
+        // CV3a: the list the root span will state (`citedValuesAttributes` at the run's end reads the same step).
+        const cited = citeStep ? citeStep.citedValues() : [];
+        void emit({ type: 'phase_a_answer', content: result.content, ...(cited.length > 0 ? { cited_values: cited } : {}) });
       },
       onError: (panel, message, code) => {
         if (panel !== 'withMcp') return;
@@ -821,9 +847,11 @@ async function runPhaseA(args: {
       // to, from the same selection: the loop core decides a pack's call from
       // it (S2-B F1).
       // In loop (#644 W1), the session: its transport, its target and its load step.
+      // CV2: the citing step beside them, with the setting on (in loop, the session carries it).
       inLoop ?? {
         executeToolCall: (name, args) => callMcpTool(name, args, { selection }),
         dispatchTarget: (name) => dispatchTargetOf(name, configured, selection),
+        ...(citeStep ? { citeStep } : {}),
       },
       systemPrompt,
       callbacks,

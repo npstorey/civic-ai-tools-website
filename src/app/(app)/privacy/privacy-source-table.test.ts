@@ -310,11 +310,17 @@ test('S119: with a database, "What the site keeps" lists the consent as two item
 
 // GR1-B part 2 (KEPT-FLAG = A): the kept item is not part of what a reader agrees to. The flows statement a consent
 // refers to, as `GET /api/flows` serves it through its handler under the S119 test's configuration, is pinned to its
-// bytes' SHA-256 and its version at af529df, so the item's move asks no reader again.
+// bytes' SHA-256 and its version at af529df, so the item's move asks no reader again. Re-pinned at S6 B1 (router 0.12.0
+// to 0.13.1): the bytes move by Socrata's and City Record's freshness lines alone (0.13.1 with the two lines set back
+// reproduces `0c2808ee…`); the version, which no freshness line enters, does not move. Re-pinned again at S6 B1 (the
+// inventory file loaded): every row gains the file's `place`, and City Record's its `base`, and nothing else moves:
+// with those two fields taken out the bytes are `ecf78fb3…`, the value pinned at the router bump. Neither field enters
+// the version.
 const FLOWS_AT_AF529DF = {
-  sha256: '0c2808ee9b63eee94b3682d7936175fce34542a483c12ad2f328bcbbb313a9be',
+  sha256: '1806b476affeb2fcfaac60ec582154f0602c076f065f7b98898df2c62ccbfebf',
   version: '50af798f119d07dd67c24953305634e56c6abcfa26ae44c7f59e19bac4599aa8',
 };
+const FLOWS_WITHOUT_PLACE_AND_BASE_SHA256 = 'ecf78fb32af6b0d3bb85e7e58eae0440e5df2d98fb2dfdf50f4046f5bc8f9312';
 
 test('GR1-B part 2, KEPT-FLAG (pin): GET /api/flows serves the flows statement af529df served, byte for byte and at the same version', async () => {
   const config: Record<string, string> = { ...SEVEN, DATABASE_URL: 'fixture', GITHUB_CLIENT_ID: 'fixture', GITHUB_CLIENT_SECRET: 'fixture', RATE_LIMIT_SECRET: 'fixture' };
@@ -336,9 +342,12 @@ test('GR1-B part 2, KEPT-FLAG (pin): GET /api/flows serves the flows statement a
       else process.env[name] = value;
     }
   }
-  const statement = JSON.parse(body) as { version?: unknown };
+  const statement = JSON.parse(body) as { version?: unknown; sources: Mod[] };
   const sha256 = crypto.createHash('sha256').update(body).digest('hex');
   assert.deepEqual({ sha256, version: statement.version }, FLOWS_AT_AF529DF, 'the flows statement moved');
+  const { serializeFlowsStatement } = (await import('@/lib/flows/statement')) as Mod;
+  const without = serializeFlowsStatement({ ...statement, sources: statement.sources.map(({ place: _place, base: _base, ...rest }) => rest) }); // eslint-disable-line @typescript-eslint/no-unused-vars
+  assert.equal(crypto.createHash('sha256').update(without).digest('hex'), FLOWS_WITHOUT_PLACE_AND_BASE_SHA256, 'more than the place and the base moved');
 });
 
 test('S120: on a site that pauses with the store, the pause store\'s statement opens with S120', async () => {

@@ -61,7 +61,8 @@ import type { ReplayOfferedSet } from '../evidence/consistency-metrics.ts';
 import { buildSystemPrompt } from '../mcp/socrata-skill.ts';
 import { sourceIdForToolName } from '../mcp/operation-types.ts';
 import { CIVIC_SOURCE_REGISTRY } from '../evidence/data-sources.ts';
-import type { ToolLoopOptions } from './run-tool-loop.ts';
+import type { CiteStep, ToolLoopOptions } from './run-tool-loop.ts';
+import { withCitedValuesGuidance, withCiteTool } from '../cited-values/step.ts';
 import { recordedAliasResolver } from '../flows/recorded-alias.ts';
 import { createInLoopRouting, directorySet, DIRECTORY_SET_RULE, type InLoopRouting } from '../mcp/routing-mode.ts';
 
@@ -141,6 +142,12 @@ export interface ReplayLoopInputs {
    * this nor `callTool`: both seams exist for tests, not for production.
    */
   toolTimeoutMs?: number;
+  /**
+   * The replay's citing step (CV2, website #837), with the cited-values setting on where the replay runs: the guidance
+   * follows the replay's system prompt, `cite_values` follows every other tool, and the loop answers it; in loop the
+   * routing composes both. Absent, every option is the base's. A replay makes no record, so the step's list reaches none.
+   */
+  citeStep?: CiteStep;
 }
 
 /**
@@ -310,6 +317,7 @@ export function replayLoopOptions(inputs: ReplayLoopInputs): ToolLoopOptions {
     portal,
     selection,
     toolTimeoutMs = REPLAY_MCP_TOOL_TIMEOUT_MS,
+    citeStep,
   } = inputs;
   // Narrowed, the dispatch follows the same set as the tools array: a call the
   // replaying model makes to a tool outside it is refused `not_offered` before
@@ -323,18 +331,20 @@ export function replayLoopOptions(inputs: ReplayLoopInputs): ToolLoopOptions {
   // from it (S2-B F1).
   const dispatchTarget = inLoop?.dispatchTarget
     ?? ((name: string) => dispatchTargetOf(name, inputs.configured ?? readMcpEnvFromProcess(), selection));
+  // CV2: with the setting on, `cite_values` after every other tool and the guidance after the prompt (in loop, the
+  // routing composed both); off, the same array and the same text.
   const tools = inLoop
     ? inLoop.firstTools
-    : selection === undefined
+    : withCiteTool(selection === undefined
       ? mcpTools
-      : offeredMcpTools(mcpTools, inputs.configured ?? readMcpEnvFromProcess(), selection);
+      : offeredMcpTools(mcpTools, inputs.configured ?? readMcpEnvFromProcess(), selection), citeStep);
 
   return {
     client,
     endpointModel,
     requestSettings,
     prompt,
-    systemPrompt,
+    systemPrompt: inLoop ? systemPrompt : withCitedValuesGuidance(systemPrompt, citeStep),
     tools,
     maxIterations: REPLAY_MAX_ITERATIONS,
     maxTokens: REPLAY_MAX_TOKENS,
@@ -357,6 +367,9 @@ export function replayLoopOptions(inputs: ReplayLoopInputs): ToolLoopOptions {
     // and searchable sets are equal (B6), so it has no search step; passed as
     // the routing gives it, so the loop's guard holds for a replay too.
     ...(inLoop ? { loadStep: inLoop.loadStep, ...(inLoop.searchStep ? { searchStep: inLoop.searchStep } : {}) } : {}),
+    // CV2: the citing step, answered by the loop and sent to no source; on this blocking turn the answer is written
+    // whole before the route returns it. Absent with the setting off.
+    ...(citeStep ? { citeStep } : {}),
   };
 }
 
@@ -575,6 +588,8 @@ export interface ReplayForPackageInputs {
   callTool?: ReplayToolTransport;
   /** For tests only; production passes nothing. */
   toolTimeoutMs?: number;
+  /** The replay's citing step (CV2), with the setting on where the replay runs; see `ReplayLoopInputs.citeStep`. */
+  citeStep?: CiteStep;
 }
 
 /**
@@ -658,6 +673,8 @@ export async function replayLoopOptionsForPackage(
         rule: DIRECTORY_SET_RULE,
         selection: offered.sources,
         ...(transport ? { callTool: (name: string, args: Record<string, unknown>) => transport(name, args) } : {}),
+        // CV2: the citing step's guidance and tool on every request the session composes; absent with the setting off.
+        ...(loopInputs.citeStep ? { citeStep: loopInputs.citeStep } : {}),
       });
       return replayLoopOptions({ ...loopInputs, systemPrompt: inLoop.firstSystemPrompt, portal, configured, selection: offered.sources, inLoop });
     }

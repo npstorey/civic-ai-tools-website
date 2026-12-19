@@ -302,19 +302,46 @@ function withoutW4bWords(lines: string[]): string[] {
   return out;
 }
 
+/**
+ * OF4 (website #810, criterion 4): the golden's full configuration offers the Map format's button, which adds two
+ * statements (`map-kept`, `recipient-map-provider`, five lines each) and one sentence and its traces to
+ * `recipient-blob-vercel`. Read out here, each found exactly once, so every other line is still read against the base.
+ */
+function withoutOf4MapSend(lines: string[]): string[] {
+  const out: string[] = [];
+  const removed: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const id = /^ {10}"id": "(map-kept|recipient-map-provider)",$/.exec(lines[i + 1] ?? '');
+    if (lines[i] === '        {' && id && lines[i + 4] === '        },') { removed.push(id[1]); i += 4; continue; }
+    out.push(lines[i]);
+  }
+  assert.deepEqual(removed, ['map-kept', 'recipient-map-provider'], 'premise: OF4\'s two statements, once each, in the golden');
+  const traces = ' const:src/lib/privacy-facts.ts#MAP_KEPT_IN_STORE env:SITE_OUTPUT_FORMAT env:PUBLISHER_SITE_ORIGIN const:src/lib/output-format/map-send.ts#sendMapToProvider const:src/lib/output-format/map-send.ts#MAP_PROVIDER_BASE const:src/lib/output-format/map-words.ts#MAP_PROVIDER_NAME';
+  const sentence = ' So are the maps this site keeps for answers drawn as a map.';
+  assert.equal(out.filter((line) => line.includes(traces)).length, 1, 'premise: OF4\'s traces on the store\'s statement, once');
+  assert.equal(out.filter((line) => line.includes(sentence)).length, 1, 'premise: OF4\'s sentence on the store\'s statement, once');
+  return out.map((line) => line.replace(traces, '').replace(sentence, ''));
+}
+
 test('criterion 3 (H2): the privacy golden moves on exactly H2\'s five lines and S4 W2c\'s S119; :15 and :248 equal the base', () => {
+  // OF4 (website #810): the Map format's button's statements are read out first (`withoutOf4MapSend`).
   // S2-B (W10) added `source-row-nyc-record` inside "Each data source", and S4 W2c (npstorey/civic-ai-tools#335; C5 =
   // A, criterion B5) makes that section the class table, which `privacy-source-table.test.ts` pins. Both are read out
   // by cutting the section's block in each configuration; every other line is H2's.
   // S4 W2d's statements are read out first (moved by ND-M-2 B and NA-2 B, `withoutW2dAnalytics`).
-  const { lines: uncut, cut } = withoutEachDataSource(withoutW2dAnalytics(fs.readFileSync(GOLDEN, 'utf8').split('\n')));
+  const { lines: uncut, cut } = withoutEachDataSource(withoutW2dAnalytics(withoutOf4MapSend(fs.readFileSync(GOLDEN, 'utf8').split('\n'))));
   assert.equal(cut, 2, 'premise: the golden has "Each data source" in both configurations');
   // CKAN-2-WEB P2 (OA-1043, M4 = A): two lines gain one sentence, the definition of "not read", after the one of "not
   // stated". Read without it, every line is H2's: the sentence is removed here, and nowhere else. (S4 W2c's table key
   // repeats it, inside the blocks cut above.)
   const notRead = ` ${jsonText('If we have not read a recipient\'s page, we write "not read."')}`;
   assert.equal(uncut.filter((line) => line.includes(notRead)).length, 2, 'premise: the golden carries P2\'s sentence on two lines');
-  const lines = uncut.map((line) => line.replace(notRead, ''));
+  // S6 B1 (router 0.12.0 to 0.13.1): Socrata's freshness line takes the router's correction. Outside the cut blocks it
+  // is printed once, on the data source's recipient statement; it is put back here, and nowhere else.
+  const freshnessNow = jsonText("Live: queries reach the portal when they are made (a row fetched by its ID may be reused for up to five minutes); each dataset updates on its publisher's schedule.");
+  const freshnessBefore = jsonText("Live: queries reach the portal when they are made (a dataset's metadata or a single record may be reused for up to five minutes); each dataset updates on its publisher's schedule.");
+  assert.equal(uncut.filter((line) => line.includes(freshnessNow)).length, 1, 'premise: the golden carries Socrata\'s corrected freshness line once outside the cut blocks');
+  const lines = uncut.map((line) => line.replace(notRead, '').replace(freshnessNow, freshnessBefore));
   assert.equal(lines.length, BASE_LINES, 'the golden gained or lost lines');
   assert.equal(lines[14], BASE_15, ':15 moved');
   assert.equal(lines[231], BASE_248, ':248 (now :232) moved');

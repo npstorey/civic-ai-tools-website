@@ -75,12 +75,17 @@ export interface McpServerConfig {
  * `variant` is the switch's value (`configuredSources`: `sandbox` for NYC
  * Charter); a source offered by an address is in force as its single remote
  * variant, selected by the address's presence. The router reads none of it.
+ * `addresses` is what selection reads: by default the code list's
+ * (`configuredSources`); a reader over a loaded manifest passes the router's
+ * `manifestConfiguredSources` for it (S6 B1), so a pack the code does not name
+ * is keyed by its base's address too.
  */
 export function hostingVariantInForce(
   entry: Pick<ManifestEntry, 'sourceId' | 'hostings'>,
   configured: McpRegistryEnv,
+  addresses: ReturnType<typeof configuredSources> = configuredSources(configured),
 ): HostingVariant | undefined {
-  const value = configuredSources(configured)[entry.sourceId];
+  const value = addresses[entry.sourceId];
   if (value === undefined || value === '') return undefined;
   const switched = entry.hostings.find(
     (variant): variant is NpmPackageVariant => variant.kind === 'npm-package' && variant.variant === value,
@@ -513,16 +518,19 @@ export const MCP_SOURCE_ADDRESS_FIELD = {
  *  source has no mapping or the instance configured no address for it. An
  *  empty string is `undefined` too: absence is stated by absence, never by
  *  `''`. Any other value is returned untouched — the value routing builds its
- *  endpoint from, before `normalizeMcpEndpoint`. */
+ *  endpoint from, before `normalizeMcpEndpoint`. `manifest` is where a pack's
+ *  base is read: the code list by default; a reader over a loaded manifest
+ *  passes it (S6 B1). */
 export function configuredAddressForSource(
   configured: McpRegistryEnv,
   sourceId: string,
+  manifest: readonly Pick<ManifestEntry, 'sourceId' | 'base'>[] = CIVIC_MANIFEST,
 ): string | undefined {
   // A pack has no address of its own: its requests go to its base's server
   // (router 0.8.0 keys a pack by its base's address), so the address is the
   // base's (S2-B W8).
-  const base = CIVIC_MANIFEST.find((entry) => entry.sourceId === sourceId)?.base;
-  if (base !== undefined) return configuredAddressForSource(configured, base);
+  const base = manifest.find((entry) => entry.sourceId === sourceId)?.base;
+  if (base !== undefined) return configuredAddressForSource(configured, base, manifest);
   if (!Object.hasOwn(MCP_SOURCE_ADDRESS_FIELD, sourceId)) return undefined;
   const field = MCP_SOURCE_ADDRESS_FIELD[sourceId as keyof typeof MCP_SOURCE_ADDRESS_FIELD];
   const value = configured[field];

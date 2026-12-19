@@ -44,6 +44,7 @@ import type { ChatCompletionTool } from 'openai/resources/chat/completions';
 import { callNumberLine, type PresentStep, type PresentStepContext, type PresentStepResult, type ToolCallRecord } from '../model-loop/run-tool-loop.ts';
 import { buildPlainMap, columnsOfRows, datasetOfCall, MAP_POINT_CAP, rowsOfResult, UNNAMED_DATA, type MapPresentation, type NoMapReason } from './plain-map.ts';
 import { isMapFormat, type OutputFormatRef } from './registry.ts';
+import { withSiteSetArgumentsWithheld } from '../result-rows/declarations.ts';
 
 /** The step's tool name and operation type (S7). */
 export const PRESENT_RESULT_TOOL_NAME = 'present_result';
@@ -133,7 +134,8 @@ export function withPresentTool(tools: ChatCompletionTool[], format: OutputForma
   if (!format || !isMapFormat(format)) return tools;
   const taken = tools.find(namesPresentResult);
   if (taken && taken.type === 'function') throw new PresentToolNameError(taken.function.name);
-  return [...tools, presentResultTool()];
+  // CV-S S2 (G0-3): the loop sets a declared tool's argument that asks for rows in this run, so it is not offered.
+  return [...withSiteSetArgumentsWithheld(tools), presentResultTool()];
 }
 
 /** The run's system prompt: `prompt` itself unless the run is in a map format; then `prompt`, then the guidance. */
@@ -168,7 +170,7 @@ function callsWithRows(context: PresentStepContext): string {
   const usable: string[] = [];
   context.calls.forEach((call, i) => {
     const text = context.results[i];
-    const rows = call.failed || text === undefined ? undefined : rowsOfResult(text);
+    const rows = call.failed || text === undefined ? undefined : rowsOfResult(text, context.rowsDeclarations?.[i]);
     if (rows !== undefined) usable.push(callIdentity(i + 1, call, rows.length));
   });
   return usable.length === 0
@@ -219,7 +221,7 @@ export function createPresentStep(): RunPresentStep {
       if (SITE_STEPS.has(call.operationType ?? '') || SITE_STEPS.has(call.name)) return refuse('no-result-named', refusedResult(context));
       if (typeof label !== 'string') return refuse('no-result-named', `label must be the name of one of the columns that call returned. Nothing was mapped.${callsWithRows(context)}`);
       const text = context.results[result - 1];
-      const rows = call.failed || text === undefined ? undefined : rowsOfResult(text);
+      const rows = call.failed || text === undefined ? undefined : rowsOfResult(text, context.rowsDeclarations?.[result - 1]);
       if (!rows) return refuse('result-failed', `C${callIdentity(result, call, undefined).slice(1)} did not return rows this site could read, so nothing was mapped.${callsWithRows(context)}`);
       const columns = columnsOfRows(rows);
       if (rows.length > 0 && !columns.includes(label)) {

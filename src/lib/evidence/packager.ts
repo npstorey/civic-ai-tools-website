@@ -65,6 +65,7 @@ import {
 } from '../site-config.ts';
 import { canonicalEnvName } from '../publisher-env.ts';
 import { withOutputFormatExtension } from '../output-format/record.ts';
+import { withCitedValuesExtension } from '../cited-values/record.ts';
 import { getModelApiKind } from '../model-client.ts';
 import { modelAgentDescription } from '../model-catalog.ts';
 
@@ -727,7 +728,11 @@ export function buildEvidencePackage(input: PackageInput): { pkg: EvidencePackag
       // `analysis.output_format` into `org.civicaitools.output-format`, replacing a key of that name the request
       // carried, and removed when the root span states none (an "Auto" run; absence states nothing, never "Auto"). A
       // request with no such key from a run that states no format is passed through untouched.
-      extensions: withOutputFormatExtension(input.extensions, inspectableTrace),
+      // The cited values (CV2a, website #837; D1, the output format's precedent): written from the root span's
+      // `analysis.cited_values` into `org.civicaitools.cited-values`, replacing a key of that name the request carried
+      // and removed when the root span states none, after the check against the request's output and calls
+      // (`CitedValuesError`). A request with no such key from a run that states none is passed through untouched.
+      extensions: withCitedValuesExtension(withOutputFormatExtension(input.extensions, inspectableTrace), inspectableTrace, input.output, input.toolCalls),
     },
     { host: requirePublicationHost() },
   );

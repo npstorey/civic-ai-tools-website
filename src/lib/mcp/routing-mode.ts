@@ -48,7 +48,6 @@
 
 import type { ChatCompletionTool } from 'openai/resources/chat/completions';
 import {
-  CIVIC_INVENTORY,
   civicRouter,
   FIND_SOURCE_LIMIT,
   FIND_SOURCE_RESULT_TEXT,
@@ -60,13 +59,15 @@ import {
   type SourceSelection,
 } from '@typedstandards/civic-typed-router';
 import type { McpRegistryEnv } from './registry.ts';
+import { loadedInventory } from './inventory.ts';
 import { dispatchTargetOf, routedSourceId, SourceNotOfferedError } from './registry.ts';
 import { composeDirectoryPrompt, composeInLoopSystemPrompt, routerComponent, withPortalLockGuidance, type CompositionComponent } from './socrata-skill.ts';
 import { findSourceTool, loadSourceTool, mcpToolsFor, offeredMcpTools } from './tools.ts';
 import { sourceIdForToolName } from './operation-types.ts';
 import { classifyStreamError, type ConsentPausePayload } from '../streaming.ts';
 import { callMcpTool, type McpToolCallOptions } from './client.ts';
-import type { LoadStep, PresentStep, SearchStep } from '../model-loop/run-tool-loop.ts';
+import type { CiteStep, LoadStep, PresentStep, SearchStep } from '../model-loop/run-tool-loop.ts';
+import { withCitedValuesGuidance, withCiteTool } from '../cited-values/step.ts';
 import { IN_LOOP_RUN_RECORD_ATTRIBUTE, RUN_RECORD_ATTRIBUTE } from '../evidence/trace.ts';
 import type { SourceRoutingMode } from './source-routing-mode.ts';
 import { withOutputFormatGuidance, withPresentTool } from '../output-format/present-step.ts';
@@ -112,9 +113,11 @@ export interface DirectoryConsent {
  * source with no stored state being Ask first; Off is left out.
  */
 export function directorySet(configured: McpRegistryEnv, consent: DirectoryConsent): DirectoryEntry[] {
-  const offered = new Set(civicRouter.offeredSkillSources(configured));
+  // S6 B1: over the loaded inventory's router, the seam's output (`inventory.ts`).
+  const router = loadedInventory().router;
+  const offered = new Set(router.offeredSkillSources(configured));
   const entries: DirectoryEntry[] = [];
-  for (const entry of civicRouter.manifest) {
+  for (const entry of router.manifest) {
     if (!offered.has(entry.sourceId)) continue;
     if (!consent.enforced) {
       entries.push({ sourceId: entry.sourceId, alias: entry.alias, state: 'on' });
@@ -273,7 +276,7 @@ export interface InLoopRoutingInput {
   searchable: readonly DirectoryEntry[];
   /** The rule that chose `directory`, the listed set (S3-B W2): `considered.rule` and the routing configuration's. */
   rule: RoutingRule;
-  /** For tests: the router's search. Defaults to `civicRouter.searchSources`. */
+  /** For tests: the router's search. Defaults to the loaded inventory's router's `searchSources` (S6 B1). */
   search?: RoutingSearch;
   /** The run's Socrata portal, if any. */
   portal?: string;
@@ -300,6 +303,12 @@ export interface InLoopRoutingInput {
   outputFormat?: OutputFormatRef;
   /** The run's present step (OF3a), in a map format: held for the loop (`InLoopRouting.presentStep`). */
   presentStep?: PresentStep;
+  /**
+   * The run's citing step (CV2a, website #837), with the cited-values setting on: its guidance follows every other
+   * section of every system prompt the run composes, and `cite_values` follows every other tool on every request; held
+   * for the loop (`InLoopRouting.citeStep`). Absent, the run composes what it did.
+   */
+  citeStep?: CiteStep;
 }
 
 /** What an in-loop run is given, and what it has loaded so far. */
@@ -319,6 +328,8 @@ export interface InLoopRouting {
   readonly searchStep: SearchStep | undefined;
   /** The loop's present step (`ToolLoopOptions.presentStep`; OF3a), as the input gave it: a map format's run only. */
   readonly presentStep?: PresentStep;
+  /** The loop's citing step (`ToolLoopOptions.citeStep`; CV2a), as the input gave it: the setting on only. */
+  readonly citeStep?: CiteStep;
   /** The tool transport: a source's tool is sent only once that source is
    *  loaded; a tool of a listed source that is not loaded is refused
    *  `not_offered` as `SourceNotLoadedError`. */
@@ -368,12 +379,14 @@ export interface InLoopConsidered {
   ruleVersion: string;
 }
 
-/** The router's inventory in the record's reference form (`<version>+<hash12>`). */
-export const CIVIC_INVENTORY_REFERENCE: InLoopConsidered['inventory'] = Object.freeze({
-  id: CIVIC_INVENTORY.id,
-  version: `${CIVIC_INVENTORY.version}+${CIVIC_INVENTORY.hash.slice(0, 12)}`,
-  hash: CIVIC_INVENTORY.hash,
-});
+/**
+ * The inventory file the app loaded, in the record's reference form (`<version>+<hash12>`; S6 B1, rider 2): the file,
+ * not the seam's eight, so `considered.total` is the file's entry count.
+ */
+export function civicInventoryReference(): InLoopConsidered['inventory'] {
+  const { id, version, hash } = loadedInventory().reference;
+  return { id, version, hash };
+}
 
 /** The root-span facts an in-loop run computes after its loop (C5), and what it was routed against (W4). */
 export interface InLoopRecord {
@@ -428,7 +441,8 @@ export interface InLoopRoutingConfiguration {
 export async function createInLoopRouting(input: InLoopRoutingInput): Promise<InLoopRouting> {
   const { portal, lockedPortal, configured, searchable, rule, selection, pause, outputFormat, now = new Date() } = input;
   const callTool = input.callTool ?? callMcpTool;
-  const search: RoutingSearch = input.search ?? ((query) => civicRouter.searchSources(query));
+  const loaded = loadedInventory();
+  const search: RoutingSearch = input.search ?? ((query) => loaded.router.searchSources(query));
   const firstIds = input.directory.map((entry) => entry.sourceId);
   const searchableIds = searchable.map((entry) => entry.sourceId);
   // The sets, checked before anything is composed (S3-B W2, B3).
@@ -450,9 +464,12 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   // The lock section stays the consumer's and follows the router's text, on
   // every request, over the directory set (the router's flag).
   // A map format's guidance follows it (OF3a); "Auto" adds nothing.
-  const withLock = (prompt: string) => withOutputFormatGuidance(withPortalLockGuidance(prompt, lockedPortal, configured, directoryIds), outputFormat);
-  // A map format's step follows every other tool (OF3a); "Auto" returns the same array.
-  const withStep = (tools: ChatCompletionTool[]) => withPresentTool(tools, outputFormat);
+  // The citing step's guidance follows that (CV2a); with the setting off, nothing.
+  const withLock = (prompt: string) =>
+    withCitedValuesGuidance(withOutputFormatGuidance(withPortalLockGuidance(prompt, lockedPortal, configured, directoryIds), outputFormat), input.citeStep);
+  // A map format's step follows every other tool (OF3a), and the citing step follows it (CV2a); "Auto" with the setting
+  // off returns the same array.
+  const withStep = (tools: ChatCompletionTool[]) => withCiteTool(withPresentTool(tools, outputFormat), input.citeStep);
   let loadTool = loadSourceTool(configured, directoryIds);
   // `find_source` beside `load_source`, only where the searchable set is larger (S3-B W2, B1).
   const findTool = searchOffered ? findSourceTool() : undefined;
@@ -618,9 +635,11 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
 
   // What the run was routed against (W4): fixed at its start, as the first directory is. `listed` counts the first
   // list; a search's hits are not counted (bundle revision 5, `composition.considered`).
+  // S6 B1 (rider 2): the reference and the total are the file's; what the run could be offered is `sourcesOffered`,
+  // built over the seam's output below.
   const considered: InLoopConsidered = {
-    inventory: { ...CIVIC_INVENTORY_REFERENCE },
-    total: civicRouter.manifest.length,
+    inventory: civicInventoryReference(),
+    total: loaded.total,
     listed: firstIds.length,
     rule: rule.id,
     ruleVersion: rule.version,
@@ -632,7 +651,7 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
     rule: { id: rule.id, version: rule.version },
     cap: 'none',
     search: searchOffered ? { method: SEARCH_METHOD.method, version: SEARCH_METHOD.version } : 'none',
-    inventory: { ...CIVIC_INVENTORY_REFERENCE },
+    inventory: civicInventoryReference(),
   });
   const routingConfigurationValue: InLoopRoutingConfiguration = {
     ...configuration.routingConfiguration,
@@ -649,6 +668,7 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
     loadStep,
     searchStep,
     ...(input.presentStep ? { presentStep: input.presentStep } : {}),
+    ...(input.citeStep ? { citeStep: input.citeStep } : {}),
     async executeToolCall(name, args) {
       // Refused before the transport (GR1-B part 2): R6's `not_offered`, so the record states the call as not sent and
       // the model is told through `describeToolFailureForLlm` not to call the source's tools again.
@@ -680,7 +700,7 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
     systemPrompt: () => current.systemPrompt,
     tools: () => current.tools,
     assertedDate: now.toISOString().split('T')[0],
-    sourcesOffered: civicRouter
+    sourcesOffered: loaded.router
       .sourcesOffered(configured, selection)
       .map(({ sourceId, alias, reason }) => ({ sourceId, alias, reason })),
     components: () => current.components,
@@ -693,7 +713,7 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
       // router's flags); the model chose them. The definition's components
       // also name the inventory the run was routed against (S2-B W4), which
       // the record's `components` do not: the record states it as `considered`.
-      definitionHash: civicRouter.harnessDefinition({
+      definitionHash: loaded.router.harnessDefinition({
         configured,
         selection: loadedNow(),
         chosenBy: 'model',

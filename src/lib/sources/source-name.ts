@@ -13,7 +13,7 @@
  * agree instead by test (`./source-name.test.ts`).
  */
 import type { FlowsKeptBy, FlowsRecipient, FlowsSource } from '../flows/statement.ts';
-import { KEPT_FOR_OPERATOR, NYC_RECORD_EXAMPLES_SENTENCE, REACH_SENTENCE, SOURCE_DESCRIPTIONS } from './copy.ts';
+import { generatedPackWhat, KEPT_FOR_OPERATOR, NYC_RECORD_EXAMPLES_SENTENCE, REACH_SENTENCE, SOURCE_DESCRIPTIONS } from './copy.ts';
 
 const SUFFIX = ' MCP Server';
 
@@ -139,11 +139,25 @@ export interface SourceRowLines {
  *
  * An entry's `afterReach` (CKAN-2-WEB P2, M5 = A: the CKAN source's) follows
  * the reach sentence, so every surface that prints the one prints the other.
+ *
+ * A generated pack (S6 B1; GB0 card 2 = B): a Socrata pack the table has no
+ * entry for, read from the source's served `base` and `place`. Its what-line
+ * is the one sentence `generatedPackWhat` writes from its first place name and
+ * its portal's domain (none without both), and its reach sentence is the
+ * pack's first sentence, with the Socrata source's publisher. City Record's
+ * examples sentence is City Record's alone, and no pack reads "not stated".
  */
-export function sourceRowLines(source: Pick<FlowsSource, 'sourceId' | 'publisher' | 'host' | 'variant'>): SourceRowLines {
+export function sourceRowLines(source: Pick<FlowsSource, 'sourceId' | 'publisher' | 'host' | 'variant' | 'place' | 'base'>): SourceRowLines {
   const where = sourceWhere(source);
   const entry = Object.prototype.hasOwnProperty.call(SOURCE_DESCRIPTIONS, source.sourceId) ? SOURCE_DESCRIPTIONS[source.sourceId] : undefined;
   const after: RowSegment[] = entry?.afterReach !== undefined ? [` ${entry.afterReach}`] : [];
+  if (entry === undefined && source.base === 'socrata') {
+    const base = SOURCE_DESCRIPTIONS.socrata;
+    return {
+      what: generatedPackWhatLine(source.place),
+      reach: [REACH_SENTENCE.throughSocrata, { link: base.link, text: base.publisher }, `${REACH_SENTENCE.after}${where}${REACH_SENTENCE.end}`],
+    };
+  }
   if (entry !== undefined && entry.base !== undefined) {
     const base = SOURCE_DESCRIPTIONS[entry.base];
     return {
@@ -164,4 +178,11 @@ export function sourceRowLines(source: Pick<FlowsSource, 'sourceId' | 'publisher
   }
   if (source.publisher === 'not stated') return { what: null, reach: [`${REACH_SENTENCE.unstated}${where}${REACH_SENTENCE.end}`] };
   return { what: null, reach: [`${REACH_SENTENCE.before}${source.publisher}${REACH_SENTENCE.after}${where}${REACH_SENTENCE.end}`] };
+}
+
+/** A generated pack's what-line from its served place: its first name and its portal's domain, or none without both. */
+export function generatedPackWhatLine(place: FlowsSource['place']): string | null {
+  const name = place?.names[0];
+  const domain = place?.portalDomain;
+  return name !== undefined && domain !== undefined ? generatedPackWhat(name, domain) : null;
 }

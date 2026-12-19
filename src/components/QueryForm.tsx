@@ -22,6 +22,7 @@ import { COUNT_LINE, PICKER_TEXT, SIGN_IN_LINE, WHERE_LINE } from '@/components/
 import { consentSnapshot, noSourceOnReason, panelStates, useSourceConsent, type ConsentSnapshot, type SourceStateValue } from '@/components/sources/useSourceConsent';
 import { closePicker, dropPicks, getPicks, markRefused, openPicker, usePicks, type PicksState } from '@/components/composer/picks/store';
 import { LoadedPickerPanel } from '@/components/composer/picks/load-picker';
+import { loadPickerEntries } from '@/components/composer/picks/entries';
 import { readerSourceName } from '@/lib/sources/source-name';
 import { useDefaultPortalArg, usePortalLocked } from '@/components/DefaultPortalProvider';
 import { useNotebooksOffered } from '@/components/NotebookModeProvider';
@@ -285,6 +286,13 @@ export default function QueryForm({
   // routing read that failed, or named no form, keeps them, shown and sent (`picksInForce`, one predicate with the menu).
   const picks = usePicks();
   const picking = picksInForce(picks.mode, consent);
+  // S6 B1: the picker's entries, read from the server once the routing read offers picking (the predicate with the
+  // mode set to pick), before the reader can choose it, so choosing it, opening the picker, typing, picking and
+  // unpicking send nothing (W1-5). Read once per page; the browser never reads the inventory itself.
+  const picksOffered = picksInForce('pick', consent);
+  useEffect(() => {
+    if (picksOffered) void loadPickerEntries();
+  }, [picksOffered]);
   const statementIds = consent.statement?.sources.map((s) => s.sourceId) ?? [];
   const pickStates = consent.status ? panelStates({ status: consent.status, pending: consent.pending }, statementIds) : {};
   /** The picks, in the statement's order: what S7 names and what the question carries. */

@@ -36,6 +36,8 @@ import {
   mapRowLine,
   mapSourceStepLine,
   mapStepLine,
+  MAP_STEP_REFUSED,
+  MAP_STEP_REPLACED,
   noMapSentence,
   recordFormatLine,
 } from './map-words.ts';
@@ -75,9 +77,19 @@ export interface MapPartModel {
   outcome?: MapOutcomePart;
   /** The run: the map data as the record keeps it, for "Download map data". */
   download?: { fileName: string; json: string };
-  /** W10's steps line for the map step. */
+  /** W10's steps line: what the run's map is, the line of the step whose choice the record states. */
   stepLine?: string;
+  /**
+   * OF4 finding 1 (criterion 6): each map step's own line, one per present call in call order (`mapStepLines`): a
+   * refused choice reads `MAP_STEP_REFUSED`, an accepted one a later accepted choice replaced reads `MAP_STEP_REPLACED`,
+   * and the last accepted choice, or a call whose outcome was not recorded, reads `stepLine`. Absent when every map
+   * step reads `stepLine`.
+   */
+  stepLines?: string[];
 }
+
+/** OF4 (website #810): what the map's button names to the site's route: a live run's kept map, or a record. */
+export type MapSendTarget = { run: string } | { record: string };
 
 /** A call as both a run and a record state it, for the dataset reading. */
 interface CallLike {
@@ -111,6 +123,10 @@ export function presentedDataset(calls: readonly CallLike[]): string {
  * same way: the record page's "Step {n}" is the nth signed query (`buildRecordStepView`), and the run's card {n} after
  * "Show all steps" is the nth call (`ProgressLog.tsx`), and a record's queries are the run's calls in order
  * (`packager.ts`). Undefined when there is no accepted choice, or when its `result` names no data call in `calls`.
+ *
+ * Except where the run's steps are rounds (CV3b): a live answer with cited values heads each round "Step {r}" and
+ * numbers a round's cards from 1 (`ProgressLog.tsx`), so the count is no step a reader finds there, and the line names
+ * the call by its round instead (`mapPartFromTrace`'s `nameCall`, CV3c3).
  */
 export function presentedStep(calls: readonly CallLike[]): number | undefined {
   const result = lastAccepted(calls)?.args?.result;
@@ -151,9 +167,10 @@ export function pointsOfMap(map: Pick<PlainMapSpec, 'features'>): MapPoint[] {
 
 /**
  * The outcome in the reader's words (W7, W8, W9), from what was presented and the dataset's name; with `step`
- * (`presentedStep`), O1's line naming the step the rows came from.
+ * (`presentedStep`, or that call's name where the steps are rounds: `mapPartFromTrace`'s `nameCall`), O1's line naming
+ * the step the rows came from.
  */
-export function mapOutcomePart(presented: MapPresentation, dataset: string, labelColumn?: string, step?: number): MapOutcomePart {
+export function mapOutcomePart(presented: MapPresentation, dataset: string, labelColumn?: string, step?: number | string): MapOutcomePart {
   if (presented.outcome.drawn && presented.counts && presented.map && presented.map.features.length > 0) {
     const c = presented.counts;
     return {
@@ -184,12 +201,49 @@ export function mapStepWords(presented: MapPresentation, dataset: string): strin
   return part.kind === 'none' ? part.sentence : part.countLine;
 }
 
+/**
+ * OF4 finding 1 (criterion 6): each present call's line, in call order. The record states one choice's outcome, the
+ * last accepted call's, else the last refused call's (`present-step.ts`, "WHAT THE RECORD STATES"), so only that
+ * call's step reads `line`; any other refused choice reads its refusal, and an earlier accepted choice reads that it
+ * was replaced. A call whose outcome the run did not record (a record whose trace cannot be read) reads `line`, as
+ * every map step did before.
+ */
+export function mapStepLines(calls: readonly CallLike[], line: string): string[] {
+  const presents = calls.filter(isPresent);
+  let lastAccepted = -1;
+  let lastRefused = -1;
+  presents.forEach((c, i) => {
+    if (c.presentOutcome === 'accepted') lastAccepted = i;
+    if (c.presentOutcome === 'refused') lastRefused = i;
+  });
+  const stated = lastAccepted >= 0 ? lastAccepted : lastRefused;
+  return presents.map((c, i) => {
+    if (i === stated) return line;
+    if (c.presentOutcome === 'refused') return MAP_STEP_REFUSED;
+    if (c.presentOutcome === 'accepted') return MAP_STEP_REPLACED;
+    return line;
+  });
+}
+
+/** `stepLines`, carried only when some map step reads other than `stepLine`, so a run whose every map step is its
+ *  map's own choice has the model it had before finding 1's fix. */
+function withOwnStepLines(calls: readonly CallLike[], stepLine: string): { stepLines?: string[] } {
+  const lines = mapStepLines(calls, stepLine);
+  return lines.some((l) => l !== stepLine) ? { stepLines: lines } : {};
+}
+
 /** The file "Download map data" saves. */
 export const MAP_DATA_FILE_NAME = 'map-data.json';
 
-/** A run's map part, from its trace and its calls; null under "Auto", in a format that is not a map, or before the
- *  trace states an outcome (a run that did not complete states none). A trace that cannot be read has no part. */
-export function mapPartFromTrace(trace: unknown, calls: readonly CallLike[]): MapPartModel | null {
+/**
+ * A run's map part, from its trace and its calls; null under "Auto", in a format that is not a map, or before the
+ * trace states an outcome (a run that did not complete states none). A trace that cannot be read has no part.
+ *
+ * `nameCall` (CV3c3, website #837): where the run's steps are numbered by round, not by call (a live answer with cited
+ * values, `adaptComparison`), the name of the call at a position (from 1) as the marks and the steps give it; O1's line
+ * then names that call in place of "step {n}". Absent: "step {n}", the call's place in the run, as `presentedStep` reads it.
+ */
+export function mapPartFromTrace(trace: unknown, calls: readonly CallLike[], nameCall?: (call: number) => string): MapPartModel | null {
   let presented: MapPresentation | undefined;
   try {
     const format = outputFormatOfTrace(trace);
@@ -200,10 +254,13 @@ export function mapPartFromTrace(trace: unknown, calls: readonly CallLike[]): Ma
   }
   if (!presented) return null;
   const dataset = presentedDataset(calls);
+  const stepLine = mapStepWords(presented, dataset);
+  const step = presentedStep(calls);
   return {
     surface: 'run',
-    outcome: mapOutcomePart(presented, dataset, presentedLabelColumn(calls), presentedStep(calls)),
-    stepLine: mapStepWords(presented, dataset),
+    outcome: mapOutcomePart(presented, dataset, presentedLabelColumn(calls), step !== undefined && nameCall ? nameCall(step) : step),
+    stepLine,
+    ...withOwnStepLines(calls, stepLine),
     ...(presented.map ? { download: { fileName: MAP_DATA_FILE_NAME, json: JSON.stringify(presented.map, null, 2) } } : {}),
   };
 }
@@ -268,7 +325,8 @@ export function mapPartFromRecord(pkg: { extensions?: Record<string, unknown>; q
   try {
     // OF3-FX3 (7245134216): the page draws this outcome as the run does, so it carries no line saying it does not.
     const outcome = mapOutcomePart(presented, dataset, presentedLabelColumn(calls), presentedStep(calls));
-    return { ...base, outcome, stepLine: mapStepWords(presented, dataset) };
+    const stepLine = mapStepWords(presented, dataset);
+    return { ...base, outcome, stepLine, ...withOwnStepLines(calls, stepLine) };
   } catch {
     return base;
   }

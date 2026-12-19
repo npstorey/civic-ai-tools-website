@@ -10,6 +10,10 @@
 //   - D7 = B, `not-configured` there: "Not set up on the site that ran this question."
 //   - S10, the refusal of a question none of whose picks could be used.
 //
+// READ AGAIN AT REVISION 6 (Sprint CV-1, website #837; verify-core 0.16.1): `composition.considered` (:106) is
+// byte-equal to revision 5's, so `reader-picked` version 1 is revision 6's sentence too, and the pin names revision 6's
+// digest.
+//
 // RED at 15a52942: the chooser names `reader-picked` as a rule it has no words for, `not-selected` has no words in
 // "Where this question went", `notSetUp` reads "Not set up on this site.", and no stream kind carries S10.
 //
@@ -26,8 +30,9 @@ import { whereItWentFromCalls } from '../flows/where-it-went.ts';
 type Loose = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const C = copy as unknown as Loose;
 
-/** Bundle revision 5's digest (hub `docs/profiles/ai-assisted-analysis/civicaitools-v1/bundle.json` at `15de084`). */
-const BUNDLE_SHA256_OF_THESE_WORDS = '9946c58f2a4e800388b10f31a43a099c5a1d97b4f5084dbbff8351480d9223d5';
+/** Bundle revision 6's digest (hub `docs/profiles/ai-assisted-analysis/civicaitools-v1/bundle.json` at the tag
+ *  `v0.1.19-typed-standards-spec`). Revision 5's, at `15de084`, was 9946c58f…23d5. */
+const BUNDLE_SHA256_OF_THESE_WORDS = 'e1f6ddf5255f7cc9b172ac9077457df93624f37c2224b7a0a61d82fc0f128a19';
 const READER_PICKED_1 = 'The person who asked this question picked those sources. A picked source was left out if it was turned off, or not set up on the site that ran this question.';
 
 test('S3-B W1: the installed producer-profile bundle is the one the reader-picked words were read from', () => {
