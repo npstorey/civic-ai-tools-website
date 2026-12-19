@@ -45,7 +45,6 @@ const { registerHooks } = nodeModule as unknown as {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(HERE, '..', '..');
-const REPO = path.resolve(SRC, '..');
 
 // --- Module hooks -------------------------------------------------------------
 
