@@ -1,4 +1,7 @@
 /**
+ * ROLE: a test-only fixture. The seat's ruling G on leg 3a (S6 B3): the scan's exemption covers `*test-helpers.*` files
+ * only, and this file is the tests' fixture under it.
+ *
  * Tests only (a `*test-helpers.*` file, so `inventory-test-seam.test.ts` exempts it, and no app module imports it): the
  * app as it stood before S6 B3 opened the seam, admitting the eight `CIVIC_MANIFEST` names from the inventory file.
  *
