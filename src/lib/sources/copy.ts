@@ -631,6 +631,20 @@ export const PRIVACY_SOURCE_TABLE = {
   key: [NOT_STATED_DEFINED, NOT_READ_DEFINED],
 } as const;
 
+/**
+ * S6 B3, F13 (R3 = B): the Socrata group's disclosure on `/privacy`, where the group holds generated packs. B3-L31,
+ * once, after the full lines of the sources the words table describes: `before(n, packs)` + the Socrata source's
+ * publisher (linked as its row links it) + `after`. Then each generated pack as B3-L32, its reader name and its
+ * what-line: `packLine(name, what)`. The counts print as `countInWords` writes them (digits above twelve, so the ruled
+ * line's 93 and 91).
+ */
+export const SOCRATA_GROUP_PACKS = {
+  before: (n: number, packs: number) =>
+    `Of the ${countInWords(n)} sources in this group, ${countInWords(packs)} are open data portals. This site reaches each one through the Socrata source's MCP server, a connector that `,
+  after: " publishes. Who holds their logs is in this group's row. Their data is live: each of the AI's searches reaches the portal when it runs. A row fetched by its ID may be reused for up to five minutes. Each dataset updates on its own schedule.",
+  packLine: (name: string, what: string) => `${name}: ${what}`,
+} as const;
+
 export const PRIVACY_CONSENT_SECTIONS: readonly PrivacyConsentSection[] = [
   {
     heading: 'How consent works',

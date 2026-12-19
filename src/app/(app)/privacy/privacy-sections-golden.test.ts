@@ -20,6 +20,11 @@
 // REWRITTEN AT S6 B1 (router 0.12.0 to 0.13.1): its diff is Socrata's and City Record's freshness lines, in the three
 // statements that print them, and nothing else.
 //
+// REWRITTEN AT S6 B3, F13 (R3 = B; npstorey/civic-ai-tools#346): the app now admits the hundred, so the full
+// configuration's Socrata group holds 93 sources. Its diff is the "full" configuration's "consent-4" section and nothing
+// else: the group's row and its disclosure's head read 93 for two; B3-L31 and 91 B3-L32 lines are added after the two
+// full lines, which are unchanged; no statement is removed. The default configuration is byte-identical.
+//
 // Run with: npm test
 //   (or: node --test --experimental-strip-types 'src/app/(app)/privacy/privacy-sections-golden.test.ts')
 

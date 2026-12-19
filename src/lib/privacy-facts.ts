@@ -84,6 +84,8 @@ import {
   possessive,
   selectionPrivacyWords,
   SETTINGS_ANALYTICS_HREF,
+  SOCRATA_GROUP_PACKS,
+  SOURCE_DESCRIPTIONS,
   WITHDRAW_WITH_ACCOUNTS,
   WITHDRAW_WITHOUT_ACCOUNTS,
 } from './sources/copy.ts';
@@ -95,7 +97,7 @@ import { FIRST_ALLOW_ENABLES } from './sources/first-allow.ts';
 import { readerBlocks } from './sources/reader-groups.ts';
 import { ANALYTICS_NOTICE_KEY, type AnalyticsNoticeForm } from './analytics-notice.ts';
 import { readHostRoutingConfig } from './host-routing.ts';
-import { keepsText, readerSourceName, sourceRowLines, sourceWhere } from './sources/source-name.ts';
+import { generatedPackWhatLine, keepsText, readerSourceName, sourceRowLines, sourceWhere } from './sources/source-name.ts';
 import { users } from './db/schema.ts';
 import { buildProviders, normalizeIssuer, OIDC_PROVIDER_ID } from './auth-providers.ts';
 import { toSignInOptions } from './auth-provider-options.ts';
@@ -1798,10 +1800,28 @@ export function sourceTable(flowsStatement: Pick<FlowsStatement, 'sources'>): Pr
     const named = new Set(holders.map((line) => line.holder));
     const other = block.members.some((m) => keptByOf(m).some((line) => !named.has(line.holder)));
     const cells: Segment[][] = [[block.name], [countInWords(block.members.length)], [sourceWhere(server)], [...holderParts(holders), ...(other ? [` ${PRIVACY_SOURCE_TABLE.otherHolder}`] : [])]];
+    // S6 B3, F13 (R3 = B): a generated pack (a Socrata pack the words table has no entry for) that shares the group's
+    // holders and has a what-line prints as B3-L32, after B3-L31 once; every other member keeps its full line.
+    const short = (m: (typeof block.members)[number]): string | null => {
+      if (Object.prototype.hasOwnProperty.call(SOURCE_DESCRIPTIONS, m.sourceId) || m.base !== 'socrata') return null;
+      if (!sameHolders(keptByOf(m), holders)) return null;
+      return generatedPackWhatLine(m.place);
+    };
+    const packs = block.members.flatMap((m) => {
+      const what = short(m);
+      return what === null ? [] : [{ m, what }];
+    });
+    const full = block.members.filter((m) => !packs.some((p) => p.m === m));
+    const socrata = SOURCE_DESCRIPTIONS.socrata;
+    const packTraces: Trace[] = [FLOWS_TRACE, k('SOCRATA_GROUP_PACKS'), k('SOURCE_DESCRIPTIONS')];
+    const packLines: Statement[] = packs.length === 0 ? [] : [
+      statement(`source-group-packs-${block.classId}`, [SOCRATA_GROUP_PACKS.before(block.members.length, packs.length), { link: socrata.link, text: socrata.publisher }, SOCRATA_GROUP_PACKS.after], packTraces),
+      ...packs.map(({ m, what }) => statement(`source-pack-line-${m.sourceId}`, [SOCRATA_GROUP_PACKS.packLine(readerSourceName(m), what)], packTraces)),
+    ];
     return {
       row: row(`source-table-row-${block.classId}`, cells, [FLOWS_TRACE, ...tableTraces, ...new Set(block.members.flatMap(sourceSwitchTraces))]),
       more: statement(`source-table-more-${block.classId}`, [PRIVACY_SOURCE_TABLE.groupLines(block.members.length)], tableTraces),
-      lines: block.members.map((m) => sourceRow(m, { sameAsGroup: sameHolders(keptByOf(m), holders) })),
+      lines: [...full.map((m) => sourceRow(m, { sameAsGroup: sameHolders(keptByOf(m), holders) })), ...packLines],
     };
   });
   return { heads: row('source-table-heads', heads, [k('PRIVACY_SOURCE_TABLE')]), rows };

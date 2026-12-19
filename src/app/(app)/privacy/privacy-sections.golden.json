@@ -370,12 +370,12 @@
         {
           "id": "source-table-row-socrata",
           "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE const:src/lib/sources/reader-groups.ts#readerBlocks env:SOCRATA_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL",
-          "text": "Sources reached through Socrata two socrata.example.test the operator of socrata.example.test: what it keeps is for this site's operator to state; Tyler Technologies: not stated ( its statement , read 2026-10-19)"
+          "text": "Sources reached through Socrata 93 socrata.example.test the operator of socrata.example.test: what it keeps is for this site's operator to state; Tyler Technologies: not stated ( its statement , read 2026-10-19)"
         },
         {
           "id": "source-table-more-socrata",
           "trace": "const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE const:src/lib/sources/reader-groups.ts#readerBlocks",
-          "text": "Each of the two sources"
+          "text": "Each of the 93 sources"
         },
         {
           "id": "source-row-socrata",
@@ -386,6 +386,466 @@
           "id": "source-row-nyc-record",
           "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS const:src/lib/sources/copy.ts#REACH_SENTENCE const:src/lib/sources/copy.ts#NYC_RECORD_EXAMPLES_SENTENCE const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE env:SOCRATA_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL",
           "text": "NYC City Record: notices in The City Record, New York City's official journal: procurement, public hearings and other agency notices. This site reaches it through the Socrata source's MCP server, a connector that npstorey publishes, running at socrata.example.test. The AI is given example queries for these notices, taken from BetaNYC 's City Record connector, which this site does not run. Who holds its logs: the same as its group. How current its data is: Live: queries reach data.cityofnewyork.us when they are made (a row fetched by its ID may be reused for up to five minutes); the City Record Online dataset is updated daily."
+        },
+        {
+          "id": "source-group-packs-socrata",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Of the 93 sources in this group, 91 are open data portals. This site reaches each one through the Socrata source's MCP server, a connector that npstorey publishes. Who holds their logs is in this group's row. Their data is live: each of the AI's searches reaches the portal when it runs. A row fetched by its ID may be reused for up to five minutes. Each dataset updates on its own schedule."
+        },
+        {
+          "id": "source-pack-line-healthdata-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "HealthData.gov (U.S. Department of Health and Human Services): United States open data, from healthdata.gov."
+        },
+        {
+          "id": "source-pack-line-data-ny-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "New York Open Data: New York State open data, from data.ny.gov."
+        },
+        {
+          "id": "source-pack-line-opendata-maryland-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Maryland Open Data: State of Maryland open data, from opendata.maryland.gov."
+        },
+        {
+          "id": "source-pack-line-data-austintexas-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "City of Austin Open Data Portal: Austin open data, from data.austintexas.gov."
+        },
+        {
+          "id": "source-pack-line-performance-smcgov-org",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "San Mateo Performance Dashboards: San Mateo County open data, from performance.smcgov.org."
+        },
+        {
+          "id": "source-pack-line-bronx-lehman-cuny-edu",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Bronx Information Portal (Lehman College): Bronx open data, from bronx.lehman.cuny.edu."
+        },
+        {
+          "id": "source-pack-line-data-bayareametro-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Bay Area Metro Open Data: San Francisco Bay Area open data, from data.bayareametro.gov."
+        },
+        {
+          "id": "source-pack-line-data-cityofnewyork-us",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "NYC Open Data Portal: New York City open data, from data.cityofnewyork.us."
+        },
+        {
+          "id": "source-pack-line-performance-fultoncountyga-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Fulton County Performance: Fulton County open data, from performance.fultoncountyga.gov."
+        },
+        {
+          "id": "source-pack-line-data-buffalony-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "OpenData Buffalo: Buffalo open data, from data.buffalony.gov."
+        },
+        {
+          "id": "source-pack-line-open-piercecountywa-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Open Pierce County: Pierce County open data, from open.piercecountywa.gov."
+        },
+        {
+          "id": "source-pack-line-opendata-ramseycountymn-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Ramsey County, Minnesota Open Data: Ramsey County open data, from opendata.ramseycountymn.gov."
+        },
+        {
+          "id": "source-pack-line-data-fultoncountyga-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Fulton County, Georgia Open Data: Fulton County open data, from data.fultoncountyga.gov."
+        },
+        {
+          "id": "source-pack-line-data-va-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Department of Veterans Affairs Open Data Portal: United States open data, from data.va.gov."
+        },
+        {
+          "id": "source-pack-line-data-wa-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Washington State Open Data Portal: Washington State open data, from data.wa.gov."
+        },
+        {
+          "id": "source-pack-line-datahub-austintexas-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "City of Austin Data Hub: Austin open data, from datahub.austintexas.gov."
+        },
+        {
+          "id": "source-pack-line-data-cityofchicago-org",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Chicago Open Data: Chicago open data, from data.cityofchicago.org."
+        },
+        {
+          "id": "source-pack-line-sharefulton-fultoncountyga-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Fulton County Board of Health Open Data: Fulton County open data, from sharefulton.fultoncountyga.gov."
+        },
+        {
+          "id": "source-pack-line-opendata-sandag-org",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "SANDAG Open Data Portal: San Diego region open data, from opendata.sandag.org."
+        },
+        {
+          "id": "source-pack-line-data-transportation-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "U.S. Department of Transportation Open Data Portal: United States open data, from data.transportation.gov."
+        },
+        {
+          "id": "source-pack-line-data-sccgov-org",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "County of Santa Clara Open Data Portal: Santa Clara County open data, from data.sccgov.org."
+        },
+        {
+          "id": "source-pack-line-data-colorado-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Colorado Information Marketplace: Colorado open data, from data.colorado.gov."
+        },
+        {
+          "id": "source-pack-line-data-ct-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Connecticut Open Data: State of Connecticut open data, from data.ct.gov."
+        },
+        {
+          "id": "source-pack-line-highways-hidot-hawaii-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "State of Hawaii Department of Transportation: Hawaii open data, from highways.hidot.hawaii.gov."
+        },
+        {
+          "id": "source-pack-line-data-cdc-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "CDC Data: United States open data, from data.cdc.gov."
+        },
+        {
+          "id": "source-pack-line-data-texas-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Texas Open Data Portal: State of Texas open data, from data.texas.gov."
+        },
+        {
+          "id": "source-pack-line-data-smcgov-org",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "San Mateo County, CA Open Data: San Mateo County open data, from data.smcgov.org."
+        },
+        {
+          "id": "source-pack-line-data-oregon-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Oregon Open Data: State of Oregon open data, from data.oregon.gov."
+        },
+        {
+          "id": "source-pack-line-datahub-smcgov-org",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "San Mateo County Data Catalog: San Mateo County open data, from datahub.smcgov.org."
+        },
+        {
+          "id": "source-pack-line-data-lacity-org",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Los Angeles Open Data: Los Angeles open data, from data.lacity.org."
+        },
+        {
+          "id": "source-pack-line-data-sf-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "San Francisco Open Data Portal: San Francisco open data, from data.sf.gov."
+        },
+        {
+          "id": "source-pack-line-data-mesaaz-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "City of Mesa GIS Data Portal: Mesa open data, from data.mesaaz.gov."
+        },
+        {
+          "id": "source-pack-line-citydata-mesaaz-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "City of Mesa Internal Performance Portal: Mesa open data, from citydata.mesaaz.gov."
+        },
+        {
+          "id": "source-pack-line-datacatalog-cookcountyil-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Cook County Government Open Data: Cook County open data, from datacatalog.cookcountyil.gov."
+        },
+        {
+          "id": "source-pack-line-performance-princegeorgescountymd-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Prince George's CountyStat: Prince George's County open data, from performance.princegeorgescountymd.gov."
+        },
+        {
+          "id": "source-pack-line-data-montgomerycountymd-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Montgomery County, MD Open Data: Montgomery County open data, from data.montgomerycountymd.gov."
+        },
+        {
+          "id": "source-pack-line-data-pa-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Open Data Pennsylvania: Pennsylvania open data, from data.pa.gov."
+        },
+        {
+          "id": "source-pack-line-healthdata-tn-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "TDH Health Data (Tennessee Department of Health): Tennessee open data, from healthdata.tn.gov."
+        },
+        {
+          "id": "source-pack-line-data-oaklandca-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "City of Oakland Open Data Platform: Oakland open data, from data.oaklandca.gov."
+        },
+        {
+          "id": "source-pack-line-data-mo-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "State of Missouri Open Data Portal: State of Missouri open data, from data.mo.gov."
+        },
+        {
+          "id": "source-pack-line-data-seattle-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Seattle Open Data: City of Seattle open data, from data.seattle.gov."
+        },
+        {
+          "id": "source-pack-line-data-nj-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "NJOIT Open Data Center: New Jersey open data, from data.nj.gov."
+        },
+        {
+          "id": "source-pack-line-data-sandiegocounty-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "San Diego County Data Portal: San Diego County open data, from data.sandiegocounty.gov."
+        },
+        {
+          "id": "source-pack-line-health-data-ny-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Health Data NY: New York State open data, from health.data.ny.gov."
+        },
+        {
+          "id": "source-pack-line-opendata-howardcountymd-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Howard County Open Data Portal: Howard County open data, from opendata.howardcountymd.gov."
+        },
+        {
+          "id": "source-pack-line-data-bts-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "BTS Data Inventory: United States open data, from data.bts.gov."
+        },
+        {
+          "id": "source-pack-line-data-americorps-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "AmeriCorps Open Data: United States open data, from data.americorps.gov."
+        },
+        {
+          "id": "source-pack-line-data-kingcounty-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "King County Open Data: King County open data, from data.kingcounty.gov."
+        },
+        {
+          "id": "source-pack-line-data-brla-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Open Data Baton Rouge: Baton Rouge open data, from data.brla.gov."
+        },
+        {
+          "id": "source-pack-line-performance-cityofcamas-us",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "City of Camas Open Data Portal: Camas open data, from performance.cityofcamas.us."
+        },
+        {
+          "id": "source-pack-line-data-cambridgema-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "City of Cambridge, MA Open Data Catalog: Cambridge open data, from data.cambridgema.gov."
+        },
+        {
+          "id": "source-pack-line-agtransport-usda-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Agricultural Transportation Open Data Platform: United States open data, from agtransport.usda.gov."
+        },
+        {
+          "id": "source-pack-line-opendata-clermontauditor-org",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Clermont County Open Data: Clermont County open data, from opendata.clermontauditor.org."
+        },
+        {
+          "id": "source-pack-line-data-kcmo-org",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Open Data KC: Kansas City open data, from data.kcmo.org."
+        },
+        {
+          "id": "source-pack-line-data-bloomington-in-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "City of Bloomington Open Data Portal: Bloomington open data, from data.bloomington.in.gov."
+        },
+        {
+          "id": "source-pack-line-data-delaware-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Delaware Open Data Portal: State of Delaware open data, from data.delaware.gov."
+        },
+        {
+          "id": "source-pack-line-controllerdata-lacity-org",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Los Angeles City Controller Data: Los Angeles open data, from controllerdata.lacity.org."
+        },
+        {
+          "id": "source-pack-line-data-everettwa-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Everett Open Data Portal: Everett open data, from data.everettwa.gov."
+        },
+        {
+          "id": "source-pack-line-data-providenceri-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "City of Providence Open Data Portal: Providence open data, from data.providenceri.gov."
+        },
+        {
+          "id": "source-pack-line-data-sustainablesm-org",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Santa Monica Sustainable City Plan: Santa Monica open data, from data.sustainablesm.org."
+        },
+        {
+          "id": "source-pack-line-corstat-coronaca-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Corona Open Performance: Corona open data, from corstat.coronaca.gov."
+        },
+        {
+          "id": "source-pack-line-data-nola-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "New Orleans, LA Open Data: New Orleans open data, from data.nola.gov."
+        },
+        {
+          "id": "source-pack-line-data-vermont-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Vermont Open Data Portal: State of Vermont open data, from data.vermont.gov."
+        },
+        {
+          "id": "source-pack-line-data-princegeorgescountymd-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Prince George's County, MD Open Data (OpenPGC): Prince George's County open data, from data.princegeorgescountymd.gov."
+        },
+        {
+          "id": "source-pack-line-data-napacounty-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Napa County HHSA Open Data Portal: Napa County open data, from data.napacounty.gov."
+        },
+        {
+          "id": "source-pack-line-educationtocareer-data-mass-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Massachusetts Education-to-Career Research and Data Hub: Massachusetts open data, from educationtocareer.data.mass.gov."
+        },
+        {
+          "id": "source-pack-line-mi-treasury-data-socrata-com",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "MICommunity Financial Dashboard: Michigan open data, from mi-treasury.data.socrata.com."
+        },
+        {
+          "id": "source-pack-line-performance-ci-janesville-wi-us",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "City of Janesville Open Data Portal: Janesville open data, from performance.ci.janesville.wi.us."
+        },
+        {
+          "id": "source-pack-line-data-myneighborhooddata-org",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Neighborhood Data for Social Change: Los Angeles open data, from data.myneighborhooddata.org."
+        },
+        {
+          "id": "source-pack-line-data-norfolk-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "City of Norfolk Open Data: Norfolk open data, from data.norfolk.gov."
+        },
+        {
+          "id": "source-pack-line-datainsights-encinitasca-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Encinitas Data & Insights: Encinitas open data, from datainsights.encinitasca.gov."
+        },
+        {
+          "id": "source-pack-line-data-montgomeryschoolsmd-org",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Montgomery County Public Schools data catalog: Montgomery County open data, from data.montgomeryschoolsmd.org."
+        },
+        {
+          "id": "source-pack-line-data-roseville-ca-us",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Roseville Open Data: Roseville open data, from data.roseville.ca.us."
+        },
+        {
+          "id": "source-pack-line-data-cityofgainesville-org",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "DataGNV - Gainesville's Open Data Portal: Gainesville open data, from data.cityofgainesville.org."
+        },
+        {
+          "id": "source-pack-line-fortlauderdale-data-socrata-com",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Fort Lauderdale Police Department Performance Management: Fort Lauderdale open data, from fortlauderdale.data.socrata.com."
+        },
+        {
+          "id": "source-pack-line-fiscalfocus-pittsburghpa-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Fiscal Focus Pittsburgh: Pittsburgh open data, from fiscalfocus.pittsburghpa.gov."
+        },
+        {
+          "id": "source-pack-line-bythenumbers-sco-ca-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "By The Numbers - CA Local Government Financial Data: California open data, from bythenumbers.sco.ca.gov."
+        },
+        {
+          "id": "source-pack-line-cookcounty-data-socrata-com",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Cook County Open Data Catalog: Cook County open data, from cookcounty.data.socrata.com."
+        },
+        {
+          "id": "source-pack-line-data-modestogov-com",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Modesto City View: Modesto open data, from data.modestogov.com."
+        },
+        {
+          "id": "source-pack-line-fusioncenter-nhit-org",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "NHIT Data Fusion Center: United States open data, from fusioncenter.nhit.org."
+        },
+        {
+          "id": "source-pack-line-datadiscovery-nlm-nih-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "National Library of Medicine Open Data Portal: United States open data, from datadiscovery.nlm.nih.gov."
+        },
+        {
+          "id": "source-pack-line-healthdata-nj-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "New Jersey State Health Assessment Data (NJSHAD): New Jersey open data, from healthdata.nj.gov."
+        },
+        {
+          "id": "source-pack-line-transparencyarchive-michigan-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "MI Transparency - State Expenditures: Michigan open data, from transparencyarchive.michigan.gov."
+        },
+        {
+          "id": "source-pack-line-data-cincinnati-oh-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Cincinnati Open Data Portal: Cincinnati open data, from data.cincinnati-oh.gov."
+        },
+        {
+          "id": "source-pack-line-data-sonomacounty-ca-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Sonoma County Open Data: Sonoma County open data, from data.sonomacounty.ca.gov."
+        },
+        {
+          "id": "source-pack-line-dashboard-plano-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "City of Plano Open Data Portal: Plano open data, from dashboard.plano.gov."
+        },
+        {
+          "id": "source-pack-line-data-dumfriesva-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Dumfries Open Data Portal: Dumfries open data, from data.dumfriesva.gov."
+        },
+        {
+          "id": "source-pack-line-springfield-data-socrata-com",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Springfield Open Data: Springfield open data, from springfield.data.socrata.com."
+        },
+        {
+          "id": "source-pack-line-impact-stlouisco-com",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Impact STLCO (St. Louis County): St. Louis County open data, from impact.stlouisco.com."
+        },
+        {
+          "id": "source-pack-line-covid19-buffalony-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "COVID-19 Buffalo, NY Data Catalog: Buffalo open data, from covid19.buffalony.gov."
+        },
+        {
+          "id": "source-pack-line-opendata-fcc-gov",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOCRATA_GROUP_PACKS const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS",
+          "text": "Federal Communications Commission Open Data: United States open data, from opendata.fcc.gov."
         },
         {
           "id": "source-table-row-data-commons",
