@@ -311,3 +311,34 @@ test('B3-1: at the eight there is no place control, in Settings or in the picker
   assert.equal(placeGroups(p).length, 0, 'the picker shows a place control at twelve or fewer');
   assert.equal(searchField(p).props.placeholder, B3_L1);
 });
+
+// --- The boundary: twelve and thirteen (B3's cold read N2, the seat's 7871234922) -----------------------------------------
+//
+// The eight and the hundred leave any threshold from 8 to 98 green. Here the file is admitted at exactly twelve and
+// exactly thirteen sources (the eight, then the file's next sources in the statement's order), and both surfaces are
+// mounted at each: no control at twelve, a control at thirteen. Shown red by moving `PLACE_FILTER_ABOVE` to 11 and to 13
+// in a local change that was reverted, not committed.
+
+const inventory = await load('lib/mcp/inventory.ts');
+const inventoryFile = ((await import(pathToFileURL(path.join(SRC, 'lib', 'mcp', 'inventory', 'civic-inventory.2026-12-10.2.json')).href, { with: { type: 'json' } })) as { default: unknown }).default;
+
+function admitExactly(n: number): void {
+  const fileIds = statement().sources.map((source) => source.sourceId as string);
+  const ids = [...helpers.THE_EIGHT as string[], ...fileIds.filter((id) => !(helpers.THE_EIGHT as string[]).includes(id))].slice(0, n);
+  inventory.setInventoryForTests({ document: inventoryFile, admit: ids });
+  assert.equal(statement().sources.length, n, `premise: the statement lists ${n} sources`);
+}
+
+for (const [n, shown] of [[12, false], [13, true]] as const) {
+  test(`B3-1 (N2): at exactly ${n} sources ${shown ? 'Settings and the picker show the place control' : 'neither Settings nor the picker shows a place control'}`, async () => {
+    admitExactly(n);
+    const s = await settings();
+    const p = await picker();
+    assert.deepEqual([placeGroups(s).length, placeGroups(p).length], shown ? [1, 1] : [0, 0], `[Settings, the picker] place controls at ${n} sources`);
+    if (shown) {
+      placeControl(s);
+      placeControl(p);
+    }
+    assert.equal(search.placeFilterShown(n), shown, `placeFilterShown(${n})`);
+  });
+}
