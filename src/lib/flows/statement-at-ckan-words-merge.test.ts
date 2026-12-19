@@ -36,6 +36,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { buildFlowsStatementFor, serializeFlowsStatement, type FlowsKeptBy, type FlowsStatement } from './statement.ts';
+import { admitTheEight } from '../mcp/inventory-test-helpers.ts';
+
+// E8 (S6 B3): the subject is that the CKAN words merge moved only two fields, pinned in bytes at the eight; not the count.
+admitTheEight();
 
 const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 

@@ -71,6 +71,9 @@ const { REFERENCE_IDENTITY_ENV } = await import('../evidence/reference-identity-
 for (const [name, value] of Object.entries(REFERENCE_IDENTITY_ENV)) process.env[name] ??= value;
 process.env.PUBLISHER_KEY_ID = 'platform:test-suite-kid';
 
+// E8 (S6 B3): the subject is find_source's mechanics, its searchable set and pin written over five sources; not the count.
+(await import('../mcp/inventory-test-helpers.ts')).admitTheEight();
+
 const routerModule = (await import('@typedstandards/civic-typed-router')) as unknown as Record<string, unknown>;
 const { civicRouter } = await import('@typedstandards/civic-typed-router');
 const routerSearch = (civicRouter as unknown as { searchSources?: (input: unknown) => Array<{ sourceId: string; alias: string }> }).searchSources;

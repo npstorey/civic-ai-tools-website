@@ -54,6 +54,10 @@ import {
   type McpServerConfig,
 } from './registry.ts';
 import { classifyStreamError, describeToolFailureForLlm, friendlyStreamError } from '../streaming.ts';
+import { admitTheEight } from './inventory-test-helpers.ts';
+
+// E8 (S6 B3): the subject is the aliased view and the dispatch rule, read with the static oracle's names; not the count.
+admitTheEight();
 
 /** The eleven, by source, each with its exposed name. */
 const ELEVEN: ReadonlyArray<readonly [upstream: string, exposed: string, sourceId: string]> = [

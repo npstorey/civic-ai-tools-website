@@ -90,6 +90,9 @@ process.env.SOCRATA_MCP_URL = `${MCP_ORIGIN}/socrata/mcp`;
 process.env.DATA_COMMONS_MCP_URL = `${MCP_ORIGIN}/dc/mcp`;
 process.env.BOSTON_OPENCONTEXT_MCP_URL = `${MCP_ORIGIN}/boston/mcp`;
 
+// E8 (S6 B3): the subject is in-loop routing's mechanics, its oracle the static router's four; not the count.
+(await import('../mcp/inventory-test-helpers.ts')).admitTheEight();
+
 const { civicRouter } = await import('@typedstandards/civic-typed-router');
 const { readMcpEnvFromProcess } = await import('../mcp/registry.ts');
 const { CROSS_SOURCE_PREAMBLE, SOCRATA_SKILL_FALLBACK } = await import('../mcp/socrata-skill.ts');

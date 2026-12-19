@@ -45,6 +45,9 @@ delete process.env.SOCRATA_MCP_URL;
 delete process.env.BOSTON_OPENCONTEXT_MCP_URL;
 process.env.DATA_COMMONS_MCP_URL = 'http://127.0.0.1:9/mcp';
 
+// E8 (S6 B3): the subject is the selection's mechanics, its selected and not-selected lists written at the eight; not the count.
+(await import('./inventory-test-helpers.ts')).admitTheEight();
+
 const tools = await import('./tools.ts');
 const skill = await import('./socrata-skill.ts');
 type Env = import('./registry.ts').McpRegistryEnv;

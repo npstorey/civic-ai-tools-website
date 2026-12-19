@@ -111,6 +111,8 @@ registerHooks({
 });
 
 type Mod = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+// E8 (S6 B3): the subject is the consent items' wording, its name table written for five sources; not the count.
+(await import(pathToFileURL(path.join(SRC, 'lib', 'mcp', 'inventory-test-helpers.ts')).href)).admitTheEight();
 const { default: PrivacyPage } = (await import('./page.tsx')) as unknown as { default: ComponentType };
 const facts = (await import(pathToFileURL(path.join(SRC, 'lib', 'privacy-facts.ts')).href)) as Mod;
 const consent = (await import(pathToFileURL(path.join(SRC, 'lib', 'sources', 'consent.ts')).href)) as Mod;

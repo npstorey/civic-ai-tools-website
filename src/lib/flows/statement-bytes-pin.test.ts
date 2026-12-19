@@ -73,6 +73,7 @@ type Mod = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 const route = (await import(pathToFileURL(path.join(SRC, 'app', 'api', 'flows', 'route.ts')).href)) as Mod;
 const flows = (await import(pathToFileURL(path.join(SRC, 'lib', 'flows', 'statement.ts')).href)) as Mod;
 const { whereItWentFromPackage } = (await import(pathToFileURL(path.join(SRC, 'lib', 'flows', 'where-it-went.ts')).href)) as Mod;
+const inventoryHelpers = (await import(pathToFileURL(path.join(SRC, 'lib', 'mcp', 'inventory-test-helpers.ts')).href)) as Mod;
 
 /** Read at the base, `407b68c`, from the real handler under this configuration. Re-pinned at S6 B1 (router 0.12.0 to
  *  0.13.1): the bytes and the hash move by Socrata's and City Record's freshness lines alone (60 bytes; 0.13.1 with the
@@ -98,7 +99,10 @@ const AT_THE_BASE = {
   } as Record<string, string>,
 };
 
-test('A5 (pin): over the manifest\'s eight, the bytes /api/flows serves, the hash, the base version and each source\'s version are the base\'s', async () => {
+test('A5 (pin): over the manifest\'s eight, the bytes /api/flows serves, the hash, the base version and each source\'s version are the base\'s', async (t) => {
+  // E8 (S6 B3), this test only: the subject is a byte pin over the manifest's eight; not the count.
+  inventoryHelpers.admitTheEight();
+  t.after(() => inventoryHelpers.admitTheFile());
   const response = await route.GET();
   assert.equal(response.status, 200);
   const bytes = Buffer.from(await response.arrayBuffer());
