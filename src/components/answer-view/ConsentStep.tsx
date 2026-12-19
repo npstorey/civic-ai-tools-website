@@ -215,8 +215,9 @@ export const CONSENT_STEP_TEXT = {
    */
   classAllowedNotMoved: (n: number, phrase: string) =>
     `You chose Enable all ${countInWords(n)} ${phrase}, but they could not be enabled for later questions. You can enable them in Data source settings.`,
+  /** S6 B3, R5 (R5_L36 = A): B3-L36 option A, the class pause's button quoted; it replaces the drafted form above. */
   classDeclinedNotMoved: (n: number) =>
-    `You chose Don't enable any of the ${countInWords(n)}, but they could not be disabled for later questions. You can disable them in Data source settings.`,
+    `You chose Don't enable any of the ${countInWords(n)}. Nothing is sent to them for this question. They could not be disabled for later questions. You can disable them in Data source settings.`,
   allowedAllNotMoved: 'You chose Enable all data sources, but they could not be enabled for later questions. You can enable them in Data source settings.',
   allowedAllFull: `You chose Enable all data sources, but they could not be enabled for later questions, ${COOKIE_IS_FULL}`,
   /** Item 13: the one pointer, added to an outcome once `change` no longer renders. */
@@ -239,8 +240,9 @@ export const CONSENT_STEP_TEXT = {
   /**
    * S158[1] and S158[2]: Don't enable did not move the setting (the move threw, or the cookie is full); no pointer.
    * S158[1] says "for later questions" (the owner's gate, OA-1379, G06 B); S158[2] does not change.
+   * S6 B3, R5 (R5_L35 = adopt-B3-L35): S158[1] is B3-L35, which says what this question does as well.
    */
-  declinedNotMoved: "You chose Don't enable, but it could not be disabled for later questions. You can disable it in Data source settings.",
+  declinedNotMoved: "You chose Don't enable. Nothing is sent to it for this question. It could not be disabled for later questions. You can disable it in Data source settings.",
   declinedNotMovedFull: `You chose Don't enable, but it could not be disabled, ${COOKIE_IS_FULL}`,
   /**
    * S6 B2, B2-3: the one card for several sources, card 3 = A with "Enable these / Don't enable these" (B0b's words),
