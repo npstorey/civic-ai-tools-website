@@ -10,9 +10,10 @@
  * "This site can answer from 99 data sources. Of these, 93 are reached through Socrata. The others are Data Commons;
  * Boston OpenContext; NYC Charter, Laws and Rules; NYC Checkbook; NYS Open Legislation; and CKAN. Data source settings
  * lists all 99." The counts, the group's phrase (`reachedThrough`, S1's) and the names are read from the statement as
- * `readerBlocks` groups it, the names joined by semicolons. The ruled line has one group and two or more others; any
- * other shape repeats the same sentences (a group's sentence per group; the others' list as written), which no ruling
- * has read.
+ * `readerBlocks` groups it, the names joined by semicolons. The ruled line has one group and two or more others. With
+ * exactly one other the others' sentence reads "The other is {name}." (the seat's 7871234922, on B3's cold read item 3a).
+ * A second group repeats the group's sentence per group, which no ruling has read (none occurs: only the Socrata class
+ * has more than one member).
  */
 import type { FlowsSource } from './statement.ts';
 import { readerSourceName } from '../sources/source-name.ts';
@@ -42,7 +43,9 @@ function manySourcesSentence(sources: readonly FlowsSource[]): string {
     if (block.kind === 'group') parts.push(`Of these, ${block.members.length} are ${block.reached}.`);
   }
   const others = blocks.flatMap((block) => (block.kind === 'alone' ? [readerSourceName(block.source)] : []));
-  if (others.length > 0) parts.push(`The others are ${semicolonListed(others)}.`);
+  // One other reads "The other is {name}." (the seat's 7871234922); two or more, "The others are …" as ruled.
+  if (others.length === 1) parts.push(`The other is ${others[0]}.`);
+  else if (others.length > 1) parts.push(`The others are ${semicolonListed(others)}.`);
   parts.push(`Data source settings lists all ${n}.`);
   return parts.join(' ');
 }
