@@ -141,6 +141,18 @@ for (const route of Object.keys(PAGES)) {
   });
 }
 
+// F12 (R2 = B): about, learn and project print B3-L33 at the hundred (CKAN set: 99 and six others).
+for (const route of ['/about', '/learn', '/project']) {
+  test(`F12: ${route} prints B3-L33 at the hundred`, async () => {
+    const text = (await render(route)).text();
+    assert.ok(
+      text.includes('This site can answer from 99 data sources. Of these, 93 are reached through Socrata. The others are Data Commons; Boston OpenContext; NYC Charter, Laws and Rules; NYC Checkbook; NYS Open Legislation; and CKAN. Data source settings lists all 99.'),
+      `${route} does not print B3-L33`,
+    );
+    assert.ok(!text.includes('This site answers from 99 data sources'), `${route} still names every source`);
+  });
+}
+
 test('S4/S5: /privacy at the hundred lists the hundred\'s sources (one pack outside the eight among them)', async () => {
   const text = (await render('/privacy')).text();
   assert.ok(text.includes('Chicago Open Data'), 'the privacy page does not list a pack of the hundred');
