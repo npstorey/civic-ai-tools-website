@@ -156,6 +156,16 @@ async function current(firstAllow = false): Promise<{ statement: FlowsStatement;
   return { statement, hash: statementHash(statement), configured, defaults: defaultStates(configured, firstAllow) };
 }
 
+/**
+ * The answer on a failed inventory check (S6 B2-Q3; S6 B3, r1 F8): the run routes' words and code, 503, as `/api/flows`
+ * answers. Every handler that reads the inventory (`current()`) answers this, so none throws; any other error is thrown
+ * on. DELETE and PATCH signed out read no inventory and keep their answers.
+ */
+function unavailable(error: unknown): Response {
+  if (!(error instanceof InventoryIntegrityError)) throw error;
+  return json({ error: error.message, code: error.code }, 503);
+}
+
 async function sessionOf(): Promise<Session | null> {
   return (await getServerSession(authOptions)) as Session | null;
 }
@@ -167,8 +177,7 @@ export async function GET(request: Request): Promise<Response> {
     read = await current(firstAllowNamed(request));
   } catch (error) {
     // S6 B2-Q3: the source inventory failed its integrity check. The run routes' words and code, as `/api/flows` answers.
-    if (!(error instanceof InventoryIntegrityError)) throw error;
-    return json({ error: error.message, code: error.code }, 503);
+    return unavailable(error);
   }
   const { statement, hash, defaults, configured } = read;
   const dbId = session?.user?.dbId;
@@ -293,7 +302,13 @@ export async function PUT(request: Request): Promise<Response> {
   if (own !== undefined && (!Array.isArray(own) || own.some((id) => typeof id !== 'string' || !Object.hasOwn(states, id)))) {
     return json({ error: 'Each source set on its own must be one of the states sent.', code: 'invalid_consent' }, 400);
   }
-  const { statement, hash, configured } = await current();
+  let read: Awaited<ReturnType<typeof current>>;
+  try {
+    read = await current();
+  } catch (error) {
+    return unavailable(error);
+  }
+  const { statement, hash, configured } = read;
   const unknown = entries.map(([id]) => id).filter((id) => !configured.includes(id));
   if (unknown.length > 0) return unknownSource(unknown, configured);
   if (flowsVersion !== hash) {
@@ -336,7 +351,13 @@ async function putChange(request: Request, value: unknown, flowsVersion: unknown
   if (!change || typeof flowsVersion !== 'string') {
     return json({ error: 'The change could not be read: send the source or the class, the state and the flows version shown.', code: 'invalid_consent' }, 400);
   }
-  const { statement, hash, configured } = await current();
+  let read: Awaited<ReturnType<typeof current>>;
+  try {
+    read = await current();
+  } catch (error) {
+    return unavailable(error);
+  }
+  const { statement, hash, configured } = read;
   let ids: string[];
   if (change.scope === 'source') {
     if (!configured.includes(change.sourceId)) return unknownSource([change.sourceId], configured);
@@ -391,7 +412,13 @@ export async function PATCH(request: Request): Promise<Response> {
   const session = await sessionOf();
   const dbId = session?.user?.dbId;
   if (!dbId) return json({ error: 'Only a consent kept on an account has notices to dismiss.', code: 'no_notices' }, 400);
-  const { statement, hash } = await current();
+  let read: Awaited<ReturnType<typeof current>>;
+  try {
+    read = await current();
+  } catch (error) {
+    return unavailable(error);
+  }
+  const { statement, hash } = read;
   if (flowsVersion !== hash) return json({ error: 'Where a question goes on this site has changed since this was shown. Read it again.', code: 'flows_version_stale', flowsVersion: hash }, 409);
   const row = await readConsentRow(dbId);
   if (!row) return json({ error: 'There is no consent to dismiss notices for.', code: 'no_notices' }, 400);
