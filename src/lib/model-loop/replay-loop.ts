@@ -52,7 +52,7 @@
  */
 
 import type OpenAI from 'openai';
-import { CIVIC_MANIFEST, civicRouter, isOfferedReason, type OfferedReason, type SourceSelection } from '@typedstandards/civic-typed-router';
+import { CIVIC_MANIFEST, isOfferedReason, type OfferedReason, type SourceSelection } from '@typedstandards/civic-typed-router';
 import type { ModelRequestSettings } from '../model-catalog.ts';
 import { mcpTools, offeredMcpTools, toolSourcesSelection } from '../mcp/tools.ts';
 import { callMcpTool } from '../mcp/client.ts';
@@ -64,6 +64,7 @@ import { CIVIC_SOURCE_REGISTRY } from '../evidence/data-sources.ts';
 import type { CiteStep, ToolLoopOptions } from './run-tool-loop.ts';
 import { withCitedValuesGuidance, withCiteTool } from '../cited-values/step.ts';
 import { recordedAliasResolver } from '../flows/recorded-alias.ts';
+import { dispatchRouter } from '../mcp/served-sources.ts';
 import { createInLoopRouting, directorySet, DIRECTORY_SET_RULE, type InLoopRouting } from '../mcp/routing-mode.ts';
 
 /** Tool-calling rounds before the loop stops and asks for an answer. */
@@ -408,6 +409,8 @@ export type ReplayOfferedSetWithLoads = ReplayOfferedSet & { loadedUnstated?: st
 /**
  * The sources the record's inline trace shows loaded (a load span whose outcome is `loaded`), in manifest order.
  * Each alias is read as the record meant it (CKAN-1 P3, A-C6: `recordedAliasResolver`), not by the live manifest.
+ * The manifest is the served one (`dispatchRouter`): only an in-loop run loads, and it can load any source the site
+ * serves, at the hundred one outside the eight the static router names (F-B4, S6 B3).
  */
 function loadedInTrace(pkg: ReplayOfferedSetSource): string[] {
   const trace = pkg.trace;
@@ -430,7 +433,7 @@ function loadedInTrace(pkg: ReplayOfferedSetSource): string[] {
   }
   const resolve = recordedAliasResolver(pkg);
   const loaded = new Set([...aliases].map((alias) => resolve(alias)).filter((id): id is string => id !== undefined));
-  return CIVIC_MANIFEST.filter((entry) => loaded.has(entry.sourceId)).map((entry) => entry.sourceId);
+  return dispatchRouter().manifest.filter((entry) => loaded.has(entry.sourceId)).map((entry) => entry.sourceId);
 }
 
 /** The method a record's composition block states its sources were chosen
@@ -522,13 +525,19 @@ export function replayOfferedSet(
   configured: McpRegistryEnv = readMcpEnvFromProcess(),
   replayerSelection?: SourceSelection,
 ): ReplayOfferedSetWithLoads {
-  const manifestIds = CIVIC_MANIFEST.map((entry) => entry.sourceId);
+  // F-B4 (S6 B3): the vocabulary is the sources whose tools the replay can carry. A record of an in-loop run replays
+  // in loop, whose directory lists any source the site serves (`dispatchRouter`), at the hundred one outside the eight
+  // the static router names; any other replay runs on the all-sources tools, which carry the eight's (B2-4), so its
+  // vocabulary stays the eight and the response's `sources` stays the set the tools array carries.
+  const router = dispatchRouter();
+  const vocabulary = recordRoutingMethod(pkg) === 'in-loop' ? router.manifest : CIVIC_MANIFEST;
+  const manifestIds = vocabulary.map((entry) => entry.sourceId);
   const registry = buildMcpRegistry(configured);
   // A pack is routable when its base is and the configuration offers it: on an instance locked to a portal other
   // than a Socrata pack's own, the router leaves the pack unconfigured (S3-B W2, F1 and A4; G0-6 = A), so a replay
   // of a record that offered City Record does not offer it there, and names it among the sources this site lacks.
-  const packsOffered = new Set(civicRouter.offeredSkillSources(configured));
-  const routable = (id: string): boolean => Object.hasOwn(registry.servers, id) || Object.hasOwn(registry.hosted, id) || CIVIC_MANIFEST.some((entry) => entry.sourceId === id && entry.base !== undefined && routable(entry.base) && packsOffered.has(id));
+  const packsOffered = new Set(router.offeredSkillSources(configured));
+  const routable = (id: string): boolean => Object.hasOwn(registry.servers, id) || Object.hasOwn(registry.hosted, id) || router.manifest.some((entry) => entry.sourceId === id && entry.base !== undefined && routable(entry.base) && packsOffered.has(id));
   const replayerOn = (id: string) => replayerSelection === undefined || replayerSelection.includes(id);
   const stated = statedOfferedSet(pkg);
   if (stated === null) {
