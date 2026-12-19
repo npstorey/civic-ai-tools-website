@@ -75,7 +75,7 @@ const namesOf = (list: unknown[]) => list.map((tool) => (tool as Tool).function.
 test('S2 (red): with the seam opened in the test, a listed pack outside the eight reaches load_source, the directory, the tools and the components', async () => {
   inventory.setInventoryForTests({ document: FILE as never, admit: ALL_IDS });
   try {
-    const pack = inventory.loadedInventory().admitted.find((entry) => entry.base !== undefined && !inventory.ADMITTED_SOURCE_IDS.includes(entry.sourceId));
+    const pack = inventory.loadedInventory().admitted.find((entry) => entry.base !== undefined && !civicRouter.manifest.some((known) => known.sourceId === entry.sourceId));
     assert.ok(pack, 'premise: the file admits a pack outside the eight');
     const listed = ['socrata', pack.sourceId];
 
