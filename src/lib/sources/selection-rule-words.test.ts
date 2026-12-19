@@ -50,8 +50,10 @@ const W510_RULED =
   'When there are more than 25 sources to choose from, a first step narrows the list to 25 at most. ' +
   'That step runs only for a question asked of Claude Haiku 5.5. Claude Haiku 5.5 makes that step.';
 
-test('premise: the switch is on for Claude Haiku 5.5 and MiMo-V2.6-Flash, each selecting for itself, and off for the other two', () => {
-  assert.deepEqual(selection.SELECTOR_BY_MODEL, { [HAIKU]: HAIKU, [MIMO]: MIMO, [SONNET]: null, [OPUS]: null });
+// S6 B3 (GR2-2, contract r2 §1c): the map has four entries. Claude Haiku 5.5 and MiMo-V2.6-Flash select for themselves;
+// Claude Sonnet 5.5 and Claude Opus 5.5 are selected by Claude Haiku 5.5.
+test('premise (GR2-2): the switch is on for all four models; Claude Sonnet 5.5 and Claude Opus 5.5 are selected by Claude Haiku 5.5', () => {
+  assert.deepEqual(selection.SELECTOR_BY_MODEL, { [HAIKU]: HAIKU, [MIMO]: MIMO, [SONNET]: HAIKU, [OPUS]: HAIKU });
   assert.equal(selection.SELECTION_CAP, 25);
 });
 
@@ -91,8 +93,11 @@ const W509_FIRST_TWO = (runsFor: string) =>
   'When there are more than 25 sources to choose from, a first step narrows the list to the sources the AI is shown. ' +
   `That step runs only for a question asked of ${runsFor}. `;
 
-test('fold, W509 (red): today\'s switch, each model its own step: sentence 3 sends the question to the model you asked', () => {
-  const now = models();
+// B2's switch (Claude Haiku 5.5 and MiMo-V2.6-Flash, each its own step), named as a map since GR2-2 moved the switch on.
+const B2_SWITCH = { [HAIKU]: HAIKU, [MIMO]: MIMO, [SONNET]: null, [OPUS]: null };
+
+test('fold, W509 (red): B2\'s switch, each model its own step: sentence 3 sends the question to the model you asked', () => {
+  const now = models(B2_SWITCH);
   assert.deepEqual(now.map((m) => [m.name, m.selector]), [['Claude Haiku 5.5', 'Claude Haiku 5.5'], ['MiMo-V2.6-Flash', 'MiMo-V2.6-Flash']], 'premise: each model selects for itself');
   assert.equal(
     words('selectionPrivacyWords')(now, selection.SELECTION_CAP),
@@ -146,8 +151,8 @@ const W510_FIRST_TWO = (runsFor: string) =>
   'When there are more than 25 sources to choose from, a first step narrows the list to 25 at most. ' +
   `That step runs only for a question asked of ${runsFor}. `;
 
-test('fold, W510 (red): today\'s switch, each model its own step: one sentence says each makes that step for their own questions', () => {
-  const now = models();
+test('fold, W510 (red): B2\'s switch, each model its own step: one sentence says each makes that step for their own questions', () => {
+  const now = models(B2_SWITCH);
   assert.deepEqual(now.map((m) => [m.name, m.selector]), [['Claude Haiku 5.5', 'Claude Haiku 5.5'], ['MiMo-V2.6-Flash', 'MiMo-V2.6-Flash']], 'premise: each model selects for itself');
   assert.equal(
     words('selectionLearnWords')(now, selection.SELECTION_CAP),
@@ -175,4 +180,35 @@ test('fold, W510: any other switch keeps the per-model sentences', () => {
   );
   const mimoAlone = models({ [HAIKU]: null, [MIMO]: MIMO, [SONNET]: null, [OPUS]: null });
   assert.equal(words('selectionLearnWords')(mimoAlone, 25), W510_FIRST_TWO('MiMo-V2.6-Flash') + 'MiMo-V2.6-Flash makes that step for its own questions.');
+});
+
+// --- GR2-2 (S6 B3, contract r2 §1c): the sentences at the four-entry map, read from the map as it stands -----------------
+//
+// No new words: the map's value changes and the sentences follow it by the "any other switch" shape above. Sentence 2
+// lists four models; W509 names each model's selector, so Claude Sonnet 5.5 and Claude Opus 5.5 send the question to
+// Claude Haiku 5.5; W510 groups the three Claude models under Claude Haiku 5.5.
+
+test('GR2-2 (red): W509 and W510 at the four-entry map name four models and Claude Haiku 5.5 as the Claude models\' selector', () => {
+  const four = models();
+  assert.deepEqual(four.map((m) => [m.name, m.selector]), [
+    ['Claude Haiku 5.5', 'Claude Haiku 5.5'],
+    ['Claude Sonnet 5.5', 'Claude Haiku 5.5'],
+    ['Claude Opus 5.5', 'Claude Haiku 5.5'],
+    ['MiMo-V2.6-Flash', 'MiMo-V2.6-Flash'],
+  ]);
+  const runsFor = 'Claude Haiku 5.5, Claude Sonnet 5.5, Claude Opus 5.5 or MiMo-V2.6-Flash';
+  assert.equal(
+    words('selectionPrivacyWords')(four, selection.SELECTION_CAP),
+    W509_FIRST_TWO(runsFor) +
+      'For a question asked of Claude Haiku 5.5, that step sends your question to Claude Haiku 5.5 at the same AI provider. ' +
+      'For a question asked of Claude Sonnet 5.5, that step sends your question to Claude Haiku 5.5 at the same AI provider. ' +
+      'For a question asked of Claude Opus 5.5, that step sends your question to Claude Haiku 5.5 at the same AI provider. ' +
+      'For a question asked of MiMo-V2.6-Flash, that step sends your question to MiMo-V2.6-Flash at the same AI provider.',
+  );
+  assert.equal(
+    words('selectionLearnWords')(four, selection.SELECTION_CAP),
+    W510_FIRST_TWO(runsFor) +
+      'For a question asked of Claude Haiku 5.5, Claude Sonnet 5.5 or Claude Opus 5.5, Claude Haiku 5.5 makes that step. ' +
+      'MiMo-V2.6-Flash makes that step for its own questions.',
+  );
 });

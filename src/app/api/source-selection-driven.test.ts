@@ -3,8 +3,11 @@
 // B2-1 (red). With the real inventory file loaded, every source it can offer configured and none turned off, an Auto
 // run on a model the rule is on for (Haiku 5.5, MiMo-V2.6-Flash; B0a = C, GA3) lists at most 25, its routing
 // configuration states the rule and `cap: '25'`, `find_source` is offered, and the trace holds the selection's span.
-// THE PER-MODEL SWITCH (red, GA3 D5 = B): at the same configuration an Auto run on Sonnet 5.5 and on Opus 5.5 lists the
-// directory set whole, rule `directory-set`, with no selection request and no selection span.
+// THE PER-MODEL SWITCH. B2 built GA3 D5 = B (Sonnet 5.5 and Opus 5.5 listed the directory set whole). S6 B3 builds
+// GR2-2 (contract r2 §1c, §4 B3-4): Sonnet 5.5 and Opus 5.5 are selected by Haiku 5.5, the selection request under Haiku
+// 5.5's wire name and the span naming Haiku 5.5. A fifth catalog model the map does not name lists the directory set
+// whole, with no selection request and no span; a Sonnet 5.5 run whose selection names no source lists it whole too,
+// and its span says the selection failed. No other run at the hundred lists the hundred whole.
 // B2-2 (pin). With 25 or fewer listed sources a run is as today: rule `directory-set`, no selection, no search. Driven
 // at today's eight (the seam as the app keeps it) and at exactly 25; a drive at 26 shows the boundary can fail.
 //
@@ -17,9 +20,9 @@
 //
 // WHAT MAKES IT ABLE TO FAIL. The reply ranks the LAST sources of the manifest first, so a selection that kept the
 // first 25 in manifest order lists the wrong sources; the listed set must come back in manifest order, so one that kept
-// the reply's order fails; and the unknown alias must not be listed. The selection prompt lists, and the Sonnet 5.5 and
-// Opus 5.5 drives' first requests offer, every source this configuration offers, read from the loaded router. The
-// switch is shown able to fail by a run with Sonnet 5.5 mapped to itself (the report gives it).
+// the reply's order fails; and the unknown alias must not be listed. The selection prompt lists, and the unnamed
+// model's drive's first request offers, every source this configuration offers, read from the loaded router. A
+// selection sent under the answering model's wire name fails the Sonnet 5.5 and Opus 5.5 rows.
 //
 // No live endpoint, no credential: every key is a placeholder and every address is loopback.
 //
@@ -120,6 +123,8 @@ const MCP_ORIGIN = `http://127.0.0.1:${(mcp.address() as AddressInfo).port}`;
 
 const selection = await import('../../lib/mcp/source-selection.ts');
 const SELECTION_REPLY_UNKNOWN = 'not_a_source_anywhere';
+/** S6 B3: while `namesNone` is set, the selection is answered with the unknown alias alone (a selection naming no source). */
+const SELECTION_REPLY = { namesNone: false };
 
 /** The aliases a selection prompt lists, in the order it lists them (manifest order). */
 function promptAliases(system: string): string[] {
@@ -152,7 +157,7 @@ const model = http.createServer((req, res) => {
       return;
     }
     const content = isSelectionRequest(body)
-      ? [...promptAliases(systemOf(body)).reverse(), SELECTION_REPLY_UNKNOWN].join('\n')
+      ? (SELECTION_REPLY.namesNone ? SELECTION_REPLY_UNKNOWN : [...promptAliases(systemOf(body)).reverse(), SELECTION_REPLY_UNKNOWN].join('\n'))
       : ANSWER;
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
@@ -192,12 +197,15 @@ const HAIKU = 'anthropic/claude-haiku-5.5';
 const MIMO = 'xiaomi/mimo-v2.6-flash';
 const SONNET = 'anthropic/claude-sonnet-5.5';
 const OPUS = 'anthropic/claude-opus-5.5';
+// S6 B3: a fifth model the selector map does not name, so a run on it shows the directory set whole at the hundred.
+const UNLISTED = 'example/unlisted-model';
 const endpointOf = (id: string) => `fixture-endpoint-${id.split('/')[1]}`;
 process.env.MODEL_CATALOG = JSON.stringify([
   { id: HAIKU, name: 'Fixture Haiku', provider: 'Example Provider', supports_tools: true, endpointModel: endpointOf(HAIKU), model: HAIKU, default: true, evaluator: 1 },
   { id: MIMO, name: 'Fixture MiMo', provider: 'Example Provider', supports_tools: true, endpointModel: endpointOf(MIMO), model: MIMO },
   { id: SONNET, name: 'Fixture Sonnet', provider: 'Example Provider', supports_tools: true, endpointModel: endpointOf(SONNET), model: SONNET, evaluator: 2 },
   { id: OPUS, name: 'Fixture Opus', provider: 'Example Provider', supports_tools: true, endpointModel: endpointOf(OPUS), model: OPUS },
+  { id: UNLISTED, name: 'Fixture Unlisted', provider: 'Example Provider', supports_tools: true, endpointModel: endpointOf(UNLISTED), model: UNLISTED },
 ]);
 const { REFERENCE_IDENTITY_ENV } = await import('../../lib/evidence/reference-identity-fixture.ts');
 for (const [name, value] of Object.entries(REFERENCE_IDENTITY_ENV)) process.env[name] ??= value;
@@ -265,6 +273,10 @@ const HAIKU_RUN = await drive('compare-stream, Haiku 5.5, the hundred', 'compare
 const MIMO_RUN = await drive('compare-stream, MiMo-V2.6-Flash, the hundred', 'compare-stream', MIMO, ALL_IDS);
 const SONNET_RUN = await drive('compare-stream, Sonnet 5.5, the hundred', 'compare-stream', SONNET, ALL_IDS);
 const OPUS_RUN = await drive('compare-stream, Opus 5.5, the hundred', 'compare-stream', OPUS, ALL_IDS);
+const UNLISTED_RUN = await drive('compare-stream, a model the map does not name, the hundred', 'compare-stream', UNLISTED, ALL_IDS);
+SELECTION_REPLY.namesNone = true;
+const SONNET_NAMES_NONE_RUN = await drive('compare-stream, Sonnet 5.5, the hundred, a selection naming no source', 'compare-stream', SONNET, ALL_IDS);
+SELECTION_REPLY.namesNone = false;
 const NOTEBOOK_RUN = await drive('query-notebook, Haiku 5.5, the hundred', 'query-notebook', HAIKU, ALL_IDS);
 const COMPARE_RUN = await drive('compare, Haiku 5.5, the hundred', 'compare', HAIKU, ALL_IDS);
 // E8 (S6 B3): this drive's subject is that no selection is made at or below 25 sources, shown at the eight; not the count.
@@ -328,8 +340,18 @@ const expectedListed = (directory: readonly string[]) => directory.slice(-select
 
 // --- B2-1 (red) --------------------------------------------------------------------------------
 
-for (const [d, declared] of [[HAIKU_RUN, HAIKU], [MIMO_RUN, MIMO]] as const) {
-  test(`B2-1, ${d.name}: the run lists at most 25, chosen by the model's own selection, with find_source offered`, () => {
+// S6 B3 (GR2-2, contract r2 §1c and §4 B3-4): Sonnet 5.5 and Opus 5.5 join the loop, each selected by Haiku 5.5. The
+// selection request goes out under Haiku 5.5's wire name, the span names Haiku 5.5, and the run's own requests stay the
+// answering model's.
+for (const [d, answering, declared] of [[HAIKU_RUN, HAIKU, HAIKU], [MIMO_RUN, MIMO, MIMO], [SONNET_RUN, SONNET, HAIKU], [OPUS_RUN, OPUS, HAIKU]] as const) {
+  test(`B2-1 and B3-4, ${d.name}: the run's own requests go to the answering model, and the selection is ${declared === answering ? 'its own' : 'Haiku 5.5\'s'}`, () => {
+    assert.equal(firstLoopRequest(d).model, endpointOf(answering));
+    const [request] = selectionRequests(d);
+    assert.ok(request, 'one selection request');
+    assert.equal(request.model, endpointOf(declared));
+  });
+
+  test(`B2-1, ${d.name}: the run lists at most 25, chosen by the selection, with find_source offered`, () => {
     const first = firstLoopRequest(d);
     const listed = loadEnum(first);
     assert.ok(listed.length <= selection.SELECTION_CAP, `lists ${listed.length}, more than 25`);
@@ -339,7 +361,7 @@ for (const [d, declared] of [[HAIKU_RUN, HAIKU], [MIMO_RUN, MIMO]] as const) {
     assert.deepEqual(listed, expectedListed(directory), 'the selection\'s 25, in manifest order, and no unknown alias');
     assert.ok(toolNames(first).includes('find_source'), 'find_source is offered');
     assert.ok(!listed.includes(SELECTION_REPLY_UNKNOWN));
-    // The selection is the answering model's (B0a = C), sent no tools, and holds the question.
+    // The selection is the mapped selector's (B0a = C; GR2-2), sent no tools, and holds the question.
     const [request] = selectionRequests(d);
     assert.equal(request.model, endpointOf(declared));
     assert.equal(request.tools, undefined, 'the selection call sends no tools');
@@ -379,20 +401,45 @@ test('B2-1, compare, Haiku 5.5: lists 25 with find_source (this route writes no 
   assert.ok(toolNames(first).includes('find_source'));
 });
 
-// --- The per-model switch (red; GA3 D5 = B) ------------------------------------------------------
+// --- The per-model switch (S6 B3, GR2-2; it replaces GA3 D5 = B's "Sonnet 5.5 and Opus 5.5 list the whole") -------------
+//
+// The rule is on for all four served models, so a model the map does not name is what lists the directory set whole at
+// the hundred. The unit suite (`selection-rule.test.ts`) shows the same assertion able to fail: a planted map entry for
+// that model makes its list 25.
 
-for (const d of [SONNET_RUN, OPUS_RUN]) {
-  test(`the switch, ${d.name}: the directory set whole, rule directory-set, no selection request or span, no search`, () => {
-    assert.equal(selectionRequests(d).length, 0, 'no selection request');
-    const first = firstLoopRequest(d);
-    assert.ok(OFFERED_ALIASES.length > selection.SELECTION_CAP, `premise: more than 25 offered (${OFFERED_ALIASES.length})`);
-    assert.deepEqual(loadEnum(first), OFFERED_ALIASES, 'the directory set whole');
-    assert.deepEqual(toolNames(first), ['load_source']);
-    assert.deepEqual(configurationOf(d).rule, { id: 'directory-set', version: '1' });
-    assert.equal(configurationOf(d).cap, 'none');
-    assert.equal(spansOf(traceOf(d)).filter((s) => s.name === selection.SELECTION_SPAN_NAME).length, 0);
-  });
-}
+test(`the switch, ${UNLISTED_RUN.name}: the directory set whole, rule directory-set, no selection request or span, no search`, () => {
+  const d = UNLISTED_RUN;
+  assert.equal(selectionRequests(d).length, 0, 'no selection request');
+  const first = firstLoopRequest(d);
+  assert.equal(first.model, endpointOf(UNLISTED));
+  assert.ok(OFFERED_ALIASES.length > selection.SELECTION_CAP, `premise: more than 25 offered (${OFFERED_ALIASES.length})`);
+  assert.deepEqual(loadEnum(first), OFFERED_ALIASES, 'the directory set whole');
+  assert.deepEqual(toolNames(first), ['load_source']);
+  assert.deepEqual(configurationOf(d).rule, { id: 'directory-set', version: '1' });
+  assert.equal(configurationOf(d).cap, 'none');
+  assert.equal(spansOf(traceOf(d)).filter((s) => s.name === selection.SELECTION_SPAN_NAME).length, 0);
+});
+
+test(`B3-4, ${SONNET_NAMES_NONE_RUN.name}: lists the directory set whole under directory-set, and the record says the selection failed`, () => {
+  const d = SONNET_NAMES_NONE_RUN;
+  const [request] = selectionRequests(d);
+  assert.ok(request, 'one selection request');
+  assert.equal(request.model, endpointOf(HAIKU));
+  assert.deepEqual(loadEnum(firstLoopRequest(d)), OFFERED_ALIASES, 'the directory set whole');
+  assert.deepEqual(configurationOf(d).rule, { id: 'directory-set', version: '1' });
+  assert.equal(configurationOf(d).cap, 'none');
+  const spans = spansOf(traceOf(d)).filter((s) => s.name === selection.SELECTION_SPAN_NAME);
+  assert.equal(spans.length, 1, 'the selection span is on the trace');
+  assert.equal(attrsOf(spans[0])['selection.outcome'], 'failed', 'stated on the record');
+  assert.equal(attrsOf(spans[0])['gen_ai.request.model'], HAIKU);
+});
+
+test('B3-4: of the hundred\'s runs, only the unnamed model\'s and the failed selection\'s list the hundred whole', () => {
+  const whole = [HAIKU_RUN, MIMO_RUN, SONNET_RUN, OPUS_RUN, NOTEBOOK_RUN, COMPARE_RUN, UNLISTED_RUN, SONNET_NAMES_NONE_RUN]
+    .filter((d) => loadEnum(firstLoopRequest(d)).length === OFFERED_ALIASES.length)
+    .map((d) => d.name);
+  assert.deepEqual(whole, [UNLISTED_RUN.name, SONNET_NAMES_NONE_RUN.name]);
+});
 
 // --- B2-2 (pin) ----------------------------------------------------------------------------------
 
@@ -464,6 +511,12 @@ test('B2-6, the record page: a record of the Haiku 5.5 run, its fields read from
   assert.deepEqual([...chooser.groups!.neverAsked].sort(), readerNamesOf(loadEnum(firstLoopRequest(HAIKU_RUN))));
 });
 
-test('B2-6 pin, compare-stream, Sonnet 5.5, the hundred: under directory-set "Not requested" names every source, as before', () => {
-  assert.deepEqual(neverAskedOf(SONNET_RUN), readerNamesOf(OFFERED_ALIASES));
+// S6 B3 (GR2-2): the Sonnet 5.5 run is narrowed by Haiku 5.5 now, so it names only its 25; the directory-set pin moves to
+// the model the map does not name.
+test('B2-6 and B3-4, compare-stream, Sonnet 5.5, the hundred: "Not requested" names only the 25 Haiku 5.5 chose', () => {
+  assert.deepEqual(neverAskedOf(SONNET_RUN), readerNamesOf(loadEnum(firstLoopRequest(SONNET_RUN))));
+});
+
+test('B2-6 pin, a model the map does not name, the hundred: under directory-set "Not requested" names every source, as before', () => {
+  assert.deepEqual(neverAskedOf(UNLISTED_RUN), readerNamesOf(OFFERED_ALIASES));
 });
