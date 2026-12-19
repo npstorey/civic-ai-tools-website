@@ -298,6 +298,7 @@ const ALL_SOURCES: Record<string, Drive> = {
 
 const { buildFlowsStatement } = await import('../../lib/flows/statement.ts');
 const CONFIGURED_IDS: string[] = (await buildFlowsStatement()).sources.map((s: { sourceId: string }) => s.sourceId);
+const { CIVIC_MANIFEST } = await import('@typedstandards/civic-typed-router');
 
 for (const d of IN_LOOP) {
   test(`${d.name}: the usage row's sources_used is the loaded source whose call answered, and nothing else`, () => {
@@ -309,14 +310,16 @@ for (const d of IN_LOOP) {
     assert.equal(d.row.outcome, 'complete');
   });
 
-  test(`${d.name}: the usage row's sources_offered is what an all-sources run of the same configuration states`, () => {
+  test(`${d.name}: the usage row's sources_offered states the sources each run's tools offered`, () => {
     const allSources = ALL_SOURCES[d.name];
     assert.equal(allSources.row.sourcesUsed, 'data-commons', 'premise — the all-sources run used Data Commons');
-    assert.equal(d.row.sourcesOffered, allSources.row.sourcesOffered);
     // S2-B: router 0.8.0 offers NYC City Record (a pack over Socrata) wherever Socrata is.
-    // H (S6 B3): at the hundred every pack over Socrata the file admits is offered the same way, so the expected value
-    // is what the configuration offers, read from the flows statement, which lists every configured source.
+    // The seat's ruling A on leg 3a (S6 B3): a row states the sources the run's tools offered. In loop, `load_source`
+    // names every source of the directory, which at the hundred is every configured source, read from the flows
+    // statement. All-sources, the tools are the static router's eight (B2-4), so the row names the configured sources
+    // among the eight. At the eight the two rows were one; at the hundred they differ by the packs the file adds.
     assert.equal(d.row.sourcesOffered, [...CONFIGURED_IDS].sort().join(','));
+    assert.equal(allSources.row.sourcesOffered, CONFIGURED_IDS.filter((id) => CIVIC_MANIFEST.some((entry) => entry.sourceId === id)).sort().join(','));
     assert.ok(CONFIGURED_IDS.includes('nyc-record') && CONFIGURED_IDS.includes('healthdata-gov') && CONFIGURED_IDS.includes('boston-opencontext'), 'premise: the packs over Socrata and Boston are configured');
   });
 }

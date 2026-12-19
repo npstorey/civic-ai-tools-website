@@ -316,5 +316,17 @@ for (const [label, run] of DRIVES) {
       assert.equal(attr(record, 'mcp.pack_id')?.stringValue, RECORD!.id);
       assert.equal(attr(record, 'mcp.source')?.stringValue, 'socrata');
     });
+
+    // The seat's ruling A on leg 3a: the record states the sources the run's tools offered. The reader has
+    // HealthData.gov On and the run's tools carry City Record's only, so a record built over the reader's selection
+    // states HealthData.gov offered (and a record built over the loaded inventory names it at all), while its tools
+    // never offered it.
+    test(`ruling A (${label}): the record's sourcesOffered states the sources the run's tools offered, and no other`, () => {
+      const root = spans.find((s) => attr(s, 'analysis.sources_offered') !== undefined);
+      const stated = JSON.parse(String(attr(root, 'analysis.sources_offered')?.stringValue ?? '[]')) as Array<{ sourceId: string; reason: string }>;
+      const offered = stated.filter((entry) => entry.reason === 'configured' || entry.reason === 'selected').map((entry) => entry.sourceId);
+      assert.deepEqual(offered, ['nyc-record'], `${label}: the record states offered ${JSON.stringify(offered)}; its tools offered City Record's only`);
+      assert.ok(!stated.some((entry) => entry.sourceId === 'healthdata-gov'), `${label}: the record names HealthData.gov, which its tools never carried: ${JSON.stringify(stated.find((entry) => entry.sourceId === 'healthdata-gov'))}`);
+    });
   }
 }
