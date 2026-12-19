@@ -130,7 +130,7 @@ const W = {
   S27: "You chose Enable all 157 sources reached through Socrata. The AI's searches for this question can go to 156 of them. One set on its own was left as it is. They could not be enabled for later questions, because the cookie that keeps your settings is full.",
   S28: "You chose Don't enable any of the 157. Nothing is sent to the 157 sources reached through Socrata for this question. They could not be disabled for later questions, because the cookie that keeps your settings is full.",
   S29: "You chose Enable. The AI's searches for this question are sent to it. It could not be enabled for later questions, because the cookie that keeps your settings is full.",
-  S30: "You chose Don't enable. Nothing is sent to it for this question. It could not be disabled for later questions, because the cookie that keeps your settings is full.",
+  S30: "You chose Don't enable. From now on, nothing is sent to it for this question. It could not be disabled for later questions, because the cookie that keeps your settings is full.",
   S25: 'If you sign in, your settings are kept on your account instead.',
   S126: { 1: 'You chose Enable, but it could not be enabled. You can enable it in Data source settings.', 2: 'You chose Enable, but it could not be enabled, because the cookie that keeps your settings is full.' },
   S154: "Enable: it is enabled for later questions. Don't enable: it is disabled for later questions.",
@@ -138,7 +138,7 @@ const W = {
   S157: "You chose Don't enable. It is disabled for later questions.",
   // S158[1] moved by S4 W2 final words round (OA-1379, G06 B): "for later questions". S158[2] does not change.
   // S158[1] replaced by S6 B3, R5 (R5_L35 = adopt-B3-L35; npstorey/civic-ai-tools#346): B3-L35. S158[2] does not change.
-  S158: { 1: "You chose Don't enable. Nothing is sent to it for this question. It could not be disabled for later questions. You can disable it in Data source settings.", 2: "You chose Don't enable, but it could not be disabled, because the cookie that keeps your settings is full." },
+  S158: { 1: "You chose Don't enable. From now on, nothing is sent to it for this question. It could not be disabled for later questions. You can disable it in Data source settings.", 2: "You chose Don't enable, but it could not be disabled, because the cookie that keeps your settings is full." },
 };
 /** The pointer (item 13), `CONSENT_STEP_TEXT.pointer`: its words do not move. */
 const POINTER = 'You can change this in Data source settings.';
@@ -719,7 +719,7 @@ test('fix round 1, item 2 (red): "Enable all data sources" refused at the cookie
 
 // S6 B3, R5 (npstorey/civic-ai-tools#346; contract r2 §4): the two not-moved lines the card ruled, at `pauseOutcome`
 // (`ConsentStep.tsx:308`, `:319`), while the question waits and after the hold; the three lines R5 leaves, pinned.
-const B3_L35 = "You chose Don't enable. Nothing is sent to it for this question. It could not be disabled for later questions. You can disable it in Data source settings.";
+const B3_L35 = "You chose Don't enable. From now on, nothing is sent to it for this question. It could not be disabled for later questions. You can disable it in Data source settings.";
 const B3_L36 = (n: string) => `You chose Don't enable any of the ${n}. From now on, nothing is sent to them for this question. They could not be disabled for later questions. You can disable them in Data source settings.`;
 
 test('S6 B3 R5 (red): one source, Don\'t enable, not moved, reads B3-L35 while the question waits and after the hold', () => {
