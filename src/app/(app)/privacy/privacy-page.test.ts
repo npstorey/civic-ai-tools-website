@@ -462,6 +462,45 @@ test('S6 B2 §4a W509 (red): an in-loop page states the first step after the AI 
   }
 });
 
+// S6 B3 cold read F3 (the seat's 7871234922): the first step's sentence lists a model only where its run would make the
+// step. A run of Claude Sonnet 5.5 sends no selection call on an instance whose catalog does not serve its selector,
+// Claude Haiku 5.5 (`selectorModelFor`), so a catalog of Sonnet alone states no first step. The contrast: the same
+// in-loop site with Haiku beside Sonnet states it, naming Haiku by its catalog name. The page reads the instance's
+// catalog (`getModelCatalog`, memoized), so each render here drops the memo before and after.
+const resolver = await import(pathToFileURL(path.join(SRC, 'lib', 'model-resolver.ts')).href);
+const catalogJson = (...entries: Record<string, unknown>[]) => JSON.stringify(entries);
+const SONNET_ENTRY = { id: 'anthropic/claude-sonnet-5.5', name: 'Claude Sonnet 5.5', provider: 'Anthropic', supports_tools: true, endpointModel: 'anthropic/claude-sonnet-5.5', default: true, evaluator: 1 };
+const HAIKU_ENTRY = { id: 'anthropic/claude-haiku-5.5', name: 'Claude Haiku 5.5', provider: 'Anthropic', supports_tools: true, endpointModel: 'anthropic/claude-haiku-5.5' };
+
+function renderWithCatalog(catalog: string): string {
+  resolver._resetModelCatalogForTests();
+  try {
+    return render({ SOURCE_ROUTING: 'in-loop', MODEL_CATALOG: catalog });
+  } finally {
+    resolver._resetModelCatalogForTests();
+  }
+}
+
+test('S6 B3 F3 (red): an in-loop page whose catalog holds Claude Sonnet 5.5 alone states no first step', () => {
+  const html = renderWithCatalog(catalogJson(SONNET_ENTRY));
+  assert.ok(statements(html).some((s) => s.id === 'recipient-model'), 'premise: the model statement');
+  assert.ok(!statements(html).some((s) => s.id === 'recipient-model-selection'), 'a first step is stated for a run that sends no selection call');
+  assert.ok(!text(html).includes('a first step narrows'), 'a first step is stated for a run that sends no selection call');
+  assert.ok(!text(html).includes('anthropic/claude-haiku-5.5'), 'the page names a model by its raw id');
+});
+
+test('S6 B3 F3, the contrast: the same page with Claude Haiku 5.5 beside Claude Sonnet 5.5 states the step for both', () => {
+  const html = renderWithCatalog(catalogJson(SONNET_ENTRY, HAIKU_ENTRY));
+  const step = statements(html).find((s) => s.id === 'recipient-model-selection');
+  assert.equal(
+    step?.text,
+    'When there are more than 25 sources to choose from, a first step narrows the list to the sources the AI is shown. ' +
+      'That step runs only for a question asked of Claude Sonnet 5.5 or Claude Haiku 5.5. ' +
+      'For a question asked of Claude Sonnet 5.5, that step sends your question to Claude Haiku 5.5 at the same AI provider. ' +
+      'For a question asked of Claude Haiku 5.5, that step sends your question to Claude Haiku 5.5 at the same AI provider.',
+  );
+});
+
 test("each analytics host on the page is the one the service's tag loads from", () => {
   assert.deepEqual(Object.keys(facts.ANALYTICS_RECIPIENTS).sort(), [...ANALYTICS_SERVICES].sort());
   for (const service of ANALYTICS_SERVICES as string[]) {

@@ -212,3 +212,89 @@ test('GR2-2 (red): W509 and W510 at the four-entry map name four models and Clau
       'MiMo-V2.6-Flash makes that step for its own questions.',
   );
 });
+
+// --- S6 B3 cold read F3 (the seat's 7871234922): a model is listed only where its run would make the step ---------------
+//
+// `selectorModelFor` (source-selection.ts) turns the rule off for a run whose mapped selector this instance's catalog
+// does not serve: no selection call is sent. The sentences must not say a step runs, or name a selector, where that is
+// so. THE SHAPES THAT CAN FAIL: a catalog of Claude Sonnet 5.5 alone (its selector, Claude Haiku 5.5, is not in it), so a
+// list read from the map alone names Sonnet and a raw id; a catalog whose Haiku entry carries another name, so a selector
+// named from anything but the catalog's entry fails; and the agreement below, driven through `selectorModelFor` itself
+// under each catalog as the instance's (`MODEL_CATALOG`), so the two can never part on a catalog listed here.
+
+const { _resetModelCatalogForTests, getModelCatalog } = await import('../model-resolver.ts');
+const { modelIdentity } = await import('../model-catalog.ts');
+
+const entryOf = (id: string): CatalogEntry => {
+  const found = BUILT_IN_CATALOG.find((entry) => entry.id === id);
+  assert.ok(found, `premise: the built-in catalog holds ${id}`);
+  return found;
+};
+/**
+ * A catalog of the built-in entries named, the first one the default and the evaluator, in the form an operator declares
+ * (`MODEL_CATALOG` accepts no `providerRouting`, a built-in field only).
+ */
+const catalogOf = (...ids: string[]): CatalogEntry[] =>
+  ids.map((id, at) => {
+    const { default: _default, summarizer: _summarizer, evaluator: _evaluator, providerRouting: _routing, ...rest } = entryOf(id);
+    void _default; void _summarizer; void _evaluator; void _routing;
+    return { ...rest, ...(at === 0 ? { default: true, evaluator: 1 } : {}) } as CatalogEntry;
+  });
+
+function asInstanceCatalog<T>(catalog: readonly CatalogEntry[], run: () => T): T {
+  const saved = { MODEL_CATALOG: process.env.MODEL_CATALOG, MODEL_CATALOG_PATH: process.env.MODEL_CATALOG_PATH, MODEL_API_BASE_URL: process.env.MODEL_API_BASE_URL };
+  delete process.env.MODEL_CATALOG_PATH;
+  delete process.env.MODEL_API_BASE_URL;
+  process.env.MODEL_CATALOG = JSON.stringify(catalog);
+  _resetModelCatalogForTests();
+  try {
+    assert.deepEqual(getModelCatalog().map((entry) => entry.id), catalog.map((entry) => entry.id), 'premise: the instance\'s catalog is the one given');
+    return run();
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    _resetModelCatalogForTests();
+  }
+}
+
+test('F3 (red): a catalog of Claude Sonnet 5.5 alone lists no model, so neither page states a first step', () => {
+  const sonnetOnly = catalogOf(SONNET);
+  assert.deepEqual((selection.selectionRuleModels as Models)(sonnetOnly), [], 'Claude Sonnet 5.5 is listed though its selector is not served');
+  assert.equal(words('selectionPrivacyWords')((selection.selectionRuleModels as Models)(sonnetOnly), 25), null);
+  assert.equal(words('selectionLearnWords')((selection.selectionRuleModels as Models)(sonnetOnly), 25), null);
+});
+
+test('F3 (red): the selector is named by the catalog\'s entry; a model whose selector is served stays listed', () => {
+  const renamed = catalogOf(SONNET, HAIKU).map((entry) => (entry.id === HAIKU ? { ...entry, name: 'Fixture Fast Model' } : entry));
+  assert.deepEqual((selection.selectionRuleModels as Models)(renamed).map((m) => [m.name, m.selector]), [
+    ['Claude Sonnet 5.5', 'Fixture Fast Model'],
+    ['Fixture Fast Model', 'Fixture Fast Model'],
+  ]);
+  assert.deepEqual((selection.selectionRuleModels as Models)(catalogOf(OPUS, MIMO)).map((m) => [m.name, m.selector]), [['MiMo-V2.6-Flash', 'MiMo-V2.6-Flash']]);
+});
+
+test('F3 (red): selectionRuleModels lists exactly the models selectorModelFor returns a selector for, under that catalog as the instance\'s', () => {
+  const catalogs = [
+    catalogOf(HAIKU, SONNET, OPUS, MIMO),
+    catalogOf(SONNET),
+    catalogOf(OPUS),
+    catalogOf(SONNET, OPUS),
+    catalogOf(SONNET, HAIKU),
+    catalogOf(MIMO, OPUS),
+    catalogOf(HAIKU),
+  ];
+  for (const catalog of catalogs) {
+    const label = catalog.map((entry) => entry.id).join(', ');
+    const expected = asInstanceCatalog(catalog, () =>
+      catalog.flatMap((entry) => {
+        const selector = selection.selectorModelFor(modelIdentity(entry));
+        if (selector === undefined) return [];
+        const selectorEntry = catalog.find((candidate) => candidate.endpointModel === selector.endpointModel);
+        return [[entry.name, selectorEntry?.name ?? '(the selector is not in the catalog)']];
+      }),
+    );
+    assert.deepEqual((selection.selectionRuleModels as Models)(catalog).map((m) => [m.name, m.selector]), expected, label);
+  }
+});
