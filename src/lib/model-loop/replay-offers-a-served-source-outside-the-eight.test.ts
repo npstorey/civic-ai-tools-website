@@ -76,6 +76,21 @@ test('F-B4: a replay of a record that offered a served source outside the eight 
   assert.deepEqual(offered.lacking, ['not-a-source']);
 });
 
+test('F-B4: a replay of an all-sources record carries the eight\'s tools, and names lacking only what the site does not serve', () => {
+  // An all-sources record at the hundred states every served source offered (`composeSystemPrompt`'s `sourcesOffered`)
+  // while its tools carried the eight's. Its replay runs on the same tools, so its set is the eight's; a served source
+  // the tools do not carry is not a source this site lacks.
+  const record = inLoopRecord([
+    { sourceId: OUTSIDE, alias: 'healthdata_gov' },
+    { sourceId: INSIDE, alias: 'nyc_record' },
+    { sourceId: 'not-a-source', alias: 'not_a_source' },
+  ], []);
+  delete (record.extensions['org.civicaitools.composition'] as { routing?: unknown }).routing;
+  const offered = replayOfferedSet(record, configured);
+  assert.deepEqual(offered.sources, [INSIDE]);
+  assert.deepEqual(offered.lacking, ['not-a-source']);
+});
+
 test('F-B4: a source the record\'s trace shows loaded and its set does not state is named, outside the eight as inside', () => {
   const offered = replayOfferedSet(inLoopRecord([{ sourceId: 'socrata', alias: 'socrata' }], ['healthdata_gov', 'nyc_record']), configured);
   assert.deepEqual([...(offered.loadedUnstated ?? [])].sort(), [OUTSIDE, INSIDE].sort());
