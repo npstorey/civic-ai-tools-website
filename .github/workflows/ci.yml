@@ -564,8 +564,8 @@ jobs:
   # run. Unlike the executor job it runs `npm ci`: the lambda driver imports
   # the AWS SDK.
   #
-  # NOT A REQUIRED CHECK YET. Adding it to ruleset 17585984 (`protect-main`) is
-  # the owner's step; the name below is what that entry would match.
+  # A REQUIRED CHECK in ruleset 17585984 (`protect-main`), which matches the
+  # name below.
   lambda-image:
     name: lambda executor image
     runs-on: ubuntu-latest

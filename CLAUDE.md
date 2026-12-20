@@ -37,7 +37,7 @@ remote) — don't design an owner-run leg around the assumption that it doesn't.
 | `npm run check:standalone` | `[standalone-assets] OK — 4 runtime-read asset(s) present and byte-identical` — needs a standalone build first; `npm run build:standalone` does both |
 | `npm run dev` | dev server on localhost:3000 |
 
-CI (`.github/workflows/ci.yml`) has three jobs. `build / test / lint / typecheck` runs the build,
+CI (`.github/workflows/ci.yml`) has four named jobs and a test matrix. `build / test / lint / typecheck` runs the build,
 typecheck, lint and compose-env commands plus a `.well-known` byte-identity check; `npm test` runs in
 the `test (shard i/n)` matrix jobs it needs, split by file with `--test-shard` passed through
 `NODE_OPTIONS` (`npm test -- --test-shard` is ignored: the flag lands after the globs), and its last
@@ -47,7 +47,11 @@ that defect class is "any file the build type-checks changed", which a paths fil
 `executor image build` (#490) builds the notebook executor image (`docker/executor/Dockerfile`) and
 checks it through `scripts/executor-image-check.mjs`: the pins against `pip freeze`, that the pinned
 set co-installs and imports, a non-root default user, a warm font cache for that user, and the parity
-notebook run through the container driver — also always-run and unfiltered. All three are **required checks**; all three are
+notebook run through the container driver — also always-run and unfiltered. `lambda executor image`
+(#530) builds the image's `lambda` target and checks it through `scripts/lambda-image-check.mjs` under
+the Lambda runtime interface emulator — also always-run and unfiltered. The four named jobs are
+**required checks** in ruleset `17585984` (`protect-main`), with `Vercel` and `DCO`: six required
+checks. The shard jobs are not; the required job fails unless every shard passed. Every job is
 **credential-free by construction** — never add a `secrets.` reference or a placeholder-credential
 `env:` block to make a step pass; the keyless build is the invariant it protects. `check:standalone` runs inside the container job, and also on a host in the
 paths-filtered, deliberately-not-required `standalone.yml`: host and container are different
