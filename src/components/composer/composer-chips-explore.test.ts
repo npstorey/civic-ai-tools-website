@@ -276,6 +276,11 @@ test('#868 D2: each chip\'s send posts its full question and its portal', async 
     assert.equal(forms.length, 1, 'premise: one form holds the box');
     await page.submit(forms[0]);
     await settle(page);
+    // The first send opens the consent card (criterion 3); a later one runs on the consent already given.
+    if (page.buttons('Allow').length > 0) {
+      await page.click(page.button('Allow'));
+      await settle(page, 600);
+    }
     assert.equal(queries.length, 1, `"${offered[i].label}": the send did not reach the route`);
     sent.push([offered[i].label, queries[0].body.query, queries[0].body.portal]);
     page.unmount();
