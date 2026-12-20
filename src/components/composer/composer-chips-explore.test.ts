@@ -1,9 +1,10 @@
 // UX-2 P3b-1 (#729), criteria 2 and 3: the composer's example row, and `/explore` on the shared box.
 //
-// CRITERION 2 (1B). The example row is P9's `ChipRow` (`src/components/ui/Page.tsx:88-90`): a `ui-chip-row` group,
+// CRITERION 2 (1B). The example row is P9's `ChipRow` (`src/components/ui/Page.tsx:93-99`): a `ui-chip-row` group,
 // named by the pending word `CHIP_ROW_LABEL` (`composer/copy.ts`; read from the module, since it is not ruled),
 // holding one `<button>` per offered example, in order, with no "·" between them (`QueryForm.tsx:437` drew one).
-// `globals.css` resolves the class to `flex-wrap: nowrap` and `overflow-x: auto` (`Page.test.ts`'s read, reused).
+// `globals.css` resolves the class to `flex-wrap: nowrap` and `overflow-x: auto` (`Page.test.ts`'s read, reused). Since
+// #868 the home row also carries `ui-chip-row--wrap` (ChipRow's `wrap`), which wraps it instead.
 // A chip fills the box and sends nothing (`QueryForm.tsx:331-336`), so a chip reaches a run only through the box's
 // submit: the reading behind "the second question" (`composer-dock.test.ts`).
 //
@@ -19,8 +20,9 @@
 // WHAT MAKES IT ABLE TO FAIL. At the base no element carries `data-part="composer"`, the example row is a wrapping
 // flex of `<span>`s with a "·" between chips, and `/explore` renders its own input and "Run".
 //
-// BLIND SPOTS, stated. No layout: one line at every width and the sideways scroll at 390 px are criterion 5's
-// instrument's reads (CR), not this file's.
+// BLIND SPOTS, stated. No layout: one line at every width and the sideways scroll at 390 px were criterion 5's
+// instrument's reads (CR), not this file's; since #868 every chip whole at 320, 390 and 1280 px is a headless Chrome
+// read, not this file's.
 //
 // Run with: npm test
 
@@ -203,6 +205,21 @@ test('criterion 2: globals.css resolves ui-chip-row to flex-wrap: nowrap and ove
   const declared = cssRules('.ui-chip-row').join(';');
   assert.match(declared, /flex-wrap\s*:\s*nowrap/, 'globals.css: .ui-chip-row wraps');
   assert.match(declared, /overflow-x\s*:\s*auto/, 'globals.css: .ui-chip-row does not scroll sideways');
+});
+
+// #868, requirement 1: every suggested question under the home page's box is fully visible at 320, 390 and 1280 px.
+// Measured in headless Chrome at `0ddb9c79` (production and a local build, the same boxes): the scrolling row showed
+// only the first chip whole at 390 and 320, and at 320 "Restaurant inspection grades by NYC borough" (307 px) was wider
+// than the row (272 px), so no scroll position showed it whole. The home row now opts into ChipRow's `wrap`, whose
+// rules `Page.test.ts` reads. Where each chip lands is the browser's read; this row holds the shape. WHAT MAKES IT ABLE
+// TO FAIL: at `0ddb9c79` the row carries `ui-chip-row` alone.
+test('#868: the home page\'s example row wraps (ui-chip-row--wrap), so every chip shows in full without a sideways scroll', async () => {
+  ANON();
+  answers();
+  const page = await mountPage(h(Home));
+  const row = within(composerOf(page)).find((el) => classesOf(el).includes('ui-chip-row'));
+  assert.ok(row, 'premise: a ui-chip-row inside the composer');
+  assert.ok(classesOf(row!).includes('ui-chip-row--wrap'), `the home row does not wrap: [${classesOf(row!).join(' ')}]`);
 });
 
 test('criterion 2, the reading of "the second question": a chip fills the box and sends nothing', async () => {
