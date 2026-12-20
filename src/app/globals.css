@@ -44,14 +44,16 @@
   --info-rgb: 112, 186, 255;
   --success: #008A02;
   --caution: #FFB320;
-  --error: #EC131E;
+  /* #EB131E, one step of red below #EC131E (4.49:1 on white), so error text
+     is 4.52:1 (#876). */
+  --error: #EB131E;
   /* The status colours' channel triplets (UX-1 P0), so a status wash is written
      rgba(var(--success-rgb), α) -- the same sanctioned form as --accent-rgb and
      --info-rgb above (P5 Card's tinted tones read them). Each pair MUST stay in
      lockstep with its token; src/app/token-rgb-twins.test.ts holds all five. */
   --success-rgb: 0, 138, 2;
   --caution-rgb: 255, 179, 32;
-  --error-rgb: 236, 19, 30;
+  --error-rgb: 235, 19, 30;
 
   /* Tool-operation roles (#405).
      One hue per operation type a record can carry, as `deriveOperationType`
@@ -103,8 +105,19 @@
   --foreground: var(--black);
   --text-primary: var(--black);
   --text-secondary: var(--neutral-20);
-  --text-muted: #757575;
+  /* #6C6C6C: 4.53:1 on --card-background and 5.25:1 on white (#876). */
+  --text-muted: #6C6C6C;
   --border-color: var(--neutral-80);
+  /* The boundary of a form control, 3.03:1 on white (1.4.11; #876). Its own
+     token, because --neutral-70 also paints scrollbars, hover borders and
+     disabled fills, which have no contrast requirement. */
+  --border-field: #949494;
+  /* A visited link: a lightness step from --accent (2.51:1), where the old
+     #6B35A0 differed from it by hue alone (1.13:1). Browsers apply only colour
+     properties to :visited, so an underline style cannot mark it; 3:1 is out
+     of reach for any colour that is also 4.5:1 text on white (black is
+     2.98:1). 17.7:1 on white (#876). */
+  --link-visited: #24093F;
   /* --accent / --accent-hover / --accent-light are defined at the top of
      this block (#217) — they are the settable seam now, not applied aliases. */
   --card-background: var(--neutral-90);
@@ -208,7 +221,7 @@ a:hover {
 }
 
 a:visited {
-  color: #6B35A0;
+  color: var(--link-visited);
 }
 
 a:focus-visible {
@@ -302,7 +315,7 @@ a:focus-visible {
   font-size: 16px;
   font-family: inherit;
   background-color: var(--white);
-  border: 1px solid var(--neutral-70);
+  border: 1px solid var(--border-field);
   border-radius: 4px;
   color: var(--text-primary);
   transition: all 0.15s ease;
