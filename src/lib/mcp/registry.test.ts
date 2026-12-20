@@ -18,6 +18,7 @@ import {
   routeToolCall,
   routedSourceId,
   skillRoutingTraceAttributes,
+  SOCRATA_TRUSTED_CLIENT_KEY_HEADER,
   type McpServerConfig,
 } from './registry.ts';
 import { buildMcpRequestHeaders } from './client.ts';
@@ -157,6 +158,53 @@ test('readMcpEnvFromProcess: Socrata and Boston OpenContext have NO fallback; Da
     if (originalBoston !== undefined) process.env.BOSTON_OPENCONTEXT_MCP_URL = originalBoston;
     else delete process.env.BOSTON_OPENCONTEXT_MCP_URL;
   }
+});
+
+// socrata-mcp-server#110: the trusted-client key. The value below is an
+// obvious fake; nothing here reaches a network.
+const FAKE_TRUSTED_KEY = 'fake-trusted-client-key-for-tests';
+
+test('readMcpEnvFromProcess: SOCRATA_TRUSTED_CLIENT_KEY is read when set, and absent (not empty) when unset, empty or whitespace', () => {
+  const original = process.env.SOCRATA_TRUSTED_CLIENT_KEY;
+  try {
+    delete process.env.SOCRATA_TRUSTED_CLIENT_KEY;
+    assert.ok(!('socrataTrustedClientKey' in readMcpEnvFromProcess()), 'unset: the field is absent, so the configuration keeps its shape');
+    process.env.SOCRATA_TRUSTED_CLIENT_KEY = '';
+    assert.ok(!('socrataTrustedClientKey' in readMcpEnvFromProcess()));
+    process.env.SOCRATA_TRUSTED_CLIENT_KEY = '   ';
+    assert.ok(!('socrataTrustedClientKey' in readMcpEnvFromProcess()));
+    process.env.SOCRATA_TRUSTED_CLIENT_KEY = FAKE_TRUSTED_KEY;
+    assert.equal(readMcpEnvFromProcess().socrataTrustedClientKey, FAKE_TRUSTED_KEY);
+  } finally {
+    if (original !== undefined) process.env.SOCRATA_TRUSTED_CLIENT_KEY = original;
+    else delete process.env.SOCRATA_TRUSTED_CLIENT_KEY;
+  }
+});
+
+test('socrata-mcp-server#110: with the key set, the Socrata server sends X-Trusted-Client-Key on every request and no other server does', () => {
+  const registry = buildMcpRegistry({ ...TEST_ENV, socrataTrustedClientKey: FAKE_TRUSTED_KEY });
+  const socrata = registry.servers.socrata;
+  assert.deepEqual(socrata.headers, { [SOCRATA_TRUSTED_CLIENT_KEY_HEADER]: FAKE_TRUSTED_KEY });
+  assert.equal(SOCRATA_TRUSTED_CLIENT_KEY_HEADER, 'X-Trusted-Client-Key');
+  // Before a session (the handshake, a modern request) and on one.
+  for (const sessionId of [null, 'session-xyz']) {
+    assert.equal(buildMcpRequestHeaders(socrata, sessionId)['X-Trusted-Client-Key'], FAKE_TRUSTED_KEY);
+  }
+  // A pack over Socrata (NYC City Record) is sent to the base's server object, so its calls carry it too.
+  const pack = resolveServerForTool(registry, 'nyc_record__get_data') as McpServerConfig | undefined;
+  assert.equal(pack, socrata, 'premise — a pack call resolves to the Socrata server object');
+  // No other server carries it; Data Commons keeps exactly its own key.
+  assert.deepEqual(registry.servers['data-commons'].headers, { 'X-API-Key': 'test-key-abc' });
+  for (const [sourceId, server] of Object.entries(registry.servers)) {
+    if (sourceId === 'socrata') continue;
+    assert.ok(!('X-Trusted-Client-Key' in buildMcpRequestHeaders(server, null)), `${sourceId} must not receive the Socrata key`);
+  }
+});
+
+test('socrata-mcp-server#110: with the key unset, the Socrata server sends no X-Trusted-Client-Key header', () => {
+  const socrata = buildMcpRegistry(TEST_ENV).servers.socrata;
+  assert.equal(socrata.headers, undefined);
+  assert.ok(!('X-Trusted-Client-Key' in buildMcpRequestHeaders(socrata, null)));
 });
 
 test('#258 C4: with no socrataUrl the registry omits the Socrata server and names the variable per tool', () => {
