@@ -8,9 +8,10 @@
 // tests pin the behavior that replaces it.
 //
 // WHY THE PORTS. This repo's test runner is
-// `node --test --experimental-strip-types`, which cannot import the route
-// module: it pulls in `next/server`, `next-auth`, and a live Postgres client
-// through the `@/` alias. So the orchestrator takes its I/O as ports and these
+// `node --test --experimental-strip-types`. The route module pulls in
+// `next/server`, `next-auth`, and a live Postgres client through the `@/`
+// alias, so it imports only with each of those stubbed through
+// `module.registerHooks()`. The orchestrator takes its I/O as ports instead, and these
 // tests hand in recorders — which makes "nothing was persisted" a DIRECT
 // assertion (putPackage never called, insertRow never called) rather than an
 // inference about code shape. That is the only way the ordering fix can be

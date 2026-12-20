@@ -2,9 +2,13 @@
 // under the one-portal switch, what they refuse with, and what they hand the
 // loop; and how the form and the root layout follow the switch.
 //
-// WHY SOURCE. The routes import `next/server`, `next-auth` and `next/headers`,
-// none of which loads under `node --test`; `QueryForm.tsx` and `layout.tsx`
-// are JSX, which `--experimental-strip-types` cannot parse. The precedent is
+// WHY SOURCE. The routes import `next/server`, `next-auth` and `next/headers`.
+// Those do load under `node --test` when stubbed through `module.registerHooks()`
+// (`src/lib/errors-out-of-logs-driven.test.ts`, `*-driven.test.ts` under
+// `src/app/api/`), but ORDER in a straight-line handler is a property of its
+// source, and reading the source asserts it without a stub for every import;
+// `QueryForm.tsx` and `layout.tsx` are JSX, which `--experimental-strip-types`
+// cannot parse. The precedent is
 // `model-refusal-ordering.test.ts`: ORDER is asserted as the relative position
 // of calls in a straight-line handler. The BEHAVIOUR each ordering protects —
 // what the resolver returns, what the loop refuses, what the model is told,

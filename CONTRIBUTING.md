@@ -49,8 +49,9 @@ specifically, here's the fuller path from issue to production:
 
 4. **Open a pull request — that's the only way in.** `main` is a protected branch: there are no
    direct pushes, from anyone. Every change, including this one, lands through a PR that passes
-   four required checks: the [CI workflow](.github/workflows/ci.yml) (build, test, lint,
-   typecheck), the container image build, the DCO sign-off check, and the preview deploy. Merging
+   six required checks: four jobs of the [CI workflow](.github/workflows/ci.yml) (build, test,
+   lint and typecheck; the container image build; the executor image build; the lambda executor
+   image), the DCO sign-off check, and the preview deploy. Merging
    to `main` deploys straight to production — there's no separate release step, so treat a merged
    PR as a release.
 
