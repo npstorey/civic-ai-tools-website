@@ -345,12 +345,14 @@ function MyEvidenceTab({ rows, page, pageCount, signingConfigured, sealOnly }: {
           const isSealed = normalizeVisibility(r.visibility) === 'sealed';
           // X21's actions, as the row's state allows (brief measurement 5):
           // Publish on a sealed row that is not withdrawn (the publish route
-          // refuses a withdrawn one); Withdraw once (the withdraw route
-          // refuses a record ever withdrawn, F8); Reinstate on a withdrawn one.
+          // refuses a withdrawn one); Withdraw on any row not withdrawn now,
+          // a reinstated one included (#870: the withdraw route allows any
+          // number of cycles); Reinstate on a withdrawn one. The columns hold
+          // the current cycle: a second withdrawal clears the reinstatement.
           const items: MenuItem[] = [
             { id: 'open', label: 'Open', href: `/records/${r.slug}` },
             ...(isSealed && !isCurrentlyWithdrawn ? [publishItem(publishAffordance)] : []),
-            ...(!isCurrentlyWithdrawn && !isReinstated ? [{ id: 'withdraw', label: 'Withdraw' }] : []),
+            ...(!isCurrentlyWithdrawn ? [{ id: 'withdraw', label: 'Withdraw' }] : []),
             ...(isCurrentlyWithdrawn ? [{ id: 'reinstate', label: 'Reinstate' }] : []),
             { id: 'copy', label: 'Copy link' },
           ];
