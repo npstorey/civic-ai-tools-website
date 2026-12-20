@@ -305,10 +305,11 @@ export default function Composer({
       <div className="composer-col composer-lines">
         {!docked && pickPanel ? pickPanel : null}
 
-        {/* The example questions (P9's ChipRow, 1B), before the first send only (O5 = A; leg H, dock at send). */}
+        {/* The example questions (P9's ChipRow, 1B), before the first send only (O5 = A; leg H, dock at send). The
+            row wraps, so every question shows in full on a phone (#868, requirement 1). */}
         {!docked && chips && chips.length > 0 ? (
           <div data-part="chip-row">
-            <ChipRow label={CHIP_ROW_LABEL}>
+            <ChipRow label={CHIP_ROW_LABEL} wrap>
               {chips.map((chip) => (
                 <button
                   key={chip.id}

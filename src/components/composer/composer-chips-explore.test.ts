@@ -1,9 +1,10 @@
 // UX-2 P3b-1 (#729), criteria 2 and 3: the composer's example row, and `/explore` on the shared box.
 //
-// CRITERION 2 (1B). The example row is P9's `ChipRow` (`src/components/ui/Page.tsx:88-90`): a `ui-chip-row` group,
+// CRITERION 2 (1B). The example row is P9's `ChipRow` (`src/components/ui/Page.tsx:93-99`): a `ui-chip-row` group,
 // named by the pending word `CHIP_ROW_LABEL` (`composer/copy.ts`; read from the module, since it is not ruled),
 // holding one `<button>` per offered example, in order, with no "·" between them (`QueryForm.tsx:437` drew one).
-// `globals.css` resolves the class to `flex-wrap: nowrap` and `overflow-x: auto` (`Page.test.ts`'s read, reused).
+// `globals.css` resolves the class to `flex-wrap: nowrap` and `overflow-x: auto` (`Page.test.ts`'s read, reused). Since
+// #868 the home row also carries `ui-chip-row--wrap` (ChipRow's `wrap`), which wraps it instead.
 // A chip fills the box and sends nothing (`QueryForm.tsx:331-336`), so a chip reaches a run only through the box's
 // submit: the reading behind "the second question" (`composer-dock.test.ts`).
 //
@@ -19,8 +20,9 @@
 // WHAT MAKES IT ABLE TO FAIL. At the base no element carries `data-part="composer"`, the example row is a wrapping
 // flex of `<span>`s with a "·" between chips, and `/explore` renders its own input and "Run".
 //
-// BLIND SPOTS, stated. No layout: one line at every width and the sideways scroll at 390 px are criterion 5's
-// instrument's reads (CR), not this file's.
+// BLIND SPOTS, stated. No layout: one line at every width and the sideways scroll at 390 px were criterion 5's
+// instrument's reads (CR), not this file's; since #868 every chip whole at 320, 390 and 1280 px is a headless Chrome
+// read, not this file's.
 //
 // Run with: npm test
 

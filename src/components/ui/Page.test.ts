@@ -2,7 +2,8 @@
 //
 // Widths: reading (720 px), record (800 px), wide (1200 px). One h1, one lede
 // style, one section heading. The chip row (ui-chip-row): a horizontally
-// scrolling, non-wrapping row. `PageToc` is P7's, not here.
+// scrolling, non-wrapping row; with `wrap` (#868), a wrapping one. `PageToc`
+// is P7's, not here.
 //
 // Mounted on the surface harness; classes from the rendered opening tags
 // (`./ui-test-helpers.ts`); each width's max-width from globals.css.
