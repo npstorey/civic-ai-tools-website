@@ -98,11 +98,30 @@ const LISTED = (BASE.tools as unknown as Array<{ type: string; function: { name:
 interface Seen { method: string; tool?: string; args?: Record<string, unknown> }
 const seen: Seen[] = [];
 let sessions = 0;
+/**
+ * The pinned server's own `tools/call` result for a datastore call (S2-7, CV-S website #857): its captures
+ * (`scripts/fixtures/cv-sources/ckan/f40d0f55/`, README there), `{resource_id, fields, records, total}` under
+ * `response_format: "json"` and its markdown otherwise, the server's default. Whatever resource or statement the call
+ * names, the stand-in answers the captured one.
+ */
+const capturedResult = (file: string): Record<string, unknown> =>
+  (JSON.parse(fs.readFileSync(path.join(SRC, '..', 'scripts', 'fixtures', 'cv-sources', 'ckan', 'f40d0f55', file), 'utf8')) as { result: Record<string, unknown> }).result;
+const DATASTORE_RESULTS: Record<string, { json: Record<string, unknown>; markdown: Record<string, unknown> }> = {
+  ckan_datastore_search: { json: capturedResult('search-json.json'), markdown: capturedResult('search-markdown.json') },
+  ckan_datastore_search_sql: { json: capturedResult('sql-json.json'), markdown: capturedResult('sql-markdown.json') },
+};
+/** Every other tool: markdown text, the server's default form. Not a capture; no test reads it. */
+const OTHER_TOOL_TEXT = '# Results\n\nA stand-in answer in the server\'s default form, markdown.';
+
 /** What the stand-in answers a `tools/call` with, by upstream name; set per run where a test needs another answer. */
-const answerFor = (_tool: string, args: Record<string, unknown>): { status: number; body: Record<string, unknown> } =>
-  String(args.server_url ?? '').toLowerCase().includes('unlisted-w2')
-    ? { status: 200, body: { result: { content: [{ type: 'text', text: UNLISTED_WORDS }], isError: true } } }
-    : { status: 200, body: { result: { content: [{ type: 'text', text: JSON.stringify({ success: true, result: { records: [{ count: 42 }], total: 1 } }) }] } } };
+const answerFor = (tool: string, args: Record<string, unknown>): { status: number; body: Record<string, unknown> } => {
+  if (String(args.server_url ?? '').toLowerCase().includes('unlisted-w2')) {
+    return { status: 200, body: { result: { content: [{ type: 'text', text: UNLISTED_WORDS }], isError: true } } };
+  }
+  const datastore = DATASTORE_RESULTS[tool];
+  if (datastore !== undefined) return { status: 200, body: { result: args.response_format === 'json' ? datastore.json : datastore.markdown } };
+  return { status: 200, body: { result: { content: [{ type: 'text', text: OTHER_TOOL_TEXT }] } } };
+};
 
 const stand = http.createServer(async (req, res) => {
   let raw = '';
@@ -287,6 +306,15 @@ const W3_TABLE = await run({}, [TABLE.rows.map((row) => call(`t-${row.id}`, SQL_
 
 /** Criterion 7: a `ckan_list_resources` call carrying `check_source_portal: true`, alone in its run. */
 const C7 = await run({}, [[call('c7', exposed('ckan_list_resources'), { server_url: PORTAL, id: '311-service-requests', check_source_portal: true })]]);
+
+/** S2-7 (CV-S, website #857): each datastore tool called with and without `response_format: "json"`, in one run. */
+const CASES_RESOURCE = '5a1c0f3e-0000-4c05-8000-000000000311';
+const DATASTORE = await run({}, [[
+  call('ds-json', exposed('ckan_datastore_search'), { server_url: PORTAL, resource_id: CASES_RESOURCE, limit: 5, response_format: 'json' }),
+  call('ds-md', exposed('ckan_datastore_search'), { server_url: PORTAL, resource_id: CASES_RESOURCE, limit: 5 }),
+  call('sql-json', SQL_TOOL, { server_url: PORTAL, sql: `SELECT * FROM "${CASES_RESOURCE}" LIMIT 5`, response_format: 'json' }),
+  call('sql-md', SQL_TOOL, { server_url: PORTAL, sql: `SELECT * FROM "${CASES_RESOURCE}" LIMIT 5` }),
+]]);
 
 /** W4 and W2: two accepted calls naming two portals, then a call naming a portal the server refuses, in one run. */
 const W4 = await run({}, [[
@@ -508,6 +536,32 @@ test('A13c (carried): with CKAN_MCP_URL set and the CKAN source Off, its call in
     process.env.CKAN_MCP_URL = CKAN_URL;
   }
   assert.equal(seen.length, before, 'a refused call reached the stand-in');
+});
+
+// --- S2-7 (CV-S, website #857): the stand-in answers as the pinned server does ------------------------------------
+
+/** A capture of the pinned server's own result (`scripts/fixtures/cv-sources/ckan/f40d0f55/`, README there). */
+const captureText = (file: string): string => {
+  const capture = JSON.parse(fs.readFileSync(path.join(SRC, '..', 'scripts', 'fixtures', 'cv-sources', 'ckan', 'f40d0f55', file), 'utf8')) as { result: { content: Array<{ text: string }> } };
+  return capture.result.content[0].text;
+};
+
+test('S2-7 (red): a datastore call is answered in the pinned server\'s shape: under json, {resource_id, fields, records, total}; with no response_format, the server\'s markdown', () => {
+  assert.equal(DATASTORE.calls.length, 4, 'premise: the four calls of the run');
+  assert.deepEqual(DATASTORE.calls.map((c) => c.failed === true), [false, false, false, false], 'premise: every call was answered');
+  const keysOf = (id: string) => Object.keys(JSON.parse(String(DATASTORE.told.get(id))) as Record<string, unknown>);
+  assert.deepEqual(keysOf('ds-json'), Object.keys(JSON.parse(captureText('search-json.json')) as Record<string, unknown>));
+  assert.deepEqual(keysOf('ds-json'), ['resource_id', 'fields', 'records', 'total'], 'ckan_datastore_search under json');
+  assert.deepEqual(keysOf('sql-json'), ['resource_id', 'fields', 'records', 'total'], 'ckan_datastore_search_sql under json');
+  assert.equal((JSON.parse(String(DATASTORE.told.get('sql-json'))) as { resource_id: unknown }).resource_id, null, 'the SQL result names no resource');
+  assert.equal(DATASTORE.told.get('ds-md'), captureText('search-markdown.json'), 'ckan_datastore_search by default');
+  assert.equal(DATASTORE.told.get('sql-md'), captureText('sql-markdown.json'), 'ckan_datastore_search_sql by default');
+});
+
+test('S2-2 (pin): outside a run with the map or the citing step, each datastore call reaches the stand-in with the arguments the model passed, and the record states them', () => {
+  const sent = sentCalls(DATASTORE);
+  assert.deepEqual(sent.map((s) => s.args?.response_format ?? null), ['json', null, 'json', null], 'the site changed a response_format outside G0-3\'s runs');
+  assert.deepEqual(DATASTORE.calls.map((c) => c.args), sent.map((s) => s.args), 'the record\'s arguments are not the ones sent');
 });
 
 // --- W3's named limit, as the operator documentation carries it ----------------------------------------------------

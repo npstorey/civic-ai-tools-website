@@ -196,7 +196,20 @@ export interface McpRegistry {
  */
 export type McpRegistryEnv = RouterMcpRegistryEnv & {
   readonly hostedKeyMissing?: Readonly<Record<string, string>>;
+  /**
+   * The key that places this instance outside the hosted Socrata server's
+   * per-caller request limits (socrata-mcp-server#110), read from
+   * `SOCRATA_TRUSTED_CLIENT_KEY`: present only when that variable is set. It
+   * rides on every request to the Socrata server as `X-Trusted-Client-Key`
+   * (`SOCRATA_TRUSTED_CLIENT_KEY_HEADER`), as the Data Commons key rides as
+   * `X-API-Key`, and goes nowhere else: it is never logged, recorded or sent to
+   * another server. The package reads none of it.
+   */
+  readonly socrataTrustedClientKey?: string;
 };
+
+/** The header the Socrata server reads its trusted-client key from (socrata-mcp-server#110). */
+export const SOCRATA_TRUSTED_CLIENT_KEY_HEADER = 'X-Trusted-Client-Key';
 
 /**
  * The variable a keyed hosted variant's key is read from, by source id (R8 W3).
@@ -348,6 +361,7 @@ export function buildMcpRegistry(env: McpRegistryEnv, selection?: SourceSelectio
             sourceId: 'socrata',
             label: 'Socrata MCP Server',
             endpointUrl: normalizeMcpEndpoint(env.socrataUrl),
+            headers: env.socrataTrustedClientKey ? { [SOCRATA_TRUSTED_CLIENT_KEY_HEADER]: env.socrataTrustedClientKey } : undefined,
             tools: SOCRATA_TOOLS,
             ...manifestIdentity('socrata'),
           },
@@ -877,8 +891,14 @@ export function readMcpEnvFromProcess(): McpRegistryEnv {
       );
     }
   }
-  if (Object.keys(hostedKeyMissing).length === 0) return read;
-  return { ...withLock(readMcpEnv(variables)), hostedKeyMissing };
+  // The site's own field (socrata-mcp-server#110), beside the package's reading
+  // and absent when the variable is not set, so an unset configuration keeps
+  // its exact shape.
+  const socrataTrustedClientKey = presentOrUndefined(process.env.SOCRATA_TRUSTED_CLIENT_KEY);
+  const withKey = (configuration: McpRegistryEnv): McpRegistryEnv =>
+    socrataTrustedClientKey === undefined ? configuration : { ...configuration, socrataTrustedClientKey };
+  if (Object.keys(hostedKeyMissing).length === 0) return withKey(read);
+  return withKey({ ...withLock(readMcpEnv(variables)), hostedKeyMissing });
 }
 
 /**

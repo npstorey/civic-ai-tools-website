@@ -59,6 +59,8 @@ import { PortalLockedCallError, portalOutsideLock } from '../portal-lock.ts';
 import { injectPackFilter, packCallRefusal, packFilterOf, serverCallRefusal } from '../mcp/pack-filter.ts';
 import { stripWithheldArguments } from '../mcp/withheld-arguments.ts';
 import { BaseChangedError, createBaseCheck, type BaseCheck, type BaseReader } from '../mcp/base-check.ts';
+import { findRows, serverCutOf, withRowsAt, type RowsDeclaration } from '../result-rows/rows.ts';
+import { rowsDeclarationForTool } from '../result-rows/declarations.ts';
 
 /** The base check's read: the client's `tools/list` read, loaded when a pack call first needs it. */
 const readBase: BaseReader = async (baseSourceId) => (await import('../mcp/client.ts')).readServerTools(baseSourceId);
@@ -87,6 +89,13 @@ export interface ToolCallRecord {
   name: string;
   args: Record<string, unknown>;
   resultSummary?: { rows: number; columns: number };
+  /**
+   * The source's own cut of this call's result (CV-S S2F, F2): the rows it kept and the count it was sent, read from the
+   * members the call's declaration names (`serverCutOf`, `result-rows/rows.ts`) and set only when the result carries
+   * them. The notebook's step text reads it (`notebook-author/tool-to-cell.ts`). Never written to the span; the
+   * packager maps a call's fields one by one and does not read it, so no record key carries it.
+   */
+  serverCut?: { kept: number; of: number };
   /**
    * How long the attempt took, in milliseconds — the elapsed from the one
    * clock this loop starts before the `try` (#384 P8), so a rejection's
@@ -192,6 +201,9 @@ export interface PresentStepResult {
 export interface PresentStepContext {
   calls: readonly ToolCallRecord[];
   results: readonly (string | undefined)[];
+  /** Where each result holds its rows, by the same position (`rowsDeclarationForTool`); absent or `undefined` for
+   *  today's rule. */
+  rowsDeclarations?: readonly (RowsDeclaration | undefined)[];
 }
 
 /**
@@ -249,7 +261,7 @@ export interface CiteStep {
   toolName: string;
   /** The text the model receives for a source's whole result, before the bound, and a line for after its call number
    *  (`''` for none). Never what the record hashes: `tool.response_hash` stays the source's result's. */
-  forModel(result: string): { text: string; note: string };
+  forModel(result: string, declaration?: RowsDeclaration): { text: string; note: string };
   /** Answer a citing call. `args` is the call's argument set, or `undefined` when it did not parse. */
   cite(args: Record<string, unknown> | undefined, context: CiteStepContext): CiteStepResult;
   /** The delivered answer, from the answer as the model wrote it (the ordinary path). */
@@ -259,11 +271,11 @@ export interface CiteStep {
 /** The rows of a bounded answer the model was shown: all of them when nothing was cut, the kept ones when rows were
  *  dropped (the loop's own `[Truncated: showing N of M rows]`), none when the text was cut by characters; `undefined`
  *  when the result is not rows. */
-function rowsShown(bounded: string): number | undefined {
+export function rowsShown(bounded: string, declaration?: RowsDeclaration): number | undefined {
   const cutByRows = /\n\[Truncated: showing (\d+) of \d+ rows\]$/.exec(bounded);
   if (cutByRows) return Number(cutByRows[1]);
   if (/\n\[Truncated: result was \d+ characters\]$/.test(bounded)) return 0;
-  return summarizeToolResult(bounded)?.rows;
+  return summarizeToolResult(bounded, declaration)?.rows;
 }
 
 /** Whether a tool's name, in either spelling, is the citing step's. */
@@ -520,7 +532,7 @@ export interface ToolLoopOptions {
   maxTokens?: number;
   /** Cumulative token budget. Omitted = unbounded. */
   maxCumulativeTokens?: number;
-  /** Bound on a single tool result fed back as context. */
+  /** Bound on a single tool result fed back as context: on its body, which the `[Truncated: ...]` line follows. */
   maxToolResultChars?: number;
   /** Whether the final answering turn streams. Only that turn is affected. */
   finalTurn?: 'blocking' | 'stream';
@@ -966,24 +978,15 @@ function reportedCount(value: unknown): number | undefined {
  * after it: 444,691 characters fed back, 8.9 times the budget. Sizing against
  * a sample can only ever be right for the one shape the sample matches.
  */
-function truncateToolResult(result: string, maxChars: number): string {
+export function truncateToolResult(result: string, maxChars: number, declaration?: RowsDeclaration): string {
   if (result.length <= maxChars) return result;
 
   try {
     const parsed: unknown = JSON.parse(result);
-
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      const bounded = boundedRows(parsed, maxChars, (kept) => JSON.stringify(kept));
+    const found = findRows(parsed, declaration);
+    if (found !== undefined && found.rows.length > 0) {
+      const bounded = boundedRows(found.rows, maxChars, (kept) => JSON.stringify(withRowsAt(parsed, found.path, kept)));
       if (bounded !== undefined) return bounded;
-    } else if (parsed && typeof parsed === 'object') {
-      const envelope = parsed as Record<string, unknown>;
-      const rows = envelope.data;
-      if (Array.isArray(rows) && rows.length > 0) {
-        const bounded = boundedRows(rows, maxChars, (kept) =>
-          JSON.stringify({ ...envelope, data: kept }),
-        );
-        if (bounded !== undefined) return bounded;
-      }
     }
   } catch {
     // Not JSON — fall through to raw truncation
@@ -1063,33 +1066,30 @@ function keepRowsWithinBudget(
 }
 
 /**
- * Extract `{rows, columns}` from a tool result. Socrata (and any MCP server
- * that paginates) answers with an envelope — `{ data: [...], total_rows: N }`
- * — not a bare array, so a bare-array-only check silently reported nothing for
- * every such call (#322).
+ * Extract `{rows, columns}` from a tool result, its rows found by the one rule
+ * (`findRows`, `result-rows/rows.ts`; the declared path when the call's tool
+ * has one). Socrata (and any MCP server that paginates) answers with an
+ * envelope — `{ data: [...], total_rows: N }` — not a bare array, so a
+ * bare-array-only check silently reported nothing for every such call (#322).
  *
- * `rows` is what THIS CALL actually delivered — `data.length` — never
+ * `rows` is what THIS CALL actually delivered — the list's length — never
  * `total_rows`. `total_rows` is the size of the matching set upstream; a capped
  * page can return far fewer rows than that, and every downstream reader of
  * `resultSummary.rows` means "how much data flowed through this call," not
  * "how large is the source dataset." Reporting `total_rows` there would claim
  * the model analyzed rows it never saw.
  */
-function summarizeToolResult(result: string): { rows: number; columns: number } | undefined {
+export function summarizeToolResult(result: string, declaration?: RowsDeclaration): { rows: number; columns: number } | undefined {
   try {
-    const parsed: unknown = JSON.parse(result);
-    const rows: unknown[] | undefined = Array.isArray(parsed)
-      ? parsed
-      : parsed && typeof parsed === 'object' && Array.isArray((parsed as Record<string, unknown>).data)
-        ? (parsed as Record<string, unknown>).data as unknown[]
-        : undefined;
-
-    if (!rows) {
-      // Not JSON-parseable as a bare array or a { data: [...] } envelope (e.g.
-      // a metadata/metrics payload, or an envelope with no `data` field) —
-      // skip, `resultSummary` stays unset.
+    const found = findRows(JSON.parse(result) as unknown, declaration);
+    if (!found) {
+      // Not rows by the one rule (`result-rows/rows.ts`): a metadata or
+      // metrics payload, an envelope with no rows where they are looked for,
+      // or a list whose elements are not all objects that are not lists
+      // (G1-5) — skip, `resultSummary` stays unset.
       return undefined;
     }
+    const { rows } = found;
     if (rows.length === 0) {
       // A valid, empty result set is a real answer ("no matching records"),
       // not a parse failure — worth distinguishing from the silent-skip cases
@@ -1097,13 +1097,18 @@ function summarizeToolResult(result: string): { rows: number; columns: number } 
       // from "did not parse."
       return { rows: 0, columns: 0 };
     }
-    const firstRow = rows[0];
-    if (typeof firstRow === 'object' && firstRow !== null) {
-      return { rows: rows.length, columns: Object.keys(firstRow).length };
-    }
-    // A non-empty array whose elements are not objects (e.g. an array of
-    // strings) — not tabular, skip.
+    return { rows: rows.length, columns: Object.keys(rows[0]).length };
+  } catch {
     return undefined;
+  }
+}
+
+/** The source's own cut of a tool result, by its declaration (`serverCutOf`); `undefined` for a result that is not
+ *  JSON, as `summarizeToolResult` reads none. */
+function serverCutOfResult(result: string, declaration?: RowsDeclaration): { kept: number; of: number } | undefined {
+  if (!declaration?.cut) return undefined;
+  try {
+    return serverCutOf(JSON.parse(result) as unknown, declaration);
   } catch {
     return undefined;
   }
@@ -1145,10 +1150,15 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
   // Each call's whole result, by its position in `toolCalls`, kept only for a present step (OF3a): the model sees a
   // truncated result, and the step reads the rows the source returned.
   const results: (string | undefined)[] = [];
+  // Where each kept result holds its rows (`rowsDeclarationForTool`, `result-rows/declarations.ts`), by the same
+  // position, for the steps that read them; `undefined` for today's rule.
+  const rowsDeclarations: (RowsDeclaration | undefined)[] = [];
   // OF3-FX1 (website #810): under a present step every answer the model receives begins with its call's number, the
   // position `toolCalls.push` returns, so the AI names a call by the number it was shown instead of counting. With no
   // present step every answer is sent as before. A source's result is cut to the bound less the number's line, so the
-  // number is never cut and the answer stays within `maxToolResultChars`.
+  // number is never cut. The bound is on the body: when rows are dropped, the `[Truncated: showing N of M rows]` line
+  // follows the body, outside the bound, so an answer can pass `maxToolResultChars` by that line's length (measured on
+  // a CKAN result at the 50,000-character default: 50,006 characters sent; `result-rows/rows.test.ts`, S1-4).
   // CV2a (website #837): the citing step numbers calls the same way, one `[call N]` line for both steps.
   const numberedCalls = Boolean(presentStep || citeStep);
   const numbered = (position: number, text: string): string => (numberedCalls ? `${callNumberLine(position)}${text}` : text);
@@ -1156,17 +1166,17 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
   // the bound less the number's line and the field's note, and the loop keeps how many rows it was shown, by position,
   // so the step refuses a row number the model was not shown (CV1a-14 = A).
   const shownRows: (number | undefined)[] = [];
-  const boundedAnswer = (position: number, result: string): string => {
+  const boundedAnswer = (position: number, result: string, declaration: RowsDeclaration | undefined): string => {
     if (citeStep) {
-      const { text, note } = citeStep.forModel(result);
+      const { text, note } = citeStep.forModel(result, declaration);
       const head = `${callNumberLine(position)}${note}`;
-      const bounded = truncateToolResult(text, maxToolResultChars - head.length);
-      shownRows[position - 1] = rowsShown(bounded);
+      const bounded = truncateToolResult(text, maxToolResultChars - head.length, declaration);
+      shownRows[position - 1] = rowsShown(bounded, declaration);
       return `${head}${bounded}`;
     }
     return presentStep
-      ? numbered(position, truncateToolResult(result, maxToolResultChars - callNumberLine(position).length))
-      : truncateToolResult(result, maxToolResultChars);
+      ? numbered(position, truncateToolResult(result, maxToolResultChars - callNumberLine(position).length, declaration))
+      : truncateToolResult(result, maxToolResultChars, declaration);
   };
   const emit = (event: LoopEvent) => onEvent?.(event);
 
@@ -1415,7 +1425,7 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
           'tool.arguments': JSON.stringify(args),
         });
         const presentStartTime = Date.now();
-        const answer = presentStep.present(argumentsMalformed ? undefined : args, { calls: presentPriorCalls, results: priorResults });
+        const answer = presentStep.present(argumentsMalformed ? undefined : args, { calls: presentPriorCalls, results: priorResults, rowsDeclarations: rowsDeclarations.slice() });
         const presentDuration = Date.now() - presentStartTime;
         presentEntry.duration_ms = presentDuration;
         presentEntry.presentOutcome = answer.outcome;
@@ -1449,7 +1459,7 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
           reason: generateToolReason(args, name),
         };
         const citePriorCalls = toolCalls.slice();
-        const citeContext: CiteStepContext = { calls: citePriorCalls, results: results.slice(), shownRows: shownRows.slice() };
+        const citeContext: CiteStepContext = { calls: citePriorCalls, results: results.slice(), rowsDeclarations: rowsDeclarations.slice(), shownRows: shownRows.slice() };
         const citePosition = toolCalls.push(citeEntry);
         results.push(undefined);
         emit({ type: 'tool_start', iteration: currentIteration, call: citeEntry, priorCalls: citePriorCalls });
@@ -1548,6 +1558,13 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
       // the record and the span, so the record states the arguments the source receives.
       if (!argumentsMalformed) stripWithheldArguments(name, args);
       if (portal && !argumentsMalformed && isTool(name, 'get_data') && !args.portal) args.portal = portal;
+      // Where this call's result holds its rows (`result-rows/declarations.ts`), asked once, by either spelling, and
+      // handed to every reader of the result below. CV-S S2 (G0-3, G1-2, G1-7): in a run with a step that reads rows, a
+      // declared tool's argument that asks for rows is set here, above the record and the span, replacing whatever
+      // the model passed, so the record, the span and the source state the same arguments. With neither step the
+      // arguments are the model's.
+      const declared = rowsDeclarationForTool(name);
+      if (numberedCalls && !argumentsMalformed && declared?.json) args[declared.json.argument] = declared.json.value;
 
       /**
        * The one-portal switch (#436, ruling D7): decided AFTER injection, so
@@ -1634,10 +1651,15 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
         const result = await boundToolCall(executeToolCall(name, args), name, toolTimeoutMs);
         const toolDuration = Date.now() - toolStartTime;
         toolEntry.duration_ms = toolDuration;
-        toolEntry.resultSummary = summarizeToolResult(result);
+        toolEntry.resultSummary = summarizeToolResult(result, declared);
+        const serverCut = serverCutOfResult(result, declared);
+        if (serverCut) toolEntry.serverCut = serverCut;
         // Kept whole for the present and citing steps only (OF3a, CV2a); with neither, nothing of the result outlives
         // this call.
-        if (presentStep || citeStep) results[resultPosition] = result;
+        if (presentStep || citeStep) {
+          results[resultPosition] = result;
+          rowsDeclarations[resultPosition] = declared;
+        }
 
         // Trace: end tool call span with response metadata
         if (toolTraceSpanId) {
@@ -1655,7 +1677,7 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
         messages.push({
           role: 'tool',
           tool_call_id: toolCall.id,
-          content: boundedAnswer(toolPosition, result),
+          content: boundedAnswer(toolPosition, result, declared),
         });
       } catch (error) {
         // #321: record the rejection ON the tool-call entry, here, where it is
