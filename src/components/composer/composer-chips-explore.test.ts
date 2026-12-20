@@ -205,6 +205,21 @@ test('criterion 2: globals.css resolves ui-chip-row to flex-wrap: nowrap and ove
   assert.match(declared, /overflow-x\s*:\s*auto/, 'globals.css: .ui-chip-row does not scroll sideways');
 });
 
+// #868, requirement 1: every suggested question under the home page's box is fully visible at 320, 390 and 1280 px.
+// Measured in headless Chrome at `0ddb9c79` (production and a local build, the same boxes): the scrolling row showed
+// only the first chip whole at 390 and 320, and at 320 "Restaurant inspection grades by NYC borough" (307 px) was wider
+// than the row (272 px), so no scroll position showed it whole. The home row now opts into ChipRow's `wrap`, whose
+// rules `Page.test.ts` reads. Where each chip lands is the browser's read; this row holds the shape. WHAT MAKES IT ABLE
+// TO FAIL: at `0ddb9c79` the row carries `ui-chip-row` alone.
+test('#868: the home page\'s example row wraps (ui-chip-row--wrap), so every chip shows in full without a sideways scroll', async () => {
+  ANON();
+  answers();
+  const page = await mountPage(h(Home));
+  const row = within(composerOf(page)).find((el) => classesOf(el).includes('ui-chip-row'));
+  assert.ok(row, 'premise: a ui-chip-row inside the composer');
+  assert.ok(classesOf(row!).includes('ui-chip-row--wrap'), `the home row does not wrap: [${classesOf(row!).join(' ')}]`);
+});
+
 test('criterion 2, the reading of "the second question": a chip fills the box and sends nothing', async () => {
   ANON();
   answers();
