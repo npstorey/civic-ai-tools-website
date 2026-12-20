@@ -66,7 +66,7 @@
  * `analysis.considered`), its two sentences follow the in-loop sentence on the
  * first line. A value that is not well formed reads as absent: no count.
  */
-import { CIVIC_MANIFEST } from '@typedstandards/civic-typed-router';
+import { CIVIC_MANIFEST, RETIRED_PACKS, retiredPack } from '@typedstandards/civic-typed-router';
 import routerPackage from '@typedstandards/civic-typed-router/package.json' with { type: 'json' };
 import { readerSourceName } from '../sources/source-name.ts';
 import { CHOOSER_REASONS, ECHO_LIMIT, SOURCE_CHOOSER_CARD, SOURCE_CHOOSER_CONSIDERED, SOURCE_CHOOSER_PACK, SOURCE_CHOOSER_TEXT } from '../sources/copy.ts';
@@ -149,10 +149,15 @@ const LOAD_END_REASON: Readonly<Record<string, string>> = {
   unavailable: CHOOSER_REASONS.unavailable,
 };
 
-/** A source's reader name, by id; for an id the manifest lacks, the alias the record names, else the id. */
+/**
+ * A source's reader name, by id; for an id the manifest lacks, a retired pack's name (router 0.12.0's `retiredPack`;
+ * CKAN-2-WEB P1, G9: a record made under router 0.11.0 names Analyze Boston, `boston-ckan`), else the alias the record
+ * names, else the id.
+ */
 export function sourceReaderName(sourceId: string, alias: string | undefined): string {
   const entry = CIVIC_MANIFEST.find((e) => e.sourceId === sourceId);
-  return entry ? readerSourceName({ sourceId, displayName: entry.displayName }) : alias ?? sourceId;
+  if (entry) return readerSourceName({ sourceId, displayName: entry.displayName });
+  return retiredPack(sourceId)?.displayName ?? alias ?? sourceId;
 }
 
 /**
@@ -160,11 +165,20 @@ export function sourceReaderName(sourceId: string, alias: string | undefined): s
  * the manifest entry with that alias), or nothing for an alias no source has,
  * which is text the model chose and is never repeated. The load step's label
  * reads it (R10 P1 fix round 1, H).
+ *
+ * An alias no manifest entry holds that a retired pack had (router 0.12.0's
+ * `RETIRED_PACKS`; CKAN-2-WEB P1, W12) reads as that pack: under D7 = A no
+ * source holds `boston` since 0.12.0, and a record that loaded it between
+ * 0.11.0 and 0.12.0 loaded Analyze Boston. A record made before 0.11.0 that
+ * loaded `boston` loaded Boston OpenContext, and its one record caller
+ * (`adaptRecord`) gives it OpenContext's current alias first, from the
+ * record's own rows (`withCurrentLoadAliases`).
  */
 export function loadAliasReaderName(alias: unknown): string | undefined {
   if (typeof alias !== 'string') return undefined;
   const entry = CIVIC_MANIFEST.find((e) => e.alias === alias);
-  return entry ? readerSourceName({ sourceId: entry.sourceId, displayName: entry.displayName }) : undefined;
+  if (entry) return readerSourceName({ sourceId: entry.sourceId, displayName: entry.displayName });
+  return RETIRED_PACKS.find((pack) => pack.alias === alias)?.displayName;
 }
 
 /** A recorded value echoed to a reader, cut to `ECHO_LIMIT` characters, the last of them "…". */
@@ -245,19 +259,25 @@ function loadsOfSpans(spans: readonly unknown[]): ChooserLoad[] {
   return loads;
 }
 
+/**
+ * Whether a call span's attributes state a pack id (`mcp.pack_id`) and the call was sent: the pack credit's one rule.
+ * A load is not a call; a call refused before any request (`NOT_RECEIVED`) was not sent, so it credits no pack. A
+ * record's "Data sources used" line reads the same rule (`../evidence/data-sources-line.ts`, CKAN-2-WEB P2).
+ */
+export function isSentPackCall(attrs: ReadonlyMap<string, unknown>): boolean {
+  if (text(attrs.get('tool.name')) === undefined || text(attrs.get('mcp.pack_id')) === undefined || attrs.get('tool.operation_type') === 'load_source') return false;
+  const failureKind = text(attrs.get('error.kind'));
+  return !(failureKind !== undefined && NOT_RECEIVED.has(failureKind));
+}
+
 /** The call spans that state a pack id (`mcp.pack_id`) and were sent, in order. */
 function packCallsOfSpans(spans: readonly unknown[]): ChooserPackCall[] {
   const calls: ChooserPackCall[] = [];
   for (const span of spans) {
     if (asRecord(span)?.name !== 'mcp_tool_call') continue;
     const attrs = attributesOf(span);
-    const toolName = text(attrs.get('tool.name'));
-    const packId = text(attrs.get('mcp.pack_id'));
-    if (toolName === undefined || packId === undefined || attrs.get('tool.operation_type') === 'load_source') continue;
-    // A call refused before any request was not sent, so it credits no pack.
-    const failureKind = text(attrs.get('error.kind'));
-    if (failureKind !== undefined && NOT_RECEIVED.has(failureKind)) continue;
-    calls.push({ toolName, packId, source: text(attrs.get('mcp.source')), alias: text(attrs.get('mcp.alias')) });
+    if (!isSentPackCall(attrs)) continue;
+    calls.push({ toolName: attrs.get('tool.name') as string, packId: attrs.get('mcp.pack_id') as string, source: text(attrs.get('mcp.source')), alias: text(attrs.get('mcp.alias')) });
   }
   return calls;
 }
@@ -312,7 +332,10 @@ export function chooserGroups(loads: readonly ChooserLoad[], offered: readonly C
     const outcome = lastLoad.get(source.sourceId);
     if (outcome === 'loaded') {
       groups.loaded.push(name);
-      const pack = packOf(packCalls.filter((call) => call.toolName.startsWith(`${source.alias}__`)));
+      // S6 B1-4 (website #755): a call credits the loaded source its pack id names (`packSourceOfId`), so a pack's tool
+      // called by its bare upstream name, which the dispatch accepts, credits the pack as an aliased call does. A call
+      // by the source's alias still credits it. A call the dispatch did not send is not among `packCalls`.
+      const pack = packOf(packCalls.filter((call) => call.toolName.startsWith(`${source.alias}__`) || packSourceOfId(call.packId) === source.sourceId));
       if (pack) groups.packs = { ...groups.packs, [name]: pack };
     }
     else if (outcome !== undefined && Object.hasOwn(LOAD_END_REASON, outcome)) groups.askedNotLoaded.push({ name, whyNotSent: LOAD_END_REASON[outcome] });
@@ -324,6 +347,18 @@ export function chooserGroups(loads: readonly ChooserLoad[], offered: readonly C
     // A load that recorded no outcome places nothing: whether it loaded is not stated.
   }
   return groups;
+}
+
+/**
+ * The pack a manifest id names (`mcp.pack_id`), by `sourceId`, or `undefined` for an id no pack has. A pack a router
+ * release retired is read from the router's `retiredPack` (CKAN-2-WEB P1, W7): a record made while Analyze Boston was
+ * offered names it by that pack's inventory id (`boston-ckan@` and its portal), which no manifest holds since router
+ * 0.12.0. Read from the router's code list, which this module (in the browser too) keeps until B3: under the seam
+ * (`src/lib/mcp/inventory.ts`) the packs the app offers are the code list's.
+ */
+export function packSourceOfId(packId: string | undefined): string | undefined {
+  if (packId === undefined) return undefined;
+  return CIVIC_MANIFEST.find((entry) => entry.base !== undefined && entry.id === packId)?.sourceId ?? retiredPack(packId)?.sourceId;
 }
 
 /** The pack one loaded source's calls name: exactly one pack id and base among them, else none. */

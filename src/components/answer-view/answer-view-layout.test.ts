@@ -136,6 +136,8 @@ type AnyComponent = ComponentType<Record<string, unknown>>;
 const { default: ComparisonDisplay } = (await import('@/components/ComparisonDisplay')) as unknown as { default: AnyComponent };
 const { default: NotebookOutput } = (await import('@/components/notebook/NotebookOutput')) as unknown as { default: AnyComponent };
 const { default: ChatNotebookOutput } = (await import('@/components/notebook/ChatNotebookOutput')) as unknown as { default: AnyComponent };
+// CV3b (contract Q2): the root layout's cited-values setting, mounted around the view as the layout mounts it.
+const { CitedValuesSetting } = (await import('@/components/CitedValuesSetting')) as unknown as { CitedValuesSetting: ComponentType<{ children?: ReactNode }> };
 const { EvidenceOriginProvider } = (await import('@/components/EvidenceOriginProvider')) as unknown as {
   EvidenceOriginProvider: ComponentType<{ value: Record<string, string | null>; children?: ReactNode }>;
 };
@@ -162,11 +164,11 @@ const DISCLOSURE_LABEL = 'Learn more about how this analysis was produced';
 // author line is checked against. A line the view writes differently fails.
 const SECTION_6 = {
   question: 'Question, written by you',
-  answer: `Answer, written by the model ${formatModelName(MODEL)}`,
+  answer: `Answer, written by the AI (${formatModelName(MODEL)})`,
   computed: 'Tables and figures, computed in the sandbox from the data returned',
-  steps: `Steps, written by ${INSTANCE} from the model's calls`,
+  steps: `Steps, written by ${INSTANCE} from the AI's calls`,
   sources: `Rows returned by ${PORTAL}`,
-  summaryByModel: 'Summary, written by the model',
+  summaryByModel: 'Summary, written by the AI',
   summaryDerived: `Summary, derived by ${INSTANCE} from the answer`,
   citation: `Citation, assembled by ${INSTANCE}`,
   instructions: `Instructions, written by ${INSTANCE} and the data source's skill`,
@@ -182,7 +184,8 @@ function withProviders(element: ReactNode, instance: string | null = INSTANCE, l
     value: { origin: instance ? `https://${instance}` : null, host: instance, platformTitle: null },
   }, laidOut);
   const Session = SessionProvider as unknown as ComponentType<{ session: null; children?: ReactNode }>;
-  return renderToStaticMarkup(createElement(Session, { session: null }, origin));
+  // CV3b: under the root layout's cited-values setting, which mounts nothing with the setting off.
+  return renderToStaticMarkup(createElement(Session, { session: null }, createElement(CitedValuesSetting, null, origin)));
 }
 
 // --- Markup readers --------------------------------------------------------------
@@ -288,8 +291,8 @@ function comparisonEvents(answer: string): Array<Record<string, unknown>> {
     progress({ message: 'Counting 311 Service Requests...', phase: 'tool_complete', iteration: 2, toolName: 'socrata__get_data', operationType: 'query', duration_ms: 1210 }),
     progress({ message: 'Counting records in qq7x-k2rd...', phase: 'tool_complete', iteration: 2, toolName: 'socrata__get_data', operationType: 'query', duration_ms: 3050, failed: true, failureKind: 'timeout' }),
     progress({ message: 'Thinking...', phase: 'thinking', iteration: 2 }),
-    progress({ message: 'Reading the schema...', phase: 'tool_start', iteration: 3, toolName: 'boston__ckan__get_schema', operationType: 'metadata', args: SCHEMA }),
-    progress({ message: 'Reading the schema...', phase: 'tool_complete', iteration: 3, toolName: 'boston__ckan__get_schema', operationType: 'metadata', duration_ms: 300 }),
+    progress({ message: 'Reading the schema...', phase: 'tool_start', iteration: 3, toolName: 'boston_opencontext__ckan__get_schema', operationType: 'metadata', args: SCHEMA }),
+    progress({ message: 'Reading the schema...', phase: 'tool_complete', iteration: 3, toolName: 'boston_opencontext__ckan__get_schema', operationType: 'metadata', duration_ms: 300 }),
     { type: 'token', content: answer },
     {
       type: 'complete',
@@ -303,7 +306,7 @@ function comparisonEvents(answer: string): Array<Record<string, unknown>> {
           { name: 'socrata__search', args: { query: 'noise' }, operationType: 'search', duration_ms: 840, reason: 'to find datasets about "noise"' },
           { name: 'socrata__get_data', args: ANSWERED, operationType: 'query', duration_ms: 1210, resultSummary: { rows: 1, columns: 1 }, reason: 'to count complaints' },
           { name: 'socrata__get_data', args: REJECTED, operationType: 'query', duration_ms: 3050, failed: true, failureKind: 'timeout', reason: 'to count permits' },
-          { name: 'boston__ckan__get_schema', args: SCHEMA, operationType: 'metadata', duration_ms: 300, reason: 'to understand dataset structure' },
+          { name: 'boston_opencontext__ckan__get_schema', args: SCHEMA, operationType: 'metadata', duration_ms: 300, reason: 'to understand dataset structure' },
         ],
       },
     },
@@ -401,13 +404,13 @@ function runEvents(notebook: Record<string, unknown>, through: 'complete' | 'C' 
     ...lines(1, 'Reading the columns', TOOL, 'metadata'),
     ...lines(1, 'Counting complaints', TOOL, 'query'),
     ...lines(2, 'Querying permits', TOOL, 'query', true),
-    ...lines(3, 'Reading the schema', 'boston__ckan__get_schema', 'metadata'),
+    ...lines(3, 'Reading the schema', 'boston_opencontext__ckan__get_schema', 'metadata'),
   ];
   const calls: Array<Record<string, unknown>> = [
     { type: 'phase_a_tool_call', name: TOOL, operationType: 'metadata', reason: 'x', args: RUN_ARGS.metadata, duration_ms: 120 },
     { type: 'phase_a_tool_call', name: TOOL, operationType: 'query', reason: 'x', args: RUN_ARGS.count, resultSummary: { rows: 7, columns: 1 }, duration_ms: 300 },
     { type: 'phase_a_tool_call', name: TOOL, operationType: 'query', reason: 'x', args: RUN_ARGS.permits, failed: true, failureKind: 'timeout', duration_ms: 45000 },
-    { type: 'phase_a_tool_call', name: 'boston__ckan__get_schema', operationType: 'metadata', reason: 'x', args: SCHEMA, duration_ms: 90 },
+    { type: 'phase_a_tool_call', name: 'boston_opencontext__ckan__get_schema', operationType: 'metadata', reason: 'x', args: SCHEMA, duration_ms: 90 },
   ];
   const rest: Array<Record<string, unknown>> = [
     { type: 'phase_a_answer', content: RUN_ANSWER },
@@ -968,7 +971,7 @@ test('W3 fix (4) the run’s none, a cell with no outputs, and a cell whose only
     const answers = occurrences(html, '<div data-part="answer"').map((s) => html.slice(s, elementEnd(html, s, 'div')));
     assert.equal(answers.length, 2, `${name}: the answer part is placed first and as F`);
     for (const a of answers) assert.ok(plainText(a).includes(fallback), `${name}: the answer part renders "${fallback}"`);
-    assert.doesNotMatch(html, /Answer, written by the model/, `${name}: no line names the model as the answer’s author`);
+    assert.doesNotMatch(html, /Answer, written by the (?:model|AI)\b/, `${name}: no line names the model as the answer’s author`);
     assert.deepEqual(authorLines(html).filter((l) => l.key === 'answer' || l.key === 'computed'), [], `${name}: no answer author line`);
     assert.ok(authorLines(html).some((l) => l.key === 'question'), `${name}: premise: the other author lines stay`);
   }
@@ -1288,3 +1291,64 @@ test('UX pass row 24: consecutive calls sharing a reason print it once, with a c
   assert.equal(outcomes.length, 6, 'one outcome line per call');
   assert.equal(occurrences(html, 'data-part="step-call"').length, 6, 'one row per call');
 });
+
+// --- CV3a (website #837; contract §6.1 items 3, 4 and 7): the full path, hook to view ---------------------------------
+//
+// The stream's own events, folded by the real hooks (`handleComparisonEvent`, `useNotebookStream`), rendered through the
+// real panels (`ComparisonDisplay` > `ResponsePanel` > `McpResponseDisplay`; `NotebookOutput` > `ChatNotebookOutput`),
+// adapters and view. At the base no panel hands the list on, so no mark is drawn.
+
+const CITED_COMPARISON_PLACE = Buffer.byteLength(COMPARISON_ANSWER.slice(0, COMPARISON_ANSWER.indexOf('4,812')), 'utf8');
+const CITED_COMPARISON = [{ n: 1, value: 4812, shown: '4,812', call: 2, row: 1, column: 'count', places: [[CITED_COMPARISON_PLACE, CITED_COMPARISON_PLACE + 5]] }];
+
+function citedComparisonState(): ComparisonState {
+  const panel = { content: '', progress: null, progressLog: [], progressGroups: [], isComplete: false };
+  let state: Record<string, unknown> = {
+    withoutMcp: { ...panel }, withMcp: { ...panel }, isLoading: true, error: null, evidenceTrace: null, mcpOnly: true,
+  };
+  const set = (update: unknown) => {
+    state = typeof update === 'function' ? (update as (s: typeof state) => typeof state)(state) : update as typeof state;
+  };
+  for (const event of comparisonEvents(COMPARISON_ANSWER)) {
+    const withList = event.type === 'complete' ? { ...event, data: { ...(event.data as Record<string, unknown>), cited_values: CITED_COMPARISON } } : event;
+    handleComparisonEvent({ ...withList, type: String(withList.type), panel: 'withMcp' }, set);
+  }
+  return state as unknown as ComparisonState;
+}
+
+test('CV3a B1, B3 (red), the full comparison path: the completion\'s cited_values reaches the view, which marks the figure and lists it', () => {
+  const html = renderComparison(citedComparisonState()).replace(/<!-- -->/g, '');
+  assert.equal(occurrences(html, 'data-part="cited-mark"').length, 2, 'one mark in the answer and one in F, the answer again');
+  // CV3c (Q-C = C1): the value is text before its number's button, its last word kept with the button.
+  assert.match(html, /<strong><span data-part="cited-mark-value" data-cited-n="1"[^>]*><span style="white-space:nowrap">4,812<button type="button" data-part="cited-mark" data-cited-n="1"[^>]*><sup/, 'the figure in bold is marked where it stands');
+  assert.equal(occurrences(html, 'data-part="cited-values"').length, 1, 'the count line and the list, once, under the answer');
+});
+
+test('CV3a B1, B3 (red), the full executed-run path: the answer event\'s cited_values reaches the view, which marks the figure and lists it', async () => {
+  const at = Buffer.byteLength(RUN_ANSWER.slice(0, RUN_ANSWER.indexOf('**42**') + 2), 'utf8');
+  const list = [{ n: 1, value: 42, shown: '42', call: 2, row: 1, column: 'count', places: [[at, at + 2]] }];
+  const events = runEvents(notebookWith([markdownOutput(RUN_ANSWER)], 'executed')).map((e) => (e.type === 'phase_a_answer' ? { ...e, cited_values: list } : e));
+  const html = renderRun(await stateAfter(events)).replace(/<!-- -->/g, '');
+  assert.match(html, /<strong><span data-part="cited-mark-value" data-cited-n="1"[^>]*><span style="white-space:nowrap">42<button type="button" data-part="cited-mark" data-cited-n="1"[^>]*><sup/, 'the figure in bold is marked where it stands');
+  assert.equal(occurrences(html, 'data-part="cited-values"').length, 1, 'the count line and the list, once, under the answer');
+});
+
+// B7 (pin), as CV3b's Q2 moves it: an answer with no citation renders byte-equal to the goldens with the setting off,
+// and with it on but for the rename (W2_heading = A), B7's one exception: the citation's heading and author line read
+// "Analysis citation". The view draws its marks only from a list.
+for (const [name, file, renderIt] of [
+  ['the comparison', 'w4p1-unchanged-comparison.golden.txt', () => renderComparison(COMPARISON_STATE)],
+  ['the executed run', 'w4p1-unchanged-executed-run.golden.txt', () => renderRun(RUN_STATE)],
+] as const) {
+  test(`CV3b B7 (pin) ${name}: with SITE_CITED_VALUES on, an answer with no citation is the base's markup but for Q2's rename`, () => {
+    process.env.SITE_CITED_VALUES = 'on';
+    try {
+      const golden = fs.readFileSync(path.join(HERE, file), 'utf8');
+      const renamed = golden.replaceAll('>Citation</h3>', '>Analysis citation</h3>').replaceAll('>Citation, assembled by ', '>Analysis citation, assembled by ');
+      assert.equal(occurrences(renamed, 'Analysis citation').length, 2, 'premise: the base has the citation\'s heading and its author line to rename');
+      assert.equal(withoutLayoutFoot(inUtc(renderIt)), renamed);
+    } finally {
+      delete process.env.SITE_CITED_VALUES;
+    }
+  });
+}

@@ -66,12 +66,13 @@ const SRC = path.resolve(HERE, '..', '..');
 const STUB_PREFIX = 'file:///r6-w4-wiring-stub/';
 const STUB_SOURCE: Record<string, string> = {
   'next/headers': `export async function headers() { return new Headers({ 'x-forwarded-for': '203.0.113.44' }); }`,
-  'next-auth': `export async function getServerSession() { return null; }`,
+  'next-auth': `export async function getServerSession() { return globalThis.__notebookSession ?? null; }`,
   '@/lib/auth': `export const authOptions = {};`,
   '@/lib/rate-limit': `
     export async function checkRateLimit() { return { remaining: 99, limit: 100, resetAt: 0 }; }
     export function isRateLimited() { return false; }
     export async function incrementRateLimit() {}
+    export async function consumeRateLimit(...a) { const info = await checkRateLimit(...a); await incrementRateLimit(...a); return info; }
     export function getMissingRateLimitSecretError() { return null; }`,
   '@/lib/sandbox': `
     export class NotebookExecutionError extends Error {}
@@ -158,7 +159,7 @@ for (const name of [
   'MODEL_API_VERSION', 'MODEL_CATALOG', 'MODEL_CATALOG_PATH', 'OPENROUTER_API_KEY', 'SITE_PORTAL_LOCKED',
   'SITE_DEFAULT_PORTAL', 'EXECUTOR_DRIVER', 'VERCEL_ENV', 'APP_HOST', 'NEXTAUTH_URL', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET',
   'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID',
-  'NEXT_PUBLIC_GA_MEASUREMENT_ID', 'SOURCE_ROUTING',
+  'SOURCE_ROUTING',
 ]) delete process.env[name];
 process.env.MODEL_API_KEY = 'placeholder-model-key-r6-w4-wiring';
 process.env.SOCRATA_MCP_URL = `${MCP_ORIGIN}/socrata`;
@@ -181,7 +182,15 @@ const { WHERE_IT_WENT_REASONS } = await import('../../lib/sources/copy.ts');
 
 type Handler = (request: Request) => Promise<Response>;
 const compareStream = (await import('./compare-stream/route.ts')) as unknown as { POST: Handler };
-const notebook = (await import('./query-notebook/route.ts')) as unknown as { POST: Handler };
+// The notebook route requires sign-in: its requests carry a session, and no other route's do.
+const NOTEBOOK_SESSION = globalThis as unknown as { __notebookSession: unknown };
+function signedIn<A extends unknown[]>(post: (...args: A) => Promise<Response>): (...args: A) => Promise<Response> {
+  return async (...args) => {
+    NOTEBOOK_SESSION.__notebookSession = { user: { id: 'fixture-account' } };
+    try { return await post(...args); } finally { NOTEBOOK_SESSION.__notebookSession = null; }
+  };
+}
+const notebook = { POST: signedIn(((await import('./query-notebook/route.ts')) as unknown as { POST: Handler }).POST) };
 const compare = (await import('./compare/route.ts')) as unknown as { POST: Handler };
 
 type Statement = Awaited<ReturnType<typeof buildFlowsStatement>>;

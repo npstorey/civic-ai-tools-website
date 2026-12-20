@@ -82,8 +82,10 @@ test('CALLER KEY: a body with neither name is refused, naming both', () => {
 test('CALLER KEY: the refusal says which key is wanted, without naming a vendor', () => {
   const r = resolveCallerModelKey({});
   const error = r.ok ? '' : r.error;
-  assert.match(error, /model API key/i);
-  assert.match(error, /endpoint this instance is configured to call/i);
+  // OF-W (website #810), the owner's ruled text (OA-1414): it read "A model API key is required — the key for the model
+  // endpoint this instance is configured to call, which is not necessarily any particular vendor's."
+  assert.match(error, /An API key is required/);
+  assert.match(error, /whichever AI provider this instance is configured to call/i);
   // The whole point of the rename: the copy must not tell a caller to fetch a
   // key from a service this instance may never contact. The prior-era FIELD
   // name is spelled out (a caller integrating against it needs to see it named

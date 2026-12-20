@@ -49,10 +49,13 @@ const UNRESOLVABLE = 'proxy-probe.invalid';
  * The undici release `shouldProxyDestination` (`src/lib/outbound-proxy.ts`)
  * was ported from, line for line, or last re-read against: ported at 6.28.0,
  * re-read at 6.29.1, where `lib/dispatcher/env-http-proxy-agent.js` is
- * byte-identical to 6.28.0's. See the test beside the NO_PROXY agreement
- * table for what changing this costs.
+ * byte-identical to 6.28.0's, and again at 6.29.2, where `#getProxyAgentForUrl`,
+ * `#shouldProxy` and `#parseNoProxy` are byte-identical to 6.29.1's and only the
+ * constructor's merge of `connect` / `tls` / `requestTls` changed — options no
+ * caller of `createProxyDispatcher` passes. See the test beside the NO_PROXY
+ * agreement table for what changing this costs.
  */
-const PORTED_FROM_UNDICI = '6.29.1';
+const PORTED_FROM_UNDICI = '6.29.2';
 const TARGET = `http://${UNRESOLVABLE}/tsr`;
 const SAMPLE_HASH = 'acdb56712cc0e735589e39d485dcd2c3d34a611b6752ab2f8b703e13008a3004';
 
@@ -1545,6 +1548,9 @@ test('with the three variables unset the sandbox SDK is called exactly as before
     // held to a placeholder for the byte comparison.
     name: EXECUTOR_NAME,
     persistent: false,
+    // A notebook's sandbox reaches only the hosts its run's data steps read
+    // (#807); this session names none, so a snapshot-booted one is deny-all.
+    networkPolicy: 'deny-all',
     source: { type: 'snapshot', snapshotId: 'snap_probe' },
   };
   const withTriple = { ...expectedBase, token: 'probe-not-a-real-token', teamId: 'team_probe', projectId: 'prj_probe' };

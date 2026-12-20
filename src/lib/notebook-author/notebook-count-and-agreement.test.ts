@@ -150,7 +150,7 @@ const BARE_CLAIM = 'complete, reproducible analysis';
 
 /**
  * The phrase both generators must use for a step that is not re-run. Both
- * already own a copy — `#### Not reproduced:` in `tool-to-cell.ts:400`/`:699`,
+ * already own a copy — `#### Not reproduced:` in `tool-to-cell.ts:278`,
  * `*Not reproduced below.*` in `notebook.ts:153` — so this is the word the two
  * documents already share, not a new vocabulary invented for the test.
  */
@@ -746,6 +746,16 @@ const ARG_SHAPES: Record<string, Array<Record<string, unknown>>> = {
   list_hearing_transcripts: [{ year: 2025 }],
   get_hearing_transcript: [{ filename: 'hearing.txt' }],
   get_updates: [{ from: '2026-01-01', to: '2026-01-31', type: 'processed' }, { from: '2026-01-01', to: '2026-01-31', type: 'published' }],
+  // The hosted CKAN server's seven tools (router 0.12.0; CKAN-2-WEB P1, W10), likewise for the agreement only, one
+  // shape each from its schema's required arguments (`server_url` the portal each call names). How each reads in
+  // either notebook is `ckan-server-cells.test.ts`'s.
+  ckan_package_search: [{ server_url: 'https://data.boston.gov', q: 'potholes' }],
+  ckan_find_relevant_datasets: [{ server_url: 'https://data.boston.gov', query: 'potholes' }],
+  ckan_package_show: [{ server_url: 'https://data.boston.gov', id: '311-service-requests' }],
+  ckan_list_resources: [{ server_url: 'https://data.boston.gov', id: '311-service-requests' }],
+  ckan_datastore_search: [{ server_url: 'https://data.boston.gov', resource_id: 'abc-123' }],
+  ckan_datastore_search_sql: [{ server_url: 'https://data.boston.gov', sql: 'SELECT count(*) FROM "abc-123"' }],
+  ckan_status_show: [{ server_url: 'https://data.boston.gov' }],
 };
 
 function registryToolNames(): string[] {

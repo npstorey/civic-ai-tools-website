@@ -11,12 +11,15 @@
  */
 import type { NotebookCell } from './cells.ts';
 import { codeCell, markdownCell } from './cells.ts';
-import { CIVIC_MANIFEST } from '@typedstandards/civic-typed-router';
+import { CIVIC_MANIFEST, RETIRED_PACKS } from '@typedstandards/civic-typed-router';
 import { upstreamToolName } from '../mcp/operation-types.ts';
 import { FIND_SOURCE_WORDS } from '../sources/copy.ts';
 import { SEARCH_OPERATION, searchNotebookLine, searchQueryOf } from '../flows/search-words.ts';
+import { CITE_VALUES_TOOL_NAME } from '../cited-values/entry.ts';
 import { npmPackageVariants } from '../mcp/registry.ts';
 import { RETIRED_HOSTED_SERVERS, type RetiredHostedServer } from '../mcp/retired-sources.ts';
+import type { NotebookKeyVariable } from '../sandbox/driver.ts';
+import type { HelperId } from './helpers/index.ts';
 
 /**
  * `call`, named by its upstream name (#599 W3). Since W3 a record names a tool
@@ -65,6 +68,11 @@ export interface PhaseAToolCall {
   name: string;
   args: Record<string, unknown>;
   resultSummary?: { rows: number; columns: number };
+  /**
+   * The source's own cut of the call's result, as the loop recorded it (`ToolCallRecord.serverCut`, CV-S S2F): on a
+   * CKAN `datastore_search` call the server cut, the step says so. Absent on every other call.
+   */
+  serverCut?: { kept: number; of: number };
   duration_ms?: number;
   operationType?: string;
   reason?: string;
@@ -354,7 +362,7 @@ export interface StepCandidate {
  * Tools whose result this notebook re-fetches with a helper of its own. Each
  * has a renderer below that emits a `dfN = fetch_*(` cell.
  */
-const RERUNNABLE_STEP_TOOLS = new Set(['get_observations', 'ckan__query_data', 'ckan__execute_sql']);
+const RERUNNABLE_STEP_TOOLS = new Set(['get_observations', 'ckan__query_data', 'ckan__execute_sql', 'ckan_datastore_search', 'ckan_datastore_search_sql']);
 
 /**
  * Tools that are steps this notebook CANNOT re-run — stated as such, one cell
@@ -439,6 +447,25 @@ export interface ToolCellOutput {
   dataFrameVariable: string | null;
   /** Citation entry for the footer cell (dataset_id + portal/url). */
   citation: { id: string; label: string; url: string } | null;
+  /**
+   * What this step's cell reads (#807). Set by the renderer that writes the
+   * cell, so the cell and what it requests come from one place; absent on a
+   * step that writes no request (a failed call, a step that cannot re-run).
+   * `synthesizeNotebook` turns it into the notebook's reach.
+   */
+  reach?: StepReach;
+}
+
+/** What one data step's cell requests, and the key its helper reads. */
+export interface StepReach {
+  /**
+   * The address the cell requests: the one its call named (a Socrata portal,
+   * a CKAN server), or the fixed address the cell's helper requests, read from
+   * that helper's own source.
+   */
+  requests: { address: string } | { helperAddress: HelperId };
+  /** The key the cell's helper reads from its environment, when it reads one. */
+  credential?: NotebookKeyVariable;
 }
 
 export interface ToolCellContext {
@@ -700,6 +727,8 @@ function renderSocrataQueryCell(
     producedDataFrame: true,
     dataFrameVariable: dfVar,
     citation: { id: datasetId, label: datasetId, url: socrataDatasetUrl(portal, datasetId) },
+    // `fetch_socrata` requests `https://<portal>/resource/…` with the token.
+    reach: { requests: { address: `https://${portal}/` }, credential: 'SOCRATA_APP_TOKEN' },
   };
 }
 
@@ -744,6 +773,7 @@ function renderDataCommonsObsCell(
     producedDataFrame: true,
     dataFrameVariable: dfVar,
     citation: { id: variable, label: `${variable} @ ${place}`, url: `https://datacommons.org/place/${place}` },
+    reach: { requests: { helperAddress: 'fetch_data_commons' }, credential: 'DC_API_KEY' },
   };
 }
 
@@ -769,7 +799,9 @@ function renderOpenContextSqlCell(
     cells: [markdownCell(md), codeCell(code)],
     producedDataFrame: true,
     dataFrameVariable: dfVar,
-    citation: { id: 'boston-ckan', label: 'data.boston.gov (CKAN)', url: 'https://data.boston.gov' },
+    // Boston OpenContext's own id (CKAN-1 P3, A-C6): `boston-ckan` is the Boston pack's `sourceId` since router 0.11.0.
+    citation: { id: 'boston-opencontext', label: 'data.boston.gov (CKAN)', url: 'https://data.boston.gov' },
+    reach: { requests: { helperAddress: 'fetch_opencontext' } },
   };
 }
 
@@ -784,7 +816,7 @@ function renderOpenContextQueryCell(
   const md = [
     `### Step ${ctx.dataFrameIndex}: Query Boston CKAN resource`,
     '',
-    `We fetch records from CKAN resource \`${resourceId}\`.`,
+    `We fetch rows from CKAN resource \`${resourceId}\`.`,
     call.resultSummary
       ? `Original execution returned ${call.resultSummary.rows} rows.`
       : '',
@@ -804,7 +836,109 @@ function renderOpenContextQueryCell(
     producedDataFrame: true,
     dataFrameVariable: dfVar,
     citation: { id: resourceId, label: `data.boston.gov: ${resourceId}`, url: `https://data.boston.gov/dataset/${resourceId}` },
+    reach: { requests: { helperAddress: 'fetch_opencontext' } },
   };
+}
+
+/**
+ * The hosted CKAN server's datastore call (router 0.12.0, `ckan__ckan_datastore_search` and
+ * `ckan__ckan_datastore_search_sql`; CKAN-2-WEB P1, W10), re-run against the `server_url` the call carried, never a
+ * portal this file fixes: a record states the value as the call named it. `fetch_ckan` (`./helpers/fetch_ckan.py`)
+ * reads the portal's own CKAN action API.
+ *
+ * A `datastore_search` cell re-runs the call with every argument it carried, as the server sends them (the fork's
+ * `src/tools/datastore.ts` at `pin`): `resource_id`, `q`, `filters`, `limit`, `offset`, `fields`, `sort` and
+ * `distinct`. For `q` the cell mirrors upstream v0.4.146, where `q` is a string or an object such as
+ * `{"column": "word"}`: the cell writes an object as a Python dict, and `fetch_ckan` sends it as compact JSON, as the
+ * server sends it (`JSON.stringify`), and a string as is. An absent `limit` is the server's default, 100 (the helper's
+ * own default is the same), and `limit: 0` stays 0. `response_format` is not passed: it chooses only how the server
+ * writes the same records for the model (a markdown table or compact JSON), and the portal's action takes no such
+ * parameter.
+ */
+function renderCkanDatastoreCell(call: PhaseAToolCall, ctx: ToolCellContext): ToolCellOutput {
+  const dfVar = `df${ctx.dataFrameIndex}`;
+  const serverUrl = String(call.args.server_url ?? '');
+  const host = hostLabel(serverUrl);
+  const sql = typeof call.args.sql === 'string' ? call.args.sql : undefined;
+  if (sql !== undefined) {
+    const md = [
+      `### Step ${ctx.dataFrameIndex}: Run a SQL statement against ${host}`,
+      '',
+      'We run the statement below against the CKAN DataStore of the portal the original call named.',
+    ].join('\n');
+    const code = [
+      `_sql = ${JSON.stringify(sql)}`,
+      guardedFetch(dfVar, `Step ${ctx.dataFrameIndex}`, `${dfVar} = fetch_ckan(${JSON.stringify(serverUrl)}, sql=_sql)`),
+    ].join('\n');
+    return {
+      cells: [markdownCell(md), codeCell(code)],
+      producedDataFrame: true,
+      dataFrameVariable: dfVar,
+      citation: { id: `${host} (CKAN SQL)`, label: `${host} (CKAN)`, url: serverUrl },
+      reach: { requests: { address: serverUrl } },
+    };
+  }
+  const resourceId = String(call.args.resource_id ?? '');
+  const carried = (key: string) => call.args[key] !== undefined && call.args[key] !== null;
+  const md = [
+    `### Step ${ctx.dataFrameIndex}: Query a CKAN resource on ${host}`,
+    '',
+    `We fetch rows from CKAN resource \`${resourceId}\`.`,
+    call.serverCut
+      ? ckanServerCutSentence(call.serverCut)
+      : call.resultSummary ? `Original execution returned ${call.resultSummary.rows} rows.` : '',
+  ].filter(Boolean).join('\n');
+  const codeLines = [`${dfVar} = fetch_ckan(`, `    ${JSON.stringify(serverUrl)},`, `    resource_id=${JSON.stringify(resourceId)},`];
+  if (carried('q')) codeLines.push(`    q=${pyRepr(call.args.q, '    ')},`);
+  if (carried('filters')) codeLines.push(`    filters=${pyRepr(call.args.filters, '    ')},`);
+  // The server's default when the call names none (`limit` 100); 0 is a value the call carried, and stays.
+  codeLines.push(`    limit=${pyRepr(carried('limit') ? call.args.limit : CKAN_DATASTORE_DEFAULT_LIMIT, '    ')},`);
+  for (const key of ['offset', 'fields', 'sort', 'distinct'] as const) {
+    if (carried(key)) codeLines.push(`    ${key}=${pyRepr(call.args[key], '    ')},`);
+  }
+  codeLines.push(')');
+  return {
+    cells: [markdownCell(md), codeCell(guardedFetch(dfVar, `Step ${ctx.dataFrameIndex}`, codeLines.join('\n')))],
+    producedDataFrame: true,
+    dataFrameVariable: dfVar,
+    citation: { id: resourceId, label: `${host}: ${resourceId}`, url: `${serverUrl.replace(/\/+$/, '')}/api/3/action/datastore_search?resource_id=${encodeURIComponent(resourceId)}` },
+    reach: { requests: { address: serverUrl } },
+  };
+}
+
+/**
+ * The step's sentence for a `datastore_search` call the CKAN server cut itself (CV-S S2F, F2; the seat's ruling F2 = A,
+ * its words): the original call saw the rows the server kept, and the cell below re-fetches from the portal with the
+ * call's own `limit`, so it can return more. Written only where the live result showed the cut (`serverCut`, set by
+ * the loop); a call without it keeps the sentence above, so a notebook made from anything that does not carry the
+ * field reads as before.
+ */
+function ckanServerCutSentence(cut: { kept: number; of: number }): string {
+  return `Original execution returned ${cut.kept} rows: the CKAN server kept ${cut.kept} of the ${cut.of} rows the portal sent it, to stay under its size limit. ` +
+    'The fetch below asks the portal directly, so it can return more rows than the analysis saw.';
+}
+
+/**
+ * The hosted CKAN server's `limit` when a `ckan_datastore_search` call names none: its schema's default, read from
+ * the router's copy of the server's schema (100 at the fork's `pin`), so this file holds no copy of it.
+ */
+const CKAN_DATASTORE_DEFAULT_LIMIT: number = (() => {
+  const tool = CIVIC_MANIFEST.find((entry) => entry.sourceId === 'ckan-server')?.tools
+    .find((candidate) => candidate.type === 'function' && candidate.function.name === 'ckan_datastore_search');
+  const limit = tool?.type === 'function'
+    ? (tool.function.parameters as { properties?: { limit?: { default?: unknown } } } | undefined)?.properties?.limit?.default
+    : undefined;
+  if (typeof limit !== 'number') throw new Error('the CKAN server\'s ckan_datastore_search schema states no default limit');
+  return limit;
+})();
+
+/** The host of a portal address, for a heading; the address itself when it has none. */
+function hostLabel(address: string): string {
+  try {
+    return new URL(address).host || address;
+  } catch {
+    return address;
+  }
 }
 
 /**
@@ -929,8 +1063,8 @@ export function describeAttempt(recorded: PhaseAToolCall, ctx: ToolCellContext):
       ? call.args.resource_id
       : null;
     return resourceId
-      ? `fetch records from Boston open-data resource \`${resourceId}\``
-      : 'fetch records from the Boston open-data store';
+      ? `fetch rows from Boston open-data resource \`${resourceId}\``
+      : 'fetch rows from the Boston open-data store';
   }
   return `run the \`${call.name}\` request`;
 }
@@ -1065,7 +1199,7 @@ function renderNotRerunnableStepCell(call: PhaseAToolCall): ToolCellOutput {
     : call.name === 'fetch'
     ? [
       'The original analysis called `fetch`. This notebook does not re-run it. ' +
-        '`fetch` answers either with a dataset\'s description or with a single record, and ' +
+        '`fetch` answers either with a dataset\'s description or with a single row, and ' +
         'which of the two it did is decided inside the data source by the shape of the ' +
         'identifier it was given — not by anything this document can read. So no cell here ' +
         'repeats the request, and nothing here states what it returned.',
@@ -1128,6 +1262,8 @@ export function renderFetchToolCell(
   // Boston OpenContext.
   if (call.name === 'ckan__execute_sql') return renderOpenContextSqlCell(call, ctx);
   if (call.name === 'ckan__query_data') return renderOpenContextQueryCell(call, ctx);
+  // The hosted CKAN server's two datastore tools (router 0.12.0; CKAN-2-WEB P1, W10).
+  if (call.name === 'ckan_datastore_search' || call.name === 'ckan_datastore_search_sql') return renderCkanDatastoreCell(call, ctx);
   // `fetch` and `ckan__aggregate_data`: steps with no cell that could re-run them.
   return renderNotRerunnableStepCell(call);
 }
@@ -1157,7 +1293,9 @@ export function renderDiscoverySummaryCell(
   const loads = calls.filter(isLoadCall);
   const searches = calls.filter(isSearchCall);
   const notes = [...(loads.length > 0 ? [loadNoteLines(loads)] : []), ...(searches.length > 0 ? [searchNoteLines(searches)] : [])];
-  const discoveryCalls = calls.filter(c => !isLoadCall(c) && !isSearchCall(c) && renderFetchToolCell(c, { dataFrameIndex: 0, defaultPortal }) === null);
+  // A citing call (CV2, website #837) is the site's own step too: it asked no source for anything and reads only results
+  // the run already holds, so it is neither a step cell nor a discovery call, and no note states it (its words are CV3's).
+  const discoveryCalls = calls.filter(c => !isLoadCall(c) && !isSearchCall(c) && !isCiteCall(c) && renderFetchToolCell(c, { dataFrameIndex: 0, defaultPortal }) === null);
   if (discoveryCalls.length === 0) return notes.length === 0 ? null : markdownCell(notes.map((lines) => lines.join('\n')).join('\n\n'));
   // The second sentence is a claim about the cells BELOW this one, so it is
   // conditional on there being any. Until #384 P4 it was unconditional, and a
@@ -1195,6 +1333,11 @@ function isSearchCall(call: PhaseAToolCall): boolean {
   return call.operationType === SEARCH_OPERATION || upstreamToolName(call.name) === SEARCH_OPERATION;
 }
 
+/** Whether a call is the citing step (CV2, website #837): by its name, in either spelling, or by its recorded type. */
+function isCiteCall(call: PhaseAToolCall): boolean {
+  return call.operationType === CITE_VALUES_TOOL_NAME || upstreamToolName(call.name) === CITE_VALUES_TOOL_NAME;
+}
+
 /**
  * The note an in-loop run's searches are stated in (S3-B W2, r2's S18 to S21): each search in the record's words,
  * the query as the loop recorded it. A search sends no data request, so nothing is re-run for it.
@@ -1223,7 +1366,8 @@ function loadNoteLines(loads: readonly PhaseAToolCall[]): string[] {
   ];
   for (const load of loads) {
     const alias = typeof load.args.alias === 'string' ? load.args.alias : undefined;
-    const known = alias !== undefined && CIVIC_MANIFEST.some((entry) => entry.alias === alias);
+    // A retired pack's alias (CKAN-2-WEB P1, W12) named a source of the directory when the record was made.
+    const known = alias !== undefined && (CIVIC_MANIFEST.some((entry) => entry.alias === alias) || RETIRED_PACKS.some((pack) => pack.alias === alias));
     if (!known) {
       lines.push('- a request that named no source of the directory: nothing loaded');
       continue;

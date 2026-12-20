@@ -196,8 +196,8 @@ function turnFor(body: Json): Call[] | null {
   const tools = ((body.tools ?? []) as Array<{ function: { name: string } }>).map((t) => t.function.name);
   if (tools.length === 0) return null;
   const assistantTurns = ((body.messages ?? []) as Array<{ role?: string }>).filter((m) => m.role === 'assistant').length;
-  if (assistantTurns === 0 && tools.includes('load_source')) return [call('call-load-boston', 'load_source', { alias: 'boston' })];
-  if (assistantTurns === 1 && tools.includes('boston__ckan__query_data')) return [call('call-boston', 'boston__ckan__query_data', { resource_id: 'r-1', limit: 1 })];
+  if (assistantTurns === 0 && tools.includes('load_source')) return [call('call-load-boston', 'load_source', { alias: 'boston_opencontext' })];
+  if (assistantTurns === 1 && tools.includes('boston_opencontext__ckan__query_data')) return [call('call-boston', 'boston_opencontext__ckan__query_data', { resource_id: 'r-1', limit: 1 })];
   return null;
 }
 
@@ -235,7 +235,7 @@ for (const name of [
   'DATA_COMMONS_API_KEY', 'SITE_PORTAL_LOCKED', 'SITE_DEFAULT_PORTAL', 'MODEL_API_KEY', 'OPENAI_API_KEY',
   'MODEL_API_KIND', 'MODEL_API_AUTH', 'EXECUTOR_DRIVER', 'NYC_CHARTER_HOSTING', 'NYC_CHECKBOOK_HOSTING',
   'NYS_LEGISLATION_HOSTING', 'SOURCE_ROUTING', 'APP_HOST', 'NEXTAUTH_URL',
-  'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'NEXT_PUBLIC_GA_MEASUREMENT_ID',
+  'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID',
 ]) delete process.env[name];
 process.env.RATE_LIMIT_SECRET = 'fixture';
 const KV_URL = 'https://kv.fixture.example';
@@ -519,7 +519,8 @@ for (const [what, d] of REFUSED) {
 
 // UX-2 P4b, criterion 4 (Part E, items 42/50): the two routes that cannot pause, with nothing On, answer item 42's
 // words, which point to Data source settings rather than the panel beside the question box.
-const ITEM_42 = 'Every data source is set to Off or Ask first, so nothing was sent. Turn a source On in Data source settings, then ask again.';
+// Moved by S4 W2b (npstorey/civic-ai-tools#335): item 42's place takes S90.
+const ITEM_42 = 'No data source is enabled, so nothing was sent. Enable a source in Data source settings, then ask again.';
 for (const [what, d] of REFUSED.filter(([w]) => w.startsWith('/api/compare (JSON)') || w.startsWith('/api/evidence/[slug]/replay'))) {
   test(`UX-2 P4b criterion 4 (${what}): the refusal reads item 42's words`, () => {
     const refusal = refusalOf(d);

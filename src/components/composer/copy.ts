@@ -23,6 +23,9 @@
  * words check (W2 KEEP, #729 6866525511) and the owner's rulings (6877110969), one constant each.
  */
 
+// OF3b: the map format's two reason lines are kept with the map's other words; relative, so `node --test` reads it.
+import { MAP_COMPARE_REASON, MAP_SANDBOX_REASON } from '../../lib/output-format/map-words.ts';
+
 /** X23: the docked box's placeholder. */
 export const DOCKED_PLACEHOLDER = 'Ask another question';
 
@@ -43,20 +46,25 @@ export const FIRST_TIME_LINE_WITHHELD = 'To keep this answer, sign in and publis
 /** W7: the example row's accessible name (`ChipRow`'s `label`). */
 export const CHIP_ROW_LABEL = 'Example questions';
 
-/** The where-line (D5 B; items 23/47; W3-W6), everything before its link. */
+/**
+ * The where-line (D5 B; items 23/47; W3-W6), everything before its link. S4 W2b: the Standard forms are S87[1] to
+ * S87[5] (the renaming, DR-1 A, DR-8 A, DR-11 A, with W3 = A's pairs), and the two lines both session types share,
+ * S87[2] and S87[3]. The two Sandbox forms have no taken form of S87's (its note: "not drawn"); OF-W (website #810)
+ * gives them the provider's ruled name, "the AI provider", as the Standard forms have it.
+ */
 const LEAD = 'Where your question goes: ';
 const dataSources = (n: number) => (n === 1 ? '1 data source' : `${n} data sources`);
 export const WHERE_LINE = {
-  /** N ≥ 1 sources On: Standard (items 23/47), or Sandbox with the notebook runner (W3). */
+  /** N ≥ 1 sources enabled: Standard (S87[4], S87[5]), or Sandbox with the notebook runner (W3). */
   on: (n: number, sandbox: boolean) =>
-    sandbox ? `${LEAD}the model service, the notebook runner and ${dataSources(n)}` : `${LEAD}the model service and ${dataSources(n)}`,
-  /** None On, a source Ask first: Standard (items 23/47), or Sandbox (W4). */
+    sandbox ? `${LEAD}the AI provider, the notebook runner and ${dataSources(n)}` : `${LEAD}the AI provider; the AI's searches go to ${dataSources(n)}`,
+  /** None enabled, a source not answered yet: Standard (S87[1]), or Sandbox (W4). */
   askFirst: (sandbox: boolean) =>
-    sandbox ? `${LEAD}the model service and the notebook runner; data sources ask first` : `${LEAD}the model service; data sources ask first`,
-  /** Every source Off, in both session types (W5, W6). */
-  everyOff: `${LEAD}nowhere; every data source is Off`,
-  /** CA-1a (C1 = A; v2 ruling 2): no source On where this site cannot ask, in both session types. */
-  cannotAsk: `${LEAD}nowhere; no data source is On`,
+    sandbox ? `${LEAD}the AI provider and the notebook runner; data sources ask first` : `${LEAD}the AI provider; the AI's searches go to data sources you enable`,
+  /** Every source disabled, in both session types (S87[2]). */
+  everyOff: `${LEAD}nowhere; every data source is disabled`,
+  /** CA-1a (C1 = A; v2 ruling 2): no source enabled where this site cannot ask, in both session types (S87[3]). */
+  cannotAsk: `${LEAD}nowhere; no data source is enabled`,
   /** Between the words and the link. */
   separator: ' · ',
   /** Item 32: the link to the Settings overlay. */
@@ -95,16 +103,18 @@ export const DATA_SOURCES_ITEM = {
   /** Shown only in loop with the decision store (`canPauseToAsk`; v2 ruling 1). */
   inLoop: {
     auto: 'Auto - find sources for me',
-    autoDescription: 'The model chooses which data sources to use, from those you set On or Ask first.',
+    /** S110 (S4 W2a; the words W2 uses, "Seen and not carded" item 6, with W3 = A's pair applied). */
+    autoDescription: 'The AI chooses which data sources to use, from those you have not disabled. The site asks before it uses one not answered yet.',
     /** S1 (S3-B W1; D9 = A): "Only the ones I pick", offered in this form only. */
-    pickDescription: 'You search for data sources and pick the ones this question can use. The model uses no others.',
+    pickDescription: 'You search for data sources and pick the ones this question can use. The AI uses no others.',
   },
-  /** Every other case: routing all-sources, no store, or either unread or failed. */
+  /** Where the read names all-sources, or in loop with no store. While the pair is unread or failed, Auto reads `value` alone (PQ6 = (b)). */
   allSources: {
-    auto: 'Auto - use every source I set On',
-    autoDescription: 'Every data source you set On is given to the model from the start. Sources set to Ask first are not used.',
-    /** D8 = B (S3-B W1): the reason "Only the ones I pick" is not offered here (D5 = A). */
-    pickReason: 'Not offered on this site. Every data source you set On is given to the model.',
+    /** S115, S116, S117 (S4 W2a; the words W2 uses, "Seen and not carded" item 6, with W3 = A's pair applied). */
+    auto: 'Auto - use every enabled source',
+    autoDescription: 'The AI can use every enabled data source. A source not enabled is not used.',
+    /** D8 = B (S3-B W1): the reason "Only the ones I pick" is not offered here (D5 = A); S117's words. */
+    pickReason: 'Not offered on this site. Every enabled data source is given to the AI.',
   },
   /** Rows 1-3: the second option. */
   pick: 'Only the ones I pick',
@@ -112,6 +122,25 @@ export const DATA_SOURCES_ITEM = {
   picked: (n: number) => `${n} picked`,
   /** Row 44: the footer, a link to the Settings overlay. */
   footer: 'All data sources and your consent',
+} as const;
+
+/**
+ * OF2 (Sprint OF-1, website #810; G0-1 = A, G0-2 = A): the Output format item, directly after Data sources, on an
+ * instance with `SITE_OUTPUT_FORMAT` on. The label is ruled (G0-1 = A); Auto's option line and its description are
+ * ruled at G0b (W1 = B, W3 = A: "the AI"; seat 7168515476, 7172131446); the value "Auto" is as built, the item's Auto
+ * as Data sources' is. A format's own words travel with it from the registry
+ * (`src/lib/output-format/registry.ts`); OF2 offers none but Auto (G0-9 = A).
+ */
+export const OUTPUT_FORMAT_ITEM = {
+  label: 'Output format',
+  /** OF3b (K3 = A; the seat's 7172716367): a map format's reason in a Sandbox session (`map-words.ts`). */
+  sandboxMapReason: MAP_SANDBOX_REASON,
+  /** The item's value under Auto, as built. */
+  value: 'Auto',
+  /** Auto's option line: ruled, W1 = B (the built label), W3 = A ("the AI"). */
+  auto: 'Auto - text as the AI writes it',
+  /** Auto's description: ruled, W1 = B (the checker's line), W3 = A ("the AI"). */
+  autoDescription: 'The AI\'s answer, with no output format applied.',
 } as const;
 
 /** Rows 4-5, 15: the Session type item and its two values. */
@@ -130,8 +159,10 @@ export const SANDBOX_SIGN_IN_REASON = 'Not offered on this site: a Sandbox sessi
 /** Row 30 (D4 = A): the Compare item; `compareDesc` moved verbatim (`QueryForm.tsx:691-692` at b4766f1); row 16. */
 export const COMPARE_ITEM = {
   label: 'Compare with a second harness',
-  description: 'Adds a second answer from training data alone, side by side. Runs one extra model call per question.',
+  description: 'Adds a second answer from training data alone, side by side. Runs one extra call to the AI per question.',
   sandboxReason: 'Not offered in a Sandbox session. Switch Session type to Standard to compare.',
+  /** OF3b (C3 = A; the seat's 7172716367): while a map format is chosen; the compare route refuses with it too. */
+  mapReason: MAP_COMPARE_REASON,
 } as const;
 /** Compare's value On: kept by the words check (W2 KEEP, #729 6866525511) and the owner's rulings (6877110969). */
 export const COMPARE_VALUE_ON = 'On';
@@ -144,7 +175,7 @@ export const ALL_SETTINGS = 'All settings';
 export const SIGN_IN_FOR_MORE = 'Sign in for more options';
 
 /** H-1 (C2 = A, its second sentence cut): "About these settings" only (Q2 = A). */
-export const HARNESS_SENTENCE = 'A harness is the data sources a question can use and the instructions the model gets for using them.';
+export const HARNESS_SENTENCE = 'A harness is the data sources a question can use and the instructions the AI gets for using them.';
 /** Moved verbatim from the form's region (`QueryForm.tsx:850` at b4766f1; Q8 = A): the About tab's link. */
 export const WHY_THESE_MODELS = 'Why these models?';
 
@@ -161,7 +192,9 @@ export const PICKER_TEXT = {
   pick: 'Pick for this question',
   pickName: (name: string) => `Pick ${name} for this question`,
   /** S5: an Off row, why it cannot be picked. */
-  offReason: 'Off. Set it to On or Ask first to pick it.',
+  // S4 W2a fix round 1: drafted by the ruled pairs, naming only a state the two buttons can set; for the words check.
+  // It was "Off. Set it to On or Ask first to pick it.".
+  offReason: 'Disabled. Enable it to pick it.',
   /** S6a: a hit this site has not set up. */
   notSetUp: 'Not set up on this site.',
   /** S7: under the box, once sources are picked; the names in the statement's order, "A", "A and B", "A, B and C". */
@@ -170,7 +203,19 @@ export const PICKER_TEXT = {
   change: 'Change',
   /** S9 (D4 = B): under the box, after a send with "Only the ones I pick" chosen and nothing picked. */
   noPickAfterSend: 'No data source is picked, so nothing was sent. Pick at least one, or choose Auto.',
+  /**
+   * FIX-1 D2 = A, D3 = E0 (website #807; OA-1101, OA-1109): under the box, in S9's place, after a send with sources
+   * picked while the flows statement could not be read, again, at the send. Auto's own description stays where a reader
+   * chooses it (`DATA_SOURCES_ITEM`).
+   */
+  notLoadedAfterSend: 'Your picked data sources could not be loaded just now, so nothing was sent. Try again in a moment, or choose Auto.',
 } as const;
+
+/**
+ * FIX-1 D6 = A, D7 = A (website #807; G0, OA-1101): the question surface's one polite announcement, once per run, when
+ * the run's answer is ready (`src/components/shared/answer-arrival.ts`). Read by a screen reader only.
+ */
+export const ANSWER_READY = 'The answer to your question is ready.';
 
 function joinNames(names: readonly string[]): string {
   if (names.length <= 1) return names.join('');

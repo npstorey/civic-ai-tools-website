@@ -14,6 +14,7 @@ import { eq } from 'drizzle-orm';
 import { getPackage } from '@/lib/storage';
 import type { EvidencePackage } from '@/lib/evidence/packager';
 import { resolveRecordAttestations } from '@/lib/evidence/lifecycle';
+import { lifecycleHistory } from '@/lib/evidence/lifecycle-history';
 // The layout the record was published under (LAYOUT-WEB W4 P2), looked up
 // among the layout nodes this site holds, for the view's foot line.
 import { publishedLayoutFor } from '@/lib/answer-layout/held';
@@ -24,6 +25,7 @@ import { publishedLayoutFor } from '@/lib/answer-layout/held';
 // History and Actions around the view.
 import AnswerView from '@/components/answer-view/AnswerView';
 import { adaptRecord, type ResolvedPackageData } from '@/components/answer-view/adapt-record';
+import { citedValuesSettingOn } from '@/lib/cited-values/setting';
 // R6 W4 (D1): the flows statement this site serves, built here at render and
 // handed to the adapter, which compares its hash with the record's reference.
 import { buildFlowsStatement } from '@/lib/flows/statement';
@@ -47,7 +49,7 @@ import ProvenanceGraphSection from '@/components/evidence/ProvenanceGraphSection
 // Machine-readable metadata shapes (JSON-LD + Highwire citation tags). Pure
 // builders in lib so the SHAPE is unit-testable — including what it omits
 // (#256: no publication date is stored, so none is asserted).
-import { buildEvidenceJsonLd, buildEvidenceCitationTags } from '@/lib/evidence/page-metadata';
+import { buildEvidenceJsonLd, buildEvidenceCitationTags, serializeJsonLd } from '@/lib/evidence/page-metadata';
 import { producerProfileLink } from '@/lib/evidence/producer-profile-label';
 import { isBlobRef, type BlobRef } from '@/lib/evidence/blob-ref';
 // The W3 fix's fetch-once-then-verify, shared with section B's system prompt (R10 P1b).
@@ -58,6 +60,7 @@ import { resolveBlobText } from '@/lib/evidence/blob-text';
 // under a key no producer wrote. `notebook-extension-key.test.ts` holds the
 // tree to that. Read here by Additional Artifacts, which lists every other key.
 import { NOTEBOOK_EXTENSION_KEY } from '@/lib/notebook-author/notebook-provenance-reading';
+import { CITED_VALUES_EXTENSION_KEY } from '@/lib/cited-values/record';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
@@ -291,6 +294,11 @@ export default async function EvidencePage({ params }: PageProps) {
     publishedLayout: await publishedLayoutFor(publishedLayoutNodeId),
     // A statement that cannot be built reads as no match: "not recorded", never a guess.
     servedStatement: await buildFlowsStatement().catch(() => null),
+    // CV3b (website #837; contract Q2): the citation's words follow the cited-values setting; the marks do not.
+    citedValuesSetting: citedValuesSettingOn(),
+    // OF4 (R2): a withdrawn record's map offers no button to send it to the map provider. The same lifecycle the
+    // withdrawal banner below reads.
+    withdrawn: lifecycle.status === 'withdrawn',
   });
 
   // Adversarial evaluations targeting this content node (civic-ai-tools#72).
@@ -364,7 +372,7 @@ export default async function EvidencePage({ params }: PageProps) {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
       <Page width="record">
         {/* Unsigned-package banner (S3a P3, #166; ADR-0020 §Consequences
@@ -517,7 +525,8 @@ export default async function EvidencePage({ params }: PageProps) {
             // Unknown extensions — graceful fallback for other adopters' artifacts
             'additional-artifacts': (() => {
               if (!renderPkg?.extensions) return null;
-              const unknown = Object.keys(renderPkg.extensions).filter(k => k !== NOTEBOOK_EXTENSION_KEY);
+              // CV3a (website #837): the cited values are drawn with the answer, so they are not an unknown extension.
+              const unknown = Object.keys(renderPkg.extensions).filter(k => k !== NOTEBOOK_EXTENSION_KEY && k !== CITED_VALUES_EXTENSION_KEY);
               if (unknown.length === 0) return null;
               return (
                 <Section title="Additional Artifacts">
@@ -590,24 +599,20 @@ export default async function EvidencePage({ params }: PageProps) {
                         axes"). "Sealed on" is ruled out separately by principle 9:
                         the seal/publish split is implementation language. The
                         record's date is still visible, unlabelled, in the byline. */}
-                    <div>
-                      <strong style={{ color: 'var(--text-primary)' }}>Withdrawn</strong>
-                      {' on '}
-                      {fmtDate(lifecycle.withdrawnAt)}
-                      {lifecycle.withdrawnReason && (
-                        <span> — <em>{lifecycle.withdrawnReason}</em></span>
-                      )}
-                    </div>
-                    {lifecycle.reinstatedAt && (
-                      <div>
-                        <strong style={{ color: 'var(--text-primary)' }}>Reinstated</strong>
+                    {/* #870: one row per withdrawal and reinstatement, in chain
+                        order; a record can go through more than one cycle. */}
+                    {lifecycleHistory(lifecycle).map((row, i) => (
+                      <div key={i}>
+                        <strong style={{ color: 'var(--text-primary)' }}>
+                          {row.kind === 'withdrawn' ? 'Withdrawn' : 'Reinstated'}
+                        </strong>
                         {' on '}
-                        {fmtDate(lifecycle.reinstatedAt)}
-                        {lifecycle.reinstatedReason && (
-                          <span> — <em>{lifecycle.reinstatedReason}</em></span>
+                        {fmtDate(row.at)}
+                        {row.statedReason && (
+                          <span> — <em>{row.statedReason}</em></span>
                         )}
                       </div>
-                    )}
+                    ))}
                     {lifecycle.source === 'attestation-chain' && (
                       <div style={{ marginTop: '8px', fontSize: '12px', color: 'var(--text-muted)' }}>
                         Lifecycle events above are separately-signed attestation nodes

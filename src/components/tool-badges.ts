@@ -36,7 +36,7 @@ export const OP_BADGE_COLORS: Record<string, { bg: string; text: string }> = {
 
 export const OP_BADGE_TOOLTIPS: Record<string, string> = {
   catalog: "Searching the portal's directory of available datasets",
-  query: 'Running a structured query against the dataset — filtering and aggregating records',
+  query: 'Running a structured query against the dataset — filtering and aggregating rows',
   metadata: 'Reading the data dictionary — the list of columns and what each one contains',
   metrics: 'Fetching summary statistics about the dataset (row count, update frequency, etc.)',
   // True of every source's search (#617 P4, b2): Socrata's catalog, Data

@@ -267,7 +267,7 @@ const BpmnViewerComponent = forwardRef<BpmnViewerHandle, BpmnViewerProps>(
           ref={containerRef}
           className="bpmn-container"
           role="img"
-          aria-label="BPMN diagram showing how an MCP query flows from the browser through the AI model, MCP server, and data source"
+          aria-label="BPMN diagram showing how an MCP query flows from the browser through the AI, MCP server, and data source"
           style={{ width: '100%', height: '100%' }}
         />
 

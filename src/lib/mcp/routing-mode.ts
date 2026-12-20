@@ -22,8 +22,10 @@
  * at call time, so a test can set it per run.
  *
  * THE DIRECTORY SET (G0 correction 1, the seat's ruling). The sources an
- * in-loop run lists and may load are read from the consent gate's decision,
- * never from the request. While the gate is dormant (`enforced: false`, its
+ * in-loop run lists and may load are read from the consent gate's decision.
+ * A question's picks can narrow them and never widen them: a picked run lists
+ * the surviving picks only (each route filters this set by `pickedRunOf`'s
+ * `survivors`; S3-B W1, G0-2 = A). While the gate is dormant (`enforced: false`, its
  * `states` empty) every configured source is listed and loads as On: that is
  * what an all-sources run is offered today, where the selection is
  * `undefined`. Read as "a source with no stored state is Ask first" over the
@@ -46,7 +48,6 @@
 
 import type { ChatCompletionTool } from 'openai/resources/chat/completions';
 import {
-  CIVIC_INVENTORY,
   civicRouter,
   FIND_SOURCE_LIMIT,
   FIND_SOURCE_RESULT_TEXT,
@@ -58,15 +59,19 @@ import {
   type SourceSelection,
 } from '@typedstandards/civic-typed-router';
 import type { McpRegistryEnv } from './registry.ts';
-import { dispatchTargetOf, routedSourceId } from './registry.ts';
+import { loadedInventory } from './inventory.ts';
+import { dispatchTargetOf, routedSourceId, SourceNotOfferedError } from './registry.ts';
 import { composeDirectoryPrompt, composeInLoopSystemPrompt, routerComponent, withPortalLockGuidance, type CompositionComponent } from './socrata-skill.ts';
 import { findSourceTool, loadSourceTool, mcpToolsFor, offeredMcpTools } from './tools.ts';
 import { sourceIdForToolName } from './operation-types.ts';
 import { classifyStreamError, type ConsentPausePayload } from '../streaming.ts';
 import { callMcpTool, type McpToolCallOptions } from './client.ts';
-import type { LoadStep, SearchStep } from '../model-loop/run-tool-loop.ts';
+import type { CiteStep, LoadStep, PresentStep, SearchStep } from '../model-loop/run-tool-loop.ts';
+import { withCitedValuesGuidance, withCiteTool } from '../cited-values/step.ts';
 import { IN_LOOP_RUN_RECORD_ATTRIBUTE, RUN_RECORD_ATTRIBUTE } from '../evidence/trace.ts';
 import type { SourceRoutingMode } from './source-routing-mode.ts';
+import { withOutputFormatGuidance, withPresentTool } from '../output-format/present-step.ts';
+import type { OutputFormatRef } from '../output-format/registry.ts';
 
 // The mode's reader lives in a leaf module, so a reader of the mode imports
 // nothing else (#644 W2, the seat's ruling): the privacy page reads it there.
@@ -84,6 +89,11 @@ export interface DirectoryEntry {
   /** `on` loads; `ask-first` asks the reader when the run holds a pause
    *  (`InLoopRoutingInput.pause`), and is declined when it does not. */
   state: 'on' | 'ask-first';
+  /**
+   * The source is set on its own (premise 7; S4 W2b): a class answer at a pause leaves it as it is, in the run as in
+   * the store. Absent otherwise.
+   */
+  own?: true;
 }
 
 /** What the directory set reads from the consent gate's decision. */
@@ -92,6 +102,8 @@ export interface DirectoryConsent {
   enforced: boolean;
   /** The stored states, by source id; empty while the gate is dormant. */
   states: Readonly<Record<string, string>>;
+  /** The sources set on their own (the gate's `own`, S4 W2b); absent reads as none. */
+  own?: readonly string[];
 }
 
 /**
@@ -101,9 +113,11 @@ export interface DirectoryConsent {
  * source with no stored state being Ask first; Off is left out.
  */
 export function directorySet(configured: McpRegistryEnv, consent: DirectoryConsent): DirectoryEntry[] {
-  const offered = new Set(civicRouter.offeredSkillSources(configured));
+  // S6 B1: over the loaded inventory's router, the seam's output (`inventory.ts`).
+  const router = loadedInventory().router;
+  const offered = new Set(router.offeredSkillSources(configured));
   const entries: DirectoryEntry[] = [];
-  for (const entry of civicRouter.manifest) {
+  for (const entry of router.manifest) {
     if (!offered.has(entry.sourceId)) continue;
     if (!consent.enforced) {
       entries.push({ sourceId: entry.sourceId, alias: entry.alias, state: 'on' });
@@ -111,7 +125,8 @@ export function directorySet(configured: McpRegistryEnv, consent: DirectoryConse
     }
     const stored = Object.hasOwn(consent.states, entry.sourceId) ? consent.states[entry.sourceId] : undefined;
     if (stored === 'off') continue;
-    entries.push({ sourceId: entry.sourceId, alias: entry.alias, state: stored === 'on' ? 'on' : 'ask-first' });
+    const own = consent.own?.includes(entry.sourceId) ? { own: true as const } : {};
+    entries.push({ sourceId: entry.sourceId, alias: entry.alias, state: stored === 'on' ? 'on' : 'ask-first', ...own });
   }
   return entries;
 }
@@ -184,9 +199,12 @@ export type InLoopToolTransport = (name: string, args: Record<string, unknown>, 
  * adds `off` ("Don't allow" at the pause: declined, and the source is Off for
  * later questions) and `allow-all` ("Allow all data sources": this source
  * loads, and no later load in the run pauses). `not-now` is a page's from
- * before P4b, declined as before.
+ * before P4b, declined as before. S4 W2b (criterion B3; G0-4 = A, C3 = A):
+ * `allow-class` and `off-class`, the class answers, load or decline this
+ * source as `allow` and `off` do, and the run answers a later load of another
+ * member of the class (`PauseResult.members`) the same way, with no pause.
  */
-export type PauseDecision = 'allow' | 'off' | 'allow-all' | 'not-now' | 'no-answer';
+export type PauseDecision = 'allow' | 'off' | 'allow-all' | 'not-now' | 'no-answer' | 'allow-class' | 'off-class';
 
 /**
  * How a pause ended, and whether it held (S2-B, G0-B1 A): `held` is true when
@@ -198,6 +216,8 @@ export type PauseDecision = 'allow' | 'off' | 'allow-all' | 'not-now' | 'no-answ
 export interface PauseResult {
   decision: PauseDecision;
   held: boolean;
+  /** For a class answer: the configured members of the asking source's class, the ones the answer is for (S4 W2b). */
+  members?: readonly string[];
 }
 
 /**
@@ -256,7 +276,7 @@ export interface InLoopRoutingInput {
   searchable: readonly DirectoryEntry[];
   /** The rule that chose `directory`, the listed set (S3-B W2): `considered.rule` and the routing configuration's. */
   rule: RoutingRule;
-  /** For tests: the router's search. Defaults to `civicRouter.searchSources`. */
+  /** For tests: the router's search. Defaults to the loaded inventory's router's `searchSources` (S6 B1). */
   search?: RoutingSearch;
   /** The run's Socrata portal, if any. */
   portal?: string;
@@ -275,6 +295,20 @@ export interface InLoopRoutingInput {
   callTool?: InLoopToolTransport;
   /** The pause (#644 W2); absent, an Ask-first source is declined with no hold. */
   pause?: ConsentPause;
+  /**
+   * The format the question asked for (OF3a, website #810). A map format's guidance follows the lock section on every
+   * system prompt the run composes, and `present_result` follows every other tool on every request; "Auto" (absent)
+   * and any other format compose what they did.
+   */
+  outputFormat?: OutputFormatRef;
+  /** The run's present step (OF3a), in a map format: held for the loop (`InLoopRouting.presentStep`). */
+  presentStep?: PresentStep;
+  /**
+   * The run's citing step (CV2a, website #837), with the cited-values setting on: its guidance follows every other
+   * section of every system prompt the run composes, and `cite_values` follows every other tool on every request; held
+   * for the loop (`InLoopRouting.citeStep`). Absent, the run composes what it did.
+   */
+  citeStep?: CiteStep;
 }
 
 /** What an in-loop run is given, and what it has loaded so far. */
@@ -292,6 +326,10 @@ export interface InLoopRouting {
   /** The loop's search step (`ToolLoopOptions.searchStep`; S3-B W2): present only when the searchable set holds a
    *  source the directory does not list, as is `find_source` in the tools. */
   readonly searchStep: SearchStep | undefined;
+  /** The loop's present step (`ToolLoopOptions.presentStep`; OF3a), as the input gave it: a map format's run only. */
+  readonly presentStep?: PresentStep;
+  /** The loop's citing step (`ToolLoopOptions.citeStep`; CV2a), as the input gave it: the setting on only. */
+  readonly citeStep?: CiteStep;
   /** The tool transport: a source's tool is sent only once that source is
    *  loaded; a tool of a listed source that is not loaded is refused
    *  `not_offered` as `SourceNotLoadedError`. */
@@ -300,7 +338,11 @@ export interface InLoopRouting {
   resolveToolSource(name: string): string | undefined;
   /** The target the transport's dispatch sends a call to, by the loaded set as
    *  it stands (`dispatchTargetOf`; S2-B F1): the loop core decides a pack's
-   *  call from it (`ToolLoopOptions.dispatchTarget`). */
+   *  call from it (`ToolLoopOptions.dispatchTarget`). None for a call the
+   *  group refusal disabled (GR1-B part 2, flag 1), so the loop core decides no
+   *  pack and reads no base for a call the transport then refuses. A record's
+   *  reader that wants the pack a call named reads `dispatchTargetOf` over
+   *  `loaded()`. */
   dispatchTarget(name: string): string | undefined;
   /** The source ids loaded so far, in manifest order. */
   loaded(): string[];
@@ -337,12 +379,14 @@ export interface InLoopConsidered {
   ruleVersion: string;
 }
 
-/** The router's inventory in the record's reference form (`<version>+<hash12>`). */
-export const CIVIC_INVENTORY_REFERENCE: InLoopConsidered['inventory'] = Object.freeze({
-  id: CIVIC_INVENTORY.id,
-  version: `${CIVIC_INVENTORY.version}+${CIVIC_INVENTORY.hash.slice(0, 12)}`,
-  hash: CIVIC_INVENTORY.hash,
-});
+/**
+ * The inventory file the app loaded, in the record's reference form (`<version>+<hash12>`; S6 B1, rider 2): the file,
+ * not the seam's eight, so `considered.total` is the file's entry count.
+ */
+export function civicInventoryReference(): InLoopConsidered['inventory'] {
+  const { id, version, hash } = loadedInventory().reference;
+  return { id, version, hash };
+}
 
 /** The root-span facts an in-loop run computes after its loop (C5), and what it was routed against (W4). */
 export interface InLoopRecord {
@@ -395,9 +439,10 @@ export interface InLoopRoutingConfiguration {
  * it does under all-sources. A hosted source is never woken by a load.
  */
 export async function createInLoopRouting(input: InLoopRoutingInput): Promise<InLoopRouting> {
-  const { portal, lockedPortal, configured, searchable, rule, selection, pause, now = new Date() } = input;
+  const { portal, lockedPortal, configured, searchable, rule, selection, pause, outputFormat, now = new Date() } = input;
   const callTool = input.callTool ?? callMcpTool;
-  const search: RoutingSearch = input.search ?? ((query) => civicRouter.searchSources(query));
+  const loaded = loadedInventory();
+  const search: RoutingSearch = input.search ?? ((query) => loaded.router.searchSources(query));
   const firstIds = input.directory.map((entry) => entry.sourceId);
   const searchableIds = searchable.map((entry) => entry.sourceId);
   // The sets, checked before anything is composed (S3-B W2, B3).
@@ -418,7 +463,13 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   let directoryIds = firstIds;
   // The lock section stays the consumer's and follows the router's text, on
   // every request, over the directory set (the router's flag).
-  const withLock = (prompt: string) => withPortalLockGuidance(prompt, lockedPortal, configured, directoryIds);
+  // A map format's guidance follows it (OF3a); "Auto" adds nothing.
+  // The citing step's guidance follows that (CV2a); with the setting off, nothing.
+  const withLock = (prompt: string) =>
+    withCitedValuesGuidance(withOutputFormatGuidance(withPortalLockGuidance(prompt, lockedPortal, configured, directoryIds), outputFormat), input.citeStep);
+  // A map format's step follows every other tool (OF3a), and the citing step follows it (CV2a); "Auto" with the setting
+  // off returns the same array.
+  const withStep = (tools: ChatCompletionTool[]) => withCiteTool(withPresentTool(tools, outputFormat), input.citeStep);
   let loadTool = loadSourceTool(configured, directoryIds);
   // `find_source` beside `load_source`, only where the searchable set is larger (S3-B W2, B1).
   const findTool = searchOffered ? findSourceTool() : undefined;
@@ -430,11 +481,40 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   const asked = new Map<string, { decision: PauseDecision; asked: boolean | undefined }>();
   // Allow all at a pause of this run (UX-2 P4b, S4): no later load pauses.
   let allowedAll = false;
+  // A class answer at a pause of this run (S4 W2b, criterion B3; C3 = A), by member: a later load of another member
+  // the run has not asked about is loaded (`allow`) or declined (`off`) with no pause, unless the member is set on its
+  // own, which the class answer leaves as it is. "Enable all data sources" later in the run outranks it, as its words
+  // say ("including any you disabled").
+  const classAnswers = new Map<string, 'allow' | 'off'>();
   const loadedNow = (): string[] => directoryIds.filter((id) => loadedIds.includes(id));
+  // The class answer this run gives a member, as it stands: only for a source this run has not asked about, not set on
+  // its own, and not after "Enable all data sources". One rule for a later load and, since GR1-B part 2, for a call.
+  const classAnswerFor = (entry: DirectoryEntry): 'allow' | 'off' | undefined =>
+    asked.get(entry.sourceId) === undefined && !allowedAll && entry.own !== true ? classAnswers.get(entry.sourceId) : undefined;
+  // The source a call dispatches to, by the loaded set as it stands: the one the group refusal reads.
+  const calledSourceId = (name: string): string | undefined => {
+    const target = dispatchTargetOf(name, configured, loadedNow());
+    return target === undefined ? undefined : civicRouter.dispatchMap.get(target)?.sourceId;
+  };
+  /**
+   * GR1-B part 2 (GROUP-REFUSAL = A, npstorey/civic-ai-tools#335): the source a call dispatches to, when the group
+   * refusal ("Don't enable any of the {n}") disabled it in this run, one loaded before the answer included. From the
+   * answer on the question sends it nothing more. The tools stay offered and the source stays in the loaded set, so a
+   * call made before the answer is still stated as made.
+   */
+  const refusedByGroup = (name: string): boolean => {
+    const sourceId = calledSourceId(name);
+    const entry = sourceId === undefined ? undefined : directory.find((candidate) => candidate.sourceId === sourceId);
+    return entry !== undefined && classAnswerFor(entry) === 'off';
+  };
+  // GR1-B flag 2 (the owner's ruling A, 7495749439): the sources this run sent a call to. A load is not a call, and a
+  // call refused before the transport (`not_offered`) was not sent. A load refused with its group reads "again" only
+  // for a source held here; every such call precedes the answer, since from the answer on nothing more is sent to it.
+  const calledIds = new Set<string>();
 
   let current: { systemPrompt: string; tools: ChatCompletionTool[]; components: CompositionComponent[] } = {
     systemPrompt: withLock(composeDirectoryPrompt({ configured, directory: directoryIds, now })),
-    tools: stepTools(),
+    tools: withStep(stepTools()),
     components: [routerComponent()],
   };
   const first = current;
@@ -448,32 +528,48 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
       const entry = alias === undefined ? undefined : directory.find((candidate) => candidate.alias === alias);
       if (!entry) return { outcome: 'not-offered', text: LOAD_RESULT_TEXT.notOffered, asked: false };
       let questioned: boolean | undefined = false;
-      if (entry.state !== 'on') {
-        const prior = asked.get(entry.sourceId);
+      const prior = asked.get(entry.sourceId);
+      // Another member's class answer (S4 W2b): only for a source this run has not asked about, and not set on its own.
+      const byClass = classAnswerFor(entry);
+      // "Don't enable any of the {n}": declined with no question, whether the member was On or Ask first at the start.
+      // `byGroup` (GR1-B part 2, DECLINED-BY-GROUP = A): the answer was about another source in its group.
+      // `calledBefore` (GR1-B flag 2): the run sent a call to this source before the answer.
+      if (byClass === 'off') {
+        const calledPart = calledIds.has(entry.sourceId) ? { calledBefore: true as const } : {};
+        return { outcome: 'declined', text: LOAD_RESULT_TEXT.declined(entry.alias), asked: false, byGroup: true, ...calledPart };
+      }
+      // "Enable all {n} {group phrase}": an Ask-first member loads as an On source does, with no question.
+      if (entry.state !== 'on' && byClass !== 'allow') {
         if (allowedAll) {
           // Under Allow all the load proceeds. It reuses this source's own
           // decision only when that allowed it (its own pause, Allow or Allow
           // all); otherwise it loads on Allow all, a question about another
           // source, and puts none about this one.
-          questioned = prior && (prior.decision === 'allow' || prior.decision === 'allow-all') ? prior.asked : false;
+          questioned = prior && (prior.decision === 'allow' || prior.decision === 'allow-all' || prior.decision === 'allow-class') ? prior.asked : false;
         } else {
           if (!pause) return { outcome: 'declined', text: LOAD_RESULT_TEXT.declined(entry.alias), asked: false };
           let answer = prior;
           if (answer === undefined) {
+            let members: readonly string[] = [];
             try {
               const result = await pause.ask(entry.sourceId, (payload) => context.reportPause?.(payload));
               answer = { decision: result.decision, asked: result.held };
+              members = result.members ?? [];
             } catch {
               // Not expected (ruling A): a pause that could not finish heard no
               // answer, and whether it asked is not known.
               answer = { decision: 'no-answer', asked: undefined };
             }
             asked.set(entry.sourceId, answer);
+            if (answer.decision === 'allow-class' || answer.decision === 'off-class') {
+              const by = answer.decision === 'allow-class' ? 'allow' : 'off';
+              for (const id of members) if (id !== entry.sourceId && !classAnswers.has(id)) classAnswers.set(id, by);
+            }
           }
           const { decision } = answer;
           questioned = answer.asked;
           const pausedPart = questioned === undefined ? {} : { asked: questioned };
-          if (decision === 'off' || decision === 'not-now') return { outcome: 'declined', text: LOAD_RESULT_TEXT.declined(entry.alias), ...pausedPart };
+          if (decision === 'off' || decision === 'not-now' || decision === 'off-class') return { outcome: 'declined', text: LOAD_RESULT_TEXT.declined(entry.alias), ...pausedPart };
           if (decision === 'no-answer') return { outcome: 'no-answer', text: LOAD_RESULT_TEXT.noAnswer(entry.alias), ...pausedPart };
           if (decision === 'allow-all') allowedAll = true;
           // Allow, or Allow all: the source loads as an On source does.
@@ -489,7 +585,7 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
       loadedIds.push(entry.sourceId);
       current = {
         systemPrompt: withLock(composed.prompt),
-        tools: [...stepTools(), ...offeredMcpTools(mcpToolsFor(lockedPortal), configured, loadedNow())],
+        tools: withStep([...stepTools(), ...offeredMcpTools(mcpToolsFor(lockedPortal), configured, loadedNow())]),
         components: composed.components,
       };
       return { outcome: 'loaded', text: LOAD_RESULT_TEXT.loaded(entry.alias), systemPrompt: current.systemPrompt, tools: current.tools, ...askedPart };
@@ -523,12 +619,12 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
           loadTool = loadSourceTool(configured, directoryIds);
           const loaded = loadedNow();
           if (loaded.length === 0) {
-            current = { systemPrompt: withLock(composeDirectoryPrompt({ configured, directory: directoryIds, now })), tools: stepTools(), components: [routerComponent()] };
+            current = { systemPrompt: withLock(composeDirectoryPrompt({ configured, directory: directoryIds, now })), tools: withStep(stepTools()), components: [routerComponent()] };
           } else {
             const composed = await composeInLoopSystemPrompt({ portal, configured, directory: directoryIds, loaded, now });
             current = {
               systemPrompt: withLock(composed.prompt),
-              tools: [...stepTools(), ...offeredMcpTools(mcpToolsFor(lockedPortal), configured, loaded)],
+              tools: withStep([...stepTools(), ...offeredMcpTools(mcpToolsFor(lockedPortal), configured, loaded)]),
               components: composed.components,
             };
           }
@@ -539,9 +635,11 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
 
   // What the run was routed against (W4): fixed at its start, as the first directory is. `listed` counts the first
   // list; a search's hits are not counted (bundle revision 5, `composition.considered`).
+  // S6 B1 (rider 2): the reference and the total are the file's; what the run could be offered is `sourcesOffered`,
+  // built over the seam's output below.
   const considered: InLoopConsidered = {
-    inventory: { ...CIVIC_INVENTORY_REFERENCE },
-    total: civicRouter.manifest.length,
+    inventory: civicInventoryReference(),
+    total: loaded.total,
     listed: firstIds.length,
     rule: rule.id,
     ruleVersion: rule.version,
@@ -553,7 +651,7 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
     rule: { id: rule.id, version: rule.version },
     cap: 'none',
     search: searchOffered ? { method: SEARCH_METHOD.method, version: SEARCH_METHOD.version } : 'none',
-    inventory: { ...CIVIC_INVENTORY_REFERENCE },
+    inventory: civicInventoryReference(),
   });
   const routingConfigurationValue: InLoopRoutingConfiguration = {
     ...configuration.routingConfiguration,
@@ -569,14 +667,26 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
     firstTools: first.tools,
     loadStep,
     searchStep,
+    ...(input.presentStep ? { presentStep: input.presentStep } : {}),
+    ...(input.citeStep ? { citeStep: input.citeStep } : {}),
     async executeToolCall(name, args) {
+      // Refused before the transport (GR1-B part 2): R6's `not_offered`, so the record states the call as not sent and
+      // the model is told through `describeToolFailureForLlm` not to call the source's tools again.
+      if (refusedByGroup(name)) throw new SourceNotOfferedError(name);
+      // The source the send goes to, read before it, by the same loaded set (GR1-B flag 2).
+      const sentTo = calledSourceId(name);
       try {
-        return await callTool(name, args, { selection: loadedNow() });
+        const text = await callTool(name, args, { selection: loadedNow() });
+        if (sentTo !== undefined) calledIds.add(sentTo);
+        return text;
       } catch (error) {
         // A listed source the model has not loaded: R6's refusal, with R8's
         // model text. A source the run does not list keeps R6's text.
         const sourceId = sourceIdForToolName(name);
-        if (classifyStreamError(error) === 'not_offered' && sourceId !== undefined && directoryIds.includes(sourceId)) {
+        const notOffered = classifyStreamError(error) === 'not_offered';
+        // Any other failure came from the send: the call was made (GR1-B flag 2).
+        if (!notOffered && sentTo !== undefined) calledIds.add(sentTo);
+        if (notOffered && sourceId !== undefined && directoryIds.includes(sourceId)) {
           throw new SourceNotLoadedError(name);
         }
         throw error;
@@ -584,12 +694,13 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
     },
     resolveToolSource: (name) => routedSourceId(name, configured, loadedNow()),
     // The decision beside the send, from the same loaded set (S2-B F1).
-    dispatchTarget: (name) => dispatchTargetOf(name, configured, loadedNow()),
+    // Nothing for a call the group refusal disabled (flag 1): no pack decided, so no base read is sent before the refusal.
+    dispatchTarget: (name) => (refusedByGroup(name) ? undefined : dispatchTargetOf(name, configured, loadedNow())),
     loaded: loadedNow,
     systemPrompt: () => current.systemPrompt,
     tools: () => current.tools,
     assertedDate: now.toISOString().split('T')[0],
-    sourcesOffered: civicRouter
+    sourcesOffered: loaded.router
       .sourcesOffered(configured, selection)
       .map(({ sourceId, alias, reason }) => ({ sourceId, alias, reason })),
     components: () => current.components,
@@ -602,7 +713,7 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
       // router's flags); the model chose them. The definition's components
       // also name the inventory the run was routed against (S2-B W4), which
       // the record's `components` do not: the record states it as `considered`.
-      definitionHash: civicRouter.harnessDefinition({
+      definitionHash: loaded.router.harnessDefinition({
         configured,
         selection: loadedNow(),
         chosenBy: 'model',

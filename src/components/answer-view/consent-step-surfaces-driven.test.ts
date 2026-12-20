@@ -55,7 +55,7 @@ registerSurfaceHooks({
 for (const name of [
   'BOSTON_OPENCONTEXT_MCP_URL', 'NYC_CHARTER_HOSTING', 'DATA_COMMONS_MCP_URL', 'DATA_COMMONS_API_KEY', 'MODEL_API_BASE_URL',
   'VERCEL_ENV', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET',
-  'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'NEXT_PUBLIC_GA_MEASUREMENT_ID', 'APP_HOST', 'NEXTAUTH_URL',
+  'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'APP_HOST', 'NEXTAUTH_URL',
   'SITE_DEPLOYMENT_GUIDE_URL', 'NEXT_PUBLIC_CAPTURE_TRACES',
 ]) delete process.env[name];
 process.env.SOCRATA_MCP_URL = 'https://socrata.fixture.example';
@@ -120,7 +120,7 @@ const KEY = 'feedface0123456789abcdef4b1d2c3e';
 const statement = await buildFlowsStatement();
 const BOSTON = statement.sources.find((s: { sourceId: string }) => s.sourceId === 'boston-opencontext');
 const PAUSE = { key: KEY, source: BOSTON, outbound: [], links: statement.links, expiresAt: new Date(Date.now() + 60_000).toISOString(), holds: true };
-const LOAD_START = { message: 'Loading the Boston OpenContext source', phase: 'tool_start', iteration: 1, args: { alias: 'boston' }, toolName: 'load_source', operationType: 'load_source' };
+const LOAD_START = { message: 'Loading the Boston OpenContext source', phase: 'tool_start', iteration: 1, args: { alias: 'boston_opencontext' }, toolName: 'load_source', operationType: 'load_source' };
 const PAUSE_LINE = 'Waiting for your answer about Boston OpenContext, which is set to Ask first';
 
 let streams: Held[] = [];
@@ -224,12 +224,13 @@ function buttonsOf(node: HostElement): string[] {
 
 function assertCard(surface: Surface, card: HostElement, where: string): void {
   const text = textOf(card);
-  assert.ok(text.startsWith('Boston OpenContext is set to Ask first.'), `${where}: the card reads: ${text.slice(0, 200)}`);
+  // Moved by S4 W2b (npstorey/civic-ai-tools#335): the heading S146, and the answers S100 and S96.
+  assert.ok(text.startsWith('The AI has asked to use Boston OpenContext. Nothing has been sent to it yet.'), `${where}: the card reads: ${text.slice(0, 200)}`);
   // UX-2 HG (D1-D3 = A): while the pause asks, the short box carries the pair, then Allow all data sources; the card
   // in the steps carries none.
   const prompts = surface.elements().filter((el) => el.props['data-part'] === 'consent-pause-prompt');
   assert.equal(prompts.length, 1, `${where}: expected one short box, found ${prompts.length}`);
-  assert.deepEqual(buttonsOf(prompts[0]), ['Allow', "Don't allow", 'Allow all data sources'], `${where}: the short box's buttons`);
+  assert.deepEqual(buttonsOf(prompts[0]), ['Enable', "Don't enable", 'Enable all data sources'], `${where}: the short box's buttons`);
   assert.deepEqual(buttonsOf(card), [], `${where}: the card's buttons`);
 }
 

@@ -10,12 +10,12 @@
 // packager records as `'unknown'`; that is a real answer for a tool whose
 // operation is not knowable from its name, and `fetch` below is one.
 
-import { CIVIC_MANIFEST, civicRouter } from '@typedstandards/civic-typed-router';
+import { CIVIC_MANIFEST, civicRouter, RETIRED_PACKS } from '@typedstandards/civic-typed-router';
 
 // --- Both spellings (#599 W3) -------------------------------------------------
 //
 // Since W3 the model sees every tool as `<alias>__<upstream name>`
-// (`socrata__get_data`, `boston__ckan__search_datasets`), and every record made
+// (`socrata__get_data`, `boston_opencontext__ckan__search_datasets`), and every record made
 // before W3 names it bare (`get_data`). Every site in this repository that
 // keys on a tool name reads both: it keys on the UPSTREAM name, which the
 // router's dispatch map gives for an exposed name and which a bare name already
@@ -32,7 +32,82 @@ import { CIVIC_MANIFEST, civicRouter } from '@typedstandards/civic-typed-router'
 export function upstreamToolName(toolName: string): string;
 export function upstreamToolName(toolName: string | undefined): string | undefined;
 export function upstreamToolName(toolName: string | undefined): string | undefined {
-  return toolName === undefined ? undefined : civicRouter.upstreamToolName(toolName);
+  if (toolName === undefined) return undefined;
+  const upstream = civicRouter.upstreamToolName(toolName);
+  return upstream === toolName ? legacyUpstreamToolName(toolName) ?? upstream : upstream;
+}
+
+/**
+ * Aliases a source had before a router release gave them to another source,
+ * by alias, with the source and its upstream names then (CKAN-1 P3, A-C6).
+ * Router 0.11.0 renamed Boston OpenContext's alias from `boston` to
+ * `boston_opencontext` and gave `boston` to the Boston pack, so a record made
+ * between #599 W3 and that release names OpenContext's tools
+ * `boston__ckan__query_data` and the rest, which the router no longer maps.
+ * Such a name is unambiguous: the pack's tools are `ckan_*`, never one of
+ * OpenContext's `ckan__*`, and `legacy-tool-names.test.ts` fails the day a
+ * source under one of these aliases gains a tool whose name this table maps.
+ */
+export const LEGACY_TOOL_ALIASES: Readonly<Record<string, { sourceId: string; tools: readonly string[] }>> = {
+  boston: {
+    sourceId: 'boston-opencontext',
+    tools: CIVIC_MANIFEST.find((entry) => entry.sourceId === 'boston-opencontext')?.toolNames ?? [],
+  },
+};
+
+/**
+ * The tools each pack a router release retired offered under its alias, by the pack's `sourceId`, frozen as the
+ * last release that offered it stated them (CKAN-2-WEB P1). Router 0.11.0's Analyze Boston (`boston`) offered six of
+ * the CKAN server's tools: the six `CKAN_TOOL_NAMES` begins with, `ckan_status_show` not among them (router 0.12.0's
+ * own words: "the six a CKAN pack called through 0.11.0, then `ckan_status_show`"). A record made then names them
+ * `boston__ckan_package_search` and the rest, which no manifest maps since 0.12.0.
+ */
+const RETIRED_PACK_TOOLS: Readonly<Record<string, readonly string[]>> = {
+  'boston-ckan': [
+    'ckan_package_search',
+    'ckan_find_relevant_datasets',
+    'ckan_package_show',
+    'ckan_list_resources',
+    'ckan_datastore_search',
+    'ckan_datastore_search_sql',
+  ],
+};
+
+/** An old exposed name's reading: the source it named then, the source whose configuration would route its tool
+ *  now, and its upstream name. */
+interface OldExposedName {
+  /** The source a record made then attributes the name to (`sourceIdForToolName`). */
+  sourceId: string;
+  /** The source whose server answers the tool: OpenContext for its old alias, the base for a retired pack. */
+  serverSourceId: string;
+  upstream: string;
+}
+
+/** A name under an old alias (`LEGACY_TOOL_ALIASES`) or a retired pack's (`RETIRED_PACKS`), read, or `undefined`. */
+function oldExposedName(toolName: string): OldExposedName | undefined {
+  const at = toolName.indexOf('__');
+  if (at <= 0) return undefined;
+  const alias = toolName.slice(0, at);
+  const upstream = toolName.slice(at + 2);
+  const legacy = LEGACY_TOOL_ALIASES[alias];
+  if (legacy !== undefined && legacy.tools.includes(upstream)) return { sourceId: legacy.sourceId, serverSourceId: legacy.sourceId, upstream };
+  const pack = RETIRED_PACKS.find((candidate) => candidate.alias === alias && (RETIRED_PACK_TOOLS[candidate.sourceId] ?? []).includes(upstream));
+  return pack !== undefined ? { sourceId: pack.sourceId, serverSourceId: pack.base, upstream } : undefined;
+}
+
+/** The upstream name a legacy exposed name (`<old alias>__<upstream>`) stands for, or `undefined`. */
+function legacyUpstreamToolName(toolName: string): string | undefined {
+  return oldExposedName(toolName)?.upstream;
+}
+
+/**
+ * The source whose server would answer a call under an old exposed name, by `sourceId`, or `undefined` for any other
+ * name (CKAN-2-WEB P1, W11): Boston OpenContext's tools under its alias before router 0.11.0 (`boston__ckan__…`), and
+ * the retired Analyze Boston pack's (`boston__ckan_…`), whose calls went to the CKAN server. No manifest entry holds
+ * `boston` since router 0.12.0 (D7 = A), so the dispatch reads the name here, never through the live map.
+ */
+export function oldExposedNameServer(toolName: string): string | undefined {
+  return civicRouter.upstreamToolName(toolName) === toolName ? oldExposedName(toolName)?.serverSourceId : undefined;
 }
 
 /** Whether `toolName`, in either spelling, is the civic tool `upstream`. */
@@ -110,6 +185,17 @@ const TOOL_OPERATION_TYPES: Record<string, string> = {
   ckan__query_data: 'query',
   ckan__execute_sql: 'query',
   ckan__aggregate_data: 'query',
+  // The hosted CKAN server's six data tools (router 0.11.0's Boston pack's six,
+  // CKAN-1 P3, A17; the server's own since router 0.12.0): two find datasets,
+  // two read a dataset's description and its resources, and the two datastore
+  // tools read records. Its seventh, `ckan_status_show`, is left untyped: it
+  // reads no dataset (`operation-types.test.ts` states the reading).
+  ckan_package_search: 'search',
+  ckan_find_relevant_datasets: 'search',
+  ckan_package_show: 'metadata',
+  ckan_list_resources: 'metadata',
+  ckan_datastore_search: 'query',
+  ckan_datastore_search_sql: 'query',
   //
   // NYC CHARTER, LAWS AND RULES' FOUR OTHER TOOLS ARE DELIBERATELY ABSENT
   // (#617 P4, measured against each kind's readers: the step copy in
@@ -142,6 +228,19 @@ const TOOL_OPERATION_TYPES: Record<string, string> = {
   // search span by, and every renderer that switches on the type has a case
   // for it. The router reserves the name, so no source's tool has it.
   find_source: 'find_source',
+  //
+  // `present_result`, the map format's step (OF3a/OF3b, website #810, harness 0.16.0), is the instance's own step as
+  // the two above are: no source answers it and it reads no data from one. Its operation type is its own name, the
+  // value the harness reads a present span by, and every renderer that switches on the type has a case for it. A
+  // source's tool of that name is refused when a map run's tools are composed (`present-step.ts`).
+  present_result: 'present_result',
+  //
+  // `cite_values`, the citing step (CV2a, website #837, harness 0.17.0), is the instance's own step as the three above
+  // are: no source answers it and it reads no data from one. Its operation type is its own name, the value the loop
+  // records on the call and the harness reads a citing span by (`tool.operation_type`), and every renderer that switches
+  // on the type has a case for it (CV3b: the step label S1.b, the progress line, the step line). A source's tool of that
+  // name is refused when a run's tools are composed (`withCiteTool`).
+  cite_values: 'cite_values',
 };
 
 /**
@@ -193,6 +292,9 @@ export const DERIVABLE_OPERATION_TYPES: readonly string[] = (() => {
  */
 export function sourceIdForToolName(toolName: string): string | undefined {
   // An exposed name resolves by the dispatch map; a bare name by the
-  // package's index, as before W3 (#599 W3: both spellings answer the same).
+  // package's index, as before W3 (#599 W3: both spellings answer the same);
+  // a legacy exposed name by the source it named then (CKAN-1 P3, A-C6).
+  const old = oldExposedName(toolName);
+  if (old !== undefined && civicRouter.upstreamToolName(toolName) === toolName) return old.sourceId;
   return civicRouter.sourceForAliasedName(toolName)?.sourceId ?? civicRouter.sourceIdForToolName(toolName);
 }

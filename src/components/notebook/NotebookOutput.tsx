@@ -86,6 +86,13 @@ export default function NotebookOutput({ state, prompt, model, portal, onRetry }
   // fixtures without the event simply don't show the button.
   const canPublish =
     !!state.notebook && !state.isLoading && !!state.answerContent && !!state.evidenceTrace;
+  // UX-2 P6 + P10 fix round 2, A5 (b) (OA-942): the site's own daily limit refused the question. The block then holds
+  // the refusal alone (RL-1): its heading names a generation that failed, and Standard mode and Retry are refused
+  // again until the count resets. Every other kind keeps the block as built.
+  const limitRefusal = state.errorKind === 'rate_limit';
+  // FIX-1 FX-S2 (OA-1175 (b)): a reader whose session ended is asked to sign in again. The block keeps its heading and
+  // that sentence, and holds no switch line and no Retry: asking again needs a sign-in first.
+  const sessionEnded = state.errorKind === 'session_ended';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
@@ -101,12 +108,17 @@ export default function NotebookOutput({ state, prompt, model, portal, onRetry }
             display: 'flex',
             flexDirection: 'column',
             gap: '8px',
+            // #790 item 10: the block takes its container's width, up to 600 px, rather than its content's: a
+            // traceback line longer than a narrow screen scrolls inside the <pre> below instead of widening the block
+            // and the page (413 px at 390 before).
+            width: '100%',
+            boxSizing: 'border-box',
             maxWidth: '600px',
             margin: '0 auto',
           }}
         >
-          <strong>Couldn&apos;t generate a reproducible notebook.</strong>
-          <span style={{ fontSize: '13px' }}>{state.error}</span>
+          {!limitRefusal && <strong>Couldn&apos;t generate a reproducible notebook.</strong>}
+          <span style={{ fontSize: '13px', overflowWrap: 'anywhere' }}>{state.error}</span>
           {/* #516: the notebook's own traceback, the reader's detail, under
               the message and with its reference. Sent only for a notebook's
               own failure, with its credentials removed (see the hook). */}
@@ -133,11 +145,13 @@ export default function NotebookOutput({ state, prompt, model, portal, onRetry }
               </pre>
             </div>
           )}
-          <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-            You can switch back to <em>Standard</em> mode and try the same
-            question, or retry below.
-          </span>
-          {onRetry && (
+          {!limitRefusal && !sessionEnded && (
+            <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+              You can switch back to <em>Standard</em> mode and try the same
+              question, or retry below.
+            </span>
+          )}
+          {!limitRefusal && !sessionEnded && onRetry && (
             <button
               type="button"
               onClick={onRetry}
@@ -175,6 +189,8 @@ export default function NotebookOutput({ state, prompt, model, portal, onRetry }
             composedSystemPromptHash={state.composedSystemPromptHash}
             signingKeyId={state.signingKeyId}
             flows={state.flows}
+            /* CV3a (website #837): the answer event's cited values. */
+            citedValues={state.citedValues}
             /* R10 P1: the trace (what chose the sources), and the progress log, whose consent steps the finished run keeps (#667). */
             evidenceTrace={state.evidenceTrace}
             progressLog={state.steps?.progressLog}

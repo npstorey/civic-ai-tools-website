@@ -34,6 +34,10 @@ interface StreamingPanelState {
   tools_called?: ToolCall[];
   /** R6 W4: the completion's `flows`, forwarded to the with-data panel. */
   flows?: WhereItWentModel;
+  /** CV3a (website #837): the completion's `cited_values`, forwarded to the with-data panel. */
+  cited_values?: unknown;
+  /** OF4 (website #810): the hash the site kept the run's map under, forwarded to the with-data panel. */
+  keptMap?: string;
   error?: string;
 }
 
@@ -70,6 +74,11 @@ interface ComparisonDisplayProps {
    * question with both arms.
    */
   onRunComparison?: () => void;
+  /**
+   * OF3b (website #810; C3 = A): false for a map-format run, which runs with data tools only: the answer-first view
+   * then shows no "Without data tools" affordance. Default true.
+   */
+  comparisonOffered?: boolean;
 }
 
 function useMediaQuery(query: string) {
@@ -106,6 +115,7 @@ export default function ComparisonDisplay({
   onContinue,
   answerFirst = false,
   onRunComparison,
+  comparisonOffered = true,
 }: ComparisonDisplayProps) {
   const isMobile = useMediaQuery('(max-width: 640px)');
   const [nonMcpExpanded, setNonMcpExpanded] = useState(false);
@@ -137,6 +147,9 @@ export default function ComparisonDisplay({
       token_limit_exceeded={isStreaming ? streamingWithMcp?.token_limit_exceeded : undefined}
       tools_called={isStreaming ? streamingWithMcp?.tools_called : withMcp?.tools_called}
       flows={isStreaming ? streamingWithMcp?.flows : undefined}
+      citedValues={isStreaming ? streamingWithMcp?.cited_values : undefined}
+      // OF4 (website #810): the hash the site kept the run's map under, for the map's button.
+      keptMap={isStreaming ? streamingWithMcp?.keptMap : undefined}
       isLoading={isLoading && !isStreaming}
       variant="with-mcp"
       error={isStreaming ? streamingWithMcp?.error : undefined}
@@ -366,7 +379,7 @@ export default function ComparisonDisplay({
         }}
       >
         {withMcpPanel}
-        {runComparisonAffordance}
+        {comparisonOffered && runComparisonAffordance}
       </div>
     );
   }

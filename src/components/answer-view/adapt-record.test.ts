@@ -9,7 +9,7 @@
 // WHAT EACH AUTHOR LINE READS (design §6), measured where the record states it:
 //   - the question: the package's `prompt`, the question the person asked —
 //     "Question, written by the person who asked";
-//   - the answer: `cost.model` — "Answer, written by the model <name>";
+//   - the answer: `cost.model` — "Answer, written by the AI (<name>)";
 //   - the citation: assembled by the page from the row, so by this instance;
 //   - the steps: written when the page renders, by this instance;
 //   - B, the instructions: the instance composed them only for a record
@@ -111,10 +111,10 @@ function input(p: Record<string, unknown> | null, row: Record<string, unknown> =
 // §6's words, with the fixture's instance and model.
 const SECTION_6 = {
   question: 'Question, written by the person who asked',
-  answer: `Answer, written by the model ${formatModelName(MODEL)}`,
+  answer: `Answer, written by the AI (${formatModelName(MODEL)})`,
   computed: 'Tables and figures, computed in the sandbox from the data returned',
   citation: `Citation, assembled by ${INSTANCE}`,
-  steps: `Steps, written by ${INSTANCE} from the model's calls`,
+  steps: `Steps, written by ${INSTANCE} from the AI's calls`,
   instructions: `Instructions, written by ${INSTANCE} and the data source's skill`,
 };
 

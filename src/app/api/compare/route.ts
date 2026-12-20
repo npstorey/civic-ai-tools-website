@@ -8,17 +8,20 @@ import { composeSystemPrompt, withPortalLockGuidance } from '@/lib/mcp/socrata-s
 import { consentInForce, picksRefusalPayload } from '@/lib/sources/consent-gate';
 import { pickedRunOf, picksFromBody } from '@/lib/sources/picks';
 import { createInLoopRouting, DIRECTORY_SET_RULE, directorySet, entersInLoop, READER_PICKED_RULE, sourceRoutingMode } from '@/lib/mcp/routing-mode';
-import { checkRateLimit, getMissingRateLimitSecretError, incrementRateLimit, isRateLimited } from '@/lib/rate-limit';
+import { consumeRateLimit, getMissingRateLimitSecretError, isRateLimited } from '@/lib/rate-limit';
 import { getGenAiSystem, getMissingModelCredentialError, getModelClient, classifyModelError, ModelConfigurationError } from '@/lib/model-client';
-import { whereItWentFromCalls } from '@/lib/flows/where-it-went';
+import { packOfDispatchTarget, whereItWentFromCalls } from '@/lib/flows/where-it-went';
 import { resolveModelIdentity, ModelNotOfferedError } from '@/lib/model-resolver';
 import type { ModelIdentity } from '@/lib/model-catalog';
 import { errorLogFacts, streamErrorPayload } from '@/lib/streaming';
-import { getMissingMcpRoutingError, readMcpEnvFromProcess, routedSourceId } from '@/lib/mcp/registry';
+import { dispatchTargetOf, getMissingMcpRoutingError, readMcpEnvFromProcess, routedSourceId } from '@/lib/mcp/registry';
+import { inventoryUnavailableError } from '@/lib/mcp/inventory';
 import { resolveRunPortal } from '@/lib/site-config';
 import { PORTAL_LOCK_NOT_CONFIGURED_MESSAGE } from '@/lib/portal-lock';
 import { headers } from 'next/headers';
 import { startUsageCount, type UsageOutcome } from '@/lib/usage/count';
+import { citedValuesSettingOn } from '@/lib/cited-values/setting';
+import { createCiteStep, withCitedValuesGuidance } from '@/lib/cited-values/step';
 
 interface CompareRequest {
   query: string;
@@ -94,8 +97,9 @@ export async function POST(request: NextRequest) {
     // Fail fast when no MCP endpoint is configured for the primary data
     // source (#258 C4) — same guard as the streaming route: SOCRATA_MCP_URL
     // has no coded fallback, so an unconfigured instance refuses rather than
-    // routing the query through another deployment's infrastructure.
-    const mcpRoutingError = getMissingMcpRoutingError();
+    // routing the query through another deployment's infrastructure. An
+    // inventory file that failed its check refuses the same way (S6 B1).
+    const mcpRoutingError = getMissingMcpRoutingError() ?? inventoryUnavailableError();
     if (mcpRoutingError) {
       console.error('[compare]', mcpRoutingError.message);
       return NextResponse.json(
@@ -168,7 +172,8 @@ export async function POST(request: NextRequest) {
     // THIS APP's own per-day request budget — never the model endpoint's.
     // It answers HTTP 429 and classifies as `rate_limit`; an endpoint's 429 is
     // `model_rate_limited` and is handled in the catch below (website#30 G0 D6).
-    const rateLimitInfo = await checkRateLimit(identifier, isAuthenticated);
+    // It counts a request before it checks it (`consumeRateLimit`).
+    const rateLimitInfo = await consumeRateLimit(identifier, isAuthenticated);
     if (isRateLimited(rateLimitInfo)) {
       return NextResponse.json(
         {
@@ -178,9 +183,6 @@ export async function POST(request: NextRequest) {
         { status: 429 }
       );
     }
-
-    // Increment rate limit
-    await incrementRateLimit(identifier, isAuthenticated);
 
     // System prompt for the MCP-enabled query - uses skill module
     // Under the lock one section is appended (#436, D7); unlocked, unchanged.
@@ -195,19 +197,23 @@ export async function POST(request: NextRequest) {
     // directory and `load_source` only. This route writes no trace and holds
     // no stream, so a load of an Ask-first source is declined with no hold.
     const routingMode = sourceRoutingMode();
+    // CV2 (website #837): with `SITE_CITED_VALUES` on, read per request, the run carries the citing step; off, none, and
+    // every byte is the base's. This route writes no trace, so the list reaches no record from here.
+    const citeStep = citedValuesSettingOn() ? createCiteStep() : undefined;
     // A picked run lists the surviving picks, whole, under `reader-picked` (S3-B W1, B9).
     const directory = routingMode === 'in-loop'
       ? directorySet(configured, consent).filter((entry) => !picked || picked.survivors.includes(entry.sourceId))
       : [];
     const inLoop = entersInLoop(routingMode, directory)
-      ? await createInLoopRouting({ portal, lockedPortal, configured, directory, searchable: directory, rule: picked ? READER_PICKED_RULE : DIRECTORY_SET_RULE, selection })
+      ? await createInLoopRouting({ portal, lockedPortal, configured, directory, searchable: directory, rule: picked ? READER_PICKED_RULE : DIRECTORY_SET_RULE, selection, citeStep })
       : undefined;
     // In loop, no source's guidance is composed for the first request; the
     // offered reasons the usage count reads are the session's, as composed (C4).
     const composition = inLoop
       ? { prompt: inLoop.firstSystemPrompt, sourcesOffered: inLoop.sourcesOffered }
       : await composeSystemPrompt({ portal, configured, selection });
-    const systemPromptWithMcp = inLoop ? inLoop.firstSystemPrompt : withPortalLockGuidance(composition.prompt, lockedPortal, configured, selection);
+    // CV2: the citing step's guidance follows every other section (in loop, the routing adds it).
+    const systemPromptWithMcp = inLoop ? inLoop.firstSystemPrompt : withCitedValuesGuidance(withPortalLockGuidance(composition.prompt, lockedPortal, configured, selection), citeStep);
 
     // System prompt for the non-MCP query (to make it fair)
     const systemPromptWithoutMcp = `You are a helpful assistant.
@@ -250,6 +256,7 @@ Be honest if you don't have access to current or real-time data.`;
           prompt: query,
           systemPrompt: systemPromptWithMcp,
           inLoop,
+          ...(citeStep ? { citeStep } : {}),
           portal,
           lockedPortal,
           configured,
@@ -271,18 +278,27 @@ Be honest if you don't have access to current or real-time data.`;
     // R6 W4 (§6): `withMcp.flows`, where the question went. This route writes
     // no trace, so it is read from the run's calls, each call's source by the
     // resolver the run's calls are routed by, and the reasons the record would
-    // state (`recordReasons`, never the router's `not-selected`).
+    // state (`recordReasons`: the router's `not-selected` as the reader's own
+    // state, except on a picked run, where an allowed source the reader did not
+    // pick stays `not-selected`; S3-B W1, B8).
     const flows = whereItWentFromCalls({
       toolCalls: withMcpResult.toolCalls,
       resolveSource: inLoop ? inLoop.resolveToolSource : (name) => routedSourceId(name, configured, selection),
+      // F8 (CKAN-1 P3): a call's pack from the same dispatch decision the loop core made for it.
+      resolvePack: (name) => packOfDispatchTarget(inLoop ? inLoop.dispatchTarget(name) : dispatchTargetOf(name, configured, selection)),
       sourcesOffered: recordReasons(composition.sourcesOffered),
       statement: consent.statement,
       model: model.declared,
       service: getGenAiSystem(),
+      // S4 W2b fix round 1: this route holds no pause, so an Ask-first load here was not asked about.
+      noPause: true,
     });
+    // CV3a (website #837; Q7): after `flows`, the values the site wrote into the answer, the citing step's list; absent
+    // when nothing is cited, and with the setting off (no step), so the body is the base's.
+    const cited = citeStep ? citeStep.citedValues() : [];
     const response = NextResponse.json({
       withoutMcp: withoutMcpResult,
-      withMcp: { ...compareCompletionResult(withMcpResult), flows },
+      withMcp: { ...compareCompletionResult(withMcpResult), flows, ...(cited.length > 0 ? { cited_values: cited } : {}) },
     });
     endUsage('complete');
     return response;

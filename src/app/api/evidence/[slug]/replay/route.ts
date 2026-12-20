@@ -17,8 +17,11 @@ import { eq } from 'drizzle-orm';
 import { getPackage } from '@/lib/storage';
 import { canReadRecord } from '@/lib/evidence/sealed-access';
 import { getMissingMcpRoutingError } from '@/lib/mcp/registry';
+import { inventoryUnavailableError } from '@/lib/mcp/inventory';
 import { consentInForce } from '@/lib/sources/consent-gate';
 import type { EvidencePackage } from '@/lib/evidence/packager';
+import { citedValuesSettingOn } from '@/lib/cited-values/setting';
+import { createCiteStep } from '@/lib/cited-values/step';
 
 /**
  * POST /api/evidence/[slug]/replay
@@ -58,8 +61,9 @@ export async function POST(
   // A replay runs live MCP tool calls, so it needs a configured MCP endpoint
   // exactly like the query routes (#258 C4): SOCRATA_MCP_URL has no coded
   // fallback, and an unconfigured instance refuses rather than replaying
-  // through another deployment's infrastructure.
-  const mcpRoutingError = getMissingMcpRoutingError();
+  // through another deployment's infrastructure. An inventory file that failed
+  // its check refuses the same way (S6 B1).
+  const mcpRoutingError = getMissingMcpRoutingError() ?? inventoryUnavailableError();
   if (mcpRoutingError) {
     console.error('[replay]', mcpRoutingError.message);
     return NextResponse.json(
@@ -157,6 +161,9 @@ export async function POST(
       requestSettings: model.requestSettings,
       prompt,
       replayerSelection: consent.selection,
+      // CV2 (website #837): with `SITE_CITED_VALUES` on where the replay runs, read per request, the replay offers the
+      // citing step and its output is written; off, none, and every byte is the base's.
+      ...(citedValuesSettingOn() ? { citeStep: createCiteStep() } : {}),
     }));
 
     // The consistency-test payload, unchanged in shape. `toolCalls` entries

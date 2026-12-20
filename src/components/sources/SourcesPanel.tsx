@@ -124,7 +124,7 @@ export default function SourcesPanel() {
             disabled={consent.writing}
             style={{ padding: '4px 10px', fontSize: '12px', border: '1px solid var(--border-color)', borderRadius: '4px', backgroundColor: 'var(--white)', color: 'var(--text-primary)', cursor: 'pointer' }}
           >
-            Withdraw consent
+            Withdraw consent to send questions to the AI provider
           </button>
         )}
       </div>

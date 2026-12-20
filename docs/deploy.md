@@ -83,7 +83,10 @@ instance-configuration knob is tracked in [#221].
 > **Sign-in prerequisite — read before bring-up.** The notebook/query
 > execution feature (executed-sandbox mode: generate a Jupyter notebook,
 > run it against live data, sign the execution record) is enabled only
-> for **signed-in users**. Sign-in on your instance requires your own
+> for **signed-in users**: the form offers it only when signed in, and
+> `POST /api/query-notebook` refuses a request with no session (**401**)
+> before it reads the body, calls the model, runs the sandbox or charges
+> the rate limiter. Sign-in on your instance requires your own
 > OAuth application — a GitHub OAuth app or any standard OIDC provider —
 > plus `NEXTAUTH_SECRET` and `NEXTAUTH_URL`. None of that blocks the
 > quick bring-up below, but until it is configured your instance's core
@@ -583,7 +586,7 @@ you nothing about the other two.
 | `/explore` | An unnamed host takes the `app` role, and that role withholds the marketing route group (`resolveHostRole`, `src/lib/host-routing.ts:394`; withheld by `decidePathAction`, `:503`) | `SERVE_MARKETING` | `404` |
 | `/` | Same host-role gate; the `app` role redirects root to `/ask` instead of serving the marketing home page (`decidePathAction`, `src/lib/host-routing.ts:501`, returning `APP_ROOT_ACTION`, defined at `:200`) | `SERVE_MARKETING` | `307` redirect to `/ask` |
 | `/ask` and the executed-notebook path behind it | No session, and no OAuth provider configured to start one (`src/app/(app)/ask/AskSignInPanel.tsx:112-116`) | An auth provider — the GitHub pair or the OIDC triple (see [Sign-in configuration](#sign-in-configuration)) | *"This instance has no sign-in provider configured, so there is no way to sign in here yet."* |
-| Any query | No model credential (`src/lib/streaming.ts:244`) | `MODEL_API_KEY` | *"This server has no AI model API key configured, so queries can't run…"* |
+| Any query | No model credential (`src/lib/streaming.ts:244`) | `MODEL_API_KEY` | *"This server has no API key configured for the AI provider, so queries can't run…"* |
 
 The two query surfaces are gated by different mechanisms — `/explore` by
 routing, `/ask` by a session — which is the fact worth internalizing: an
@@ -673,7 +676,8 @@ with a JSON body `{"error": "…", "code": "notebooks_not_offered"}`; a
 client matches on the code, `notebooks_not_offered`, not on the text. It
 does so first, before it reads the request body, before any model call,
 and before the rate limiter is charged, so a refused request costs the
-caller nothing. The form never sends one under `none`; this is the
+caller nothing. It comes before the sign-in refusal (401 with no
+session), so it is the answer signed in or not. The form never sends one under `none`; this is the
 answer to a page loaded before the setting changed, or to a direct API
 call. A page loaded before the change shows the generic error copy.
 
@@ -754,6 +758,19 @@ variables (`SOCRATA_APP_TOKEN`, `DC_API_KEY`) and the proxy variables reach
 the container as `docker exec -e NAME`, with the value in the CLI's
 environment, so `ps` on the host or in the app container never shows them.
 
+**What a notebook reaches, on every driver:**
+
+- A notebook's environment holds a source's key only when its run reads that
+  source: `SOCRATA_APP_TOKEN` for a run with a Socrata data step, `DC_API_KEY`
+  for one with a Data Commons data step, neither for a run with no data step.
+- Under `vercel-sandbox`, a notebook's sandbox reaches only the hosts its run's
+  data steps read, and a run with no data step reaches none. A sandbox booted
+  without a snapshot also reaches `pypi.org` and `files.pythonhosted.org` while
+  it installs the pinned stack, and no longer once the notebook is staged.
+- Under `container` and `lambda`, a notebook's reach is the operator's network:
+  `EXECUTOR_CONTAINER_NETWORK` for a container, the function's network for a
+  function.
+
 There is no read-only-root setting yet. Measured: under a read-only root the
 image's matplotlib cache cannot be written, and a notebook that imports
 matplotlib gains the same warning in its signed output. A read-only root also
@@ -794,7 +811,9 @@ comes back in the response.
 - **The data-portal tokens:** `SOCRATA_APP_TOKEN` and `DC_API_KEY` are **set
   on the function, not the app**. The app never sends them, whatever its own
   environment carries, and the handler adds them from the function's
-  environment. A credential's value never appears in a notebook output, a
+  environment, only the ones the run reads (the request names them; a handler
+  older than this adds both, so redeploy the function image after the app).
+  A credential's value never appears in a notebook output, a
   stream event or a record: the handler removes both values, raw, URL-encoded
   and JSON-escaped, from the executed notebook and from the stderr it returns,
   and leaves `[NAME removed]` in their place; the app removes any value it also
@@ -1011,19 +1030,19 @@ errors** — there is no silent hang to diagnose. Recognize them:
   > server; whichever endpoint MODEL_API_BASE_URL names reads its key from
   > it.
 
-  and the page shows: *"This server has no AI model API key configured,
-  so queries can't run. If you operate this instance, set MODEL_API_KEY
+  and the page shows: *"This server has no API key configured for the AI
+  provider, so queries can't run. If you operate this instance, set MODEL_API_KEY
   in the server environment and restart."*
 
 - Key present but refused upstream (HTTP 401/403 from the endpoint) —
-  the page shows: *"The AI model service rejected this server's API key,
+  the page shows: *"The AI provider rejected this server's API key,
   so the query couldn't run. If you operate this instance, check that the
   key in MODEL_API_KEY — or in its still-accepted prior-era name
   OPENROUTER_API_KEY — is valid for the endpoint this instance is
   configured to call."*
 
 - Endpoint rate-limiting this server (HTTP 429 from the endpoint) — the
-  page shows: *"The AI model service is limiting how many requests this
+  page shows: *"The AI provider is limiting how many requests this
   server can make right now, so this query couldn't run. This is not your
   own daily limit — please try again shortly."* **This is not the app's
   own per-day request limiter**, which also answers 429 but is about one
@@ -1065,8 +1084,8 @@ this reproduction into a different error than the one you came to see.
 
 Most data sources are servers the instance calls at a configured address. A
 **hosted source** is one the instance runs itself: a publisher-bundled MCP
-server that speaks stdio only. The router (`@typedstandards/civic-typed-router`
-0.9.x) pins three, each published by BetaNYC, by version together with the
+server that speaks stdio only. The router (`@typedstandards/civic-typed-router`)
+pins three, each published by BetaNYC, by version together with the
 commit the registry states for that version. Each is off unless its own
 switch is `sandbox`.
 
@@ -1437,7 +1456,8 @@ doesn't):
 | `PUBLISHER_SIGNING_KEY` + `PUBLISHER_KEY_ID` + the instance-identity set (`PUBLISHER_SITE_ORIGIN`, `PUBLISHER_SIGNER_BINDING_TIER`/`_IDENTIFIER`/`_DISPLAY_NAME`, `PUBLISHER_PLATFORM_AGENT_TITLE`) | Record seal and publish. **All-or-nothing: every member is required, and none has a coded default.** With none set the instance stays in the unsigned tier (banner shows, seal and publish gated off) — and unsigned surfaces honestly *omit* instance attribution rather than substitute anyone else's. With the key set but no `PUBLISHER_KEY_ID` it refuses (`signing_key_id_missing`) rather than sign under a key id it never declared. With the pair set but the identity set incomplete it refuses (`instance_identity_missing`, naming the exact missing variables) rather than emit signed output carrying an origin, signer, or registry this instance never configured — either substitution would misattribute the publisher and fail verification. |
 | `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, and an OAuth app (`GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` or the `OIDC_*` set) | Sign-in — and with it the sign-in-gated notebook execution feature, the dashboard, and the higher authenticated rate limit. |
 | `DATA_COMMONS_MCP_URL` + `DATA_COMMONS_API_KEY` | The Data Commons data source — its tool calls fail without the key (the hosted endpoint mandates it). `DC_API_KEY` is the separate key passed into *executed notebooks* for their own Data Commons requests. **What the address makes a signed record say:** for a run this instance makes, the value as set, or when unset the coded default (Google's public endpoint, in `src/lib/mcp/registry.ts`), is the `data-commons` entry of the datHere `mcpServers` list on every record, and the Data Commons agent's `civic:serverUrl` on a record whose run called a Data Commons tool. The record's `dataSources` entry for Data Commons keeps the packaging library's fixed portal value, that same public endpoint, whatever this is set to. The key is never recorded. |
-| `BOSTON_OPENCONTEXT_MCP_URL` | The Boston OpenContext data source, which is opt-in. There is no coded default: unset (empty or whitespace-only counts as unset), the source is absent from every run — the model is not offered its six `boston__ckan__` tools, the system prompt carries none of its guidance (no Boston OpenContext block, preamble entry, citation instruction or line in the one-portal section), no request is sent to it, and no record lists it. A call to one of its tools anyway, such as a replay of a record that used them, is refused before anything is sent and recorded as a rejected call (`not_configured`). The public endpoint at `data-mcp.boston.gov` refuses every request that carries no bearer token, and this app sends none, so set this only to an OpenContext deployment that answers without one. **What it makes a signed record say:** set, for a run this instance makes, the value as set is the `boston-opencontext` entry of the datHere `mcpServers` list on every record, and the Boston OpenContext agent's `civic:serverUrl` on a record whose run called one of its tools; unset, the list has no `boston-opencontext` entry. |
+| `BOSTON_OPENCONTEXT_MCP_URL` | The Boston OpenContext data source, which is opt-in. There is no coded default: unset (empty or whitespace-only counts as unset), the source is absent from every run — the model is not offered its six `boston_opencontext__ckan__` tools, the system prompt carries none of its guidance (no Boston OpenContext block, preamble entry, citation instruction or line in the one-portal section), no request is sent to it, and no record lists it. A call to one of its tools anyway, such as a replay of a record that used them, is refused before anything is sent and recorded as a rejected call (`not_configured`). The public endpoint at `data-mcp.boston.gov` refuses every request that carries no bearer token, and this app sends none, so set this only to an OpenContext deployment that answers without one. **What it makes a signed record say:** set, for a run this instance makes, the value as set is the `boston-opencontext` entry of the datHere `mcpServers` list on every record, and the Boston OpenContext agent's `civic:serverUrl` on a record whose run called one of its tools; unset, the list has no `boston-opencontext` entry. |
+| `CKAN_MCP_URL` | The hosted CKAN server, opt-in (router 0.12.0). It offers seven tools of its own, and each call names a portal in `server_url`: `ckan__ckan_package_search`, `ckan__ckan_find_relevant_datasets`, `ckan__ckan_package_show`, `ckan__ckan_list_resources`, `ckan__ckan_datastore_search`, `ckan__ckan_datastore_search_sql` and `ckan__ckan_status_show`. The Analyze Boston pack that router 0.11.0 offered over it is retired. There is no coded default: unset (empty or whitespace-only counts as unset), the server is offered to no run — the model is offered none of its tools, the system prompt carries no CKAN block, no request is sent to the server, and the flows statement has no CKAN row. A record still lists the source: every record states `ckan-server` as `not-configured` in its signed `sourcesOffered` (since router 0.11.0; records made under 0.11.0 also state the pack, `boston-ckan`, `not-configured`, and keep it). A call to one of its tools anyway, such as a replay, is refused before anything is sent and recorded as a rejected call (`not_configured`), and the model is told this variable is not set; so is a call under the retired pack's names (`boston__ckan_…`). Set, the CKAN source has one row in the flows statement and one consent state; a reader who turns it Off has its calls refused `not_offered`. The server refuses a call that names a host its operator has not listed; this site keeps no copy of that list, and a refusal is recorded as a rejected call. For the seven tools this site offers, a call that names a listed host can still reach another host: the API host the server uses for three listed portals, or another listed host a redirect passes the request to (the server's `PIN.md`, "Outbound hosts"). `ckan_datastore_search_sql` is held to one statement that begins with `SELECT` or `WITH`, with no second statement after a semicolon outside a quoted literal, read as PostgreSQL reads its quoting forms (the check does not establish that the statement only reads: a data-modifying `WITH` or a `SELECT … INTO` passes it); a call outside it is refused before it is sent and recorded as a rejected call. `ckan_list_resources`' `check_source_portal` argument is withheld: it is not offered, and a call that carries it is sent without it. **The one-portal switch (`SITE_PORTAL_LOCKED`) covers Socrata portals, not CKAN calls:** an instance locked to a Socrata portal still offers the CKAN source when this is set. **What it makes a signed record say:** set, for a run this instance makes, the value as set is the `ckan-server` entry of the datHere `mcpServers` list on every record; a CKAN call is attributed to the CKAN server (`civic:sourceId` and `civic:serverId` are the server's), and the record's `dataSources[]` carry one `ckan` entry per portal the run's accepted calls named, in the order first named, each `portalUrl` the portal as the call named it (harness 0.15.0's `portalArgument`); a rejected call adds none. Unset, the list has no `ckan-server` entry. |
 | `NYC_CHARTER_HOSTING` | The hosted NYC Charter, Laws and Rules source, which is opt-in ([Hosted sources](#hosted-sources)). Only `sandbox` (trimmed) switches it on: the app runs the pinned package in a Vercel Sandbox it creates and offers the model its five `nyc_charter__` tools. Unset, the source is absent from every run: no tools, no guidance, no request, no sandbox. A call to one of its tools anyway, such as a replay, is refused before anything is sent and recorded as a rejected call (`not_configured`), naming this variable. Any other value leaves it off, and the preflight refuses the value, naming the variable and `sandbox`. Checked by the preflight only under the `vercel-sandbox` executor profile. **What it makes a signed record say, with it unset:** each record's `sourcesOffered` carries `{ "sourceId": "nyc-charter", "alias": "nyc_charter", "reason": "not-configured" }`. **With it set:** `configured`, the package by purl in `mcpServers`, and its pinned version (`0.3.1+b784cb763ec0`) in `components[]` ([Hosted sources](#hosted-sources)). |
 | `NYC_CHECKBOOK_HOSTING` | The hosted NYC Checkbook source, which is opt-in ([Hosted sources](#hosted-sources)). Only `sandbox` (trimmed) switches it on: the app runs the pinned package in a Vercel Sandbox it creates, allowed to reach `www.checkbooknyc.com` only, and offers the model its ten `nyc_checkbook__` tools. Unset, the source is absent from every run: no tools, no guidance, no request, no sandbox. A call to one of its tools anyway is refused before anything is sent and recorded as a rejected call (`not_configured`), naming this variable. Any other value leaves it off, and the preflight refuses the value. Checked by the preflight only under the `vercel-sandbox` executor profile. A reader's first consent takes it as Ask first. **What it makes a signed record say, with it unset:** each record's `sourcesOffered` carries `{ "sourceId": "nyc-checkbook", "alias": "nyc_checkbook", "reason": "not-configured" }`. **With it set:** `configured`, the package by purl in `mcpServers`, and its pinned version (`1.6.3+f013a276e37e`) in `components[]`. |
 | `NYS_LEGISLATION_HOSTING` | The hosted NYS Open Legislation source, which is opt-in ([Hosted sources](#hosted-sources)). Only `sandbox` (trimmed) switches it on, and only with `NYS_LEGISLATION_API_KEY` set: the app runs the pinned package in a Vercel Sandbox it creates, allowed to reach `legislation.nysenate.gov` only, and offers the model its 24 `nys_legislation__` tools. Unset, or set with the key unset, the source is absent from every run, and a call to one of its tools is refused naming the switch (or, with the switch set, the key). Any other value leaves it off, and the preflight refuses the value. Checked by the preflight only under the `vercel-sandbox` executor profile. A reader's first consent takes it as Ask first. **With it unset:** `sourcesOffered` carries `{ "sourceId": "nys-legislation", "alias": "nys_legislation", "reason": "not-configured" }`. **With it set and the key set:** `configured`, the package by purl in `mcpServers`, and `2.4.0+cc069c46d52b` in `components[]`. |
@@ -1447,12 +1467,15 @@ doesn't):
 | `KV_REST_API_URL` + `KV_REST_API_TOKEN` | Durable rate limiting — the counter falls back to per-process memory (resets on restart; not shared across instances). Fine for a single-node instance. Also needed by the consent pause: without the pair, a question cannot stop to ask about a source set to Ask first, and that source is not used ([The consent pause](#the-consent-pause)). |
 | `SANDBOX_SNAPSHOT_ID` | (vercel-sandbox executor only) Prebuilt snapshot — absent, every execution pays a slow fresh boot + pip install. Not read by the container executor. A snapshot built under `@vercel/sandbox` 1.x boots under 3.x: measured on 2026-10-16 with 3.5.1, it booted Python 3.13.1 with the pinned stack importable. |
 | `SOCRATA_APP_TOKEN` | Socrata API app token passed into executed notebooks — absent, requests run anonymously against Socrata's lower rate limits. Its value, and `DC_API_KEY`'s, never appears in a notebook output, a stream event or a record: both are removed by value (raw, URL-encoded and JSON-escaped, each replaced by `[NAME removed]`) from every executed notebook before it is streamed and from every notebook a publish request submits before the package is built. Under `EXECUTOR_DRIVER=lambda` the function's handler does the removal, so an instance on `lambda` gets it only when it rebuilds and redeploys its function image. |
+| `SOCRATA_TRUSTED_CLIENT_KEY` | The Socrata MCP server's per-caller request limits apply to this instance. Set, its value rides on every request to `SOCRATA_MCP_URL` as the `X-Trusted-Client-Key` header, and a server whose own `TRUSTED_CLIENT_KEY` equals it places the instance outside those limits (socrata-mcp-server#110). Unset, no header is sent and nothing else changes; a server with no key of its own ignores the header. It goes to the Socrata server only, and is never logged or recorded. |
 | `EXECUTOR_DRIVER` set to `none` | Notebook mode, deliberately: the instance runs no notebooks. Unset is not this; unset is `vercel-sandbox`. The query form on `/ask` and the home page shows the notebook option disabled with its reason, signed in or not, and `/ask` starts in standard mode. `POST /api/query-notebook` answers 501, `code: "notebooks_not_offered"`, before the body is read, before any model call and before the rate limiter is charged. Standard mode is unchanged. Read at build and at run time: the prerendered home page follows the build's value. See [An instance that runs no notebooks](#an-instance-that-runs-no-notebooks-executor_drivernone). |
 | `ROADMAP_RAW_URL` | `/roadmap` — absent, the page states that this instance has published no roadmap and the Roadmap link leaves the header and footer nav. An instance serves its own roadmap or none; there is no upstream fallback. |
 | `SITE_DEFAULT_PORTAL` | The default portal a query runs against when the reader picks none. Absent, a run carries **no** default: the query form's "All portals" entry is what an unqualified question uses, the model names its own portal on each call, and every surface that would have named one omits it instead — the trace records no run-level portal, and a downloaded notebook's cover states only the portals its own calls named. Nothing breaks and nothing refuses (unless `SITE_PORTAL_LOCKED`, below, is on); the instance simply asserts no portal it was not told about. Set it to the open-data host this deployment is built around, as a bare hostname with no scheme (the same shape the `portal` tool argument takes). It has no coded fallback for the reason `SOCRATA_MCP_URL` has none: the value it replaced was one deployment's own city, written into the routes and components, and it reached the root span of a trace a publish carries into a signed record. **An instance fronting one portal sets this and the Socrata MCP server's `DATA_PORTAL_URL` to that same portal** (this one takes the bare host, the server's the URL, `https://<host>`). They are two defaults, not one: this is the portal a run names, and the server's is the portal that answers any call naming none — every `socrata__search` (`search` on the server), which takes no portal argument, and every `socrata__fetch` by a bare dataset id. Set to different portals, one run can name one portal while those calls are answered from another; with the server's unset, those calls are refused one at a time, and the run records each as a rejected call. |
 | `SITE_PORTAL_LOCKED` | The one-portal switch, for Socrata portals. Absent, or anything but `1`/`true`, it is off and nothing above changes: a request may name any portal, and `SITE_DEFAULT_PORTAL` is only a default. **On, `SITE_DEFAULT_PORTAL` is the only Socrata portal this instance queries.** A query request (`/api/compare`, `/api/compare-stream`, `/api/query-notebook`) whose body names no portal, or `""`, runs on the configured portal; one naming that portal in any case or spacing runs on it too; one naming any other portal is refused with a 400 whose `error` names both portals. With the switch on and `SITE_DEFAULT_PORTAL` unset, every query is refused before the rate limiter and the skill fetch: the server log names `SITE_DEFAULT_PORTAL`, and the reader is shown the generic error copy (preflight marks `SITE_DEFAULT_PORTAL` required whenever the switch is on). Inside a run, a `socrata__get_data` call the model makes naming another portal (through `portal` or its alias `domain`), and a `socrata__fetch` whose identifier or URL names another portal, are refused before they are sent and recorded as rejected calls, and so are the same calls under the bare names `get_data` and `fetch` (both spellings are read; see [Tool names across sources](#tool-names-across-sources)): the record keeps the attempt, marked failed, and lists neither that dataset nor that portal among the sources accessed. The Socrata tool descriptions and the system prompt stop inviting other Socrata portals, and the query form drops its portal picker and its two cross-city examples. **A lock to a Socrata portal other than New York City's removes NYC City Record** (a pack fixed to New York City's portal) from what the site offers, lists and finds: the model is not offered it, the reader's search and the flows statement do not list it, and a record states it `not-configured` (npstorey/civic-ai-tools#318, G0-6 = A); a replay on such a site lacks it too. **What the switch does not govern:** `socrata__search` (`search`), which takes no portal argument and is answered by whichever portal the Socrata MCP server is configured for, and a `socrata__fetch` by a bare dataset id, which that server resolves the same way — so set the server's `DATA_PORTAL_URL` to the same portal (see the row above); code an executed notebook runs, including code written by the model (the switch governs the calls the model makes through its tools, not what a notebook cell requests); replay of a published record, which runs on the portal the record's own calls named, whether or not the record predates the switch; and the other data sources (Data Commons, and Boston OpenContext where `BOSTON_OPENCONTEXT_MCP_URL` configures it, which fronts the City of Boston's own open-data portal), which are separate servers taking no Socrata portal and stay callable with the switch on. Read at build and at run time, like `SITE_DEFAULT_PORTAL`: pass it in both places on a container build. |
+| `SITE_OUTPUT_FORMAT` | The output-format switch (website #810). Absent, `off`, or anything but `on` (any case, surrounding spaces ignored), it is off and nothing changes: the menu beside the question box shows no "Output format" item, a question's request carries no format, and a run's record carries no `org.civicaitools.output-format` extension. A request to `/api/compare-stream` or `/api/query-notebook` that names a format anyway (an `outputFormat` field) is refused before the rate limiter, the model or any source: an error event per panel on the stream, a 403 on the notebook route, each with the `output_format_not_offered` code and reader-facing words. **On, the home page's and `/ask`'s menu shows "Output format" directly after "Data sources"** (not `/explore`'s), reading "Auto". The choices are Auto and Map. Auto sends no format, so an Auto question, its run and its record are byte for byte what they are with the switch off. The reader's choice lasts the browser session. **The Map format's button (website #810, OF4).** With the switch on and a site origin set (`PUBLISHER_SITE_ORIGIN`), a drawn map, on a live answer and on a record page, shows a button that opens it on the map provider's site. Only a click sends anything: the page posts which map to `/api/map-send`, and this server sends the map it holds, once, to `https://squidmaps.io/api/ephemeral-maps`, with the User-Agent `<SITE_BRAND_NAME in token characters>/1.0 (+<PUBLISHER_SITE_ORIGIN>)` (the origin's host when no brand name is set), through `fetch`, so the proxy variables apply (the outbound-kinds table below). With no site origin set, no button shows and the route sends nothing; the same holds for a withdrawn analysis (its record page keeps the map but shows no button, and the route refuses the record, by the lifecycle read the page's withdrawal banner uses). To have a live answer's map to send, a completed Map run keeps its drawn map under `evidence-refs/<sha256>.map.json` in the object store, where the orphan sweep (`CRON_SECRET`) removes it after 24 hours, published or not; a record page's button reads the record's own copy. The provider limits how many maps one address creates in a time window: a send past it shows the reader a try-again-later line, and the site's own map stays. A question naming a format this instance offers runs with it: its trace's root span states `analysis.output_format` (`{ id, version }`), and a record published from that run carries `extensions["org.civicaitools.output-format"].preset`, written from the root span; a key of that name in the publish request is replaced by the root span's, or dropped when the run was Auto. A question naming any other format is refused as above, and so is a publish whose run's trace states a format this instance does not offer (`400`, `output_format_not_offered`; [`docs/api/records-publish.md`](api/records-publish.md)). `/api/compare` and replay take no format. Read at build and at run time, like `SITE_PORTAL_LOCKED`: the home page is prerendered and follows the value `next build` saw, so pass it in both places on a container build. |
+| `SITE_CITED_VALUES` | The cited-values switch (website #837). Absent, `off`, or anything but `on` (any case, surrounding spaces ignored), it is off and nothing changes: no request offers the citing step, no system prompt carries its guidance, no result's rows are numbered for the model, and every answer and record is byte for byte what it is without the switch. **On, a run with data offers the model `cite_values`, the site's own step** (never sent to a source), after every other tool, with its guidance at the end of the system prompt; each source result reaches the model with its call's number and its rows numbered. Each figure the model cites by call, row and column is read from the whole result the source returned and written into the delivered answer by the site; a reference the site cannot resolve is taken out. A run whose answer carries a cited value states the list on its root span (`analysis.cited_values`), and a record published from it carries `extensions["org.civicaitools.cited-values"]`, written from the root span. When the model's last turn has to be asked again (the answering turn), its answer is held until it is complete, then rewritten and sent as an ordinary answer is. Every route that runs the model loop reads it per request: the streaming route (`/api/compare-stream`) and the JSON route (`/api/compare`), each for its with-data panel, the Sandbox route (`/api/query-notebook`), and a record's replay (`/api/records/<slug>/replay`); the three answer routes carry the list beside the answer as `cited_values` ([`docs/api/answers.md`](api/answers.md)). The record page reads it per request too, for the citation block's name. The root layout reads it for that name alone ("Analysis citation" on, "Citation" off; CV3b, website #837), at build time for a prerendered page, so the prerendered home page follows the value `next build` saw: it is a build argument and a runtime variable on a container, as `SITE_OUTPUT_FORMAT` is. |
 | `ANSWER_LAYOUT` / `ANSWER_LAYOUT_PATH` / `ANSWER_LAYOUT_URL` | The answer view's default layout: the order of its parts, and of the sections behind its "Learn more" disclosure, on the comparison, the executed run and the record page. Absent, every surface renders the built-in `answer-first` v1, the payload of the specification's §8.14.1 example; the reader can switch to the built-in `envelope-order` v1 for the session with the toggle at the foot of the view, which reads "Shown under layout <name> v<N>". **Three forms:** `ANSWER_LAYOUT` holds the layout as a JSON document, the seven `content/layout/v1` payload fields (`name`, `version`, `appliesTo`, `order`, `disclosure`, `steps`, `rendererVersion`); `ANSWER_LAYOUT_PATH` names a file holding the same document; `ANSWER_LAYOUT_URL` names a published layout node: the URL of a node document, the commitment view with the signed `content/layout/v1` package inline that `scripts/publish-layout.ts` writes (see [Publishing the instance's default layout node](#publishing-the-instances-default-layout-node)). The node is fetched once per server process, when the server starts and when `next build` runs, parsed strictly (a repeated member name is refused) and verified: the package must recompute to its node id, its signature must verify, its type must resolve to `content/layout/v1`, and its key must be trusted by this instance's own trust registry or, failing that, by the registry the document declares, fetched over `https:` only. For the URL form, the registry check therefore proves only that the node's own declared registry holds its key (unless this instance's registry already does), so the trust decision is the URL the operator sets. Its seven fields are then taken as a configured layout's are. A node that fails any of these, or a URL that does not answer, is refused with the verifier's status: `next build` fails, and every page rendered at request time refuses, as for a malformed document; the instance never falls back to the built-in. Setting the URL beside either document form, or both document forms, is refused. A configured layout becomes the default and is offered first, beside the two built-ins; one that reuses a built-in's name and version with other fields is refused. Each layout is checked by building an unsigned layout node from it with the packaging library's builder, so it is accepted exactly when the builder accepts it, and refused with the builder's message, naming the variable. A part name the view does not know renders nothing, and the server logs one line naming it. **Which fields take effect in this release:** `name` and `version` (the foot line and the toggle), `order`, `disclosure.order`, `disclosure.label` and `disclosure.openByDefault`. `appliesTo`, `rendererVersion`, `steps.placement` and `steps.openByDefault` are checked and accepted, and do nothing yet: the layout applies to every record whatever its content profile, and the steps render in place and open. A part or section a layout does not name renders at its place in `answer-first`, so no part is dropped. **Read at build and at run time**, because the root layout resolves it for every page and the home page is prerendered: the home page follows the value `next build` saw, request-time pages the running server's. Pass it in both places on a container build (the compose file does). **A malformed setting is not a fallback:** `next build` fails at the first page it prerenders, and every page rendered at request time refuses (API routes do not render the layout), each with the message; a setting made malformed only at run time leaves the prerendered pages on the build's value. Prefer `ANSWER_LAYOUT` on a container build: `ANSWER_LAYOUT_PATH` must name a file readable where `next build` runs (in the image, a file in the build context that `.dockerignore` keeps, at its path under `/app`) and, at the same path, by the running server, which the runtime image does not carry unless the operator mounts it. **An instance sets its own in one line**, for example `ANSWER_LAYOUT='{"name":"my-order","version":1,"appliesTo":["default","datHere"],"order":["status","answer","steps","sources","citation","disclosure","actions"],"disclosure":{"label":"Learn more about how this analysis was produced","order":["A","B","C","D","E","G","signers","attestations","verification"],"openByDefault":false},"steps":{"placement":"beside","openByDefault":true},"rendererVersion":"answer-view/1"}'`. A layout changes no record's bytes: it is not stored in a record, and a record carries no reference to it. **The layout a record was published under:** a signing instance names its default layout node as `layoutNodeId` on every record's publication attestation (`attestation/publishes/v1`, spec §8.10.1) and in that attestation's row: with `ANSWER_LAYOUT_URL` set, the URL node; with no setting, a committed node under `public/.well-known/layouts/` whose fields equal `answer-first` v1's and which this instance's own signing key signed (the key derived from `PUBLISHER_SIGNING_KEY` and the kid `PUBLISHER_KEY_ID`, not the signer claim or the registry); with `ANSWER_LAYOUT` or `ANSWER_LAYOUT_PATH` set, or no such node, none, and the attestation is the one built before layouts were named. The record page says "Published under layout <name> v<N>; shown under layout <name> v<M>" when the attestation names a node the site holds under another name or version than the one shown, and adds "This site does not hold the layout this analysis was published under." when it names one the site does not hold. |
-| `SOURCE_ROUTING` | In-loop routing ([In-loop routing](#in-loop-routing)). Unset, or `all-sources`, the first request carries the guidance and the tools of every source the run is offered, as every run did before the variable existed, and the record has no `routing` or `definitionHash` key. `in-loop` sends a directory and one tool, `load_source`, and a source's guidance and tools after the model loads it. Any other value runs as `all-sources`, and the server logs one line naming the variable and its two values, never the value. The preflight refuses such a value, naming both. |
+| `SOURCE_ROUTING` | In-loop routing ([In-loop routing](#in-loop-routing)). Unset, or `all-sources`, the first request carries the guidance and the tools of every source the run is offered, as every run did before the variable existed, and the record has none of the keys `routing`, `definitionHash`, `considered` and `routingConfiguration`. `in-loop` sends a directory and one tool, `load_source`, and a source's guidance and tools after the model loads it. Any other value runs as `all-sources`, and the server logs one line naming the variable and its two values, never the value. The preflight refuses such a value, naming both. |
 | `SITE_SEAL_ONLY` | The seal-only switch, for an instance that seals records and never makes one public. Absent, or anything but `1`/`true` (any case, surrounding spaces ignored), it is off and nothing changes. **On, the public state is unavailable on this instance.** `POST /api/records` refuses a request for it with a `403` whose `code` is `seal_only` and whose reason names `"sealed"` as the value the instance accepts: `visibility: "public"`, its legacy alias `"published"`, and a body that omits `visibility`, which asks for the public state by default. `"sealed"` (and its alias `"committed"`) works as before. `POST /api/records/:slug/publish`, which promotes a sealed record to public, is refused with the same code. Both refusals come before anything is stored, signed or written, and the promotion's comes before the record is looked up, so it says nothing about whether a record exists. The publish dialog shows its "Publish now" choice disabled, with the reason in place of its description, and the dashboard shows Publish on a sealed record disabled with the reason rather than hiding it. **Records already public stay public and readable:** publication is not reversible (spec §8.10.3), so the switch governs what happens next and changes nothing already published; an instance that must hold no public record sets it before its first publish. Read at run time only, by the two publish routes, the signing-status route the dialog asks, and the dashboard page: pass it to the running server (the compose app service passes it through). It is not a build arg. |
 | `SITE_BRAND_NAME`, `SITE_BRAND_TAGLINE`, `SITE_BRAND_ATTRIBUTION`, `SITE_BRAND_REPO_URL`, `SITE_SPONSOR_NAME` | The chrome surfaces that would *name, credit, or fund a deployment*. Absent, each one renders nothing rather than the reference deployment's version of it — page titles drop their brand suffix, citations name no publisher, the header wordmark reads "Home", and the footer's tagline, attribution, repo link and sponsor line are simply not there. Nothing breaks; the site is anonymous until you name it. See [Branding and theming](#branding-and-theming-chrome-only). |
 
@@ -1504,9 +1527,8 @@ the three egress-proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`,
 by the path it always did; see [Outbound traffic through an egress
 proxy](#outbound-traffic-through-an-egress-proxy) for which outbound
 kinds honour them, which do not, and why loopback is always exempt),
-and page analytics (`NEXT_PUBLIC_ANALYTICS_SERVICE`,
-`NEXT_PUBLIC_ANALYTICS_ID`, and the prior-era
-`NEXT_PUBLIC_GA_MEASUREMENT_ID` — unset, no tag; see
+and page analytics (`NEXT_PUBLIC_ANALYTICS_SERVICE` and
+`NEXT_PUBLIC_ANALYTICS_ID` — unset, no tag; see
 [Analytics](#analytics-optional)).
 
 **Retired:** `PUBLISHER_TRUST_REGISTRY_URL` (prior era:
@@ -1631,7 +1653,7 @@ are this instance's own: a fork fills in its own, or leaves them unset.
 | Variable | Meaning | Unset |
 | --- | --- | --- |
 | `SITE_DEPLOYMENT_GUIDE_URL` | The public address of the guide a reader follows to run this whole system on their own computer, with their own model and data sources. Each surface that makes the local-only offer (the Settings overlay, the pause's card, and the line after the consent card's "Don't allow") links it after the offer, and `/api/flows` carries it as `links.deploymentGuide`. | Each surface says "This site does not name a deployment guide.", and `/api/flows` carries that sentence as `links.deploymentGuideOmitted`. The preflight lists it absent under OPTIONAL and refuses nothing. |
-| `SITE_OPERATOR_STATES_NO_TRAINING` | `1` or `true`: this operator states that the model endpoint is set to send questions only to providers that do not train on them. The privacy page's "The model endpoint" section then says so, as the operator's statement, and says the site cannot read that setting. It covers training only, never retention. Set it only if your endpoint account is set that way. | Nothing is said about the endpoint's providers: the privacy page's endpoint row stays as derived ("for this site's operator to state"), and it has no "The model endpoint" section. |
+| `SITE_OPERATOR_STATES_NO_TRAINING` | `1` or `true`: this operator states that the model endpoint is set to send questions only to providers that do not train on them. The privacy page's "The AI provider" section then says so, as the operator's statement, and says the site cannot read that setting. It covers training only, never retention. Set it only if your endpoint account is set that way. | Nothing is said about the endpoint's providers: the privacy page's endpoint row stays as derived ("for this site's operator to state"), and it has no "The AI provider" section. |
 
 ### Analytics (optional)
 
@@ -1652,7 +1674,8 @@ what was set, and half of the pair is reported as an incomplete group.
 Empty counts as unset for both names.
 
 **What each renders**, on every page the root layout renders, loaded once
-the page is interactive:
+the page is interactive and only after the reader allows analytics (the
+consent notice, below):
 
 - `google-analytics`: the Google tag from
   `https://www.googletagmanager.com/gtag/js?id=<id>` and its initializer.
@@ -1677,23 +1700,67 @@ lower-cased, then a short hash of its package
 the words of every published record's title that a reader opens reach the
 analytics service with that page view.
 
-**The prior-era variable.** `NEXT_PUBLIC_GA_MEASUREMENT_ID` was the one
-analytics variable before these two, and it is still read, as its own
-variable and not as an alias. When both new names are empty, a non-empty
-`NEXT_PUBLIC_GA_MEASUREMENT_ID` means `google-analytics` with that id, so
-an instance that set it keeps its tag with nothing to change. When either
-new name is set, the new pair alone decides, and the prior-era id is not
-read. To move to the pair, set `NEXT_PUBLIC_ANALYTICS_SERVICE` to
+**The prior-era variable.** `NEXT_PUBLIC_GA_MEASUREMENT_ID` is no longer
+read: to keep a tag it set, set `NEXT_PUBLIC_ANALYTICS_SERVICE` to
 `google-analytics` and `NEXT_PUBLIC_ANALYTICS_ID` to the same id.
 
-**A change needs a rebuild.** All three are inlined at `next build`, so a
+**A change needs a rebuild.** Both are inlined at `next build`, so a
 run-time value changes nothing. On the compose path they are `build.args`,
 delivered by `docker compose --env-file … up -d --build`; on a hosted
 platform, set them in the build environment and redeploy.
 
-The app shows no consent notice for either service. Whether one is needed
-depends on the service and on where the readers are, and is the operator's
-to decide.
+**The public dashboard (optional).** If the service publishes this site's
+counts on a public dashboard, set its address:
+
+| Variable | Meaning | Unset |
+| --- | --- | --- |
+| `ANALYTICS_DASHBOARD_URL` | The dashboard's absolute `https:` address, such as `https://plausible.io/<your-site>`. While analytics is configured (the two variables above), the privacy page's "Who receives what" says, after the analytics statement, that the service's counts for this site are public, and links the address. | No link. The link is also left out while analytics is not configured, and for a value that is not an absolute `https:` address. |
+| `SITE_OPERATOR_STATES_ANALYTICS_HISTORY` | `1` or `true`: civicaitools.org's own analytics history, as its operator's statement. While the service is `plausible`, the privacy page's "Who receives what" says, after the analytics statement and the dashboard link, that the site used Google Analytics from March 2026 to October 2026 and has used Plausible since, that its pages load nothing from Google Analytics, and that the operator states Google Analytics still holds the data it collected. It is that site's history: a copy of the site leaves it unset. The flows statement does not read it. | Nothing is said. Also nothing while the service is `google-analytics` or analytics is not configured. |
+
+Unlike the two above, these are read at run time: the privacy page is
+rendered per request, so a change applies on the next page load with no
+rebuild. On the compose path they are in the app service's `environment`.
+
+**The consent notice.** On a site with analytics configured, every page
+shows a notice that asks the reader whether their browser may send the
+address of each page they visit to the service, with "Allow analytics" and
+"Don't allow analytics". It asks for both services (Plausible since S4 W4;
+before that it told, with a way to turn analytics off). The tag renders
+only after Allow, and Settings' Analytics tab shows and changes the answer.
+After "Don't allow", Plausible's script already on the page sends nothing
+more. The answer is kept in the browser's own storage for six months, never
+on the server; an answer kept under the earlier telling notice is not read
+as an answer to the question, so those readers are asked once.
+
+### Security headers (no variable)
+
+The site enforces its Content-Security-Policy, and sends a
+Referrer-Policy, on every response: pages, the record page, `/ask`, sign-in,
+the talk decks and the API. They are set in `next.config.ts` (`headers()`,
+built by [`src/lib/security-headers.ts`](../src/lib/security-headers.ts)) and
+read at `next build`, like the analytics variables above.
+
+| Header | Value |
+| --- | --- |
+| `Content-Security-Policy` | `img-src 'self' data: https://typedstandards.org` and the analytics service's image hosts; `object-src 'none'`; `base-uri 'self'`; `frame-ancestors 'none'` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+
+**The analytics part follows the Analytics variables.** It is built from the
+same resolver that picks the tag (`resolveAnalytics`,
+`src/lib/analytics-config.ts`), so the two cannot disagree:
+`google-analytics` adds `https://www.googletagmanager.com` and
+`https://*.google-analytics.com` to `img-src` (the hosts Google's CSP guide
+for the Google tag lists for Analytics without Ads features); `plausible`
+and no analytics add nothing. A new service adds its image hosts in
+`ANALYTICS_IMAGE_HOSTS` beside the tag.
+
+**Enforced.** A browser refuses what the policy does not admit, and reports
+it in its console. The site has no reporting endpoint.
+
+**Answers show images as links.** A markdown image in an answer, a record
+or a review renders as a link to its address, so `img-src` does not need to
+admit image hosts an answer names. A notebook's own `image/png` output is a
+`data:` image.
 
 ## Sign-in configuration
 
@@ -1850,7 +1917,8 @@ internalizing:
   every host.
 - **Withholding is topology, not security.** The 404s shape which host
   presents which surface; access control is sign-in
-  (`SIGN_IN_ALLOWLIST`) and the per-route session checks, which apply
+  (`SIGN_IN_ALLOWLIST`) and the per-route session checks (among them
+  `/api/query-notebook`'s 401 for a request with no session), which apply
   identically on every host. `/ask` is the visible case: a signed-out
   visitor gets a sign-in prompt there rather than a redirect, on any
   host that serves it.
@@ -2156,8 +2224,11 @@ refusals and before the rate limiter counts anything. `/api/compare-stream`
 answers with an `error` event per panel whose `code` is `consent_required`;
 the other three answer HTTP 403 with
 `{ error, code: "consent_required", flowsVersion, reask }`. A consent in
-force whose reader has no source On (every configured source Off or Ask
-first) is refused the same way with `code: "no_sources_on"`, before the
+force whose reader has no source On is refused the same way with
+`code: "no_sources_on"` when every configured source is Off, or when none is
+On and the instance cannot ask at the pause (a source Ask first is then
+reached only by asking; since R9 P1a, an instance that can ask runs the
+question and asks). The refusal comes before the
 model is called, and its reader text points to Data source settings (the
 Settings overlay at `/settings`), with "Data source settings" as a link where
 the surface can carry one.
@@ -2211,6 +2282,19 @@ same way. The cookie
 holds a format version, the statement's base version, and per source its
 state, the calendar date it was given and that source's own version; never an
 account id, a network address or anything else that identifies a reader.
+It has two forms. The first, base64url JSON naming each source, is still
+read. Every write since S4 sets the second: packed bytes, base64url, one
+11-byte entry per source with a stored state (the first 4 bytes of the
+SHA-256 of its id, the first 4 bytes of its version, its state and whether
+it was set on its own, and the day it was given), after the form's number
+and the 32-byte base version. It holds about 274 sources within the 4,096
+bytes a browser keeps (name, `=` and value), where the first form held about
+22. A write whose cookie would pass that bound sets no cookie and is refused
+(`consent_cookie_full`), and the control says so. An instance rolled back to
+a release before S4 reads only the first form, so a signed-out reader whose
+cookie was rewritten is asked once again. A row's states carry the same
+"set on its own" flag (`own`) inside each entry, in the existing `states`
+column; a row written before S4 has none, and reads an Off as set on its own.
 Only the consent endpoint below writes either store, with one exception: the
 decision route moves the states a pause's answer names (below). The consent
 card and the Settings overlay call the endpoint.
@@ -2218,11 +2302,24 @@ card and the Settings overlay call the endpoint.
 **The consent endpoint: `/api/sources/consent`.** `GET` reports the consent
 in force and the current flows version, and sets no cookie. `PUT` with
 `{ states: { <source id>: "on" | "ask-first" | "off" }, flowsVersion }`
-stores the states; it answers 400 naming any id this instance does not
-configure, and 409 with the current version when `flowsVersion` is stale, so
-the surface reads the statement again. `PATCH` with `{ flowsVersion }` dismisses
+stores the states and keeps every stored state it does not name (the first
+consent's Allow, which also names in `own` the sources the reader set before
+it); `PUT` with `{ change, flowsVersion }` changes a consent in force and
+nothing else: one source by its own control (`{ scope: "source", sourceId,
+state }`, which marks it set on its own), every source of a class (a server
+and the packs over it) not set on its own (`{ scope: "class", classId,
+state }`), every source On with every mark cleared (`{ scope: "all",
+state: "on" }`, "Enable all data sources"), or every source Off with every
+mark cleared (`{ scope: "all", state: "off" }`, "Disable all data sources":
+the consent stays in force, and a question is refused `no_sources_on`), and answers 409
+`consent_required` when no consent is in force. Either answers 400 naming any
+id this instance does not configure, 409 with the current version when
+`flowsVersion` is stale, so the surface reads the statement again, and 422
+`consent_cookie_full` when the cookie it would set is past the bound. `PATCH` with `{ flowsVersion }` dismisses
 a row's notices (below). `DELETE` revokes: the row is deleted, or the cookie
-expired, and the next question is asked again. This is the only
+expired, and the next question is asked again. A signed-in `DELETE` also
+expires a consent cookie the request carries, so the browser's consent ends
+with the account's. This is the only
 boundary that accepts source ids: a question's run takes
 its selection — configured sources that are On — from the store, never from
 the request, and a configured source with no stored state (one added after the
@@ -2250,8 +2347,10 @@ re-ask is `consent_required` for the whole question, naming what is re-asked
 (`reask: { base, sources }`); a source is never silently dropped.
 
 A record states the reader's own state for each source: `selected` for On,
-`reader-off` for Off, `not-consented` for Ask first or no state, and the
-flows statement in force (`composition.flowsStatement`). Records published
+`reader-off` for Off, `not-consented` for Ask first or no state, and, on a
+question whose sources the reader picked (`picks`, [In-loop routing](#in-loop-routing)),
+`not-selected` for a source the reader did not pick and has not set to Off.
+It also states the flows statement in force (`composition.flowsStatement`). Records published
 while the gate was off (before #632 W3) carry the reasons they carried then
 (`configured`, `not-configured`) and no flows statement: on new records
 `configured` became `selected`.
@@ -2362,6 +2461,7 @@ table's `DB_DRIVER=node-postgres` row).
 | Object store, `BLOB_DRIVER=vercel-blob` | `fetch` (`src/lib/storage/vercel-blob.ts`) | yes |
 | Object store, `BLOB_DRIVER=s3` | the AWS SDK (`src/lib/storage/s3.ts`) | yes — see below |
 | Signing services | `fetch` (`src/lib/evidence/signing.ts`) | yes |
+| Map provider, on a click (`/api/map-send`) | `fetch` (`src/lib/output-format/map-send.ts`) | yes |
 | Verification's read of a blob-referenced field | `fetch`, in `@typedstandards/verify-core` | yes |
 | Directory and roadmap content sources | `fetch` | yes |
 | Rate-limit counter, `KV_REST_API_URL` set | `fetch`, in `@vercel/kv`'s client `@upstash/redis` (`src/lib/rate-limit.ts`, and the consent pause's entries, `src/lib/sources/decision.ts`) | yes |
@@ -2396,7 +2496,8 @@ They are passed by name only
 process, so no proxy value appears on a command line. With the variables
 unset, every `docker` invocation is exactly what it was before this
 existed. The vercel-sandbox driver passes nothing: a managed sandbox runs
-on the provider's network.
+on the provider's network, and reaches only the hosts its run's data steps
+read.
 
 - **`NO_PROXY` inside the container** is the same composed list:
   `localhost`, `127.0.0.1` and `[::1]` first, then yours. Inside the
@@ -2458,7 +2559,8 @@ CLI login (a development path) calls `https://api.vercel.com` and, when
 the login itself has expired, `https://vercel.com`, both through the
 global `fetch`, which also honours the variables. The notebook's own
 code runs inside the sandbox, on the provider's network, and its
-requests are not this instance's traffic. An instance that executes no
+requests are not this instance's traffic. A notebook's sandbox reaches only
+the hosts its run's data steps read. An instance that executes no
 notebooks makes none of these calls. The snapshot build script
 (`scripts/build-sandbox-snapshot.ts`) is an operator tool that calls the
 SDK directly rather than through this driver, and does not take this
@@ -2979,7 +3081,13 @@ The directory follows the reader's settings ("Consent and the flows statement").
 
 The `load_source` result is one line of plain text with no JSON in it. A loaded source's guidance never travels in a tool result. It arrives in the next request's system prompt. Listing a source in the directory contacts nothing. Loading Socrata asks its server for its guidance, and loading Data Commons or Boston OpenContext asks that server for its instructions, as composing the prompt does under `all-sources`.
 
-**What a record states.** A record of an `in-loop` run carries two more keys in its composition block. They are `routing` (`in-loop` and the router's version) and `definitionHash`. Each `load_source` call is a span with its outcome: `loaded`, `declined`, `no-answer`, `unavailable` or `not-offered`. The record's components are the loaded sources and the router. Its tool definitions are the last request's tools. A record of an `all-sources` run has neither key. Leaving the variable unset, or setting it to `all-sources`, changes nothing in it.
+**What a record states.** A record of an `in-loop` run carries four more keys in its composition block. They are `routing` (`in-loop` and the router's version), `definitionHash`, `considered` (the source inventory the run was routed against, how many of its sources the model was shown first, and the rule that chose them and its version: `directory-set`, or `reader-picked` on a question whose sources the reader picked) and `routingConfiguration` (the routing configuration the run was routed under, and its hash). Each `load_source` call is a span with its outcome: `loaded`, `declined`, `no-answer`, `unavailable` or `not-offered`. The record's components are the loaded sources and the router. Its tool definitions are the last request's tools. A record of an `all-sources` run has none of the four keys. Leaving the variable unset, or setting it to `all-sources`, changes nothing in it.
+
+**A question's picks.** A request to `/api/compare-stream`, `/api/query-notebook` or `/api/compare` may carry `picks`, an array of source ids: the reader's "Only the ones I pick". Absent, the question is Auto and runs as it did before the field existed. The server keeps the picks this instance configures and the reader has not set to Off, in manifest order, so a pick can narrow the run and never add a source; entries that are not strings, repeats and ids the manifest does not hold are dropped. In loop, the run lists exactly those sources under the rule `reader-picked`, version `1`, and is offered no search. Under `all-sources`, the run is given those of them that are On, and its record states no `considered`, as on any `all-sources` run. Either way the record states `not-selected` for a source the reader did not pick and has not set to Off.
+
+A `picks` value that is not an array, an empty array, or a list none of whose picks the run can use (none is kept, or none that is kept is On on a run that cannot stop to ask) is refused with `code: "no_picks_usable"` before the rate limiter, the model or any source is called: a `403` on `/api/compare` and `/api/query-notebook`, and an error event per panel on `/api/compare-stream`. Nothing about the picks is stored.
+
+**A question's output format.** A request to `/api/compare-stream` or `/api/query-notebook` may carry `outputFormat`, `{ "id", "version" }`: the format the reader chose under "Output format" ([`SITE_OUTPUT_FORMAT`](#environment-reference-tier-by-tier)). Absent, the question is "Auto". A format this instance does not offer, any value that is not exactly an offered `{ id, version }`, and any `outputFormat` at all with the switch off are refused with `code: "output_format_not_offered"` at the point and on the channel picks are refused, after the picks' check and before the rate limiter, the model or any source: a `403` with a JSON body on `/api/query-notebook`, and an error event per panel on `/api/compare-stream`. `/api/compare` takes no format.
 
 **Models.** Every model in the catalog gets `load_source`. There is no per-model switch.
 
@@ -3019,7 +3127,7 @@ When the model loads a source the reader set to Ask first, a run on `/api/compar
 
 - **The entry.** The server writes `consent-decision:<key>` to the key-value store that `KV_REST_API_URL` and `KV_REST_API_TOKEN` name, through the same client the rate limiter uses (`src/lib/sources/decision.ts`). The key is 128 random bits. The entry holds the source's id. For a signed-in reader on an instance with a database, it also holds a reader code: HMAC-SHA256 of the account's database id, keyed by `RATE_LIMIT_SECRET` under the pause's own label, never the limiter's. The id itself is never stored. The entry expires 600 seconds (10 minutes) after it is written, and an answer does not extend it (`SET … XX KEEPTTL`).
 - **The event.** Only once that write has succeeded, the stream carries a `consent_pause` progress event with the key, the source's entry in the flows statement, the hosts it may reach and the statement's links. The reader's card shows it in the run's steps, at the top of the results, and in the source's row in the Settings overlay.
-- **The hold.** The run reads the entry every 500 ms for at most 60 seconds, and holds at most 120 seconds per run and once per source. The card posts the answer to `POST /api/sources/consent/decision` as `{ key, decision }`. `allow` turns that one source On in the reader's consent (the account's row, or the session cookie), and the load goes on as an On source's does. `off` ("Don't allow") turns that one source Off, and the load records `declined`. `allow-all` ("Allow all data sources") turns every configured source On, the load goes on, and no later load in that run stops to ask. `not-now` changes nothing and records `declined`; no surface sends it since the Settings overlay shipped, and it is kept for a page loaded before that. No answer in time records `no-answer`.
+- **The hold.** The run reads the entry every 500 ms for at most 60 seconds, and holds at most 120 seconds per run and once per source. The card posts the answer to `POST /api/sources/consent/decision` as `{ key, decision }`. `allow` turns that one source On in the reader's consent (the account's row, or the session cookie), and the load goes on as an On source's does. `off` ("Don't allow") turns that one source Off, and the load records `declined`. `allow-all` ("Allow all data sources") turns every configured source On, the load goes on, and no later load in that run stops to ask. `not-now` changes nothing and records `declined`; no surface sends it since the Settings overlay shipped, and it is kept for a page loaded before that. The class answers, `allow-class` and `off-class`, turn On or Off every configured source then in the asking source's class (a server and the packs over it) that the reader has not set on its own, and the load goes on, or records `declined`, as for `allow` or `off`. `allow` and `off` mark the asking source set on its own; `allow-all` clears every mark. When the cookie such an answer would set is past the bound, the answer still decides the question, no cookie is set, and the route answers 200 with `moved: false` and `code: "consent_cookie_full"`. No answer in time records `no-answer`.
 - **The decision route** answers 404 for a key the store does not hold, 409 for one already answered, 403 for a key minted under another account, and 503 when the store fails or `RATE_LIMIT_SECRET` is unset. An anonymous reader's key is the only check.
 - **With no store**, because either variable is unset or a store write fails, the run does not stop: the event says so (`holds: false`), the load records `no-answer` at once, and the card says the source can be turned On in Data source settings for the next question. There is no in-memory fallback: a pause and its answer can reach different server instances.
 - **Who never stops.** `/api/compare`, the JSON route, holds no stream: an Ask-first load there records `declined`. Replay asks no reader and loads every source it offers, so no pause and no `declined` arise there.
@@ -3042,10 +3150,13 @@ fixed in hub ADR-0032 (tool naming across sources) and the
 |---|---|---|
 | Socrata | `socrata` | `socrata__get_data`, `socrata__search`, `socrata__fetch` |
 | Google Data Commons | `data_commons` | `data_commons__search_indicators`, `data_commons__get_observations` |
-| Boston OpenContext | `boston` | `boston__ckan__search_datasets`, `boston__ckan__get_dataset`, `boston__ckan__query_data`, `boston__ckan__get_schema`, `boston__ckan__execute_sql`, `boston__ckan__aggregate_data` |
+| Boston OpenContext | `boston_opencontext` | `boston_opencontext__ckan__search_datasets`, `boston_opencontext__ckan__get_dataset`, `boston_opencontext__ckan__query_data`, `boston_opencontext__ckan__get_schema`, `boston_opencontext__ckan__execute_sql`, `boston_opencontext__ckan__aggregate_data` |
+| The hosted CKAN server (offered when `CKAN_MCP_URL` is set) | `ckan` | `ckan__ckan_package_search`, `ckan__ckan_find_relevant_datasets`, `ckan__ckan_package_show`, `ckan__ckan_list_resources`, `ckan__ckan_datastore_search`, `ckan__ckan_datastore_search_sql`, `ckan__ckan_status_show` |
 
 Boston OpenContext's own `ckan__` prefix stays inside the upstream name. The
-longest of the eleven is `data_commons__search_indicators`, 31 characters.
+longest of the eleven is `boston_opencontext__ckan__search_datasets`, 41 characters (router 0.11.0 renamed
+Boston OpenContext's alias from `boston`, which the Analyze Boston pack took until router 0.12.0 retired it; no
+source holds `boston` now). The CKAN server's seven are offered beside them when `CKAN_MCP_URL` is set.
 
 ### The rule
 

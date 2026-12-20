@@ -4,15 +4,15 @@
 // (#729 comment 6727853028) MOVES ITS WORDS. Above its two buttons the card renders exactly the heading,
 // a question. No kept-by line, no recipient line and no disclosure render anywhere on the card: the
 // privacy page is its full layer. Below the buttons: the effect, ASK1's line with its link to Data
-// source settings, T6 (the privacy link), the analytics line where analytics is on, and the cookie
-// sentence. The two buttons keep their size and style. R9 P3's T3, T4, T5, T8, T10 and T11
+// source settings, T6 (the privacy link), and the cookie sentence (S4 W2c, NB-2 C, removed the analytics
+// line). The two buttons keep their size and style. R9 P3's T3, T4, T5, T8, T10 and T11
 // and the local-only offer left the card (D6 B); the sandbox definition's lifecycle pins left with T10.
 //
 // CRITERION 2 (the parts this file asserts). The flows statement, its base version and its hash, and
 // the privacy page's statements, are byte-identical to the base's (`607d101`), pinned below by
 // SHA-256 at the configurations this file drives (the privacy page's two values re-captured in
 // UX-2 PW2, where G0-4 B moved two of its sentences; see `BASE`); the re-ask notice's words for the model
-// (`consent.ts`) and the privacy page's endpoint heading stay "The model endpoint". "Where this
+// (`consent.ts`) and the privacy page's endpoint heading read "The AI provider" (S4 W4-B, K10). "Where this
 // question went" is asserted in `src/lib/flows/where-it-went.test.ts`.
 //
 // WHAT IS DRIVEN. The real card on the surface harness (`./surface-test-harness.ts`), reading the
@@ -45,9 +45,11 @@ import {
   type HostElement,
   type Surface,
 } from './surface-test-harness.ts';
+import { FAKE_VERCEL_KV_MODULE } from '../../lib/sources/decision-store-for-tests.ts';
 
-// `next/script` renders nothing outside Next; the analytics module imports it.
-registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS, 'next/script': 'export default function Script() { return null; }' });
+// `next/script` renders nothing outside Next; the analytics module imports it. `@vercel/kv` for the decision route,
+// which the card reads (S4 fix round, GR1-B finding 2: Allow waits on the routing read).
+registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS, '@vercel/kv': FAKE_VERCEL_KV_MODULE, 'next/script': 'export default function Script() { return null; }' });
 
 // --- The configurations -------------------------------------------------------------------
 
@@ -55,7 +57,7 @@ const READ = [
   'SOCRATA_MCP_URL', 'NYC_CHARTER_HOSTING', 'NYC_CHECKBOOK_HOSTING', 'NYS_LEGISLATION_HOSTING',
   'NYS_LEGISLATION_API_KEY', 'BOSTON_OPENCONTEXT_MCP_URL', 'DATA_COMMONS_MCP_URL', 'DATA_COMMONS_API_KEY', 'MODEL_API_BASE_URL',
   'MODEL_API_KIND', 'VERCEL_ENV', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET',
-  'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'NEXT_PUBLIC_GA_MEASUREMENT_ID', 'APP_HOST', 'NEXTAUTH_URL',
+  'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'APP_HOST', 'NEXTAUTH_URL',
   'SITE_DEPLOYMENT_GUIDE_URL', 'SITE_OPERATOR_STATES_NO_TRAINING', 'DATABASE_URL', 'EXECUTOR_DRIVER', 'EXECUTOR_LAMBDA_REGION',
 ];
 
@@ -94,6 +96,7 @@ const load = async (rel: string): Promise<Mod> => (await import(pathToFileURL(pa
 const Card = (await load('components/sources/ConsentCard.tsx')).default as ComponentType<Record<string, unknown>>;
 const flowsRoute = await load('app/api/flows/route.ts');
 const consentRoute = await load('app/api/sources/consent/route.ts');
+const decisionRoute = await load('app/api/sources/consent/decision/route.ts');
 const { buildFlowsStatement, statementHash } = await load('lib/flows/statement.ts');
 const facts = await load('lib/privacy-facts.ts');
 const copy = await load('lib/sources/copy.ts');
@@ -105,6 +108,8 @@ async function card(): Promise<Surface> {
   sessions.client = { status: 'unauthenticated', data: null };
   installFetch(ORIGIN, {
     '/api/flows': () => flowsRoute.GET(),
+    // GR1-B finding 2: the card's Allow and loading line wait on the routing read, so the card reads it as a page does.
+    '/api/sources/consent/decision': (request: Request) => (decisionRoute[request.method] as (r: Request) => Promise<Response>)(request),
     '/api/sources/consent': (request: Request) => (consentRoute[request.method] as (r: Request) => Promise<Response>)(request),
   });
   return mount(h(Card, { onAllow: () => undefined, onNotNow: () => undefined }));
@@ -116,10 +121,18 @@ async function card(): Promise<Surface> {
 // heading alone; below them the effect, ASK1's line with the link to Data source settings, T6, the analytics line and
 // the cookie sentence. The ruling removed T1, T2 and the earlier effect sentence from the card; T3, T4, the local-only
 // offer, T5, T8, T10 and T11 had left it with the recipients' disclosure. The privacy page is the card's full layer.
-const HEADING = 'Allow this site to send your question to a model service?';
-const EFFECT = 'Allow sends your question to the model service. It sends the searches the model writes to data sources that are On or that you allow when asked.';
-const ASK1 = 'You can change or withdraw this in Data source settings.';
+// Moved by W3 = A (S4 W2c, npstorey/civic-ai-tools#335): the heading with S85 (drafted, 7174277380 item 4), the effect
+// to S85, and ASK1's line to S107 (C7-S = C).
+const HEADING = 'Allow this site to send your question to an AI provider?';
+const EFFECT = 'Allow sends your question to the AI provider. It sends the searches the AI writes to data sources that are enabled or that you enable when asked.';
+const ASK1 = 'Choose which data sources to enable, or withdraw consent, in Data source settings.';
 const T6 = 'The privacy page has the full statement.';
+// S44 (S4 W2c, B6b), on these sites that cannot ask: how many of the configured sources Allow enables.
+const S44: Record<Config, string> = {
+  six: 'Allow enables four of this site\'s six data sources.',
+  three: 'Allow enables all four of this site\'s data sources.',
+  two: 'Allow enables all three of this site\'s data sources.',
+};
 // S2-B: router 0.8.0 makes NYC City Record a pack over the Socrata server, offered wherever Socrata is, with one
 // recipient (the Socrata server's host) in place of its sandbox and its upstream: six keeps six sources and has 13
 // recipients; three and two each gain City Record (four and three sources, six and five recipients).
@@ -178,15 +191,18 @@ for (const config of ['six', 'three', 'two'] as const) {
       assert.equal(recipientsOf(statement).length, COUNT[config].n, 'premise: the statement\'s recipient count');
       // The owner's card ruling: only the heading stands above the buttons (it was the heading, T1, T2, the effect, ASK1 and T6).
       assert.equal(above, HEADING, 'the text above the buttons is not the cut layer');
-      // The sentences that stood above the buttons, each where the ruling puts it: right after the two buttons.
-      assert.ok(below.startsWith(['Allow', "Don't allow", EFFECT, ASK1, T6].join(' ')), `the buttons are not followed by the effect, ASK1's line and T6: ${below.slice(0, 400)}`);
+      // The sentences that stood above the buttons, each where the ruling puts it: right after the two buttons. These
+      // sites cannot ask, so S44's count follows the effect (S4 W2c, B6b) once the card has read the routing, which it
+      // now waits for (S4 fix round, GR1-B finding 2); before that fix this test's card never read it.
+      assert.ok(below.startsWith(['Allow', "Don't allow", EFFECT, S44[config], ASK1, T6].join(' ')), `the buttons are not followed by the effect, S44, ASK1's line and T6: ${below.slice(0, 400)}`);
       for (const words of KEPT_BY_WORDS) assert.ok(!above.includes(words), `a kept-by line renders above the buttons ("${words}")`);
     } finally {
       surface.unmount();
     }
   });
 
-  test(`criterion 1 (${config} sources; UX-2 P4b D6 B): no recipient line and no disclosure; below the buttons the settings link, then analytics where on, then the cookie sentence`, async () => {
+  // S4 W2c (NB-2 C, hub #335 comment 7226362407): the analytics line leaves the card, analytics configured or not.
+  test(`criterion 1 (${config} sources; UX-2 P4b D6 B, NB-2 C): no recipient line and no disclosure; below the buttons the settings link, then the cookie sentence, and no analytics line`, async () => {
     const { surface, elements, below } = await show(config);
     try {
       assert.equal(elements.filter((el) => el.type === 'details' || el.type === 'summary').length, 0, 'the card still carries a disclosure');
@@ -196,10 +212,7 @@ for (const config of ['six', 'three', 'two'] as const) {
       const link = below.indexOf(SETTINGS_LINK);
       const cookie = below.indexOf(COOKIE_NO_DB);
       assert.ok(link > 0 && cookie > link, `the cookie sentence is not below the settings link: ${below}`);
-      if (config === 'six') {
-        const analytics = below.indexOf(ANALYTICS);
-        assert.ok(analytics > link && analytics < cookie, 'the analytics line is not between the settings link and the cookie sentence');
-      }
+      if (config === 'six') assert.ok(!below.includes(ANALYTICS), 'the card still renders the analytics line');
     } finally {
       surface.unmount();
     }
@@ -251,22 +264,56 @@ const sha = (value: unknown) => createHash('sha256').update(typeof value === 'st
  * S2-B P3R re-captured `statement` and `hash` by the same computation (the seat's ruling 11): router 0.9.0 names
  * NYC City Record's source `NYC City Record` (its manifest `displayName`), the one change in the statement's bytes;
  * each base `version` and the privacy page are unchanged.
+ * CKAN-2-WEB P2 re-captured the two `privacy` values and the consent sections' hash by the same computation: the
+ * owner's M4 = A (OA-1043) adds one sentence to "What recipients keep", the definition of "not read"; with only that
+ * sentence reverted, the base values return. Neither configuration sets `CKAN_MCP_URL`, so the statement, its
+ * version and its hash are unchanged.
+ * S4 W2c (npstorey/civic-ai-tools#335) re-captured the two `privacy` values and the consent sections' hash by the same
+ * computation: "Each data source" becomes the class table (C5 = A, B5; S31 to S40), and S119 to S121 re-word three
+ * sentences in the ruled pairs' words. `privacy-source-table.test.ts` and the privacy golden pin those words. The
+ * statement, its version and its hash are unchanged, asserted here, so nobody is asked again.
+ * Moved by S4 W2 fix round 2 (7263794041): the two `privacy` values and the consent sections' hash, re-captured by the
+ * same computation. "How consent works" takes two drafted forms (item 41's X2b and the effect sentence's second
+ * sentence); with only those two reverted, the values before this round return. `p4b-ruled-words.test.ts`,
+ * `consent-texts-ruled.test.ts` and the privacy golden pin the words. The statement, its version and its hash are
+ * unchanged, so nobody is asked again.
+ * Moved by S4 W2 final words round (OA-1379, G16 B): the two `privacy` values and the consent sections' hash,
+ * re-captured by the same computation. The effect sentence's second sentence takes "you choose Enable when asked", the
+ * one change of the round these configurations render (neither can ask, and neither has analytics). The same pins as
+ * above hold the words. The statement,
+ * its version and its hash are unchanged, so nobody is asked again.
+ * Moved by S4 W4-B (K10 = A, K10-4 A, K10-6 B; K5 = B): the two `privacy` values and the consent sections' hash,
+ * re-captured by the same computation (six was `4639a51a…`, three `b7317566…`, the sections `dd048bc3…`). The privacy
+ * page's old words become "the AI" and "the AI provider", and Socrata's description its first sentence; the golden,
+ * `p4b-ruled-words.test.ts` and `consent-texts-ruled.test.ts` pin the words. The statement, its version and its hash
+ * are unchanged, asserted here, so nobody is asked again. S6 B1 (router 0.12.0 to 0.13.1) moved the statement's bytes,
+ * its hash and the privacy page's statements by Socrata's and City Record's freshness lines alone (0.13.1 with the two
+ * lines set back reproduces each value pinned before); the versions do not move.
+ * Moved again at S6 B1 (the inventory file loaded): the statement and its hash, by the file's `place` on every row and
+ * City Record's `base`, and nothing else: with those two fields taken out the hash is the one pinned at the router bump
+ * (`WITHOUT_PLACE_AND_BASE`). The versions and the privacy page's statements do not move: the place reaches no rendered
+ * sentence at B1.
  */
 const BASE: Record<'six' | 'three', { statement: string; version: string; hash: string; privacy: string }> = {
   six: {
-    statement: 'ad7aca3dd4fa6c871565ea3e07d13b75532bf105f1149e4d6d85a6dba0cc6486',
+    statement: '54825f3fdcb2fb32d1f329f046954a5d2cc443613841bc32f0e97bcf41e167dc',
     version: '2489d0dda25a79b3286c380379c6d2c8202e66a77fe5b4f493f558a7ce190f9c',
-    hash: '1ee9511a279f58b523082c0dfb3c83125a9a6056929147496f3bb3e5c12e20bc',
-    privacy: 'd02b95b4be497772af64eb12c80a20b94b8cb16642de8295fa5aeeff0484422c',
+    hash: '9c2ac4a54f04dacd18c52ec5457026ea0bd83f0d4d7ed46e617421c9da99167a',
+    privacy: 'c21cb08476e58238c48e7efa1ea9bad54a58d3a0f706bc415c394dae033de625',
   },
   three: {
-    statement: 'b7bab42b2422402ed60b49f3113ce2177677cf53b85be2c941e05abdf9c88fff',
+    statement: '41cc92a7c6a97f298a75328bf35a1d294257929d8365e676f96485156eb8d931',
     version: 'ce0f4f09dff9d9d998a00cca59b12ee92486752ce9d94ed1eb310eae01c69325',
-    hash: 'cfc7839f4e4064989e5ab43f4fc4b3830a72e7ea2e4af56102f7304b066a38c8',
-    privacy: '7ab08f254f4e46510caa0ef44329bdd152a058b589612a9eb1d836c2c8e6a227',
+    hash: 'a8d2c4378b631987022e2a3840cea2ff9dceb435acdc321d7ce3b1037f7d9734',
+    privacy: '8f9210f3ac121b1c337e2eea8df00485163651a702c7b356b16cd633601b57c6',
   },
 };
-const BASE_PRIVACY_CONSENT_SECTIONS = '7a5ef839e4dc3ea1d4bad48c51ac0a3ffaaf37ddc902b8b102f10d4c05f2b698';
+/** The hash at the router bump: the statement's with the place and the base taken out (S6 B1). */
+const WITHOUT_PLACE_AND_BASE: Record<'six' | 'three', string> = {
+  six: 'd43a1b59154e69ef952146676a772e2652e8e6d05b4337c96b3ecfb2e7aa3298',
+  three: '2f6cde4cbf5f41cf915b98248e8cd16ec5c08b6c2f98db6a193b63fa3b69fff8',
+};
+const BASE_PRIVACY_CONSENT_SECTIONS = '9ba9270c35cfec5dc4f05538a6bba0cb43564338fc1932549abd4c7c7a032226';
 
 for (const config of ['six', 'three'] as const) {
   test(`criterion 2 (${config} sources): the flows statement, its base version and hash, and the privacy page's statements are the base's, byte for byte`, async () => {
@@ -279,13 +326,16 @@ for (const config of ['six', 'three'] as const) {
         privacy: sha(facts.buildPrivacySections(null)),
       };
       assert.deepEqual(now, BASE[config], 'the statement, its version or hash, or the privacy page moved: a re-ask, or a changed page');
+      const without = { ...statement, sources: statement.sources.map(({ place: _place, base: _base, ...rest }: Record<string, unknown>) => rest) }; // eslint-disable-line @typescript-eslint/no-unused-vars
+      assert.equal(statementHash(without), WITHOUT_PLACE_AND_BASE[config], 'more than the place and the base moved');
     });
   });
 }
 
-test('criterion 2: the privacy page\'s consent sections, its endpoint heading and the re-ask notice\'s word for the model are unchanged', () => {
+// Moved by S4 W4-B (K10-24 = A, K10-22): the heading is "The AI provider", and so is the notice's word for the model.
+test('criterion 2: the privacy page\'s consent sections, its endpoint heading and the re-ask notice\'s word for the model are the ruled ones', () => {
   assert.equal(sha(copy.PRIVACY_CONSENT_SECTIONS), BASE_PRIVACY_CONSENT_SECTIONS, 'the privacy page\'s consent sections changed');
-  assert.equal(copy.PRIVACY_ENDPOINT_HEADING, 'The model endpoint');
+  assert.equal(copy.PRIVACY_ENDPOINT_HEADING, 'The AI provider');
   const consent = fs.readFileSync(path.join(SRC, 'lib/sources/consent.ts'), 'utf8');
-  assert.ok(consent.includes("  'model-endpoint': 'The model endpoint',"), 'the re-ask notice\'s words for the model changed');
+  assert.ok(consent.includes("  'model-endpoint': 'The AI provider',"), 'the re-ask notice\'s words for the model changed');
 });

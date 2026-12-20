@@ -43,9 +43,9 @@ type Fixture = {
   operationType?: string;
 };
 
-/** The digits the "records analyzed" segment actually rendered, or null. */
+/** The digits the "rows analyzed" segment actually rendered, or null (OF-W, website #810: it read "records analyzed"). */
 function recordsAnalyzed(stats: string): number | null {
-  const m = stats.match(/([\d,]+) records analyzed/);
+  const m = stats.match(/([\d,]+) rows analyzed/);
   return m ? Number(m[1].replace(/,/g, '')) : null;
 }
 
@@ -73,11 +73,11 @@ const CATALOG_40_THEN_QUERY_12: Fixture[] = [
   },
 ];
 
-test('#339: a catalog search returning 40 hits beside a query returning 12 rows renders "12 records analyzed"', () => {
+test('#339: a catalog search returning 40 hits beside a query returning 12 rows renders "12 rows analyzed"', () => {
   const stats = buildStatsSummary(CATALOG_40_THEN_QUERY_12, 3200);
 
   assert.equal(recordsAnalyzed(stats), 12, `stats line was: ${stats}`);
-  assert.match(stats, /\b12 records analyzed\b/);
+  assert.match(stats, /\b12 rows analyzed\b/);
   // The pre-fix total. Asserted by value, not just by the correct number being
   // present, so a future change that renders both cannot pass.
   assert.doesNotMatch(stats, /\b52\b/, `catalog hits leaked into the total: ${stats}`);
@@ -134,7 +134,7 @@ test('#339: `operationType` wins over `args.type` when the two disagree', () => 
   ];
 
   assert.equal(isQueryCall(conflicting[0]), false);
-  assert.doesNotMatch(buildStatsSummary(conflicting, 900), /records analyzed/);
+  assert.doesNotMatch(buildStatsSummary(conflicting, 900), /rows analyzed/);
   assert.equal(buildProvenanceLine(conflicting), null);
 });
 
@@ -154,7 +154,7 @@ test('#339: a run that only searched the catalog claims no records at all', () =
 
   const stats = buildStatsSummary(catalogOnly, 1200);
   assert.equal(recordsAnalyzed(stats), null, `stats line was: ${stats}`);
-  assert.doesNotMatch(stats, /records analyzed/);
+  assert.doesNotMatch(stats, /rows analyzed/);
   assert.doesNotMatch(stats, /\b40\b/);
   // The work is still reported, as tool calls rather than as queries.
   assert.match(stats, /\b1 tool call\b/);

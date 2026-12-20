@@ -79,6 +79,7 @@ const STUB_SOURCE: Record<string, string> = {
     export async function checkRateLimit() { globalThis.__r6w3GateOn.checks += 1; return { remaining: 99, limit: 100, resetAt: 0 }; }
     export function isRateLimited() { return false; }
     export async function incrementRateLimit() { globalThis.__r6w3GateOn.increments += 1; }
+    export async function consumeRateLimit(...a) { const info = await checkRateLimit(...a); await incrementRateLimit(...a); return info; }
     export function getMissingRateLimitSecretError() { return null; }`,
   '@/lib/sandbox': `
     export class NotebookExecutionError extends Error {}
@@ -184,7 +185,6 @@ for (const name of [
   'MODEL_API_VERSION', 'MODEL_CATALOG', 'MODEL_CATALOG_PATH', 'OPENROUTER_API_KEY', 'SITE_PORTAL_LOCKED',
   'SITE_DEFAULT_PORTAL', 'EXECUTOR_DRIVER', 'VERCEL_ENV', 'APP_HOST', 'NEXTAUTH_URL', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET',
   'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID',
-  'NEXT_PUBLIC_GA_MEASUREMENT_ID',
 ]) delete process.env[name];
 process.env.MODEL_API_KEY = 'placeholder-model-key-r6-w2-gate';
 process.env.SOCRATA_MCP_URL = `${MCP_ORIGIN}/socrata`;
@@ -384,14 +384,14 @@ const MIXED = cookieFor({ socrata: 'on', 'data-commons': 'off', 'boston-opencont
 
 const NO_CONSENT: Array<[string, Drive]> = [
   ['/api/compare-stream', await drive(compareStream.POST, STREAM_URL, STREAM_BODY, { session: ANON })],
-  ['/api/query-notebook', await drive(notebook.POST, NOTEBOOK_URL, NOTEBOOK_BODY, { session: ANON })],
+  ['/api/query-notebook', await drive(notebook.POST, NOTEBOOK_URL, NOTEBOOK_BODY, { session: SIGNED_IN_NO_DB })],
   ['/api/compare', await drive(compare.POST, COMPARE_URL, COMPARE_BODY, { session: ANON, replies: ANSWER_ONLY })],
   ['/api/evidence/[slug]/replay', await drive(replayRoute.POST, REPLAY_URL, REPLAY_BODY, { session: SIGNED_IN_NO_DB, replies: ANSWER_ONLY, slug: 'gate' })],
 ];
 
 const NONE_ON: Array<[string, Drive]> = [
   ['/api/compare-stream', await drive(compareStream.POST, STREAM_URL, STREAM_BODY, { session: ANON, cookie: ALL_OFF })],
-  ['/api/query-notebook', await drive(notebook.POST, NOTEBOOK_URL, NOTEBOOK_BODY, { session: ANON, cookie: ALL_OFF })],
+  ['/api/query-notebook', await drive(notebook.POST, NOTEBOOK_URL, NOTEBOOK_BODY, { session: SIGNED_IN_NO_DB, cookie: ALL_OFF })],
   ['/api/compare', await drive(compare.POST, COMPARE_URL, COMPARE_BODY, { session: ANON, cookie: ALL_OFF, replies: ANSWER_ONLY })],
   ['/api/evidence/[slug]/replay', await drive(replayRoute.POST, REPLAY_URL, REPLAY_BODY, { session: SIGNED_IN_NO_DB, cookie: ALL_OFF, replies: ANSWER_ONLY, slug: 'gate' })],
   ['/api/compare-stream (Off and Ask first)', await drive(compareStream.POST, STREAM_URL, STREAM_BODY, { session: ANON, cookie: ALL_HELD })],

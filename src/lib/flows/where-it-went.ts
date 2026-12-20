@@ -47,8 +47,11 @@ import { statementHash, type FlowsKeptBy, type FlowsRecipient, type FlowsStateme
 import { recipientWhere, roleLabel } from '../sources/source-name.ts';
 import { WHERE_IT_WENT_REASONS } from '../sources/copy.ts';
 import { SEARCH_OPERATION } from './search-words.ts';
+import { PRESENT_STEP_NAME } from '../output-format/attribute-names.ts';
+import { CITE_VALUES_TOOL_NAME } from '../cited-values/entry.ts';
 import { NOTEBOOK_EXTENSION_KEY, readNotebookProvenanceOfNotebook } from '../notebook-author/notebook-provenance-reading.ts';
-import { aliasOf, attributesOf, chooserFromPackage, NOT_RECEIVED, sourceReaderName, spansOfTrace, type SourceChooser } from './source-chooser.ts';
+import { civicRouter } from '@typedstandards/civic-typed-router';
+import { aliasOf, attributesOf, chooserFromPackage, NOT_RECEIVED, packSourceOfId, sourceReaderName, spansOfTrace, type SourceChooser } from './source-chooser.ts';
 
 // --- The model ------------------------------------------------------------------------
 
@@ -68,7 +71,19 @@ export interface WhereRecipientRow {
 
 export type WhereReachedRow =
   | { kind: 'model'; name: string; model: string | null; service: string | null; recipients: WhereRecipientRow[] }
-  | { kind: 'source'; sourceId: string; name: string; calls: number; recipients: WhereRecipientRow[] }
+  | {
+      kind: 'source';
+      sourceId: string;
+      name: string;
+      calls: number;
+      recipients: WhereRecipientRow[];
+      /**
+       * For a pack's row (CKAN-1 P3 fix round 1, F6): the base whose server answered the pack's calls. A pack's call
+       * states both facts (`mcp.pack_id` and the base's `mcp.source`); how the page counts it is
+       * `PACK_CALL_COUNTED_UNDER`'s.
+       */
+      answeredBy?: { sourceId: string; name: string };
+    }
   | { kind: 'notebook'; name: string; recipients: WhereRecipientRow[] };
 
 /**
@@ -106,9 +121,13 @@ export const NOT_RECORDED = 'not recorded';
 
 const LOAD_OPERATION = 'load_source';
 
+/** The rule a picked run lists by, as its record's `considered.rule` states it (`READER_PICKED_RULE.id`,
+ *  `src/lib/mcp/routing-mode.ts`, which this pure module does not import; `where-it-went.test.ts` holds the two equal). */
+const READER_PICKED = 'reader-picked';
+
 type Contact =
-  | { kind: 'call'; source: string | undefined; failureKind: string | undefined }
-  | { kind: 'load'; alias: string | undefined; outcome: string };
+  | { kind: 'call'; source: string | undefined; failureKind: string | undefined; pack?: string }
+  | { kind: 'load'; alias: string | undefined; outcome: string; asked?: boolean; byGroup?: true };
 
 interface ServerEntry { url: string; name?: string }
 
@@ -125,6 +144,18 @@ interface CoreInput {
   executed: boolean;
   side: Side;
   statement: WhereStatement;
+  /**
+   * Whether a stated `not-selected` is a source the reader did not pick (S3-B W1, B8; S3-B F, the cold read's S1). On
+   * a run of this site's routes, always: their reasons keep the router's `not-selected` only on a picked run
+   * (`recordReasons`). On a record, only when its composition block's `considered.rule` is `reader-picked`: the
+   * publish contract admits `not-selected` from any producer's trace, where it need not mean a pick.
+   */
+  notSelectedIsUnpicked: boolean;
+  /**
+   * The run held no pause (S4 W2b fix round 1): the JSON compare route, which asks no one, so a `declined` load there
+   * was not asked about and reads `notAsked`. Absent on every route that writes a record.
+   */
+  noPause?: boolean;
 }
 
 const nameOf = sourceReaderName;
@@ -158,27 +189,39 @@ function hostOfAddress(url: string): string {
   }
 }
 
-function sourceRecipients(side: Side, sourceId: string): WhereRecipientRow[] {
+function sourceRecipients(side: Side, sourceId: string, base?: string): WhereRecipientRow[] {
   if (side.kind === 'statement') {
     const row = side.statement.sources.find((s) => s.sourceId === sourceId);
     if (row && row.recipients.length > 0) return row.recipients.map((r) => shown(r, sourceId));
     return [recorded(roleLabel('source'), NOT_RECORDED)];
   }
-  // The record's facts: one recipient, at the address the run's servers name.
-  const server = side.servers?.find((s) => s.name === sourceId);
+  // The record's facts: one recipient, at the address the run's servers name; a pack's, at its base's (F6).
+  const server = side.servers?.find((s) => s.name === sourceId) ?? (base !== undefined ? side.servers?.find((s) => s.name === base) : undefined);
   if (!server) return [recorded(roleLabel('source'), NOT_RECORDED)];
   if (server.url.startsWith('pkg:')) return [recorded(roleLabel('sandbox-platform'), recipientWhere({ runsAt: 'instance-sandbox' }))];
   return [recorded(roleLabel('source'), hostOfAddress(server.url))];
 }
 
 /** A source's reason for not being reached (§2): its last load first, then its stated reason. */
-function whyNotSentFor(offered: OfferedSource, lastLoad: string | undefined): string | null {
+function whyNotSentFor(
+  offered: OfferedSource,
+  load: { outcome: string; asked?: boolean; byGroup?: true } | undefined,
+  notSelectedIsUnpicked: boolean,
+  noPause = false,
+): string | null {
   const R = WHERE_IT_WENT_REASONS;
-  switch (lastLoad) {
+  switch (load?.outcome) {
     case 'loaded':
-      return offered.reason === 'not-consented' ? R.allowedNotUsed : R.onNotUsed;
+      // S4 W2b fix round 1: a source not enabled at the start that loaded with no question put about it (the record's
+      // `tool.load_asked: false`) loaded on an answer about another source (a class answer, or "Enable all data
+      // sources"). A record with no such attribute reads as before.
+      if (offered.reason !== 'not-consented') return R.onNotUsed;
+      return load.asked === false ? R.allowedByAnother : R.allowedNotUsed;
     case 'declined':
-      return R.declined;
+      // Refused with its group, on the run's group answer (GR1-B part 2); a record's spans carry no such mark.
+      if (load.byGroup === true) return R.declinedByGroup;
+      // The JSON compare route asks no one (S4 W2b fix round 1).
+      return noPause ? R.notAsked : R.declined;
     case 'no-answer':
       return R.noAnswer;
     case 'unavailable':
@@ -198,37 +241,95 @@ function whyNotSentFor(offered: OfferedSource, lastLoad: string | undefined): st
       return R.notSetUp;
     case 'not-selected':
       // S3-B W1 (B8, S11): on a run whose sources the reader picked, an allowed source the reader did not pick. Every
-      // other run maps the router's `not-selected` to `reader-off` or `not-consented` before it reaches here.
-      return R.notPicked;
+      // other run of this site's routes maps the router's `not-selected` to `reader-off` or `not-consented` before it
+      // reaches here. On a record, only where it says its sources were picked (`notSelectedIsUnpicked`); elsewhere a
+      // reason with no words, as below.
+      return notSelectedIsUnpicked ? R.notPicked : null;
     default:
       // A reason with no words.
       return null;
   }
 }
 
-function build(input: CoreInput): WhereItWentModel {
+/**
+ * How a pack's call is counted (CKAN-1 P3 fix round 1, F6; the seat's ruling 6934343514): the one place the owner's
+ * ruling on the display is written. A source whose pack id a call's span carries was reached by that call, and a
+ * start-of-run exclusion (`not-consented`, `not-selected`) never outranks it. The model carries both facts either way
+ * (the pack's row and its `answeredBy`, the base whose server answered).
+ *   - `pack` (the default the ORCH recommends): the pack is listed as reached with its calls and its recipients (its
+ *     statement row's, which are the base's server's); the base's own count holds only the calls that carry no pack
+ *     id, and a base with none reads as a source with no calls reads.
+ *   - `base`: the call is counted under the base, as before F6; the pack is listed as neither reached nor not used.
+ *   - `both`: the pack is listed as reached with its calls, and the base with every call its server answered.
+ */
+export const PACK_CALL_COUNTED_UNDER: 'pack' | 'base' | 'both' = 'pack';
+
+/**
+ * The pack a call's dispatch target belongs to, by `sourceId`, or `undefined` when the target is no pack's (or there
+ * is none). The target is the exposed name the dispatch sends the call to under the run's configuration and selection
+ * (`dispatchTargetOf`, `../mcp/registry.ts`; in loop, the routing's own `dispatchTarget`): the same decision the loop
+ * core reads for `mcp.pack_id`. A tool name is never split to find it (fix round 2, F8): a bare upstream name the
+ * selection resolves to a pack is that pack's call.
+ */
+export function packOfDispatchTarget(target: string | undefined): string | undefined {
+  if (target === undefined) return undefined;
+  const resolved = civicRouter.dispatchMap.get(target);
+  return resolved?.base !== undefined ? resolved.sourceId : undefined;
+}
+
+function build(input: CoreInput, countedUnder: typeof PACK_CALL_COUNTED_UNDER = PACK_CALL_COUNTED_UNDER): WhereItWentModel {
+  // Each answered (or possibly answered) call, in first-contact order: under the source it counts for, and, for a
+  // pack's call, the base whose server answered it.
   const calls = new Map<string, number>();
+  const answeredBy = new Map<string, string>();
+  /** Sources a pack's answered call reached, which no stated reason outranks. */
+  const reachedByPack = new Set<string>();
+  const count = (sourceId: string) => calls.set(sourceId, (calls.get(sourceId) ?? 0) + 1);
   for (const contact of input.contacts) {
     if (contact.kind !== 'call') continue;
-    const { source, failureKind } = contact;
+    const { source, failureKind, pack } = contact;
     if (!source || source === 'unknown') continue;
     if (failureKind !== undefined && NOT_RECEIVED.has(failureKind)) continue;
-    calls.set(source, (calls.get(source) ?? 0) + 1);
+    if (pack === undefined) {
+      count(source);
+      continue;
+    }
+    reachedByPack.add(pack);
+    if (countedUnder !== 'base') {
+      count(pack);
+      answeredBy.set(pack, source);
+    }
+    if (countedUnder !== 'pack') count(source);
   }
 
-  const lastLoad = new Map<string, string>();
+  const lastLoad = new Map<string, { outcome: string; asked?: boolean; byGroup?: true }>();
   for (const contact of input.contacts) {
     if (contact.kind !== 'load' || contact.outcome === 'not-offered') continue;
     const offered = input.sourcesOffered.find((o) => o.alias === contact.alias);
-    if (offered) lastLoad.set(offered.sourceId, contact.outcome);
+    if (offered) {
+      lastLoad.set(offered.sourceId, {
+        outcome: contact.outcome,
+        ...(contact.asked === undefined ? {} : { asked: contact.asked }),
+        ...(contact.byGroup === true ? { byGroup: true as const } : {}),
+      });
+    }
   }
 
   const reached: WhereReachedRow[] = [
     { kind: 'model', name: roleLabel('model-endpoint'), model: input.model, service: input.service, recipients: baseRecipients(input.side, 'model-endpoint') },
   ];
-  for (const [sourceId, count] of calls) {
+  for (const [sourceId, n] of calls) {
     const alias = input.sourcesOffered.find((o) => o.sourceId === sourceId)?.alias;
-    reached.push({ kind: 'source', sourceId, name: nameOf(sourceId, alias), calls: count, recipients: sourceRecipients(input.side, sourceId) });
+    const base = answeredBy.get(sourceId);
+    if (base === undefined) {
+      reached.push({ kind: 'source', sourceId, name: nameOf(sourceId, alias), calls: n, recipients: sourceRecipients(input.side, sourceId) });
+      continue;
+    }
+    const baseAlias = input.sourcesOffered.find((o) => o.sourceId === base)?.alias;
+    reached.push({
+      kind: 'source', sourceId, name: nameOf(sourceId, alias), calls: n, recipients: sourceRecipients(input.side, sourceId, base),
+      answeredBy: { sourceId: base, name: nameOf(base, baseAlias) },
+    });
   }
   if (input.executed) {
     reached.push({ kind: 'notebook', name: roleLabel('notebook-executor'), recipients: baseRecipients(input.side, 'notebook-executor') });
@@ -236,8 +337,8 @@ function build(input: CoreInput): WhereItWentModel {
 
   const notReached: WhereNotReachedRow[] = [];
   for (const offered of input.sourcesOffered) {
-    if (calls.has(offered.sourceId)) continue;
-    const whyNotSent = whyNotSentFor(offered, lastLoad.get(offered.sourceId));
+    if (calls.has(offered.sourceId) || reachedByPack.has(offered.sourceId)) continue;
+    const whyNotSent = whyNotSentFor(offered, lastLoad.get(offered.sourceId), input.notSelectedIsUnpicked, input.noPause === true);
     if (whyNotSent !== null) notReached.push({ sourceId: offered.sourceId, name: nameOf(offered.sourceId, offered.alias), whyNotSent });
   }
 
@@ -269,11 +370,21 @@ function readSpans(spans: readonly unknown[]): { contacts: Contact[]; model: str
     } else if (span.name === 'mcp_tool_call') {
       // A search (S3-B W2) is the instance's own step: no source saw it, so it is no contact.
       if (attrs.get('tool.operation_type') === SEARCH_OPERATION) continue;
+      // OF3b (website #810): the map format's step is the site's own; no source saw it, so it is no contact.
+      if (attrs.get('tool.operation_type') === PRESENT_STEP_NAME) continue;
+      // CV2 (website #837): nor is the citing step, the site's own; it reads only results the run already holds.
+      if (attrs.get('tool.operation_type') === CITE_VALUES_TOOL_NAME) continue;
       if (attrs.get('tool.operation_type') === LOAD_OPERATION) {
-        contacts.push({ kind: 'load', alias: aliasOf(text(attrs.get('tool.arguments'))), outcome: text(attrs.get('tool.load_outcome')) ?? '' });
+        // `tool.load_asked` (G0-B2 A): whether a question was put about the source; absent on an older record.
+        const asked = attrs.get('tool.load_asked');
+        contacts.push({
+          kind: 'load', alias: aliasOf(text(attrs.get('tool.arguments'))), outcome: text(attrs.get('tool.load_outcome')) ?? '',
+          ...(typeof asked === 'boolean' ? { asked } : {}),
+        });
       } else {
         const failed = attrs.get('error') === true || attrs.has('error.kind');
-        contacts.push({ kind: 'call', source: text(attrs.get('mcp.source')), failureKind: failed ? text(attrs.get('error.kind')) ?? 'unknown' : undefined });
+        const pack = packSourceOfId(text(attrs.get('mcp.pack_id')));
+        contacts.push({ kind: 'call', source: text(attrs.get('mcp.source')), failureKind: failed ? text(attrs.get('error.kind')) ?? 'unknown' : undefined, ...(pack !== undefined ? { pack } : {}) });
       }
     }
   }
@@ -288,7 +399,7 @@ export function whereItWentFromSpans(input: {
   executed?: boolean;
 }): WhereItWentModel {
   const read = readSpans(input.spans);
-  return build({ ...read, sourcesOffered: input.sourcesOffered, executed: input.executed === true, ...runSide(input.statement) });
+  return build({ ...read, sourcesOffered: input.sourcesOffered, executed: input.executed === true, ...runSide(input.statement), notSelectedIsUnpicked: true });
 }
 
 // --- Reading tool-call records ------------------------------------------------------------
@@ -301,27 +412,48 @@ export interface WhereToolCall {
   failed?: boolean;
   failureKind?: string;
   loadOutcome?: string;
+  /** Whether a question was put about a load's source, as the span's `tool.load_asked` (S4 W2b fix round 2). */
+  loadAsked?: boolean;
+  /** A load refused by an answer about another source in its group (GR1-B part 2; the record's `loadByGroup`). */
+  loadByGroup?: boolean;
 }
 
 /** A run, from its tool-call records and the resolver the loop was given. */
 export function whereItWentFromCalls(input: {
   toolCalls: readonly WhereToolCall[];
   resolveSource: (name: string) => string | undefined;
+  /**
+   * The pack a call belongs to, by `sourceId`, from the decision the loop core made for it (fix round 2, F8): the
+   * routes pass `packOfDispatchTarget` over the run's dispatch target. Absent, no call is read as a pack's.
+   */
+  resolvePack?: (name: string) => string | undefined;
   sourcesOffered: readonly OfferedSource[];
   statement?: FlowsStatement | null;
   model: string;
   service: string;
   executed?: boolean;
+  /** The run held no pause (the JSON compare route, S4 W2b fix round 1): a `declined` load was not asked about. */
+  noPause?: boolean;
 }): WhereItWentModel {
   // A search (S3-B W2) is no contact with any source, whatever the resolver would make of its name.
-  const contacts: Contact[] = input.toolCalls.filter((call) => call.operationType !== SEARCH_OPERATION).map((call): Contact =>
+  // OF3b: nor is the map format's step, the site's own (`present_result`). CV2 (website #837): nor is the citing step.
+  const SITE_STEPS = [SEARCH_OPERATION, PRESENT_STEP_NAME, CITE_VALUES_TOOL_NAME];
+  const contacts: Contact[] = input.toolCalls.filter((call) => !SITE_STEPS.includes(call.operationType ?? '')).map((call): Contact =>
     call.operationType === LOAD_OPERATION
-      ? { kind: 'load', alias: text(call.args?.alias), outcome: call.loadOutcome ?? '' }
-      : { kind: 'call', source: input.resolveSource(call.name), failureKind: call.failed ? call.failureKind ?? 'unknown' : undefined },
+      ? {
+        kind: 'load', alias: text(call.args?.alias), outcome: call.loadOutcome ?? '',
+        // As a record's spans are read (`readSpans`): a load on another source's answer reads as such live too.
+        ...(typeof call.loadAsked === 'boolean' ? { asked: call.loadAsked } : {}),
+        ...(call.loadByGroup === true ? { byGroup: true as const } : {}),
+      }
+      : (() => {
+        const pack = input.resolvePack?.(call.name);
+        return { kind: 'call' as const, source: input.resolveSource(call.name), failureKind: call.failed ? call.failureKind ?? 'unknown' : undefined, ...(pack !== undefined ? { pack } : {}) };
+      })(),
   );
   return build({
     contacts, model: input.model, service: input.service, sourcesOffered: input.sourcesOffered,
-    executed: input.executed === true, ...runSide(input.statement),
+    executed: input.executed === true, ...runSide(input.statement), notSelectedIsUnpicked: true, noPause: input.noPause === true,
   });
 }
 
@@ -395,6 +527,7 @@ export function whereItWentFromPackage(pkg: unknown, served: FlowsStatement | nu
       executed,
       side: matched && served ? { kind: 'statement', statement: served } : { kind: 'record', servers: serversOf(record, spans) },
       statement,
+      notSelectedIsUnpicked: asRecord(composition?.considered)?.rule === READER_PICKED,
     }),
     chooser: chooserFromPackage(record),
   };

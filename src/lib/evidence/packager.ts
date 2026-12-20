@@ -31,7 +31,7 @@
 
 import crypto from 'crypto';
 import { buildProvenanceGraph, type ProvGraph } from './provenance.ts';
-import { appToolSourceResolver, buildDataSources, type DataSourceEntry } from './data-sources.ts';
+import { appToolSourceResolver, buildDataSources, dataSourceRegistry, type DataSourceEntry } from './data-sources.ts';
 import { getActiveKeyId, type SignerIdentity } from './signing.ts';
 import { isBlobRef, parseBlobRef, type BlobRef } from './blob-ref.ts';
 import { deriveOperationType } from '../mcp/operation-types.ts';
@@ -54,6 +54,7 @@ import {
 } from '@typedstandards/civic-typed-harness';
 import {
   configuredAddressForSource,
+  MCP_SOURCE_ADDRESS_FIELD,
   configuredMcpServers,
   readMcpEnvFromProcess,
 } from '../mcp/registry.ts';
@@ -63,6 +64,8 @@ import {
   InstanceIdentityError,
 } from '../site-config.ts';
 import { canonicalEnvName } from '../publisher-env.ts';
+import { withOutputFormatExtension } from '../output-format/record.ts';
+import { withCitedValuesExtension } from '../cited-values/record.ts';
 import { getModelApiKind } from '../model-client.ts';
 import { modelAgentDescription } from '../model-catalog.ts';
 
@@ -422,7 +425,12 @@ export function sourceRegistryForPolicy(policy: ServerAddressPolicy): CivicSourc
   if (policy === 'reference') return reference;
   const configured = policy === 'configured' ? readMcpEnvFromProcess() : undefined;
   const registry: CivicSourceRegistry = {};
-  for (const [sourceId, info] of Object.entries(reference)) {
+  // An addressed source the harness's reference registry does not name (router 0.11.0, CKAN-1 P3: the hosted CKAN
+  // server), after the reference's, with this instance's vocabulary (`dataSourceRegistry`), so its agent carries the
+  // address the instance routes it to, as the reference's addressed sources' do.
+  const instance = dataSourceRegistry();
+  const addressed = Object.keys(MCP_SOURCE_ADDRESS_FIELD).filter((id) => !Object.hasOwn(reference, id) && Object.hasOwn(instance, id));
+  for (const [sourceId, info] of [...Object.entries(reference), ...addressed.map((id) => [id, instance[id]] as const)]) {
     const { serverUrl: _referenceAddress, ...vocabulary } = info;
     void _referenceAddress;
     const address = configured ? configuredAddressForSource(configured, sourceId) : undefined;
@@ -716,7 +724,15 @@ export function buildEvidencePackage(input: PackageInput): { pkg: EvidencePackag
       // 0.14.0, ADR-0033 amendment 5), read from the root span's
       // `analysis.routing_configuration`; absent, the key is absent.
       routingConfiguration: run.routingConfiguration,
-      extensions: input.extensions,
+      // The format the run was asked for (OF2, website #810; the seat's S4, criterion 7): written from the root span's
+      // `analysis.output_format` into `org.civicaitools.output-format`, replacing a key of that name the request
+      // carried, and removed when the root span states none (an "Auto" run; absence states nothing, never "Auto"). A
+      // request with no such key from a run that states no format is passed through untouched.
+      // The cited values (CV2a, website #837; D1, the output format's precedent): written from the root span's
+      // `analysis.cited_values` into `org.civicaitools.cited-values`, replacing a key of that name the request carried
+      // and removed when the root span states none, after the check against the request's output and calls
+      // (`CitedValuesError`). A request with no such key from a run that states none is passed through untouched.
+      extensions: withCitedValuesExtension(withOutputFormatExtension(input.extensions, inspectableTrace), inspectableTrace, input.output, input.toolCalls),
     },
     { host: requirePublicationHost() },
   );

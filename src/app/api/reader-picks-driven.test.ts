@@ -71,7 +71,7 @@ const STUB_PREFIX = 'file:///civic-s3b-w1-stub/';
 const DRIVER_URL = pathToFileURL(path.join(SRC, 'lib/sandbox/driver.ts')).href;
 const STUB_SOURCE: Record<string, string> = {
   'next/headers': `export async function headers() { return new Headers({ 'x-forwarded-for': '203.0.113.49' }); }`,
-  'next-auth': `export async function getServerSession() { return null; }`,
+  'next-auth': `export async function getServerSession() { return globalThis.__notebookSession ?? null; }`,
   '@/lib/auth': `export const authOptions = {};`,
   '@/lib/sandbox': `
      import { NotebookExecutionError } from ${JSON.stringify(DRIVER_URL)};
@@ -175,7 +175,7 @@ function turnFor(body: Record<string, unknown>): Call[] | null {
   if (assistantTurns === 2) {
     return [
       call('call-dc', 'data_commons__search_indicators', { query: 'permits' }),
-      call('call-boston', 'boston__ckan__query_data', { resource_id: 'r-1', limit: 1 }),
+      call('call-boston', 'boston_opencontext__ckan__query_data', { resource_id: 'r-1', limit: 1 }),
     ];
   }
   return null;
@@ -296,7 +296,15 @@ async function drive(name: string, routing: 'in-loop' | 'all-sources', run: () =
 }
 
 const compareStreamRoute = await import('./compare-stream/route.ts');
-const notebookRoute = await import('./query-notebook/route.ts');
+// The notebook route requires sign-in: its requests carry a session, and no other route's do.
+const NOTEBOOK_SESSION = globalThis as unknown as { __notebookSession: unknown };
+function signedIn<A extends unknown[]>(post: (...args: A) => Promise<Response>): (...args: A) => Promise<Response> {
+  return async (...args) => {
+    NOTEBOOK_SESSION.__notebookSession = { user: { id: 'fixture-account' } };
+    try { return await post(...args); } finally { NOTEBOOK_SESSION.__notebookSession = null; }
+  };
+}
+const notebookRoute = { POST: signedIn((await import('./query-notebook/route.ts')).POST) };
 const compareRoute = await import('./compare/route.ts');
 const streamBody = (extra: Json = {}) => ({ query: QUESTION, model: 'fixture-fast', portal: PORTAL, mcpOnly: true, ...extra });
 const notebookBody = (extra: Json = {}) => ({ query: QUESTION, portal: PORTAL, ...extra });
@@ -409,7 +417,8 @@ for (const d of [PICKED_STREAM, PICKED_NOTEBOOK]) {
     assert.equal(considered!.rule, 'reader-picked');
     assert.equal(considered!.ruleVersion, '1');
     assert.equal(considered!.listed, 2);
-    assert.equal(considered!.total, router.civicRouter.manifest.length);
+    // S6 B1 (rider 2): the inventory file's entry count, not the code list's eight.
+    assert.equal(considered!.total, 100);
   });
 
   test(`W1-1 (${d.name}): the routing configuration reads rule reader-picked 1, cap none, search none`, () => {
@@ -436,13 +445,29 @@ test('W1-1 decoy: the Auto runs still read directory-set 1, and their first requ
  * but the flows statement reference (whose hash covers the statement's loopback addresses).
  */
 function autoBytes(): string {
-  const normal = (text: string) => text.split(MCP_ORIGIN).join('MCP').split(MODEL_ORIGIN).join('MODEL').split(today()).join('TODAY');
+  // The inventory's version is a date (`2026-11-18.1` since router 0.12.0, CKAN-2-WEB P1): it is held apart before the
+  // run date is, so a run on the day an inventory was published normalizes the same as a run on any other day.
+  const normal = (text: string) => text.split(MCP_ORIGIN).join('MCP').split(MODEL_ORIGIN).join('MODEL').split(router.CIVIC_INVENTORY.version).join('INVENTORY_VERSION').split(today()).join('TODAY');
   const root = rootAttributes(traceOf(AUTO_STREAM));
   delete root['analysis.flows_statement'];
   return normal(JSON.stringify({ requests: AUTO_STREAM.requests.map((r) => r.raw), root }));
 }
-/** Measured at `15a52942` (the base, which has no picks) by this function. */
-const AUTO_BYTES_SHA256 = 'fe0b75f29d4d53e8a32802baa9a7abe4fbec01223445ce6c09ee7dc73820f3c3';
+/** Measured at `15a52942` (the base, which has no picks) by this function: `fe0b75f29d4d53e8a32802baa9a7abe4fbec01223445ce6c09ee7dc73820f3c3`.
+ *  CKAN-1 P3 (router 0.11.0): re-measured at stage L, where these bytes moved, diffed through files against the
+ *  base `71b43b0` with nothing else changed, by exactly the bump's named facts: Boston OpenContext's alias
+ *  (`boston_opencontext`, in a tool name and its `sourcesOffered` row), the CKAN server's and the Boston pack's two
+ *  not-configured rows, the router's version (component and routing), the inventory reference (version 4,
+ *  `2026-11-13.1`, nine entries) and the two hashes over it (the definition and the routing configuration).
+ *  CKAN-2-WEB P1 (router 0.12.0): re-measured, diffed against `6bb13276` with nothing else changed, by exactly the
+ *  bump's named facts: the retired Boston pack's not-configured `sourcesOffered` row (gone), the router's version
+ *  (component and routing, 0.11.0 to 0.12.0), the inventory reference (version 5, `2026-11-18.1`, its hash, eight
+ *  entries for nine) and the two hashes over it (the definition and the routing configuration). The inventory's
+ *  version is now held apart from the run date in `normal` (it is a date, and equal to the run date on the day it was
+ *  published), so the bytes no longer depend on the day the suite runs. Re-pinned at S6 B1 (router 0.12.0 to 0.13.1):
+ *  the bytes move by the router's version, the inventory reference, City Record's pack 1.2 and the two freshness
+ *  lines; 0.13.1 with those facts set back reproduces `6d1bb1ef…`. The build (S6 B1, rider 2) moved them again:
+ *  `considered.total` is the inventory file's 100 entries; with it set back to 8, `534796b8…` returns. */
+const AUTO_BYTES_SHA256 = 'd08501c63cd667ed39e6a2e2135463a18e19b8530dd540d900d0badab6910159';
 
 test('W1-1 pin (decoy): an Auto run\'s request and record bytes do not move', () => {
   assert.equal(sha(autoBytes()), AUTO_BYTES_SHA256);
@@ -454,9 +479,10 @@ for (const d of [PICKED_STREAM, PICKED_NOTEBOOK, PICKED_COMPARE]) {
   test(`W1-2 (${d.name}): no request lists or offers an Off, unconfigured, unknown or unpicked source, and no call reaches one`, () => {
     for (const r of toolRequests(d)) {
       const names = toolNames(r);
-      assert.ok(!names.some((n) => /^(data_commons|boston|nyc_charter)__/.test(n)), `${d.name}: a request offers ${names.join(', ')}`);
+      // CKAN-1 P3 (router 0.11.0): Boston OpenContext's alias is `boston_opencontext`; `boston` is the Boston pack's.
+      assert.ok(!names.some((n) => /^(data_commons|boston_opencontext|boston|nyc_charter)__/.test(n)), `${d.name}: a request offers ${names.join(', ')}`);
       const choices = loadEnum(r) ?? [];
-      for (const alias of ['data_commons', 'boston', 'nyc_charter']) assert.ok(!choices.includes(alias), `${d.name}: ${alias} is in a load_source enum`);
+      for (const alias of ['data_commons', 'boston_opencontext', 'boston', 'nyc_charter']) assert.ok(!choices.includes(alias), `${d.name}: ${alias} is in a load_source enum`);
     }
     assert.deepEqual(contacted(d), ['socrata'], `${d.name}: the run contacted ${contacted(d).join(', ')}`);
   });
@@ -464,8 +490,9 @@ for (const d of [PICKED_STREAM, PICKED_NOTEBOOK, PICKED_COMPARE]) {
   test(`W1-2 (${d.name}): "Where this question went" names Data Commons with S11, Boston with Off, City Record as Ask first`, () => {
     const why = Object.fromEntries(flowsOf(d).notReached.map((row) => [row.sourceId, row.whyNotSent]));
     assert.equal(why['data-commons'], S11);
-    assert.equal(why['boston-opencontext'], 'Off.');
-    assert.equal(why['nyc-record'], 'Ask first: not asked for this question.');
+    // Moved by S4 W2b (C3-O = B): S125[5] and S125[6].
+    assert.equal(why['boston-opencontext'], 'Disabled.');
+    assert.equal(why['nyc-record'], 'Not enabled: not asked for this question.');
   });
 }
 
@@ -481,6 +508,9 @@ test('W1-2: the record states not-selected for the allowed source not picked, re
       'nyc-checkbook': 'not-configured',
       'nyc-record': 'not-consented',
       'nys-legislation': 'not-configured',
+      // Router 0.11.0 (CKAN-1 P3): `CKAN_MCP_URL` unset. Router 0.12.0 (CKAN-2-WEB P1) retired the Boston pack, and its
+      // `boston-ckan` row with it.
+      'ckan-server': 'not-configured',
     }, d.name);
   }
 });
@@ -565,8 +595,8 @@ function packaged(): { pkg: Json; hash: string } {
   return { pkg: built.pkg as unknown as Json, hash: built.hash };
 }
 
-test('W1-7: the packaged record of the driven picked run verifies at verify-core 0.15.4', async () => {
-  assert.equal(verifyCoreVersion, '0.15.4');
+test('W1-7: the packaged record of the driven picked run verifies at verify-core 0.16.1', async () => {
+  assert.equal(verifyCoreVersion, '0.16.1');
   const { pkg, hash: packageHash } = packaged();
   const seed = Uint8Array.from(Array.from({ length: 32 }, (_unused, i) => (i * 17 + 3) & 0xff));
   const raw = (await import('@noble/curves/ed25519.js')).ed25519.getPublicKey(seed);
@@ -596,7 +626,9 @@ test('W1-7: the packaged record names no unknown source, and states reader-picke
 
 test('W1-7: the analysis page names the reader\'s choice in revision 5\'s reader-picked words, not directory-set\'s sentence', () => {
   const text = chooserLines(chooserFromPackage(packaged().pkg)).map((line) => line.text).join('\n');
-  assert.ok(text.includes('The model was shown 2 of the 7 sources'), text);
+  // Router 0.12.0 (CKAN-2-WEB P1): the inventory held eight entries (the Boston pack retired), so the count was of 8.
+  // S6 B1 (rider 2): the app loads the inventory file, and the count is of its 100 entries.
+  assert.ok(text.includes('The model was shown 2 of the 100 sources'), text);
   assert.ok(text.includes('The person who asked this question picked those sources. A picked source was left out if it was turned off, or not set up on the site that ran this question.'), text);
   assert.ok(!text.includes('Those were the sources set up on the site'), text);
   assert.ok(!text.includes('which this site has no words for'), text);

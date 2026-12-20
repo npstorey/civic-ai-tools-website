@@ -1,7 +1,10 @@
 import { prose, sectionHeading, sectionSpacing } from '@/styles/page-styles';
 import { pageTitle } from '@/lib/brand-config';
 import { resolveAnalytics } from '@/lib/analytics';
-import { buildPrivacySections, type PrivacySection, type Segment, type Statement } from '@/lib/privacy-facts';
+import { buildPrivacySections, type PrivacySection, type PrivacyTable, type Segment, type Statement } from '@/lib/privacy-facts';
+import { sourceRoutingMode } from '@/lib/mcp/source-routing-mode';
+import { canAsk } from '@/lib/sources/consent-gate';
+import { decisionStoreFromEnv } from '@/lib/sources/decision';
 import { Page } from '@/components/ui/Page';
 import { PageToc } from '@/components/ui/PageToc';
 
@@ -27,6 +30,15 @@ import { PageToc } from '@/components/ui/PageToc';
  * tell you", everything else as `buildPrivacySections` returns it. Under the
  * title, a jump list of the headings in that order, one traced element whose
  * words are the headings that function returns.
+ *
+ * THE SOURCE TABLE (S4 W2c, npstorey/civic-ai-tools#335; C5 = A, criterion
+ * B5). A section with a `table` ("Each data source") renders its statements
+ * before the table, the table, then its statements after it. The table's head
+ * row and each group's or source's row is one traced `<tr>`; under each row a
+ * closed `<details>`, whose traced `<summary>` opens the sources' own lines,
+ * each a traced `<p>` as before. Every cell carries its head as `data-label`,
+ * which the stylesheet shows above the cell where the rows stack (at 640 px and
+ * narrower, `.privacy-source-table` in `globals.css`).
  */
 export const dynamic = 'force-dynamic';
 
@@ -38,6 +50,15 @@ export const metadata = {
 function renderSegment(segment: Segment, key: number) {
   if (typeof segment === 'string') return segment;
   if ('link' in segment) {
+    // A link into this site (S4 W2d: S78's "Data source settings", `/settings?tab=analytics`) opens here, as a direct
+    // load; a vendor's or a source's page opens in a new tab, as before.
+    if (segment.link.startsWith('/')) {
+      return (
+        <a key={key} href={segment.link}>
+          {segment.text}
+        </a>
+      );
+    }
     return (
       <a key={key} href={segment.link} target="_blank" rel="noopener noreferrer">
         {segment.text}
@@ -64,11 +85,22 @@ function inReadingOrder(sections: PrivacySection[]): PrivacySection[] {
   return [...first, ...rest.slice(0, at), ...basis, ...rest.slice(at)];
 }
 
+/**
+ * Where a statement a link reaches lands: below the sticky site header, whose measured height Header.tsx sets as
+ * `--header-height` (72 px until measured), as the home page's band does (`PositioningBand.tsx`), plus 8 px. The
+ * browser's fragment scroll lands on a whole pixel, measured up to 0.34 px off the element's top, so the header's
+ * height alone can leave the first line a fraction of a pixel under the header's border.
+ */
+const ANCHOR_LANDING = { scrollMarginTop: 'calc(var(--header-height, 72px) + 8px)' } as const;
+
 function StatementLine({ statement }: { statement: Statement }) {
-  const traces = { 'data-statement': statement.id, 'data-trace': statement.traces.join(' ') };
+  // A statement a link reaches carries its id as its anchor (OF4: the map's line under its button, `/privacy#<id>`),
+  // and lands below the sticky header.
+  const traces = { ...(statement.anchor ? { id: statement.id } : {}), 'data-statement': statement.id, 'data-trace': statement.traces.join(' ') };
+  const landing = statement.anchor ? ANCHOR_LANDING : undefined;
   if (statement.items === undefined) {
     return (
-      <p style={prose} {...traces}>
+      <p style={landing ? { ...prose, ...landing } : prose} {...traces}>
         {statement.parts.map(renderSegment)}
       </p>
     );
@@ -76,7 +108,7 @@ function StatementLine({ statement }: { statement: Statement }) {
   // A lead sentence, a bulleted list, and optionally text after it: one
   // statement, so one element carries the traces for all of it.
   return (
-    <div {...traces}>
+    <div style={landing} {...traces}>
       <p style={{ ...prose, marginBottom: '8px' }}>{statement.parts.map(renderSegment)}</p>
       <ul style={{ ...prose, paddingLeft: '20px', marginTop: 0 }}>
         {statement.items.map((item, i) => (
@@ -88,13 +120,85 @@ function StatementLine({ statement }: { statement: Statement }) {
   );
 }
 
+const tracesOf = (statement: Statement) => ({ 'data-statement': statement.id, 'data-trace': statement.traces.join(' ') });
+
+/** The plain text of a head, for a cell's `data-label`. */
+const labelOf = (cell: Segment[]) => cell.map((segment) => (typeof segment === 'string' ? segment : 'text' in segment ? segment.text : segment.code)).join('');
+
+function SourceTable({ table }: { table: PrivacyTable }) {
+  const labels = (table.heads.cells ?? []).map(labelOf);
+  return (
+    <table className="privacy-source-table">
+      <thead>
+        <tr {...tracesOf(table.heads)}>
+          {(table.heads.cells ?? []).map((cell, i) => (
+            <th key={i} scope="col">
+              {cell.map(renderSegment)}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      {table.rows.map(({ row, more, lines }) => (
+        <tbody key={row.id}>
+          <tr {...tracesOf(row)}>
+            {(row.cells ?? []).map((cell, i) =>
+              i === 0 ? (
+                <th key={i} scope="row" data-label={labels[i]}>
+                  {cell.map(renderSegment)}
+                </th>
+              ) : (
+                <td key={i} data-label={labels[i]}>
+                  {cell.map(renderSegment)}
+                </td>
+              ),
+            )}
+          </tr>
+          <tr className="privacy-source-table-more">
+            <td colSpan={labels.length}>
+              <details>
+                <summary {...tracesOf(more)}>{more.parts.map(renderSegment)}</summary>
+                {lines.map((line) => (
+                  <StatementLine key={line.id} statement={line} />
+                ))}
+              </details>
+            </td>
+          </tr>
+        </tbody>
+      ))}
+    </table>
+  );
+}
+
+/** A section's statements; a section with a table renders those before it, the table, then the rest. */
+function SectionBody({ section }: { section: PrivacySection }) {
+  const table = section.table;
+  if (!table) return section.statements.map((statement) => <StatementLine key={statement.id} statement={statement} />);
+  const inTable = new Set([table.heads.id, ...table.rows.flatMap(({ row, more, lines }) => [row.id, more.id, ...lines.map((line) => line.id)])]);
+  const first = section.statements.findIndex((statement) => inTable.has(statement.id));
+  const before = section.statements.slice(0, first).filter((statement) => !inTable.has(statement.id));
+  const after = section.statements.slice(first).filter((statement) => !inTable.has(statement.id));
+  return (
+    <>
+      {before.map((statement) => (
+        <StatementLine key={statement.id} statement={statement} />
+      ))}
+      <SourceTable table={table} />
+      {after.map((statement) => (
+        <StatementLine key={statement.id} statement={statement} />
+      ))}
+    </>
+  );
+}
+
 export default function PrivacyPage() {
   const analytics = resolveAnalytics({
     NEXT_PUBLIC_ANALYTICS_SERVICE: process.env.NEXT_PUBLIC_ANALYTICS_SERVICE,
     NEXT_PUBLIC_ANALYTICS_ID: process.env.NEXT_PUBLIC_ANALYTICS_ID,
-    NEXT_PUBLIC_GA_MEASUREMENT_ID: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID,
   });
-  const sections = inReadingOrder(buildPrivacySections(analytics));
+  // Whether this site can ask at the pause, read at render as the consent route reads it (S4 W2 final words round,
+  // G14 C: "How consent works" then says what the first Allow enables).
+  const asks = canAsk({ routing: sourceRoutingMode(), store: decisionStoreFromEnv() !== null });
+  const sections = inReadingOrder(buildPrivacySections(analytics, { canAsk: asks }));
 
   return (
     <Page width="reading" title="Privacy">
@@ -110,9 +214,8 @@ export default function PrivacyPage() {
       {sections.map((section) => (
         <section key={section.id} id={section.id} style={{ ...sectionSpacing, marginBottom: '40px' }}>
           <h2 style={sectionHeading}>{section.heading}</h2>
-          {section.statements.map((statement) => (
-            <StatementLine key={statement.id} statement={statement} />
-          ))}
+          <SectionBody section={section} />
+
         </section>
       ))}
     </Page>

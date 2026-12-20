@@ -35,17 +35,31 @@
  * before any answer (the first send, a retry after a failed run, the form's
  * resend after Allow) is not counted. That is kept in session storage, so a
  * remount in the same session does not show it again.
+ *
+ * THE ANSWER, FOR A READER WHO SCROLLED (FIX-1 FX2; website #807, G0's rulings D4 to D8 on #802). When a run's answer
+ * first renders with content out of view, the window brings its top under the header, once per run; focus stays.
+ * Two polite live regions, mounted with the surface, announce the answer once per run ("The answer to your question is
+ * ready.") and the consent card's outcome sentence after a reply at the pause prompt (`./answer-arrival.ts`).
+ *
+ * A RUN THAT ENDED WITH NOTHING (FIX-1 FX2, #786 item 2). A run the route refused before any panel had anything (the
+ * consent gate's `consent_required`, one error event per panel; the daily limit's 429) is no longer streaming: its
+ * panels are handed `isStreaming={false}`, so neither keeps "Connecting..." or its waiting line beside the card or the
+ * refusal. Every other run's panels are handed `isStreaming` as before.
  */
 
-import { cloneElement, useState, useRef, type CSSProperties, type ReactElement } from 'react';
+import { cloneElement, useMemo, useState, useRef, type CSSProperties, type ReactElement } from 'react';
 import QueryForm from '@/components/QueryForm';
 import { useDefaultPortalArg } from '@/components/DefaultPortalProvider';
 import ComparisonDisplay from '@/components/ComparisonDisplay';
 import NotebookOutput from '@/components/notebook/NotebookOutput';
 import { ConsentPausePrompt, preferredScrollBehavior } from '@/components/answer-view/ConsentStep';
+import { adaptNotebook } from '@/components/answer-view/adapt-notebook';
+import { ANSWER_READY } from '@/components/composer/copy';
+import { useAnswerArrival, useConsentReplyAnnouncement } from '@/components/shared/answer-arrival';
 import { useStreamingComparison } from '@/hooks/useStreamingComparison';
 import { useNotebookStream } from '@/hooks/useNotebookStream';
 import { useSessionChoice } from '@/hooks/useSessionChoice';
+import { isMapFormat, type OutputFormatRef } from '@/lib/output-format/registry';
 import {
   COMPARISON_STORAGE_KEY,
   isComparisonRunComplete,
@@ -99,6 +113,11 @@ interface QuerySurfaceProps {
   advancedOptions?: 'always' | 'hidden-signed-out';
   /** The home page's mount: the box reads `q` from the address once (UX-2 P3b-2, 2H). Handed to `QueryForm`. */
   prefillFromAddress?: boolean;
+  /**
+   * Called at each send that starts a run, the moment the form docks (the dock is for the surface's life). The home page
+   * reads it to drop its first-screen layout from the first question (UX-2-FIX P3, H1 = A).
+   */
+  onDock?: () => void;
 }
 
 export default function QuerySurface({
@@ -109,6 +128,7 @@ export default function QuerySurface({
   defaultMode = 'standard',
   advancedOptions = 'always',
   prefillFromAddress = false,
+  onDock,
 }: QuerySurfaceProps) {
   const [queryCount, setQueryCount] = useState(0);
   const [usedModel, setUsedModel] = useState<string>('');
@@ -118,6 +138,9 @@ export default function QuerySurface({
   // S3-B W1 (the ORCH's A17): the picks the last question was sent with, which a resend carries, as it carries the
   // question, the model and the portal; undefined for an Auto question, whose body carries no picks.
   const [lastPicks, setLastPicks] = useState<string[] | undefined>(undefined);
+  // OF2 (website #810): the format the last question asked for, which a resend carries, as it carries the picks;
+  // undefined under Auto, whose body carries no format.
+  const [lastOutputFormat, setLastOutputFormat] = useState<OutputFormatRef | undefined>(undefined);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const resultsRef = useRef<HTMLDivElement>(null);
 
@@ -142,7 +165,14 @@ export default function QuerySurface({
   // mid-result must not reshape an already-rendered answer (a restored
   // comparison has nothing to show for a run whose without-data arm never
   // executed). The next submit picks the toggle up.
+  // OF3b (website #810; C3 = A): a map format runs with data tools only, with no comparison to run (the compare route
+  // refuses a map format with the second panel). Fold 7 (the owner's D+C, OA-1283): a format is offered only where the
+  // mount is answer-first (`/ask`), so a map run is always shown answer first there; the home page offers none, sends
+  // none, and always compares.
+  const lastRunMapped = lastOutputFormat !== undefined && isMapFormat(lastOutputFormat);
   const answerFirstActive = answerFirstConfigured && streaming.mcpOnly;
+  /** One arm only when the mount is answer-first without the comparison restored, or the question asks for a map. */
+  const mcpOnlyFor = (format: OutputFormatRef | undefined) => shouldRunMcpOnly(presentation, comparisonRestored) || (format !== undefined && isMapFormat(format));
 
   // The dock (UX-2 P3b-1 leg H): the first send that starts a run docks the form, for good (`handleSubmit`).
   const [docked, setDocked] = useState(false);
@@ -154,6 +184,26 @@ export default function QuerySurface({
       && (streaming.withMcp.content !== '' || streaming.withoutMcp.content !== '')
     : !notebook.state.isLoading && notebook.state.notebook != null;
   const running = streaming.isLoading || notebook.state.isLoading;
+  // FX2 (D4 to D7): the run's answer and its content. The answer part is drawn even with nothing in it ("No synthesis
+  // was produced for this analysis."), so the surface decides on the content the view would show: the with-data
+  // panel's answer on the chat path, the notebook's answer (`adaptNotebook`, as `ChatNotebookOutput` reads it) on the
+  // notebook path.
+  const notebookAnswer = notebook.state.notebook;
+  const notebookAnswerHasContent = useMemo(() => {
+    if (!notebookAnswer) return false;
+    const kind = adaptNotebook({ notebook: notebookAnswer, prompt: '', model: '', portal: '', toolCalls: [], instance: null, socrataMcpUrl: null }).answer.content.kind;
+    return kind === 'markdown' || kind === 'cell-outputs';
+  }, [notebookAnswer]);
+  // Arrived: the answer has rendered with content (the chat path's first content, the notebook path's notebook).
+  const answerArrived = lastMode === 'standard' ? streaming.withMcp.content !== '' : notebookAnswerHasContent;
+  // Ready: the run is complete with that answer. On the notebook path the two coincide (the ORCH's reading, the seat's).
+  const answerReady = lastMode === 'standard' ? answered && streaming.withMcp.content !== '' : notebookAnswerHasContent;
+  useAnswerArrival(answerArrived, resultsRef);
+  const consentReply = useConsentReplyAnnouncement();
+  // #786 item 2: the run is over and no panel has anything (no content, steps, error or completion time): nothing is
+  // coming, so no panel is streaming.
+  const panelsEndedEmpty = !streaming.isLoading && [streaming.withoutMcp, streaming.withMcp].every((panel) =>
+    panel.content === '' && !panel.error && panel.duration_ms === undefined && panel.progressLog.length === 0 && panel.progressGroups.length === 0);
   const [answeredOnce, setAnsweredOnce] = useState(false);
   // A run that ended with no answer (refused or errored) before any answer: the first-time line waits for one.
   const [endedWithoutAnswer, setEndedWithoutAnswer] = useState(false);
@@ -184,7 +234,7 @@ export default function QuerySurface({
       .join(' ');
   };
 
-  const handleSubmit = async (query: string, model: string, portal: string, mode: QueryMode, picks?: string[]) => {
+  const handleSubmit = async (query: string, model: string, portal: string, mode: QueryMode, picks?: string[], outputFormat?: OutputFormatRef) => {
     // The form's selection, else this instance's configured default, else
     // NONE (#407). '' is the wire's "no portal" — the id of the form's "All
     // portals" entry — and it is what the routes read as absent. It used to
@@ -194,11 +244,13 @@ export default function QuerySurface({
     countQuestion();
     // Dock at send (leg H): set after the count, so a send is read against the state it was made in.
     setDocked(true);
+    onDock?.();
     setUsedModel(model);
     setLastQuery(query);
     setLastPortal(effectivePortal);
     setLastMode(mode);
     setLastPicks(picks);
+    setLastOutputFormat(outputFormat);
 
     // Scroll to results after a brief delay to let the loading state render.
     // At once, not smoothly, when the reader asked for reduced motion (R9 P1).
@@ -208,12 +260,13 @@ export default function QuerySurface({
 
     if (mode === 'notebook') {
       streaming.abort();
-      notebook.start(query, model, effectivePortal, picks);
+      notebook.start(query, model, effectivePortal, picks, outputFormat);
     } else {
       notebook.reset();
       streaming.startComparison(query, model, effectivePortal, {
-        mcpOnly: shouldRunMcpOnly(presentation, comparisonRestored),
+        mcpOnly: mcpOnlyFor(outputFormat),
         picks,
+        outputFormat,
       });
     }
     setQueryCount((c) => c + 1);
@@ -225,8 +278,9 @@ export default function QuerySurface({
       resultsRef.current?.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'start' });
     }, 100);
     streaming.startComparison(continuationPrompt, usedModel, lastPortal, {
-      mcpOnly: shouldRunMcpOnly(presentation, comparisonRestored),
+      mcpOnly: mcpOnlyFor(lastOutputFormat),
       picks: lastPicks,
+      outputFormat: lastOutputFormat,
     });
     setQueryCount((c) => c + 1);
   };
@@ -242,12 +296,12 @@ export default function QuerySurface({
     setTimeout(() => {
       resultsRef.current?.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'start' });
     }, 100);
-    streaming.startComparison(lastQuery, usedModel, lastPortal, { mcpOnly: false, picks: lastPicks });
+    streaming.startComparison(lastQuery, usedModel, lastPortal, { mcpOnly: false, picks: lastPicks, outputFormat: lastOutputFormat });
     setQueryCount((c) => c + 1);
   };
 
   const handleNotebookRetry = () => {
-    if (lastQuery) notebook.start(lastQuery, usedModel, lastPortal, lastPicks);
+    if (lastQuery) notebook.start(lastQuery, usedModel, lastPortal, lastPicks, lastOutputFormat);
   };
 
   // One element, keyed, placed above the results or (docked) below them: React moves it rather than remounting it,
@@ -270,6 +324,8 @@ export default function QuerySurface({
             }
           : undefined
       }
+      // Fold 7 (the owner's D+C, OA-1283): the output formats are offered on the answer-first mount (`/ask`) only.
+      outputFormatOffered={answerFirstConfigured}
       docked={docked}
       showFirstTimeLine={showFirstTimeLine}
       prefillFromAddress={prefillFromAddress}
@@ -310,6 +366,7 @@ export default function QuerySurface({
               seat, #729 6838758130). */}
           {streaming.error && (
             <div
+              role="alert"
               style={{
                 marginBottom: '32px',
                 padding: '16px 24px',
@@ -327,7 +384,7 @@ export default function QuerySurface({
             withMcp={null}
             isLoading={streaming.isLoading}
             modelName={getModelDisplayName(usedModel)}
-            isStreaming={true}
+            isStreaming={!panelsEndedEmpty}
             streamingWithoutMcp={streaming.withoutMcp}
             streamingWithMcp={streaming.withMcp}
             queryText={lastQuery}
@@ -340,7 +397,9 @@ export default function QuerySurface({
             onPublishDialogChange={setPublishDialogOpen}
             onContinue={handleContinue}
             answerFirst={answerFirstActive}
-            onRunComparison={answerFirstConfigured ? handleRunComparison : undefined}
+            onRunComparison={answerFirstConfigured && !lastRunMapped ? handleRunComparison : undefined}
+            // OF3b (C3 = A): a map run offers no comparison to run.
+            comparisonOffered={!lastRunMapped}
           />
         </div>
       )}
@@ -365,6 +424,13 @@ export default function QuerySurface({
 
       {/* Query Form, docked below the results from the first send that starts a run */}
       {docked && form}
+
+      {/* FX2 (D6 to D8): the surface's two polite live regions, mounted with it, so each stays across the swap from
+          progress to answer and from one run to the next. Read by a screen reader only. */}
+      <div key="announcements" className="ui-visually-hidden">
+        <p role="status" aria-live="polite" data-part="answer-announcement">{answerReady ? ANSWER_READY : ''}</p>
+        <p role="status" aria-live="polite" data-part="consent-reply-announcement">{consentReply}</p>
+      </div>
     </>
   );
 }

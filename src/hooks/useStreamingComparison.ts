@@ -46,6 +46,10 @@ interface PanelState {
   tools_called?: ToolCall[];
   /** R6 W4: where the question went, from the completion's `flows`. */
   flows?: WhereItWentModel;
+  /** CV3a (website #837): the completion's `cited_values`; absent when the answer cites nothing. */
+  cited_values?: CompleteEvent['data']['cited_values'];
+  /** OF4 (website #810): the hash the site kept the run's map under, from the `trace` event; absent when none was kept. */
+  keptMap?: string;
   error?: string;
 }
 
@@ -95,7 +99,7 @@ export function useStreamingComparison() {
     query: string,
     model: string,
     portal: string,
-    opts?: { mcpOnly?: boolean; picks?: readonly string[] },
+    opts?: { mcpOnly?: boolean; picks?: readonly string[]; outputFormat?: { id: string; version: string } },
   ) => {
     const mcpOnly = opts?.mcpOnly ?? false;
 
@@ -131,7 +135,13 @@ export function useStreamingComparison() {
         // request body is byte-identical to what the apex has always sent.
         // S3-B W1: the reader's picks, only when the question was sent with "Only the ones I pick", so an Auto body is
         // byte-identical to what it was.
-        body: { query, model, portal, ...(mcpOnly ? { mcpOnly: true } : {}), ...(opts?.picks ? { picks: [...opts.picks] } : {}) },
+        // OF2 (website #810): the output format, only when one other than Auto was chosen; an Auto body is as it was.
+        body: {
+          query, model, portal,
+          ...(mcpOnly ? { mcpOnly: true } : {}),
+          ...(opts?.picks ? { picks: [...opts.picks] } : {}),
+          ...(opts?.outputFormat ? { outputFormat: { id: opts.outputFormat.id, version: opts.outputFormat.version } } : {}),
+        },
         signal: abortControllerRef.current.signal,
         onEvent: (eventData) => {
           // Record MCP-panel events for trace capture
@@ -229,6 +239,8 @@ export function handleComparisonEvent(
             failed: event.failed as boolean | undefined,
             failureKind: event.failureKind as ToolFailureKind | undefined,
             pause: event.pause as ConsentPausePayload | undefined,
+            // CV3c (Q-A = A2): on the held line's event only; absent stays absent.
+            citedValuesRead: event.citedValuesRead as boolean | undefined,
           },
           Date.now(),
         );
@@ -271,6 +283,8 @@ export function handleComparisonEvent(
             token_limit_exceeded: data.token_limit_exceeded,
             tools_called: data.tools_called,
             flows: data.flows,
+            // CV3a: only when the completion carries it, so a run that cites nothing holds the state it did.
+            ...(data.cited_values !== undefined ? { cited_values: data.cited_values } : {}),
             isComplete: true,
             progress: null,
             // Every step closes and is labelled again from all its entries.
@@ -292,10 +306,19 @@ export function handleComparisonEvent(
       break;
 
     case 'trace':
-      setState(prev => ({
-        ...prev,
-        evidenceTrace: event.data as EvidenceTrace,
-      }));
+      setState(prev => {
+        // OF4: the kept map the event states beside the trace, held on the with-data panel for its map's button. A run
+        // that states none, and held none, leaves the panel as it was.
+        const kept = typeof event.keptMap === 'string' ? event.keptMap : undefined;
+        if (kept === undefined && prev.withMcp.keptMap === undefined) return { ...prev, evidenceTrace: event.data as EvidenceTrace };
+        const { keptMap: _earlier, ...withMcp } = prev.withMcp;
+        void _earlier;
+        return {
+          ...prev,
+          evidenceTrace: event.data as EvidenceTrace,
+          withMcp: kept !== undefined ? { ...withMcp, keptMap: kept } : withMcp,
+        };
+      });
       break;
 
     case 'error':

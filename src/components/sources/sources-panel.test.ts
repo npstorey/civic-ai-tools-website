@@ -43,6 +43,7 @@ import {
   readableText,
   registerSurfaceHooks,
   sessions,
+  stateControl,
   textOf,
   type HostElement,
   type Surface,
@@ -54,7 +55,7 @@ registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS });
 for (const name of [
   'DATA_COMMONS_MCP_URL', 'DATA_COMMONS_API_KEY', 'MODEL_API_BASE_URL', 'VERCEL_ENV', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET',
   'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID',
-  'NEXT_PUBLIC_GA_MEASUREMENT_ID', 'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL',
+  'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL',
 ]) delete process.env[name];
 process.env.SOCRATA_MCP_URL = 'https://socrata.fixture.example';
 process.env.BOSTON_OPENCONTEXT_MCP_URL = 'https://boston.fixture.example/mcp';
@@ -112,7 +113,8 @@ const SIGNED_IN_DB = () => {
   sessions.client = { status: 'authenticated', data: { user: { name: 'Fixture' } } };
 };
 
-const STATE_LABEL: Record<string, string> = { on: 'On', 'ask-first': 'Ask first', off: 'Off' };
+/** The control's two words (S4 W2a: S109). */
+const STATE_LABEL: Record<string, string> = { on: 'Enable', off: 'Disable' };
 // S2-B: router 0.8.0 offers NYC City Record (a pack over Socrata) wherever Socrata is.
 const CONFIGURED = ['socrata', 'data-commons', 'boston-opencontext', 'nyc-charter', 'nyc-record'];
 /** T13 (#632 G7): each source's one reader name, written out. */
@@ -162,16 +164,14 @@ for (const state of ['on', 'ask-first', 'off']) {
       for (const keptBy of source.recipients.flatMap((r: { keptBy: Array<{ holder: string }> }) => r.keptBy)) {
         assert.ok(text.includes(keptBy.holder), `${entry.sourceId}'s row does not say who holds its logs (${keptBy.holder}): ${text}`);
       }
-      // The control: a radio group named for the source, its three choices native radios, the stored one checked.
-      const groups = [...within(row)].filter((el) => el.props.role === 'radiogroup');
-      assert.equal(groups.length, 1, `${entry.sourceId}'s row has no radio group`);
-      assert.ok(String(groups[0].props['aria-label'] ?? '').includes(readerName(entry.sourceId)), `${entry.sourceId}'s control is not named for it`);
-      const radios = [...within(groups[0])].filter((el) => el.type === 'input' && el.props.type === 'radio');
-      assert.equal(radios.length, 3, `${entry.sourceId}'s control does not offer three native radio choices`);
-      assert.equal(new Set(radios.map((r) => r.props.name)).size, 1, `${entry.sourceId}'s radios are not one group (arrow keys move within a group of one name)`);
-      const checked = radios.filter((r) => r.props.checked === true);
-      assert.equal(checked.length, 1, `${entry.sourceId}'s control has ${checked.length} choices checked`);
-      assert.equal(checked[0].props.value, state, `${entry.sourceId}'s control shows ${checked[0].props.value}, not ${state}`);
+      // The control (S4 W2a, P-1 = A, C9-L = A): a group named for the source, Enable and Disable as two buttons, the
+      // stored state drawn pressed, neither pressed for a source not answered yet.
+      const groups = [...within(row)].filter((el) => el.props.role === 'group');
+      assert.equal(groups.length, 1, `${entry.sourceId}'s row has no control`);
+      assert.equal(groups[0].props['aria-label'], `${readerName(entry.sourceId)}: Enable or Disable`, `${entry.sourceId}'s control is not named for it`);
+      const buttons = [...within(groups[0])].filter((el) => el.type === 'button');
+      assert.deepEqual(buttons.map((b) => textOf(b)), ['Enable', 'Disable'], `${entry.sourceId}'s control is not Enable and Disable`);
+      assert.equal(stateControl(row).shown, state, `${entry.sourceId}'s control shows ${stateControl(row).shown}, not ${state}`);
       const labelled = readableText(renderToStaticMarkup(groups[0]));
       for (const label of Object.values(STATE_LABEL)) assert.ok(labelled.includes(label), `${entry.sourceId}'s control does not read "${label}"`);
     }
@@ -188,17 +188,17 @@ test('criterion 1: Charter\'s sandbox row says it runs in this site\'s sandbox, 
   panel.unmount();
 });
 
-test('criterion 1: choosing a state writes it through the consent endpoint, keyboard-operable as a native radio', async () => {
+test('criterion 1 (S4 W2a): choosing a state writes it through the consent endpoint, from a native button', async () => {
   ANON();
   const { panel, net } = await panelWith(Object.fromEntries(CONFIGURED.map((id) => [id, 'on'])));
-  const off = [...within(rowOf(panel, 'data-commons'))].filter((el) => el.type === 'input' && el.props.type === 'radio' && el.props.value === 'off');
-  assert.equal(off.length, 1, 'Data Commons\' row has no Off choice');
-  await panel.check(off[0]);
+  const off = stateControl(rowOf(panel, 'data-commons')).disable;
+  assert.equal(off.type, 'button', 'Data Commons\' Disable is not a native button');
+  await panel.click(off);
   const writes = net.sent.filter((r) => r.path === '/api/sources/consent' && r.method === 'PUT');
   assert.equal(writes.length, 1, 'choosing Off wrote nothing');
-  assert.equal((JSON.parse(writes[0].body) as { states: Record<string, string> }).states['data-commons'], 'off');
-  const checked = [...within(rowOf(panel, 'data-commons'))].filter((el) => el.type === 'input' && el.props.checked === true);
-  assert.deepEqual(checked.map((el) => el.props.value), ['off'], 'the row does not show the state written');
+  // S4 W1 (npstorey/civic-ai-tools#335): one source's change, which the endpoint applies and marks set on its own.
+  assert.deepEqual((JSON.parse(writes[0].body) as { change: Record<string, string> }).change, { scope: 'source', sourceId: 'data-commons', state: 'off' });
+  assert.equal(stateControl(rowOf(panel, 'data-commons')).shown, 'off', 'the row does not show the state written');
   panel.unmount();
 });
 
@@ -209,7 +209,8 @@ test('criterion 15 (Q1, T6): an Ask first row says, in literal words, that nothi
   const { panel } = await panelWith({ socrata: 'on', 'data-commons': 'ask-first', 'boston-opencontext': 'on', 'nyc-charter': 'on' });
   assert.ok(copy && typeof copy.ASK_FIRST_MEANS === 'string', `${COPY} exports no ASK_FIRST_MEANS`);
   assert.match(copy!.ASK_FIRST_MEANS, /nothing is sent to this source/i);
-  assert.match(copy!.ASK_FIRST_MEANS, /until[^.]*\bOn\b/);
+  // Moved by S4 W2a fix round 1 (item 3): "until you turn it On" reads "until you enable it" (On to enabled).
+  assert.match(copy!.ASK_FIRST_MEANS, /until you enable it/);
   assert.ok(textOf(rowOf(panel, 'data-commons')).includes(copy!.ASK_FIRST_MEANS), 'the Ask first row does not say what Ask first means');
   assert.ok(!textOf(rowOf(panel, 'socrata')).includes(copy!.ASK_FIRST_MEANS), 'an On row says what Ask first means');
   panel.unmount();
@@ -320,7 +321,8 @@ const sourceName = await load('lib/sources/source-name.ts');
 
 /** D1 = A, as the panel prints each what-line (first letter upper-cased). */
 const RULED_WHAT: Record<string, string> = {
-  socrata: 'An open-data portal platform from Tyler Technologies. Many cities and states publish their data on its portals.',
+  // Moved by S4 W4-B (K5 = B): the first sentence only.
+  socrata: 'The open-data portal software from Tyler Technologies, which many cities and states use to publish their data.',
   'data-commons': 'Public statistics from government agencies and international organizations, gathered by Google.',
   'boston-opencontext': "The City of Boston's open data, from data.boston.gov.",
   'nyc-charter': "The text of New York City's Charter, Administrative Code and Rules.",
@@ -337,7 +339,7 @@ const RULED_PUBLISHER: Record<string, { text: string; link: string }> = {
 const reachSentence = (publisher: string, where: string) => `This site reaches it through an MCP server, a connector that ${publisher} publishes, running at ${where}.`;
 /** S2-B, R1 as the owner ruled it (D1 = A): a pack's (City Record's) two sentences, Socrata's publisher and where it runs filled in. */
 const packReach = (where: string) =>
-  `This site reaches it through the Socrata source's MCP server, a connector that npstorey publishes, running at ${where}. The model is given example queries for these notices, taken from BetaNYC's City Record connector, which this site does not run.`;
+  `This site reaches it through the Socrata source's MCP server, a connector that npstorey publishes, running at ${where}. The AI is given example queries for these notices, taken from BetaNYC's City Record connector, which this site does not run.`; // K10-27 (S4 W4-B)
 /** `textOf` reads each element boundary as a space, so a link followed by "'s" reads "BetaNYC 's". */
 const joined = (text: string) => text.replace(/ 's /g, "'s ");
 const reachUnstated = (where: string) => `This site reaches it through an MCP server, a connector whose publisher is not stated, running at ${where}.`;
@@ -355,7 +357,7 @@ for (const id of CONFIGURED) {
     const sentence = id === 'nyc-record' ? packReach(where) : reachSentence(RULED_PUBLISHER[id].text, where);
     assert.ok(lines.includes(RULED_WHAT[id]), `${id}'s row has no line reading "${RULED_WHAT[id]}": ${textOf(row)}`);
     assert.ok(lines.includes(sentence), `${id}'s row has no line reading "${sentence}": ${textOf(row)}`);
-    assert.ok(textOf(row).startsWith(`${readerName(id)} ${RULED_WHAT[id]} On Ask first Off `), `${id}'s row does not read name, what-line, control, in that order: ${textOf(row)}`);
+    assert.ok(textOf(row).startsWith(`${readerName(id)} ${RULED_WHAT[id]} Enable Disable `), `${id}'s row does not read name, what-line, control, in that order: ${textOf(row)}`);
     assert.ok(joined(textOf(drawerOf(row))).startsWith(`More about this source ${sentence} Who holds its logs: `), `${id}'s drawer does not read its summary, the reach sentence, logs, in that order: ${textOf(drawerOf(row))}`);
     const links = [...within(row)].filter((el) => el.type === 'a' && el.props.href === RULED_PUBLISHER[id].link);
     assert.equal(links.length, 1, `${id}'s row does not link ${RULED_PUBLISHER[id].link} once`);
@@ -404,10 +406,10 @@ test('PL criterion 3 (panel): no map entry reads the reach sentence unlinked wit
     const panel = await mount(h(component));
     // R9 P2: the row opens with its name, its what-line (none without a map entry) and its control; the drawer holds the reach sentence.
     const expected: Record<string, { row: string; drawer: string }> = {
-      'fixture-unmapped': { row: 'Fixture Unmapped On Ask first Off ', drawer: `More about this source ${reachSentence('Fixture Publisher', 'unmapped.fixture.example')} Who holds its logs: ` },
-      'fixture-unstated': { row: 'Fixture Unstated On Ask first Off ', drawer: `More about this source ${reachUnstated('unstated.fixture.example')} Who holds its logs: ` },
-      'fixture-proper': { row: "Fixture Proper New York State's fixture records, from a fixture portal. On Ask first Off ", drawer: `More about this source ${reachSentence('Fixture Proper Org', 'proper.fixture.example')} Who holds its logs: ` },
-      'fixture-lower': { row: 'Fixture Lower An example fixture platform, for the case test. On Ask first Off ', drawer: `More about this source ${reachSentence('Fixture Lower Org', 'lower.fixture.example')} Who holds its logs: ` },
+      'fixture-unmapped': { row: 'Fixture Unmapped Enable Disable ', drawer: `More about this source ${reachSentence('Fixture Publisher', 'unmapped.fixture.example')} Who holds its logs: ` },
+      'fixture-unstated': { row: 'Fixture Unstated Enable Disable ', drawer: `More about this source ${reachUnstated('unstated.fixture.example')} Who holds its logs: ` },
+      'fixture-proper': { row: "Fixture Proper New York State's fixture records, from a fixture portal. Enable Disable ", drawer: `More about this source ${reachSentence('Fixture Proper Org', 'proper.fixture.example')} Who holds its logs: ` },
+      'fixture-lower': { row: 'Fixture Lower An example fixture platform, for the case test. Enable Disable ', drawer: `More about this source ${reachSentence('Fixture Lower Org', 'lower.fixture.example')} Who holds its logs: ` },
     };
     for (const f of FIXTURE_SOURCES) {
       const row = rowOf(panel, f.sourceId);

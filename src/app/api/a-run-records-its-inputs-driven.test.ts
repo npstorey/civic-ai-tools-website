@@ -95,7 +95,7 @@ const STUB_PREFIX = 'file:///civic-r2-w4-stub/';
 const DRIVER_URL = pathToFileURL(path.join(SRC, 'lib/sandbox/driver.ts')).href;
 const STUB_SOURCE: Record<string, string> = {
   'next/headers': `export async function headers() { return new Headers({ 'x-forwarded-for': '203.0.113.44' }); }`,
-  'next-auth': `export async function getServerSession() { return null; }`,
+  'next-auth': `export async function getServerSession() { return globalThis.__notebookSession ?? null; }`,
   '@/lib/auth': `export const authOptions = {};`,
   // The real error class; an executor that returns the notebook it was given,
   // so the route goes on to emit its publish inputs. No sandbox is created.
@@ -201,7 +201,7 @@ const model = http.createServer((req, res) => {
         ]
       : [
           { id: 'call-socrata', type: 'function', function: { name: 'socrata__get_data', arguments: JSON.stringify({ type: 'query', dataset_id: 'aaaa-1111', limit: 1 }) } },
-          { id: 'call-boston', type: 'function', function: { name: 'boston__ckan__query_data', arguments: JSON.stringify({ resource_id: 'r-1', limit: 1 }) } },
+          { id: 'call-boston', type: 'function', function: { name: 'boston_opencontext__ckan__query_data', arguments: JSON.stringify({ resource_id: 'r-1', limit: 1 }) } },
         ];
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
@@ -270,7 +270,15 @@ const post = (route: string, body: unknown) =>
   new Request(`http://localhost${route}`, { method: 'POST', headers: { cookie: consentCookieForTests() }, body: JSON.stringify(body) }) as never;
 
 const compareStreamRoute = await import('./compare-stream/route.ts');
-const notebookRoute = await import('./query-notebook/route.ts');
+// The notebook route requires sign-in: its requests carry a session, and no other route's do.
+const NOTEBOOK_SESSION = globalThis as unknown as { __notebookSession: unknown };
+function signedIn<A extends unknown[]>(post: (...args: A) => Promise<Response>): (...args: A) => Promise<Response> {
+  return async (...args) => {
+    NOTEBOOK_SESSION.__notebookSession = { user: { id: 'fixture-account' } };
+    try { return await post(...args); } finally { NOTEBOOK_SESSION.__notebookSession = null; }
+  };
+}
+const notebookRoute = { POST: signedIn((await import('./query-notebook/route.ts')).POST) };
 const COMPARE_STREAM = await drive('/api/compare-stream', () =>
   compareStreamRoute.POST(post('/api/compare-stream', { query: QUESTION, model: 'fixture-fast', portal: PORTAL, mcpOnly: true })));
 const NOTEBOOK = await drive('/api/query-notebook', () =>
@@ -373,7 +381,7 @@ for (const d of [COMPARE_STREAM, NOTEBOOK]) {
   test(`${d.name}: the tool definitions are, byte for byte, the tools the model was offered`, () => {
     const root = rootAttributes(traceOf(d));
     const offered = JSON.stringify(mcpRequest(d).body.tools);
-    assert.ok(offered.includes('socrata__get_data') && offered.includes('boston__ckan__query_data'), 'premise — the model was offered the aliased tools');
+    assert.ok(offered.includes('socrata__get_data') && offered.includes('boston_opencontext__ckan__query_data'), 'premise — the model was offered the aliased tools');
     assert.equal(root['analysis.tool_definitions'], offered);
   });
 
@@ -390,7 +398,7 @@ for (const d of [COMPARE_STREAM, NOTEBOOK]) {
     assert.deepEqual(JSON.parse(root['analysis.sources_offered'] ?? 'null'), [
       { sourceId: 'socrata', alias: 'socrata', reason: 'selected' },
       { sourceId: 'data-commons', alias: 'data_commons', reason: 'selected' },
-      { sourceId: 'boston-opencontext', alias: 'boston', reason: 'selected' },
+      { sourceId: 'boston-opencontext', alias: 'boston_opencontext', reason: 'selected' },
       // Router 0.3.0's hosted source, with NYC_CHARTER_HOSTING unset: the row
       // the anchor names for the pin (#617 P3). No component and no server
       // entry come with it.
@@ -402,6 +410,9 @@ for (const d of [COMPARE_STREAM, NOTEBOOK]) {
       { sourceId: 'nyc-checkbook', alias: 'nyc_checkbook', reason: 'not-configured' },
       { sourceId: 'nyc-record', alias: 'nyc_record', reason: 'selected' },
       { sourceId: 'nys-legislation', alias: 'nys_legislation', reason: 'not-configured' },
+      // Router 0.11.0 (CKAN-1 P3): the CKAN server and its Boston pack, `CKAN_MCP_URL` unset. No component and no
+      // server entry come with them. Router 0.12.0 (CKAN-2-WEB P1) retired the pack, and its row with it.
+      { sourceId: 'ckan-server', alias: 'ckan', reason: 'not-configured' },
     ]);
   });
 
@@ -422,8 +433,9 @@ for (const d of [COMPARE_STREAM, NOTEBOOK]) {
       { id: 'socrata-mcp-server@https://github.com/npstorey/socrata-mcp-server', guidanceHash: sha(blocks.socrata), guidanceOrigin: 'fallback', ...keys('socrata') },
       { id: 'Data Commons MCP Server@https://api.datacommons.org/mcp', guidanceHash: sha(blocks['data-commons']), guidanceOrigin: 'endpoint', ...keys('data-commons') },
       { id: 'opencontext@https://data-mcp.boston.gov/mcp', guidanceHash: sha(blocks['boston-opencontext']), guidanceOrigin: 'inline', ...keys('boston-opencontext') },
-      // S2-B: the pack's component as router 0.9.0's composition states it (its credit is P3's, W6).
-      { id: 'nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx', version: '1.1+ef1b4b6089e9', guidanceHash: sha(blocks['nyc-record']), guidanceOrigin: 'inline' },
+      // S2-B: the pack's component as router 0.9.0's composition states it (its credit is P3's, W6). S6 B1: router
+      // 0.13.1's pack is 1.2 (its freshness line corrected), and its hash with it.
+      { id: 'nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx', version: '1.2+e36b7ef89aad', guidanceHash: sha(blocks['nyc-record']), guidanceOrigin: 'inline' },
       { id: '@typedstandards/civic-typed-router', version: ROUTER_VERSION },
     ]);
   });
@@ -438,7 +450,7 @@ test('#495 at the routes: after a restart with a different Boston address, the r
       name: e.name as string,
       args: (e.args ?? {}) as Record<string, unknown>,
     }));
-    assert.deepEqual(toolCalls.map((c) => c.name), ['socrata__get_data', 'boston__ckan__query_data'], 'premise — the run called Socrata and Boston');
+    assert.deepEqual(toolCalls.map((c) => c.name), ['socrata__get_data', 'boston_opencontext__ckan__query_data'], 'premise — the run called Socrata and Boston');
     const { pkg } = buildEvidencePackage({
       trace,
       prompt: QUESTION,
@@ -621,7 +633,7 @@ const LOOP_CASES: Array<{ name: string; aliases: string[]; pause: PauseKind; exp
   },
   {
     name: 'a held pause, whatever its decision (allow, off, not-now, no-answer), then a repeat of the allowed source',
-    aliases: ['socrata', 'data_commons', 'boston', 'nyc_record', 'socrata'],
+    aliases: ['socrata', 'data_commons', 'boston_opencontext', 'nyc_record', 'socrata'],
     pause: { kind: 'scripted', answers: { socrata: held('allow'), 'data-commons': held('off'), 'boston-opencontext': held('not-now'), 'nyc-record': held('no-answer') } },
     expected: [
       { outcome: 'loaded', asked: true },

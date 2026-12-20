@@ -56,13 +56,14 @@ function assertCredit(component: Component | undefined): void {
 
 const inLoop = (loaded: string[]) => skill.composeInLoopSystemPrompt({ portal: 'data.example.org', configured, directory: DIRECTORY, loaded, now: NOW });
 
-test('S2-B W6 premise: the installed pack is NYC City Record over Socrata, version 1.1, hash ef1b4b60…', () => {
+test('S2-B W6 premise: the installed pack is NYC City Record over Socrata, version 1.2, hash e36b7ef8…', () => {
   assert.equal(PACK.id, 'nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx');
   assert.equal(BASE.id, 'socrata-mcp-server@https://github.com/npstorey/socrata-mcp-server');
   // S2-B P3R: router 0.9.0's pack is version 1.1 (the seat's 6822292750), hash ef1b4b60….
-  assert.equal(PACK.pack?.version, '1.1');
-  assert.match(PACK.pack?.hash ?? '', /^ef1b4b60[0-9a-f]{56}$/);
-  assert.equal(CREDIT, '1.1+ef1b4b6089e9');
+  // S6 B1: router 0.13.1's pack is version 1.2 (its freshness line corrected), hash e36b7ef8….
+  assert.equal(PACK.pack?.version, '1.2');
+  assert.match(PACK.pack?.hash ?? '', /^e36b7ef8[0-9a-f]{56}$/);
+  assert.equal(CREDIT, '1.2+e36b7ef89aad');
   assert.ok(PACK_BLOCK.length > 0, 'premise: the pack carries guidance of its own');
 });
 

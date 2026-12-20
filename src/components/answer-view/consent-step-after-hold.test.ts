@@ -49,6 +49,7 @@ import {
   mount,
   registerSurfaceHooks,
   sessions,
+  stateControl,
   textOf,
   type HostElement,
   type Surface,
@@ -60,7 +61,7 @@ registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS, '@vercel/kv': FAKE_VERCEL_KV_MO
 for (const name of [
   'NYC_CHARTER_HOSTING', 'DATA_COMMONS_MCP_URL', 'DATA_COMMONS_API_KEY', 'MODEL_API_BASE_URL', 'VERCEL_ENV', 'GITHUB_CLIENT_ID',
   'GITHUB_CLIENT_SECRET', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID',
-  'NEXT_PUBLIC_GA_MEASUREMENT_ID', 'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL', 'NEXT_PUBLIC_CAPTURE_TRACES',
+  'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL', 'NEXT_PUBLIC_CAPTURE_TRACES',
 ]) delete process.env[name];
 process.env.SOCRATA_MCP_URL = 'https://socrata.fixture.example';
 process.env.BOSTON_OPENCONTEXT_MCP_URL = 'https://boston.fixture.example/mcp';
@@ -106,17 +107,20 @@ const { buildFlowsStatement, statementHash } = await load('lib/flows/statement.t
 const ENDED = 'The question went on without your answer, so it did not use this source.';
 const STILL = 'You can still answer for later questions.';
 // UX-2 P4b (item 39 under D7 C): the after-hold choices and the decline's outcome.
-const AFTER_CHOICES = "Allow: it is turned On for later questions. Don't allow: it is turned Off for later questions.";
-const ALLOWED_AFTER = 'You chose Allow. It is On for later questions.';
-const DECLINED_AFTER = "You chose Don't allow. It is Off for later questions.";
-/** The pause's buttons (UX-2 P4b, items 8 and 9; ASK2 = B): the pair, then the lighter third. */
-const PAUSE_BUTTONS = ['Allow', "Don't allow", 'Allow all data sources'];
+// Moved by S4 W2b (npstorey/civic-ai-tools#335; OUTCOME_LINES A, POINTER (b)): S154, S156 and S157; the pointer now
+// follows S156, and S157 when the setting moved.
+const AFTER_CHOICES = "Enable: it is enabled for later questions. Don't enable: it is disabled for later questions.";
+const ALLOWED_AFTER = 'You chose Enable. It is enabled for later questions.';
+const DECLINED_AFTER = "You chose Don't enable. It is disabled for later questions.";
+const POINTER = 'You can change this in Data source settings.';
+/** The pause's buttons (UX-2 P4b, items 8 and 9; ASK2 = B): the pair, then the lighter third. Moved by S4 W2b: S100, S96. */
+const PAUSE_BUTTONS = ['Enable', "Don't enable", 'Enable all data sources'];
 /**
  * After the hold's end, the pair only. Ruled W2 (relay 26): once the hold has ended the run has moved on and the card
  * no longer asks, so "Allow all data sources", which promises the question goes on without asking again, would promise
  * what it cannot do. The card offers item 39's two afterChoices only.
  */
-const AFTER_HOLD_BUTTONS = ['Allow', "Don't allow"];
+const AFTER_HOLD_BUTTONS = ['Enable', "Don't enable"];
 const GONE = 'This question is no longer waiting for an answer.';
 const DECIDED = 'An answer was already given for this question.';
 const WAIT = 'The question waits up to a minute for your answer.';
@@ -208,7 +212,8 @@ function buttonOf(c: CardRead, label: string): HostElement {
 function bostonState(surface: Surface): string | undefined {
   const row = surface.elements().find((el) => el.props['data-source'] === 'boston-opencontext');
   assert.ok(row, 'premise: the panel has no Boston row');
-  return [...within(row!)].find((el) => el.type === 'input' && el.props.checked === true)?.props.value as string | undefined;
+  // S4 W2a: the row's control is two buttons; its pressed one is the state (`ask-first` for neither).
+  return stateControl(row!).shown;
 }
 
 /**
@@ -241,7 +246,7 @@ async function pausedOnClock(): Promise<{ page: Surface; key: string; tick: (ms:
 
 // --- After the hold, before the entry's end ---------------------------------------------------
 
-test('criterion 2: after the hold\'s end the card says the run went on without the answer, keeps Allow and Not now, and the panel row renders the same card', async () => {
+test('criterion 2: after the hold\'s end the card says the run went on without the answer, keeps Enable and Don\'t enable, and the panel row renders the same card', async () => {
   const { page, tick } = await pausedOnClock();
   await tick(60_000);
   const card = stepsCard(page);
@@ -257,32 +262,63 @@ test('criterion 2: after the hold\'s end the card says the run went on without t
   assert.deepEqual(card.buttons[0].props.style, card.buttons[1].props.style, 'the two buttons are styled differently after the hold');
 });
 
-test('criterion 2: Allow after the hold posts to the decision route (200), the card says it applies to later questions, and the panel shows the source On', async () => {
+test('criterion 2: Enable after the hold posts to the decision route (200), the card says it applies to later questions, with the pointer, and the panel shows the source enabled', async () => {
   const { page, key, tick } = await pausedOnClock();
   await tick(60_000);
   await tick(240_000);
-  await page.click(buttonOf(stepsCard(page), 'Allow'));
+  await page.click(buttonOf(stepsCard(page), 'Enable'));
   await page.settle();
   const stored = JSON.parse(kv.entries.get(`consent-decision:${key}`)?.value ?? '{}') as Json;
   assert.equal(stored.decision, 'allow', 'the decision route did not save the answer');
   const card = stepsCard(page);
-  assert.equal(card.outcome, ALLOWED_AFTER, `the card after Allow: ${card.text}`);
+  // POINTER (b): the pointer follows S156.
+  assert.equal(card.outcome, `${ALLOWED_AFTER} ${POINTER}`, `the card after Enable: ${card.text}`);
   assert.deepEqual(labels(card), [], 'the buttons stay after a decision');
-  assert.equal(bostonState(page), 'on', 'the panel does not show the source On after Allow');
+  assert.equal(bostonState(page), 'on', 'the panel does not show the source enabled after Enable');
   const row = rowCards(page);
-  assert.ok(row.every((c) => c.outcome === ALLOWED_AFTER && c.buttons.length === 0), `the row's card after Allow: ${summary(page)}`);
+  assert.ok(row.every((c) => c.outcome === `${ALLOWED_AFTER} ${POINTER}` && c.buttons.length === 0), `the row's card after Enable: ${summary(page)}`);
 });
 
-// UX-2 P4b, criterion 5 (D7 C, L11): "Don't allow" after the hold turns the source Off, and says so (item 39).
-test('criterion 2 (UX-2 P4b criterion 5): Don\'t allow after the hold says it is Off for later questions, and the source reads Off', async () => {
+// UX-2 P4b, criterion 5 (D7 C, L11): "Don't enable" after the hold turns the source Off, and says so (S157).
+test('criterion 2 (UX-2 P4b criterion 5): Don\'t enable after the hold says it is disabled for later questions, with the pointer, and the source is disabled', async () => {
   const { page, key, tick } = await pausedOnClock();
   await tick(120_000);
-  await page.click(buttonOf(stepsCard(page), "Don't allow"));
+  await page.click(buttonOf(stepsCard(page), "Don't enable"));
   await page.settle();
   const stored = JSON.parse(kv.entries.get(`consent-decision:${key}`)?.value ?? '{}') as Json;
   assert.equal(stored.decision, 'off', 'the decision route did not save the Off decline');
-  assert.ok(stepsCard(page).outcome?.startsWith(DECLINED_AFTER), `the card after Don't allow: ${stepsCard(page).text}`);
+  assert.equal(stepsCard(page).outcome, `${DECLINED_AFTER} ${POINTER}`, `the card after Don't enable: ${stepsCard(page).text}`);
   assert.equal(bostonState(page), 'off', 'Don\'t allow did not turn the source Off');
+});
+
+// S4 W4-B (K8 = A): the card in the steps says it waits for its answer (`data-awaits-answer` on its root) while its
+// buttons show after the hold, so a phone-width analytics notice stays aside until it is answered. WHAT MAKES IT ABLE TO
+// FAIL: the attribute is read during the hold (the short box asks then, so the card's buttons are not shown), after
+// the hold, after Enable and at the entry's end, so an attribute set always, or one that outlives the buttons, fails;
+// the row's card never carries it.
+const awaitsOn = (surface: Surface) => surface.elements()
+  .filter((el) => el.props['data-part'] === 'consent-step')
+  .map((el) => [el.props['data-consent-place'], el.props['data-awaits-answer'] !== undefined]);
+
+test('K8 = A (red): the steps card carries data-awaits-answer only while its buttons wait for an answer after the hold', async () => {
+  const { page, tick } = await pausedOnClock();
+  assert.ok(!awaitsOn(page).some(([place, waits]) => place === 'steps' && waits), `during the hold the steps card says it waits: ${JSON.stringify(awaitsOn(page))}`);
+  assert.ok(!awaitsOn(page).some(([place, waits]) => place === 'row' && waits), `the row's card says it waits: ${JSON.stringify(awaitsOn(page))}`);
+  await tick(60_000);
+  assert.deepEqual(labels(stepsCard(page)), AFTER_HOLD_BUTTONS, 'premise: the buttons show after the hold');
+  assert.ok(awaitsOn(page).some(([place, waits]) => place === 'steps' && waits), `after the hold the steps card does not say it waits: ${JSON.stringify(awaitsOn(page))}`);
+  await page.click(buttonOf(stepsCard(page), 'Enable'));
+  await page.settle();
+  assert.deepEqual(labels(stepsCard(page)), [], 'premise: the buttons go after Enable');
+  assert.deepEqual(awaitsOn(page).filter(([, waits]) => waits), [], 'a card still says it waits after it was answered');
+});
+
+test('K8 = A (red): at the entry\'s end the steps card stops saying it waits', async () => {
+  const { page, tick } = await pausedOnClock();
+  await tick(599_999);
+  assert.ok(awaitsOn(page).some(([place, waits]) => place === 'steps' && waits), 'premise: the card waits just before the entry\'s end');
+  await tick(1);
+  assert.deepEqual(awaitsOn(page).filter(([, waits]) => waits), [], 'a card still says it waits after its entry ended');
 });
 
 // --- The entry's end, a 404 and a 409 ----------------------------------------------------------
@@ -306,7 +342,7 @@ test('criterion 2: a 404 after the hold (the entry gone early) takes the buttons
   const { page, key, tick } = await pausedOnClock();
   await tick(90_000);
   kv.entries.delete(`consent-decision:${key}`);
-  await page.click(buttonOf(stepsCard(page), 'Allow'));
+  await page.click(buttonOf(stepsCard(page), 'Enable'));
   await page.settle();
   const card = stepsCard(page);
   assert.equal(card.outcome, GONE, `the card after a 404: ${card.text}`);
@@ -317,7 +353,7 @@ test('criterion 2: a 409 after the hold (answered elsewhere) says an answer was 
   const { page, key, tick } = await pausedOnClock();
   await tick(90_000);
   await kv.set(`consent-decision:${key}`, { sourceId: 'boston-opencontext', decision: 'not-now' }, { xx: true, keepTtl: true });
-  await page.click(buttonOf(stepsCard(page), 'Allow'));
+  await page.click(buttonOf(stepsCard(page), 'Enable'));
   await page.settle();
   const card = stepsCard(page);
   assert.equal(card.outcome, DECIDED, `the card after a 409: ${card.text}`);
@@ -338,7 +374,7 @@ test('criterion 2, the row: an earlier question\'s pause, unanswered and alive, 
   const row = rowCards(page);
   assert.equal(row.length, 1, `the row shows ${row.length} cards: ${summary(page)}`);
   assert.ok(row[0].text.includes(WAIT), `the row does not show the later pause: ${row[0].text}`);
-  await page.click(buttonOf(row[0], 'Allow'));
+  await page.click(buttonOf(row[0], 'Enable'));
   await page.settle();
   bus.reportConsentPause(null);
   await page.settle();
@@ -388,7 +424,7 @@ test('note 4, ProgressLog (the home page): the run moves on and completes with t
   const stream = streams[0];
   assert.ok(stream, 'premise: the page started a run');
   const pause = pauseAt(nextKey(), Date.now());
-  stream.push({ type: 'progress', panel: 'withMcp', message: 'Loading the Boston OpenContext source', phase: 'tool_start', iteration: 1, args: { alias: 'boston' }, toolName: 'load_source', operationType: 'load_source' });
+  stream.push({ type: 'progress', panel: 'withMcp', message: 'Loading the Boston OpenContext source', phase: 'tool_start', iteration: 1, args: { alias: 'boston_opencontext' }, toolName: 'load_source', operationType: 'load_source' });
   stream.push({ type: 'progress', panel: 'withMcp', message: 'Waiting for your answer about Boston OpenContext, which is set to Ask first', phase: 'consent_pause', pause });
   await settle(page);
   // UX-2 HG: during the hold the short box holds the answers, and the card in the steps none.
@@ -418,7 +454,7 @@ test('note 4, AnswerView (/ask, notebook mode): the run moves on with the questi
   assert.ok(stream, 'premise: the page started a run');
   const pause = pauseAt(nextKey(), Date.now());
   stream.push({ type: 'phase', name: 'A', message: 'Discovering datasets…' });
-  stream.push({ type: 'phase_a_progress', message: 'Loading the Boston OpenContext source', phase: 'tool_start', iteration: 1, args: { alias: 'boston' }, toolName: 'load_source', operationType: 'load_source' });
+  stream.push({ type: 'phase_a_progress', message: 'Loading the Boston OpenContext source', phase: 'tool_start', iteration: 1, args: { alias: 'boston_opencontext' }, toolName: 'load_source', operationType: 'load_source' });
   stream.push({ type: 'phase_a_progress', message: 'Waiting for your answer about Boston OpenContext, which is set to Ask first', phase: 'consent_pause', pause });
   await settle(page);
   // UX-2 HG: during the hold the short box holds the answers, and the card in the steps none.

@@ -2,8 +2,9 @@
 // carries the harness sentence (H-1) and the "Why these models?" link, after the panel's lead and the keeping
 // sentence, and the sentence renders nowhere else.
 //
-// THE RULE. H-1, byte for byte, once: "A harness is the data sources a question can use and the instructions the model
-// gets for using them." (C2 = A, its second sentence cut). Then "Why these models?", moved verbatim from the form's
+// THE RULE. H-1, byte for byte, once: "A harness is the data sources a question can use and the instructions the AI
+// gets for using them." (C2 = A, its second sentence cut; OF-W, website #810: W3 = A moved "the model" to "the AI",
+// the seat's ruling 7290073233). Then "Why these models?", moved verbatim from the form's
 // Advanced-options region (`QueryForm.tsx:846-851` at b4766f1), linking `/learn#model-selection`, on the marketing
 // origin when the instance sets one (fix 11: `/learn` is withheld on the app host). The sentence is one constant,
 // `HARNESS_SENTENCE` in `src/components/composer/copy.ts`, referenced by the overlay alone (a source scan, as
@@ -45,7 +46,7 @@ const consentRoute = await load('app/api/sources/consent/route.ts');
 const { PANEL_LEAD } = await load('lib/sources/copy.ts');
 const ROOT = path.resolve(SRC, '..');
 
-const H1 = 'A harness is the data sources a question can use and the instructions the model gets for using them.';
+const H1 = 'A harness is the data sources a question can use and the instructions the AI gets for using them.';
 const WHY = 'Why these models?';
 const KEPT = 'Your consent is kept in a cookie until this browser session ends. The privacy page names the cookie.';
 
@@ -96,7 +97,7 @@ test('P3b-2 fix 11: where the instance names a marketing origin, "Why these mode
 test('P3b-2 criterion 6 (Q2 = A): H-1 is one constant, HARNESS_SENTENCE in composer/copy.ts, and the overlay is the only component that renders it (a source scan)', () => {
   const tracked = execFileSync('git', ['ls-files', '--', 'src'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
   const read = (f: string) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-  assert.match(read('src/components/composer/copy.ts'), /export const HARNESS_SENTENCE\s*=\s*'A harness is the data sources a question can use and the instructions the model gets for using them\.'/, 'composer/copy.ts does not define HARNESS_SENTENCE as H-1');
+  assert.match(read('src/components/composer/copy.ts'), /export const HARNESS_SENTENCE\s*=\s*'A harness is the data sources a question can use and the instructions the AI gets for using them\.'/, 'composer/copy.ts does not define HARNESS_SENTENCE as H-1');
   assert.deepEqual(tracked.filter((f) => f !== 'src/components/composer/copy.ts' && read(f).includes('HARNESS_SENTENCE')), ['src/components/settings/SettingsOverlay.tsx'], 'the components that reference HARNESS_SENTENCE');
-  assert.deepEqual(tracked.filter((f) => f !== 'src/components/composer/copy.ts' && read(f).includes('the instructions the model gets for using them')), [], 'a component holds its own copy of H-1');
+  assert.deepEqual(tracked.filter((f) => f !== 'src/components/composer/copy.ts' && read(f).includes('the instructions the AI gets for using them')), [], 'a component holds its own copy of H-1');
 });

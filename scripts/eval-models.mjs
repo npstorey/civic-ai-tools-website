@@ -158,7 +158,9 @@
  *   EVAL_REPEATS     — repeats of the 15 queries, 1 to 3 (default 3; full run only)
  *   EVAL_ROW_GAP_MS  — the pause between rows, in ms (default 1000)
  *   The site's source configuration (`readMcpEnvFromProcess`): DATA_COMMONS_MCP_URL,
- *                      DATA_COMMONS_API_KEY, BOSTON_OPENCONTEXT_MCP_URL and the
+ *                      DATA_COMMONS_API_KEY, SOCRATA_TRUSTED_CLIENT_KEY (sent to
+ *                      the Socrata server only, as `X-Trusted-Client-Key`),
+ *                      BOSTON_OPENCONTEXT_MCP_URL and the
  *                      hosted sources' `*_HOSTING` switches. Read once per run,
  *                      they decide which sources every row's directory lists,
  *                      exactly as on an instance that sets the same variables.
@@ -186,6 +188,7 @@ import { runToolLoop } from '../src/lib/model-loop/run-tool-loop.ts';
 import { HOSTED_SOURCE_KEY_VARIABLE, hostingVariantInForce, readMcpEnvFromProcess } from '../src/lib/mcp/registry.ts';
 import { createInLoopRouting, DIRECTORY_SET_RULE, directorySet, entersInLoop } from '../src/lib/mcp/routing-mode.ts';
 import { composeInLoopSystemPrompt } from '../src/lib/mcp/socrata-skill.ts';
+import { createCiteStep } from '../src/lib/cited-values/step.ts';
 import { rejectedRequestCount, summaryDataSources } from '../src/lib/evidence/summary-sources.ts';
 import {
   BUILT_IN_CATALOG,
@@ -458,7 +461,7 @@ export const LIVE_CAPTURES = [
   {
     id: 'boston-opencontext-live',
     source: 'boston-opencontext',
-    tool: 'boston__ckan__search_datasets',
+    tool: 'boston_opencontext__ckan__search_datasets',
     args: { query: 'building permits', limit: 3 },
   },
 ];
@@ -542,7 +545,7 @@ export function scriptedPause(decision, askedSources) {
  * creates it, with the run's clock. `callTool` is for a caller that must not
  * reach a source (the dry run); a run passes none.
  */
-export async function routingFor(spec, query, configured, now, askedSources, callTool) {
+export async function routingFor(spec, query, configured, now, askedSources, callTool, citeStep) {
   const directory = directorySet(configured, consentStates(spec.consent));
   if (!entersInLoop('in-loop', directory)) {
     throw new Error('the directory set is empty at this configuration, so no row can run in loop');
@@ -560,7 +563,17 @@ export async function routingFor(spec, query, configured, now, askedSources, cal
     now,
     pause: scriptedPause(spec.consent.decision, askedSources),
     ...(callTool ? { callTool } : {}),
+    // A row whose plan asks for the citing step (CV2, A13): its guidance and tool on every request; absent, the base's.
+    ...(citeStep ? { citeStep } : {}),
   });
+}
+
+/**
+ * The citing step a row runs with (CV2, website #837; A13): a new step when the row's plan asked for it
+ * (`EVAL_CITED_VALUES=on`, `planFor`), none otherwise, so a row whose plan does not ask is the base's.
+ */
+export function rowCiteStep(spec) {
+  return spec?.citedValues === true ? createCiteStep() : undefined;
 }
 
 /**
@@ -601,7 +614,7 @@ export function recordedLoadStep(routing, askedSources, loads) {
  * in-loop routing: the routing's first prompt and tools, its load step,
  * transport and dispatch target, the query's portal, and the app's limits.
  */
-export function loopOptions({ model, query, routing, loadStep, executeToolCall }) {
+export function loopOptions({ model, query, routing, loadStep, executeToolCall, citeStep }) {
   return {
     endpointModel: model.id,
     // A control's settings come from its catalog entry and an open-weight
@@ -618,6 +631,8 @@ export function loopOptions({ model, query, routing, loadStep, executeToolCall }
     loadStep,
     // The routing's search step, as a route hands it: undefined here, since a row lists its whole set (S3-B W2).
     ...(routing.searchStep ? { searchStep: routing.searchStep } : {}),
+    // The citing step, when the row's plan asked for it (CV2, A13); the routing it was given composed its offer.
+    ...(citeStep ? { citeStep } : {}),
     // Default portal for a `get_data` call whose arguments omit one; the loop
     // injects it into Socrata's `get_data` alone, above the record.
     portal: query.portal,
@@ -1311,7 +1326,8 @@ const sha256Text = (text) => createHash('sha256').update(text, 'utf8').digest('h
 async function runRow(client, row, spec, model, query, configured, now) {
   const askedSources = new Set();
   const loads = [];
-  const routing = await routingFor(spec, query, configured, now, askedSources);
+  const citeStep = rowCiteStep(spec);
+  const routing = await routingFor(spec, query, configured, now, askedSources, undefined, citeStep);
   const result = await runToolLoop({
     client,
     ...loopOptions({
@@ -1323,6 +1339,7 @@ async function runRow(client, row, spec, model, query, configured, now) {
         if (row.closed) throw new Error(`Row ${row.label} was closed after its timeout; tool call not sent`);
         return routing.executeToolCall(name, args);
       },
+      citeStep,
     }),
   });
   const components = routing.components();
@@ -1344,6 +1361,8 @@ async function runRow(client, row, spec, model, query, configured, now) {
     toolsCalled: result.toolCalls,
     toolCallCount: result.toolCalls.length,
     loads,
+    // A row whose plan asked for the citing step (CV2): the list its delivered answer carries. Absent otherwise.
+    ...(citeStep ? { citedValues: citeStep.citedValues() } : {}),
     directory: routing.directory,
     loaded: routing.loaded(),
     components,
@@ -1417,6 +1436,12 @@ export function planFor(mode, env = {}) {
     .flatMap((q) => PAUSE_SET.decisions.flatMap((decision) => models.map((m) => rowSpec(m, q, 1, goldAskFirst(decision)))));
   const rows = [...block(1), ...pauseRows];
   for (let repeat = 2; repeat <= repeats; repeat++) rows.push(...block(repeat));
+  // A plan asks for the citing step with EVAL_CITED_VALUES=on (CV2, A13; read as SITE_CITED_VALUES reads): every row
+  // then runs with it (`rowCiteStep`). A plan that does not ask states nothing, and every row is the base's.
+  if ((env.EVAL_CITED_VALUES ?? '').trim().toLowerCase() === 'on') {
+    for (const row of rows) row.citedValues = true;
+    return { models, queries, rows, citedValues: true };
+  }
   return { models, queries, rows };
 }
 

@@ -66,6 +66,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import type { FlowsStatement } from '../../lib/flows/statement.ts';
 import type { ConsentNotice } from '../../lib/sources/consent.ts';
 import type { ConsentPausePayload } from '../../lib/streaming.ts';
+import { pauseScope } from '../../lib/sources/reader-groups.ts';
 
 export type SourceStateValue = 'on' | 'ask-first' | 'off';
 
@@ -86,6 +87,8 @@ export interface ConsentStatus {
   notices?: ConsentNotice[];
   /** True on the one read that kept a consent given signed out on the account (R9 P4, #662); absent otherwise. */
   keptFromCookie?: boolean;
+  /** The configured sources set on their own (S4 W1's GET; premise 7's rule): the mark's reader (S10, S4 W2a). */
+  setOnItsOwn?: string[];
 }
 
 export interface ConsentSnapshot {
@@ -106,6 +109,24 @@ export interface ConsentSnapshot {
   store: boolean | null;
   /** The states the reader set in the panel before a consent, by source id: kept on the page, written by Allow (R9 P2). */
   pending: Record<string, SourceStateValue>;
+  /**
+   * The sources the reader set by their own control before a consent (S4 W2a): Allow marks these set on their own
+   * (premise 7's exception). A group's control or "Enable all data sources" before a consent sets `pending` and not
+   * this, as neither marks a source.
+   */
+  pendingOwn: string[];
+  /**
+   * The stored flags a change before a consent has cleared (S4 W2a fix round 1): "Enable all data sources" clears
+   * every flag, and a group's control the flag of a member that already holds the group's new state (premise 7,
+   * "Cleared"). Allow leaves these out of `own`, so its write clears them.
+   */
+  pendingUnflag: string[];
+  /**
+   * The last write the consent endpoint refused because the signed-out reader's cookie is full (S4 W1, A2;
+   * `consent_cookie_full`): the control whose change it was, a source's id, `group:<class id>` for a group's control,
+   * or `all` for "Enable all data sources" (S4 W2a). Cleared by the next write.
+   */
+  cookieFull: { target: string } | null;
 }
 
 /** A pause the hooks reported, and what has happened to it since. */
@@ -113,10 +134,21 @@ export interface PendingPause {
   payload: ConsentPausePayload;
   /** An answer is being posted. */
   deciding: boolean;
-  /** The answer the decision route accepted (UX-2 P4b: Allow, Don't allow as `off`, Allow all). */
+  /** The answer the decision route accepted (UX-2 P4b: Allow, Don't allow as `off`, Allow all; S4: a class answer). */
   decision?: PauseAnswer;
-  /** `false` when the route saved Allow but could not turn the source On (fix round 2, item 2); absent otherwise. */
+  /** `false` when the route saved the answer but could not move the consent (fix round 2, item 2); absent otherwise. */
   moved?: false;
+  /**
+   * Why the consent did not move, when the route said (S4 W2b): `consent_cookie_full`, the signed-out reader's cookie
+   * is full (A2, C4 = A). Absent when it moved, or when the move threw (the route names no code then).
+   */
+  code?: 'consent_cookie_full';
+  /**
+   * A class answer's counts, read from the page's consent when it was given (S4 W2b; S16 to S19, S27, S28): the
+   * group's `n` sources, `left` of them set on their own to the other setting (left as they are), and the group's
+   * `phrase` after a count.
+   */
+  group?: { n: number; left: number; phrase: string };
   /** Why the route did not accept one: the question no longer waits, it was answered already, or anything else. */
   failure?: 'gone' | 'decided' | 'other';
   /** The hold is over: its time is up, or the run has moved past it. The entry may still take an answer. */
@@ -127,7 +159,7 @@ export interface PendingPause {
   afterHold?: true;
 }
 
-const EMPTY: ConsentSnapshot = { loaded: false, status: null, statement: null, writing: false, refusals: 0, failed: false, pauses: {}, routing: null, store: null, pending: {} };
+const EMPTY: ConsentSnapshot = { loaded: false, status: null, statement: null, writing: false, refusals: 0, failed: false, pauses: {}, routing: null, store: null, pending: {}, pendingOwn: [], pendingUnflag: [], cookieFull: null };
 
 let snapshot: ConsentSnapshot = EMPTY;
 const listeners = new Set<() => void>();
@@ -162,18 +194,35 @@ function subscribe(listener: () => void): () => void {
 const getSnapshot = () => snapshot;
 const getServerSnapshot = () => EMPTY;
 
-/** The instance's mode and store flag, each `null` for anything but an answer naming one; a failure here fails no other read. */
-async function readRouting(): Promise<Pick<ConsentSnapshot, 'routing' | 'store'>> {
+/**
+ * The snapshot as it stands now, read outside a render: what a handler reads after awaiting `refreshConsent`, before
+ * React has rendered the read (FIX-1 D2, the send's re-read in `QueryForm`).
+ */
+export function consentSnapshot(): ConsentSnapshot {
+  return snapshot;
+}
+
+/** One read of the instance's mode and store flag: `null` when it failed (an answer that is not ok, or a throw). */
+async function readRoutingOnce(): Promise<Pick<ConsentSnapshot, 'routing' | 'store'> | null> {
   try {
     const response = await fetch('/api/sources/consent/decision', { method: 'GET', headers: { Accept: 'application/json' } });
-    if (!response.ok) return { routing: null, store: null };
+    if (!response.ok) return null;
     const body = (await response.json()) as { routing?: unknown; store?: unknown } | null;
     const routing = body?.routing === 'in-loop' || body?.routing === 'all-sources' ? body.routing : null;
     const store = typeof body?.store === 'boolean' ? body.store : null;
     return { routing, store };
   } catch {
-    return { routing: null, store: null };
+    return null;
   }
+}
+
+/**
+ * The instance's mode and store flag, each `null` for anything but an answer naming one; a failure here fails no other
+ * read. A failed read is tried once more (S4 fix round, GR1-B finding 2): the consent card's Allow waits on this read,
+ * and nothing reads it again on its own. Every `refreshConsent` passes through here, so the retry needs no timer.
+ */
+async function readRouting(): Promise<Pick<ConsentSnapshot, 'routing' | 'store'>> {
+  return (await readRoutingOnce()) ?? (await readRoutingOnce()) ?? { routing: null, store: null };
 }
 
 /** Read the status, the statement and the instance's mode again. Concurrent callers share one read. */
@@ -182,7 +231,9 @@ export function refreshConsent(): Promise<void> {
   inflight = (async () => {
     try {
       const [status, statement, { routing, store }] = await Promise.all([
-        fetch('/api/sources/consent', { method: 'GET', headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)),
+        // Marked (S4 W2c fix round 1): this client's card names what the first Allow enables, so the route serves those
+        // defaults to it; an unmarked read, from a page loaded before, is served every source Ask first.
+        fetch('/api/sources/consent?firstAllow=named', { method: 'GET', headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)),
         fetch('/api/flows', { method: 'GET', headers: { Accept: 'application/json' } }).then((r) => (r.ok ? r.json() : null)),
         readRouting(),
       ]);
@@ -299,20 +350,46 @@ export function cancelConsentPauses(): void {
   if (ended) set({ pauses: ended });
 }
 
-/** A reader's answer at a pause (UX-2 P4b, L10): Allow, "Don't allow" (`off`) or "Allow all data sources" (`allow-all`). */
-export type PauseAnswer = 'allow' | 'off' | 'allow-all';
+/**
+ * A reader's answer at a pause (UX-2 P4b, L10): Enable (`allow`), "Don't enable" (`off`), "Enable all data sources"
+ * (`allow-all`); S4 W2b, above twelve sources: "Enable all {n} {group phrase}" (`allow-class`) and "Don't enable any of
+ * the {n}" (`off-class`), each the route's value of the same name (G0-4 = A, C3 = A).
+ */
+export type PauseAnswer = 'allow' | 'off' | 'allow-all' | 'allow-class' | 'off-class';
+
+/**
+ * A class answer's counts from the page's consent before the answer is written: the group's members, those set on
+ * their own to the other setting (which the class write leaves as they are, premise 7 "Honoured"), and its phrase.
+ * Null when the answer is not a class answer, or the page has no group for the source.
+ */
+function classCounts(sourceId: string, decision: PauseAnswer): PendingPause['group'] | null {
+  if (decision !== 'allow-class' && decision !== 'off-class') return null;
+  const scope = pauseScope(snapshot.statement?.sources, sourceId);
+  if (scope.kind !== 'class') return null;
+  const target: SourceStateValue = decision === 'allow-class' ? 'on' : 'off';
+  const own = ownSources(snapshot);
+  const states = panelStates(snapshot, configured());
+  const left = scope.members.filter((id) => own.has(id) && states[id] !== target).length;
+  return { n: scope.n, left, phrase: scope.phrase };
+}
 
 /**
  * Post the reader's answer to a pause, and keep what the route said. Each
- * answer moves the consent (one source On or Off, or every source On), so the
- * consent is read again, and the panel and the Settings overlay show it.
+ * answer moves the consent (one source enabled or disabled, a class, or every
+ * source enabled), so the consent is read again, and the panel and the
+ * Settings overlay show it. The route's `moved: false` is kept, and its `code`
+ * on every answer (S4 W2b), so a card can say why the setting did not move.
  */
 export async function decideConsentPause(key: string, decision: PauseAnswer): Promise<void> {
+  const entry = pauseEntry(snapshot.pauses, key);
   // Given after the hold: the run went on without it, and it applies to later questions (#669 D2).
-  const afterHold = pauseEntry(snapshot.pauses, key)?.holdEnded === true ? { afterHold: true as const } : {};
+  const afterHold = entry?.holdEnded === true ? { afterHold: true as const } : {};
+  // Counted before the write and the read after it, which change what is set on its own.
+  const group = entry ? classCounts(entry.payload.source.sourceId, decision) : null;
   updatePause(key, { deciding: true });
   let status = 0;
   let moved: boolean | undefined;
+  let code: PendingPause['code'];
   try {
     const response = await fetch('/api/sources/consent/decision', {
       method: 'POST',
@@ -321,14 +398,22 @@ export async function decideConsentPause(key: string, decision: PauseAnswer): Pr
     });
     status = response.status;
     if (status === 200) {
-      const body = (await response.json().catch(() => null)) as { moved?: unknown } | null;
+      const body = (await response.json().catch(() => null)) as { moved?: unknown; code?: unknown } | null;
       if (body?.moved === false) moved = false;
+      if (body?.code === 'consent_cookie_full') code = 'consent_cookie_full';
     }
   } catch {
     status = 0;
   }
   if (status === 200) {
-    updatePause(key, { deciding: false, decision, ...(moved === false ? { moved: false as const } : {}), ...afterHold });
+    updatePause(key, {
+      deciding: false,
+      decision,
+      ...(moved === false ? { moved: false as const } : {}),
+      ...(code ? { code } : {}),
+      ...(group ? { group } : {}),
+      ...afterHold,
+    });
     void refreshConsent();
     return;
   }
@@ -344,8 +429,9 @@ function configured(): string[] {
  * The states a reader has, as the panel shows them and Allow writes them
  * (T7, so the card's "the sources the panel shows as On" is what Allow turns
  * on): with nothing stored, the defaults a first consent gives (each
- * configured source's default as the consent route serves it, D6: Ask first
- * where the instance can ask, else the manifest's `consentDefault`); otherwise each
+ * configured source's default as the consent route serves it, D6: where the
+ * instance can ask, On for the sources the site's first Allow enables and Ask
+ * first for the rest (S4 W2c, C7 C), else the manifest's `consentDefault`); otherwise each
  * source's stored state, and Ask first for a configured source with none,
  * whether the consent is in force or asked again.
  */
@@ -374,23 +460,25 @@ export function panelStates(
   return states;
 }
 
-async function write(method: 'PUT' | 'PATCH' | 'DELETE', body?: unknown): Promise<boolean> {
+async function write(method: 'PUT' | 'PATCH' | 'DELETE', body?: unknown, target?: string): Promise<boolean> {
   // The reader has acted since the choice was kept: the line has said what it had to.
   keptOnPage = false;
-  set({ writing: true, failed: false });
+  set({ writing: true, failed: false, cookieFull: null });
   try {
     const response = await fetch('/api/sources/consent', {
       method,
       headers: { 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
+    // The refusal's code, read before the status is read again (S4 W1, A2): only its code is kept, never its text.
+    const code = response.ok ? undefined : ((await response.json().catch(() => null)) as { code?: unknown } | null)?.code;
     await refreshConsent();
     if (!response.ok) {
-      set({ failed: response.status !== 409 });
+      set({ failed: response.status !== 409, cookieFull: code === 'consent_cookie_full' && target !== undefined ? { target } : null });
       return false;
     }
     // Written: the store now holds what the panel shows, and nothing is pending.
-    set({ pending: {} });
+    set({ pending: {}, pendingOwn: [], pendingUnflag: [] });
     return true;
   } catch {
     set({ failed: true });
@@ -404,7 +492,8 @@ async function write(method: 'PUT' | 'PATCH' | 'DELETE', body?: unknown): Promis
  * Allow: the states the panel shows (`panelStates`, R9 P2): each state the
  * reader set before the consent, and elsewhere what `currentStates` gives —
  * a first consent each configured source's default (D6, the manifest's
- * `consentDefault`, or Ask first where the instance can ask), a consent asked again the reader's stored states, and
+ * `consentDefault`, or where the instance can ask the site's first-Allow list On and the rest Ask first, S4 W2c),
+ * a consent asked again the reader's stored states, and
  * Ask first for a source with none. On a 409 the statement is read again,
  * the reader's states stay pending, and the answer is false, so the card
  * asks again.
@@ -414,24 +503,111 @@ export async function allowConsent(): Promise<boolean> {
   const status = snapshot.status;
   if (!status) return false;
   const states = panelStates({ status, pending: snapshot.pending }, configured());
-  return write('PUT', { states, flowsVersion: status.flowsVersion });
+  // `own` is every source set on its own, always sent, empty too (S4 W2a fix round 1): the endpoint writes each other
+  // source it is given not set on its own. So it holds the stored flags (a consent asked again keeps them) less those a
+  // change before the consent cleared, and the sources the reader set by their own control before it (premise 7's
+  // exception); never one a group's control or "Enable all data sources" set.
+  // The write is marked `ownComplete: true` (fix round 2), which no client before S4 W2a sends: only a marked write
+  // writes each other source not set on its own.
+  const own = [...ownSources(snapshot)].filter((id) => Object.prototype.hasOwnProperty.call(states, id));
+  return write('PUT', { states, own, ownComplete: true, flowsVersion: status.flowsVersion });
 }
 
 /**
- * One source's state. With a consent in force it is written with every other
- * state as it is; before one it is kept in `pending`, and nothing is written
+ * One source's state. With a consent in force it is written as one source's
+ * change (`{ change: { scope: 'source' } }`, S4 W1): the endpoint sets that
+ * source, marks it set on its own, and keeps every other state as it is;
+ * before one it is kept in `pending`, and nothing is written
  * (R9 P2), and the answer is true: a caller that confirms a write reads
- * whether a consent was in force when the choice was made.
+ * whether a consent was in force when the choice was made. A change the
+ * endpoint refuses because the cookie is full answers false and sets
+ * `cookieFull` (A2).
  */
 export async function setSourceState(sourceId: string, state: SourceStateValue): Promise<boolean> {
   const status = snapshot.status;
   if (!status?.inForce) {
-    set({ pending: { ...snapshot.pending, [sourceId]: state } });
+    set({
+      pending: { ...snapshot.pending, [sourceId]: state },
+      pendingOwn: snapshot.pendingOwn.includes(sourceId) ? snapshot.pendingOwn : [...snapshot.pendingOwn, sourceId],
+      pendingUnflag: snapshot.pendingUnflag.filter((id) => id !== sourceId),
+    });
     return true;
   }
   const states = { ...currentStates(status, configured()), [sourceId]: state };
   set({ status: { ...status, states: Object.fromEntries(Object.entries(states).map(([id, s]) => [id, { state: s, since: status.states?.[id]?.state === s ? status.states[id].since : '' }])) } });
-  return write('PUT', { states, flowsVersion: status.flowsVersion });
+  return write('PUT', { change: { scope: 'source', sourceId, state }, flowsVersion: status.flowsVersion }, sourceId);
+}
+
+/**
+ * The sources set on their own, as the surfaces read them and Allow sends them (S4 W2a): the stored flags
+ * (`setOnItsOwn`); before a consent less those a change has cleared (`pendingUnflag`), and with the sources the reader
+ * set by their own control (`pendingOwn`), which Allow will flag.
+ */
+export function ownSources(snapshot: Pick<ConsentSnapshot, 'status' | 'pendingOwn' | 'pendingUnflag'>): Set<string> {
+  const own = new Set(snapshot.status?.setOnItsOwn ?? []);
+  if (snapshot.status?.inForce === true) return own;
+  for (const id of snapshot.pendingUnflag) own.delete(id);
+  for (const id of snapshot.pendingOwn) own.add(id);
+  return own;
+}
+
+/**
+ * A group's control (S4 W2a, criterion B2): `state` for every source in `members` (the class's configured sources)
+ * not set on its own. With a consent in force it is one write, `{ change: { scope: 'class', classId, state } }` (S4
+ * W1), which sets those sources, leaves a source set on its own as it is (clearing its flag when it already holds
+ * `state`), and keeps every other state; before one, the states are kept in `pending`, and nothing is written (R9 P2),
+ * and the answer is true. A refusal because the cookie is full sets `cookieFull` to `group:<classId>`.
+ */
+export async function setClassState(classId: string, members: readonly string[], state: SourceStateValue): Promise<boolean> {
+  const status = snapshot.status;
+  if (!status?.inForce) {
+    // As the class write does: a member set on its own is left as it is, and its flag cleared when it already holds
+    // `state` (premise 7, "Honoured" and "Cleared").
+    const own = ownSources(snapshot);
+    const shown = panelStates(snapshot, configured());
+    const pending = { ...snapshot.pending };
+    const cleared: string[] = [];
+    for (const id of members) {
+      if (!own.has(id)) pending[id] = state;
+      else if (shown[id] === state) cleared.push(id);
+    }
+    set({
+      pending,
+      pendingOwn: snapshot.pendingOwn.filter((id) => !cleared.includes(id)),
+      pendingUnflag: [...new Set([...snapshot.pendingUnflag, ...cleared])],
+    });
+    return true;
+  }
+  return write('PUT', { change: { scope: 'class', classId, state }, flowsVersion: status.flowsVersion }, `group:${classId}`);
+}
+
+/**
+ * Settings' "Enable all data sources" (S4 W2a; C3-ALL = A): every configured source On, every flag cleared, in one
+ * write, `{ change: { scope: 'all', state: 'on' } }` (S4 W1); before a consent, every source On in `pending` and no
+ * source marked, nothing written, and the answer is true. A refusal because the cookie is full sets `cookieFull` to
+ * `all`.
+ */
+export async function enableAllSources(): Promise<boolean> {
+  const status = snapshot.status;
+  if (!status?.inForce) {
+    // Every flag cleared (C3-ALL = A, fix round 1 item 2): Allow then sends `own` without them, and its one write clears
+    // them, stored ones too.
+    set({ pending: Object.fromEntries(configured().map((id) => [id, 'on' as const])), pendingOwn: [], pendingUnflag: configured() });
+    return true;
+  }
+  return write('PUT', { change: { scope: 'all', state: 'on' }, flowsVersion: status.flowsVersion }, 'all');
+}
+
+/**
+ * Settings' "Disable all data sources" (S4 W4-B, K2 = A): every configured source Off, every flag cleared, in one write,
+ * `{ change: { scope: 'all', state: 'off' } }`; the consent stays in force, and the send guard then answers `none-on`.
+ * Settings shows it only while a consent is in force, so with none it writes nothing and answers false. A refusal
+ * because the cookie is full sets `cookieFull` to `all`, as "Enable all data sources" does.
+ */
+export async function disableAllSources(): Promise<boolean> {
+  const status = snapshot.status;
+  if (!status?.inForce) return false;
+  return write('PUT', { change: { scope: 'all', state: 'off' }, flowsVersion: status.flowsVersion }, 'all');
 }
 
 export function revokeConsent(): Promise<boolean> {
@@ -501,6 +677,9 @@ export function useSourceConsent(options: { load?: boolean } = {}): ConsentSnaps
   refresh: () => Promise<void>;
   allow: () => Promise<boolean>;
   setState: (sourceId: string, state: SourceStateValue) => Promise<boolean>;
+  setClassState: (classId: string, members: readonly string[], state: SourceStateValue) => Promise<boolean>;
+  enableAll: () => Promise<boolean>;
+  disableAll: () => Promise<boolean>;
   revoke: () => Promise<boolean>;
   dismiss: () => Promise<boolean>;
   guard: (run: () => void, ask: () => void) => Promise<GuardResult>;
@@ -517,6 +696,9 @@ export function useSourceConsent(options: { load?: boolean } = {}): ConsentSnaps
     refresh,
     allow: allowConsent,
     setState: setSourceState,
+    setClassState,
+    enableAll: enableAllSources,
+    disableAll: disableAllSources,
     revoke: revokeConsent,
     dismiss: dismissNotices,
     guard: guardQuestion,

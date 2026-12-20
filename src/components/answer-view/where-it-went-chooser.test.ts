@@ -387,14 +387,19 @@ test('criterion 4: an all-sources record (record-d887c1) shows "not recorded" in
 test('fix round 1 (6): WHERE_IT_WENT_REASONS is the owner-approved set, and the chooser line reads its own reasons', async () => {
   // The base's eight sentences (website main 567a7c2, copy.ts:313-322), owner-approved, unchanged by R10 P1; S3-B W1
   // (npstorey/civic-ai-tools#318) moved `notSetUp` to D7 = B's words and added S11 (`notPicked`), both owner-ruled.
+  // Moved by S4 W2b (npstorey/civic-ai-tools#335; C3-O = B, OA-1158): six reasons take S125[3] to S125[8].
   assert.deepEqual({ ...copy.WHERE_IT_WENT_REASONS }, {
-    allowedNotUsed: 'Ask first: allowed when asked, but not used for this question.',
-    declined: 'Ask first: not allowed for this question.',
-    noAnswer: 'Ask first: no answer arrived in time, so it was not used.',
+    allowedNotUsed: 'Accepted when asked, but not used for this question.',
+    // S4 W2b fix round 1 (drafted, for the words check). Moved by S4 W2 final words round (OA-1379, G09 B).
+    allowedByAnother: 'Enabled for this question by an answer about another source, but not used.',
+    declined: 'Declined when asked, so not used for this question.',
+    // GR1-B part 2 (npstorey/civic-ai-tools#335; DECLINED-BY-GROUP = A, the card's drafted words, ruled).
+    declinedByGroup: 'Not used for this question, because of your answer about another source in its group.',
+    noAnswer: 'Not enabled: it could not be asked about, or no answer arrived in time.',
     unavailable: 'Unavailable. This site could not load it for this question.',
-    onNotUsed: 'On, not used for this question.',
-    off: 'Off.',
-    notAsked: 'Ask first: not asked for this question.',
+    onNotUsed: 'Enabled, not used for this question.',
+    off: 'Disabled.',
+    notAsked: 'Not enabled: not asked for this question.',
     notSetUp: 'Not set up on the site that ran this question.',
     notPicked: 'Not picked for this question.',
   });
@@ -449,8 +454,10 @@ test('fix round 1 (9): the card names the router only by the record\'s own route
   composition.components = [{ id: 'socrata-mcp-server@https://github.com/npstorey/socrata-mcp-server' }];
   const noRouter = adaptRecord({ stored: pkg, resolution: null, row: RECORD_ROW, instance: null, servedStatement: null });
   assert.deepEqual(item(noRouter, CARD.label), { label: CARD.label, value: CARD.inLoop(null, ROUTER_VERSION) });
-  assert.equal(CARD.inLoop(null, ROUTER_VERSION), `the model, from a source list given by router version ${ROUTER_VERSION}`);
-  assert.equal(CARD.inLoop(ROUTER_ID, ROUTER_VERSION), `the model, from a source list given by ${ROUTER_ID} ${ROUTER_VERSION}`);
+  // Moved by S4 W4-B (K10-43 to K10-45): "the AI".
+  assert.equal(CARD.inLoop(null, ROUTER_VERSION), `the AI, from a source list given by router version ${ROUTER_VERSION}`);
+  assert.equal(CARD.inLoop(ROUTER_ID, ROUTER_VERSION), `the AI, from a source list given by ${ROUTER_ID} ${ROUTER_VERSION}`);
   const noVersion = record({ method: 'in-loop' } as unknown as Routing);
-  assert.deepEqual(item(noVersion, CARD.label), { label: CARD.label, value: 'the model' });
+  assert.deepEqual(item(noVersion, CARD.label), { label: CARD.label, value: 'the AI' });
+  assert.equal(CARD.allSources, 'no choice made: every source this question could use was given to the AI from the start', 'K10-46');
 });

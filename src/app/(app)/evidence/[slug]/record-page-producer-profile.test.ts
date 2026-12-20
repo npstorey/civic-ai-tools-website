@@ -13,6 +13,11 @@
 // raw value in monospace small print. Any other value prints as before:
 // "Producer profile: <value>", with no link.
 //
+// REVISION 6 (Sprint CV-1, website #837, the core move). One test below names
+// revision 6's address as a literal, on purpose: the rendered label links to
+// it once the branch holds verify-core 0.16.1, and to revision 5's at 0.16.0
+// and 0.15.4, where that test fails. The other tests read the row, as above.
+//
 // HOW IT IS DRIVEN. The page's default export rendered to static markup under
 // `node --test`, with the module hooks `record-page-data-sources.test.ts`
 // uses (the page's server reads stubbed; every `.ts`/`.tsx` under `src/`
@@ -258,6 +263,17 @@ for (const [contentProfile, slug] of [['datHere', 'subtype-full-text'], ['defaul
     assert.match(line, new RegExp(`<span data-part="producer-profile-value" style="font-size:12px;font-family:monospace">${SUBTYPE}</span>`), 'the raw value is not monospace small print');
   });
 }
+
+/** Revision 6 of the subtype's guidance bundle (verify-core 0.16.1's row; hub ADR-0038, amendment of 2026-12-08). */
+const REVISION_6_URL =
+  'https://raw.githubusercontent.com/npstorey/civic-ai-tools/v0.1.19-typed-standards-spec/docs/profiles/ai-assisted-analysis/civicaitools-v1/bundle.json';
+
+test('4 (CV2, the core move): the label on a record declaring the subtype links to revision 6\'s address', async () => {
+  const section = verificationSection(await render('subtype-revision-6', 'datHere', build('datHere', SUBTYPE)));
+  const label = links(section).filter((l) => l.text === DISPLAY_NAME);
+  assert.equal(label.length, 1, 'premise: the label is one link');
+  assert.equal(label[0].href, REVISION_6_URL, 'the label does not link to revision 6 of the bundle');
+});
 
 test('4: a record declaring ai-assisted-analysis/datHere prints as before, with no link', async () => {
   const section = verificationSection(await render('dathere-subtype', 'datHere', build('datHere', DATHERE_SUBTYPE)));

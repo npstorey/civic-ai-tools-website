@@ -14,8 +14,9 @@
  * arrives, so the rest of the UI does not re-render every second.
  */
 import { useCallback, useRef, useState } from 'react';
+import { signOut } from 'next-auth/react';
 import { connectSSE } from '@/lib/sse-client';
-import { classifyStreamError, friendlyStreamError, notebookExecutionErrorMessage, reasonWithoutIdentifier, type ConsentPausePayload } from '@/lib/streaming';
+import { classifyStreamError, friendlyStreamError, notebookExecutionErrorMessage, reasonWithoutIdentifier, type ConsentPausePayload, type StreamErrorKind } from '@/lib/streaming';
 import { reportConsentPause, reportConsentRefusal } from '@/components/sources/useSourceConsent';
 import type { Notebook } from '@/lib/notebook-author';
 import type { NotebookPhase } from '@/components/notebook/NotebookProgress';
@@ -51,6 +52,8 @@ export interface CapturedToolCall {
    *  Absent means not recorded as failed. */
   failed?: boolean;
   failureKind?: PhaseAToolCall['failureKind'];
+  /** CV3b (website #837): how a citing call ended, off the event; read by its step line. Never posted to publish. */
+  citeOutcome?: string;
 }
 
 export interface NotebookStreamState {
@@ -119,8 +122,16 @@ export interface NotebookStreamState {
    * name it; absent reads as null.
    */
   errorTraceback?: { text: string; correlationId: string } | null;
+  /**
+   * UX-2 P6 + P10 fix round 2, A5 (b) (OA-942): the kind of `error`, as `classifyStreamError` reads it, so the block
+   * can tell the site's own daily limit (`rate_limit`) from every other failure. Null with no error; optional, as
+   * `errorTraceback` is, for a state built by hand.
+   */
+  errorKind?: StreamErrorKind | null;
   /** R6 W4: where the question went, from the `complete` phase's `flows`; absent until then. */
   flows?: WhereItWentModel;
+  /** CV3a (website #837): the answer event's `cited_values`, as sent; absent when the answer cites nothing. */
+  citedValues?: unknown;
 }
 
 const NO_STEPS: StepLog = { progressLog: [], progressGroups: [] };
@@ -149,6 +160,7 @@ const INITIAL_STATE: NotebookStreamState = {
   isLoading: false,
   error: null,
   errorTraceback: null,
+  errorKind: null,
 };
 
 interface RawNotebookEvent {
@@ -165,7 +177,7 @@ export function useNotebookStream() {
     setState(INITIAL_STATE);
   }, []);
 
-  const start = useCallback(async (query: string, model: string, portal: string, picks?: readonly string[]) => {
+  const start = useCallback(async (query: string, model: string, portal: string, picks?: readonly string[], outputFormat?: { id: string; version: string }) => {
     abortRef.current?.abort();
     abortRef.current = new AbortController();
 
@@ -281,6 +293,8 @@ export function useNotebookStream() {
                 // absent.
                 ...(failed !== undefined ? { failed } : {}),
                 ...(failureKind !== undefined ? { failureKind } : {}),
+                // CV3b (website #837): a citing call's outcome, for its step line; absent on every other call.
+                ...(typeof raw.citeOutcome === 'string' ? { citeOutcome: raw.citeOutcome } : {}),
               },
             ],
           }));
@@ -291,7 +305,8 @@ export function useNotebookStream() {
           // it here as the package `output` for the publish path (#112).
           const content = raw.content as string | undefined;
           if (typeof content === 'string') {
-            setState((prev) => ({ ...prev, answerContent: content }));
+            // CV3a: the list beside the answer, only when the event carries it.
+            setState((prev) => ({ ...prev, answerContent: content, ...(raw.cited_values !== undefined ? { citedValues: raw.cited_values } : {}) }));
           }
           break;
         }
@@ -364,20 +379,19 @@ export function useNotebookStream() {
           const errorTraceback = code === 'notebook_execution' && correlationId && typeof traceback === 'string' && traceback !== ''
             ? { text: traceback, correlationId }
             : null;
+          const failure = { message: (raw.message as string | undefined) || 'Notebook generation failed', code: raw.code };
           const message = code === 'notebook_execution' && correlationId
             ? notebookExecutionErrorMessage(raw.exitCode as number | undefined, correlationId)
             // Pass the carried kind alongside the text: since #154 the Phase A
             // failure path puts a classified `code` on the event, and the message
             // is already reader-facing copy. Without the code, prefixed copy
             // would be re-classified from prose and flatten to the generic line.
-            : friendlyStreamError({
-                message: (raw.message as string | undefined) || 'Notebook generation failed',
-                code: raw.code,
-              });
+            : friendlyStreamError(failure);
           setState((prev) => ({
             ...prev,
             error: message,
             errorTraceback,
+            errorKind: classifyStreamError(failure),
             // Nothing keeps running once the run has failed.
             steps: closeStepsOnError(prev.steps ?? NO_STEPS),
             isLoading: false,
@@ -394,7 +408,12 @@ export function useNotebookStream() {
       await connectSSE({
         url: '/api/query-notebook',
         // S3-B W1: the reader's picks, only when the question was sent with them; an Auto body is as it was.
-        body: { query, model, portal, ...(picks ? { picks: [...picks] } : {}) },
+        // OF2 (website #810): the output format, only when one other than Auto was chosen; an Auto body is as it was.
+        body: {
+          query, model, portal,
+          ...(picks ? { picks: [...picks] } : {}),
+          ...(outputFormat ? { outputFormat: { id: outputFormat.id, version: outputFormat.version } } : {}),
+        },
         signal: abortRef.current.signal,
         onEvent: (evt) => handleEvent(evt as RawNotebookEvent),
         onComplete: () => {
@@ -414,9 +433,16 @@ export function useNotebookStream() {
         setState((prev) => ({ ...prev, error: null, isLoading: false, completedAt: Date.now() }));
         return;
       }
+      // FIX-1 FX-S2 (Seat ruling 7103204985, shape E): a reader whose session
+      // ended is asked to sign in again. On the run route's 401 — the one
+      // classification that selects that sentence, and no other — the page
+      // signs out without leaving it, so the header offers "Sign in": the
+      // provider's own sign-out, then its own session read. Every other
+      // refusal or error leaves the session as it was.
+      if (classifyStreamError(err) === 'session_ended') void signOut({ redirect: false });
       // friendlyStreamError maps SSEError 429, MCP timeout/down, and connection
       // drops to calm copy — the raw error/server text never reaches the UI.
-      setState((prev) => ({ ...prev, error: friendlyStreamError(err), isLoading: false, completedAt: Date.now() }));
+      setState((prev) => ({ ...prev, error: friendlyStreamError(err), errorKind: classifyStreamError(err), isLoading: false, completedAt: Date.now() }));
     }
   }, []);
 

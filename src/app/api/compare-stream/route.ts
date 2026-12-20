@@ -9,18 +9,25 @@ import { canAsk, consentInForce, picksRefusalPayload, type ConsentRefusalPayload
 import { pickedRunOf, picksFromBody } from '@/lib/sources/picks';
 import { decisionStoreFromEnv, readerGone, streamingRoutePause } from '@/lib/sources/decision';
 import { createInLoopRouting, DIRECTORY_SET_RULE, directorySet, entersInLoop, READER_PICKED_RULE, sourceRoutingMode } from '@/lib/mcp/routing-mode';
-import { checkRateLimit, getMissingRateLimitSecretError, incrementRateLimit, isRateLimited } from '@/lib/rate-limit';
+import { consumeRateLimit, getMissingRateLimitSecretError, isRateLimited } from '@/lib/rate-limit';
 import { headers } from 'next/headers';
-import { encodeSSE, errorLogFacts, panelsForRun, startSseKeepAlive, streamErrorPayload, type StreamErrorCode, type PanelType, type StreamEvent } from '@/lib/streaming';
+import { encodeSSE, errorLogFacts, friendlyStreamError, panelsForRun, startSseKeepAlive, streamErrorPayload, type StreamErrorCode, type PanelType, type StreamEvent } from '@/lib/streaming';
 import { getGenAiSystem, getMissingModelCredentialError, ModelConfigurationError } from '@/lib/model-client';
-import { whereItWentFromCalls } from '@/lib/flows/where-it-went';
+import { packOfDispatchTarget, whereItWentFromCalls } from '@/lib/flows/where-it-went';
 import { resolveModelIdentity, ModelNotOfferedError } from '@/lib/model-resolver';
 import type { ModelIdentity } from '@/lib/model-catalog';
 import { configuredMcpServers, dispatchTargetOf, getMissingMcpRoutingError, readMcpEnvFromProcess, routedSourceId, skillRoutingTraceAttributes } from '@/lib/mcp/registry';
+import { inventoryUnavailableError } from '@/lib/mcp/inventory';
 import { resolveRunPortal } from '@/lib/site-config';
 import { PORTAL_LOCK_NOT_CONFIGURED_MESSAGE } from '@/lib/portal-lock';
-import { TraceBuilder, hash, CIVICAITOOLS_TRACE_CONFIG, runRecordAttributes } from '@/lib/evidence/trace';
+import { TraceBuilder, hash, CIVICAITOOLS_TRACE_CONFIG, outputFormatAttributes, outputFormatResultAttributes, runRecordAttributes } from '@/lib/evidence/trace';
+import { isMapFormat, outputFormatFromBody, outputFormatRefusalPayload } from '@/lib/output-format/registry';
+import { createPresentStep, withOutputFormatGuidance, withPresentTool } from '@/lib/output-format/present-step';
 import { storeRunPrompt } from '@/lib/evidence/prompt-blob';
+import { mapSendOffered, storeRunMap } from '@/lib/output-format/map-send';
+import { citedValuesSettingOn } from '@/lib/cited-values/setting';
+import { createCiteStep, withCitedValuesGuidance, withCiteTool } from '@/lib/cited-values/step';
+import { citedValuesAttributes } from '@/lib/cited-values/record';
 import { startUsageCount, type UsageOutcome } from '@/lib/usage/count';
 
 const SSE_HEADERS = {
@@ -36,6 +43,8 @@ interface CompareRequest {
   mcpOnly?: boolean;
   /** "Only the ones I pick" (S3-B W1): the reader's picks; absent, an Auto question (`picksFromBody`). */
   picks?: unknown;
+  /** The output format asked (OF2): `{ id, version }`; absent, "Auto" (`outputFormatFromBody`). */
+  outputFormat?: unknown;
 }
 
 export async function POST(request: NextRequest) {
@@ -43,6 +52,7 @@ export async function POST(request: NextRequest) {
     const body: CompareRequest = await request.json();
     const { query, model: modelId, portal: rawPortal, mcpOnly = false } = body;
     const requestPicks = picksFromBody(body);
+    const requestFormat = outputFormatFromBody(body);
     // The caller's portal, else this instance's configured default, else NONE
     // (#407). It used to be a literal at both halves of this line, so a caller
     // that named no portal ran against one deployment's city and `analysis.portal`
@@ -181,8 +191,9 @@ export async function POST(request: NextRequest) {
     // source (#258 C4). SOCRATA_MCP_URL has no coded fallback — an
     // unconfigured instance refuses the query rather than routing it through
     // another deployment's infrastructure. Same shape and ordering rationale
-    // as the model-credential guard above.
-    const mcpRoutingError = getMissingMcpRoutingError();
+    // as the model-credential guard above. An inventory file that failed its
+    // check refuses the same way, with the same words (S6 B1).
+    const mcpRoutingError = getMissingMcpRoutingError() ?? inventoryUnavailableError();
     if (mcpRoutingError) {
       console.error('[compare-stream]', mcpRoutingError.message);
       const encoder = new TextEncoder();
@@ -249,18 +260,43 @@ export async function POST(request: NextRequest) {
       ? pickedRunOf(requestPicks.ids, readMcpEnvFromProcess(), consent, routingMode === 'in-loop' && canAsk(ask))
       : null;
     if (picked && !picked.usable) return refuse(picksRefusalPayload(consent.statement));
+    // OF2 (website #810): a format this instance does not offer (or any format, with SITE_OUTPUT_FORMAT off) is refused
+    // here, at the picks' point and on their channel, an error event per panel, before the limiter, the model or any
+    // source. Nothing is re-asked, so no flows version travels with it.
+    if (requestFormat.kind === 'refused') {
+      const { error, code } = outputFormatRefusalPayload();
+      const encoder = new TextEncoder();
+      const body = panelsForRun(mcpOnly)
+        .map((panel) => encodeSSE({ type: 'error', panel, message: error, code } as StreamEvent & { message: string; code: StreamErrorCode }))
+        .join('');
+      return new Response(encoder.encode(body), { headers: SSE_HEADERS });
+    }
+    const outputFormat = requestFormat.kind === 'asked' ? requestFormat.format : undefined;
+    // OF3b (website #810; C3 = A, the seat's 7175166118 item 3): a map format runs with data tools only. Asked with the
+    // comparison's second panel, it is refused here, as a format not offered is, an error event per panel, before the
+    // limiter, the model or any source, with the menu's own reason line (`MAP_COMPARE_REASON`).
+    if (outputFormat && isMapFormat(outputFormat) && !mcpOnly) {
+      const code: StreamErrorCode = 'map_format_compare_not_offered';
+      const encoder = new TextEncoder();
+      const body = panelsForRun(mcpOnly)
+        .map((panel) => encodeSSE({ type: 'error', panel, message: friendlyStreamError({ code }), code } as StreamEvent & { message: string; code: StreamErrorCode }))
+        .join('');
+      return new Response(encoder.encode(body), { headers: SSE_HEADERS });
+    }
+    // OF3a (website #810): a map format's run carries the site's present step; "Auto" and any other format carry none.
+    const presentStep = outputFormat && isMapFormat(outputFormat) ? createPresentStep() : undefined;
+    // CV2a (website #837): with `SITE_CITED_VALUES` on, read per request, the run with data carries the citing step;
+    // off, none, and every byte is the base's.
+    const citeStep = citedValuesSettingOn() ? createCiteStep() : undefined;
 
-    // Check rate limit
-    const rateLimitInfo = await checkRateLimit(identifier, isAuthenticated);
+    // The rate limit counts a request before it checks it (`consumeRateLimit`).
+    const rateLimitInfo = await consumeRateLimit(identifier, isAuthenticated);
     if (isRateLimited(rateLimitInfo)) {
       return new Response(
         JSON.stringify({ error: 'Rate limit exceeded', rateLimit: rateLimitInfo }),
         { status: 429, headers: { 'Content-Type': 'application/json' } }
       );
     }
-
-    // Increment rate limit
-    await incrementRateLimit(identifier, isAuthenticated);
 
     // --- Evidence trace: initialize ---
     const trace = new TraceBuilder(CIVICAITOOLS_TRACE_CONFIG);
@@ -273,6 +309,8 @@ export async function POST(request: NextRequest) {
       // signed package. With no portal configured and none supplied, the key
       // is absent rather than filled with a default the instance never set.
       ...(portal ? { 'analysis.portal': portal } : {}),
+      // The format the question asked for (OF2, S8); nothing under "Auto", so its root span is the base's.
+      ...outputFormatAttributes(outputFormat),
     });
 
     // Fetch skill guidance (with trace span). The composed prompt spans both
@@ -284,7 +322,8 @@ export async function POST(request: NextRequest) {
     // The run's configuration, read once, so the prompt, the tools and what
     // the record states about them describe one configuration (#599 W4). The
     // selection is the reader's: configured ∩ On, from the consent store
-    // (R6 W2, D3 = A), never from the request.
+    // (R6 W2, D3 = A). A question's picks can narrow it and never widen it
+    // (`pickedRunOf`; S3-B W1, G0-2 = A).
     // What each server reports of itself, as this run reads it (S2-B P3R):
     // opened before anything here contacts a server, read back by `runRecord`.
     const serverReads = startRunServerReads();
@@ -306,7 +345,7 @@ export async function POST(request: NextRequest) {
     // A hold ends when its reader is gone (R9 P1, #668): the request's signal, or a cancelled stream.
     const presence = readerGone(request);
     const inLoop = entersInLoop(routingMode, directory)
-      ? await createInLoopRouting({ portal, lockedPortal, configured, directory, searchable: directory, rule: picked ? READER_PICKED_RULE : DIRECTORY_SET_RULE, selection, pause: streamingRoutePause(consent, session, configured, presence.signal) })
+      ? await createInLoopRouting({ portal, lockedPortal, configured, directory, searchable: directory, rule: picked ? READER_PICKED_RULE : DIRECTORY_SET_RULE, selection, pause: streamingRoutePause(consent, session, configured, presence.signal), outputFormat, presentStep, citeStep })
       : undefined;
     const composition = inLoop
       ? { prompt: inLoop.firstSystemPrompt, assertedDate: inLoop.assertedDate, sourcesOffered: inLoop.sourcesOffered, components: inLoop.components() }
@@ -314,7 +353,11 @@ export async function POST(request: NextRequest) {
     // Under the lock, one section is appended saying the portal-general
     // guidance does not apply here (#436, D7); unlocked, the prompt is
     // unchanged. In loop, the session's first prompt already carries it.
-    const systemPromptWithMcp = inLoop ? inLoop.firstSystemPrompt : withPortalLockGuidance(composition.prompt, lockedPortal, configured, selection);
+    // OF3a: a map format's guidance follows, on every request (in loop, the routing appends it after the lock section);
+    // "Auto" adds nothing.
+    const systemPromptWithMcp = inLoop
+      ? inLoop.firstSystemPrompt
+      : withCitedValuesGuidance(withOutputFormatGuidance(withPortalLockGuidance(composition.prompt, lockedPortal, configured, selection), outputFormat), citeStep);
     const systemPromptHash = hash(systemPromptWithMcp);
     // #411, ruling D3: the HASH, not the text. This span goes inline into the
     // bytes an instance signs, and `skill.text` put the whole composed prompt
@@ -342,7 +385,10 @@ export async function POST(request: NextRequest) {
     // `mcpTools` itself when unlocked; under the lock the same schemas with
     // text that stops inviting other portals (#436, D7). Only the sources this
     // instance configures (sprint 238, D2), narrowed by the selection.
-    const offeredTools = inLoop ? inLoop.firstTools : offeredMcpTools(mcpToolsFor(lockedPortal), configured, selection);
+    // OF3a: a map format's run offers `present_result` after every source's tool (in loop, the routing adds it), and a
+    // source's tool of that name is refused here; "Auto" offers what it did.
+    // CV2a: with the setting on, `cite_values` follows every other tool (in loop, the routing adds it).
+    const offeredTools = inLoop ? inLoop.firstTools : withCiteTool(withPresentTool(offeredMcpTools(mcpToolsFor(lockedPortal), configured, selection), outputFormat), citeStep);
 
     // Which source a call went to: the resolver the loop tags each span with,
     // and the one "Where this question went" reads the run's calls through (R6 W4).
@@ -364,7 +410,9 @@ export async function POST(request: NextRequest) {
         mcpServers: configuredMcpServers(configured),
         toolDefinitions: offeredTools,
         // The router's `not-selected` is recorded as the reader's own state:
-        // `reader-off` or `not-consented` (D2 = A).
+        // `reader-off` or `not-consented` (D2 = A), except on a picked run,
+        // where an allowed source the reader did not pick stays `not-selected`
+        // (`picked.recordReasons`; S3-B W1, B8).
         sourcesOffered: recordReasons(composition.sourcesOffered),
         components: composition.components,
         // The flows statement in force: its url, hash and date (D2 = A).
@@ -423,17 +471,26 @@ Be honest if you don't have access to current or real-time data.`;
         if (panel === 'withMcp') usageOutcome = 'complete';
         // R6 W4 (§6): the with-data panel's completion carries where the
         // question went, from the run's calls and the statement in force.
+        // CV3a (website #837; Q7): and, after it, the values the site wrote into the answer, the list the root span
+        // states at the run's end (`citedValuesAttributes` below reads the same step); absent when nothing is cited, and
+        // with the setting off (no step), so every byte is the base's.
+        const cited = panel === 'withMcp' && citeStep ? citeStep.citedValues() : [];
         const data = panel === 'withMcp'
           ? {
               ...result,
               flows: whereItWentFromCalls({
                 toolCalls: result.tools_called ?? [],
                 resolveSource: resolveToolSource,
+                // F8 (CKAN-1 P3): a call's pack from the same dispatch decision the loop core made for it.
+                // In loop, over the loaded set: a call the group refusal later disabled keeps the pack it was made to
+                // (GR1-B part 2, flag 1; the routing's `dispatchTarget` names none for it).
+                resolvePack: (name: string) => packOfDispatchTarget(dispatchTargetOf(name, configured, inLoop ? inLoop.loaded() : selection)),
                 sourcesOffered: recordReasons(composition.sourcesOffered),
                 statement: consent.statement,
                 model: model.declared,
                 service: getGenAiSystem(),
               }),
+              ...(cited.length > 0 ? { cited_values: cited } : {}),
             }
           : result;
         writeEvent({ type: 'complete', panel, data });
@@ -479,9 +536,12 @@ Be honest if you don't have access to current or real-time data.`;
           // selection: the loop core decides a pack's call from it (S2-B F1).
           // In loop (#644 W1), the session: its transport and its target, bound
           // to the loaded set, and its load step.
+          // OF3a: in a map format, the site's present step travels with the transport (in loop, the routing holds it).
           inLoop ?? {
             executeToolCall: (name, args) => callMcpTool(name, args, { selection }),
             dispatchTarget: (name) => dispatchTargetOf(name, configured, selection),
+            ...(presentStep ? { presentStep } : {}),
+            ...(citeStep ? { citeStep } : {}),
           },
           systemPromptWithMcp,
           callbacks,
@@ -514,10 +574,22 @@ Be honest if you don't have access to current or real-time data.`;
           // for the record to reference (`src/lib/evidence/prompt-blob.ts`).
           // Before the trace, so a publish finds it; it never throws.
           if (usageOutcome === 'complete') await storeRunPrompt(inLoop ? inLoop.systemPrompt() : systemPromptWithMcp);
-          trace.endRoot(runRecord());
+          // OF4 (website #810, criteria 1 and 2): a completed map-format run that drew a map keeps it by its hash, beside
+          // the prompt and under the same sweep, so the reader's button can send it (`map-send.ts`); only on an instance
+          // that offers the button. Never throws; a map not kept is stated by its absence.
+          const presentedMap = presentStep && usageOutcome === 'complete' && mapSendOffered() ? presentStep.presentation() : undefined;
+          const keptMap = presentedMap?.outcome.drawn && presentedMap.map ? await storeRunMap(presentedMap.map) : null;
+          // OF3a: what a completed map-format run presented, at the root's end; nothing under "Auto", nothing for a run
+          // that did not complete (its record then states no outcome).
+          // CV2a (D1): a completed run's cited values, at the root's end; none when the answer cites nothing.
+          trace.endRoot({
+            ...runRecord(),
+            ...(presentStep && usageOutcome === 'complete' ? outputFormatResultAttributes(presentStep.presentation()) : {}),
+            ...(citeStep && usageOutcome === 'complete' ? citedValuesAttributes(citeStep.citedValues()) : {}),
+          });
           const traceJson = trace.finalize();
           stopKeepAlive();
-          await writeEvent({ type: 'trace' as StreamEvent['type'], panel: 'withMcp', data: traceJson });
+          await writeEvent({ type: 'trace' as StreamEvent['type'], panel: 'withMcp', data: traceJson, ...(keptMap ? { keptMap } : {}) });
           // A stream the reader cancelled rejects its close; there is nothing
           // left to close it for, and the count is written either way.
           await writer.close().catch(() => {});

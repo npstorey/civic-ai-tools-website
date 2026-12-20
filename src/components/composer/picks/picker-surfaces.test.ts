@@ -34,6 +34,7 @@ import {
   mount,
   registerSurfaceHooks,
   sessions,
+  chooseState,
   textOf,
   type HostElement,
   type Surface,
@@ -48,7 +49,7 @@ registerSurfaceHooks({
 for (const name of [
   'NYC_CHARTER_HOSTING', 'NYC_CHECKBOOK_HOSTING', 'NYS_LEGISLATION_HOSTING', 'DATA_COMMONS_MCP_URL', 'DATA_COMMONS_API_KEY',
   'MODEL_API_BASE_URL', 'VERCEL_ENV', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET',
-  'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'NEXT_PUBLIC_GA_MEASUREMENT_ID', 'APP_HOST', 'NEXTAUTH_URL',
+  'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'APP_HOST', 'NEXTAUTH_URL',
   'SITE_DEPLOYMENT_GUIDE_URL', 'NEXT_PUBLIC_CAPTURE_TRACES', 'SITE_PORTAL_LOCKED', 'SITE_DEFAULT_PORTAL',
 ]) delete process.env[name];
 process.env.SOCRATA_MCP_URL = 'https://socrata.fixture.example';
@@ -82,6 +83,8 @@ const HarnessMenu = (await load('components/composer/HarnessMenu.tsx')).default 
 const { cancelConsentPauses } = await load('components/sources/useSourceConsent.ts');
 const flowsRoute = await load('app/api/flows/route.ts');
 const consentRoute = await load('app/api/sources/consent/route.ts');
+// S6 B1: the picker's entries, served (Q1 = A); QueryForm reads them once picks are offered.
+const pickerRoute = await load('app/api/sources/picker/route.ts');
 const { buildFlowsStatement, statementHash, serializeFlowsStatement } = await load('lib/flows/statement.ts');
 const statement = await buildFlowsStatement();
 const IDS: string[] = statement.sources.map((s: { sourceId: string }) => s.sourceId);
@@ -97,21 +100,23 @@ const store = await load('components/composer/picks/store.ts').catch(() => null)
 const W = {
   ds: 'Data sources',
   pick: 'Only the ones I pick',
-  S1: 'You search for data sources and pick the ones this question can use. The model uses no others.',
+  S1: 'You search for data sources and pick the ones this question can use. The AI uses no others.',
   S2: 'Search data sources',
   S3: 'No data source matches.',
   S4: 'Pick for this question',
   S4name: (name: string) => `Pick ${name} for this question`,
-  S5: 'Off. Set it to On or Ask first to pick it.',
+  // Moved by S4 W2a fix round 1 (item 3): drafted by the ruled pairs, naming only a state the two buttons can set.
+  S5: 'Disabled. Enable it to pick it.',
   S6a: 'Not set up on this site.',
   S7: (names: string) => `Your question can use only these data sources: ${names}.`,
   S8: 'Change',
   S9: 'No data source is picked, so nothing was sent. Pick at least one, or choose Auto.',
   S12: 'Pick the data sources for this question',
   S13: (n: number) => `${n} picked`,
-  D8: 'Not offered on this site. Every data source you set On is given to the model.',
+  // S4 W2a (npstorey/civic-ai-tools#335): D8's place, S117's words ("Seen and not carded" item 6).
+  D8: 'Not offered on this site. Every enabled data source is given to the AI.',
   inLoopAuto: 'Auto - find sources for me',
-  allSourcesAuto: 'Auto - use every source I set On',
+  allSourcesAuto: 'Auto - use every enabled source',
   footer: 'All data sources and your consent',
   settingsLink: 'Select sources',
   /** The menu's reasons before W1, which leave with the commit that enables the option (B13). */
@@ -133,6 +138,7 @@ function answers(routing: Routing = { routing: 'in-loop', store: true }) {
   const installed = installFetch(ORIGIN, {
     '/api/models': () => json({ models: [{ id: 'fixture/model', name: 'Fixture model', tag: 'recommended' }] }),
     '/api/flows': () => flowsRoute.GET(),
+    '/api/sources/picker': () => pickerRoute.GET(),
     '/api/sources/consent/decision': () => (decision === 'fail' ? json({ error: 'fixture' }, 503) : json(decision)),
     '/api/sources/consent': (request: Request) => (consentRoute[request.method] as (r: Request) => Promise<Response>)(request),
     '/api/rate-limit': () => json({ remaining: 7, limit: 10, resets_at: '2099-01-01T00:00:00.000Z', authenticated: true }),
@@ -310,6 +316,7 @@ test('W1-6 (R2): while the routing pair is unread, the option is disabled and sh
   const installed = installFetch(ORIGIN, {
     '/api/models': () => json({ models: [{ id: 'fixture/model', name: 'Fixture model', tag: 'recommended' }] }),
     '/api/flows': () => flowsRoute.GET(),
+    '/api/sources/picker': () => pickerRoute.GET(),
     '/api/sources/consent/decision': () => never,
     '/api/sources/consent': (request: Request) => (consentRoute[request.method] as (r: Request) => Promise<Response>)(request),
     '/api/rate-limit': () => json({ remaining: 7, limit: 10, resets_at: '2099-01-01T00:00:00.000Z', authenticated: true }),
@@ -333,6 +340,75 @@ test('W1-6 (R2): while the routing pair is unread, the option is disabled and sh
   assert.equal(disabled(pickRow!), true);
   assert.deepEqual(byClassIn(pickRow!, 'ui-menu-item-reason').map(textOf), []);
   assert.deepEqual(byClassIn(pickRow!, 'ui-menu-item-description').map(textOf), []);
+});
+
+// S3-B F, F-2 (the cold read's F3): `/api/flows` answering non-OK leaves the store's `statement` null while the
+// decision read can say in loop with the store. RED at 71b43b0f: the option is enabled, and choosing it opens the
+// panel over an empty list. What makes it able to fail: the routing pair is read and says in loop with the store (the
+// premise below), the one form in which the option is enabled; only the statement is unread.
+test('F-2: in loop with the store and the flows statement unread, the option is disabled, shows no reason, and opens no panel', async () => {
+  SIGNED_IN();
+  answers();
+  await consentWith();
+  installFetch(ORIGIN, {
+    '/api/models': () => json({ models: [{ id: 'fixture/model', name: 'Fixture model', tag: 'recommended' }] }),
+    '/api/flows': () => json({ error: 'fixture' }, 503),
+    '/api/sources/consent/decision': () => json({ routing: 'in-loop', store: true }),
+    '/api/sources/consent': (request: Request) => (consentRoute[request.method] as (r: Request) => Promise<Response>)(request),
+    '/api/rate-limit': () => json({ remaining: 7, limit: 10, resets_at: '2099-01-01T00:00:00.000Z', authenticated: true }),
+  });
+  const page = await mountPage(ASK());
+  const rows = await dataSourcesRows(page);
+  assert.equal(rows[0][0], W.inLoopAuto, 'premise: the routing pair is read, in loop with the store');
+  assert.deepEqual(rows[1], [W.pick, false, true, [], []]);
+  // Choosing it opens no panel. A disabled item carries no handler, so there is nothing to click; an enabled one is
+  // clicked.
+  const panel = await openDataSources(page);
+  const option = within(panel).find((el) => el.props.role === 'menuitemradio' && labelOf(el) === W.pick)!;
+  if (typeof option.props.onClick === 'function') await page.click(option);
+  for (let i = 0; i < 10; i += 1) await settle(page, 10);
+  assert.equal(parts(page, 'pick-panel').length, 0, 'the panel opened over an empty list');
+});
+
+// S3-B F fix round 1, F-6: the panel is open over a read statement, and a later refresh (after a refused route, or a
+// save) finds `/api/flows` answering non-OK, which sets the store's `statement` to null. RED at c9b3f80: the panel
+// stays open, and the hit for Socrata, a source the statement listed, reads S6a. What makes it able to fail: the hit
+// is shown as a set-up row before the refresh (the premise), so only the lost statement can turn it into S6a.
+const PANEL_SEARCH = '311 service requests';
+async function panelOpenOverAHit(): Promise<Surface> {
+  const page = await askPage();
+  await choose(page, W.pick);
+  await search(page, PANEL_SEARCH);
+  assert.ok(IDS.includes('socrata'), 'premise: the statement lists Socrata');
+  const socrata = rowFor(page, 'socrata');
+  assert.ok(socrata.props['data-row-kind'] !== 'not-set-up' && pickBoxOf(socrata) !== undefined && !textOf(socrata).includes(W.S6a), 'premise: the hit for Socrata is a set-up row, with its pick control');
+  return page;
+}
+const { refreshConsent } = await load('components/sources/useSourceConsent.ts');
+const panelRows = (page: Surface) => rowsOf(page).map((el) => `${el.props['data-source']}:${el.props['data-row-kind'] ?? 'set-up'}`);
+
+test('F-6: an open panel closes when a later refresh\'s /api/flows answers non-OK, and no hit reads S6a', async () => {
+  const page = await panelOpenOverAHit();
+  installFetch(ORIGIN, {
+    '/api/models': () => json({ models: [{ id: 'fixture/model', name: 'Fixture model', tag: 'recommended' }] }),
+    '/api/flows': () => json({ error: 'fixture' }, 503),
+    '/api/sources/consent/decision': () => json({ routing: 'in-loop', store: true }),
+    '/api/sources/consent': (request: Request) => (consentRoute[request.method] as (r: Request) => Promise<Response>)(request),
+    '/api/rate-limit': () => json({ remaining: 7, limit: 10, resets_at: '2099-01-01T00:00:00.000Z', authenticated: true }),
+  });
+  await refreshConsent();
+  for (let i = 0; i < 5; i += 1) await settle(page, 10);
+  const socrataNotSetUp = page.elements().some((el) => el.props['data-source'] === 'socrata' && el.props['data-row-kind'] === 'not-set-up' && textOf(el).includes(W.S6a));
+  assert.deepEqual({ panels: parts(page, 'pick-panel').length, socrataNotSetUp }, { panels: 0, socrataNotSetUp: false });
+});
+
+test('F-6 pin: a refresh that succeeds leaves the panel open, its rows unchanged', async () => {
+  const page = await panelOpenOverAHit();
+  const before = panelRows(page);
+  await refreshConsent();
+  for (let i = 0; i < 5; i += 1) await settle(page, 10);
+  assert.equal(parts(page, 'pick-panel').length, 1, 'the panel closed on a refresh that succeeded');
+  assert.deepEqual(panelRows(page), before);
 });
 
 test('W1-6 (A5 = hide): /explore\'s Data sources lists Auto and the Settings link only; the same menu given a picks prop shows the option (decoy)', async () => {
@@ -397,14 +473,18 @@ test('W1-6 (R6): the × closes the panel, Escape closes it, and choosing the opt
   assert.equal(parts(page, 'pick-panel').length, 0, 'Escape did not close the panel');
 });
 
+/** Settings' order since S4 W2a (C1 = A): by group, NYC City Record in Socrata's group, then the sources alone. */
+const SETTINGS_ORDER = ['socrata', 'nyc-record', 'data-commons', 'boston-opencontext'];
+
 test('W1-6 (R1): before any words, the panel lists the site\'s set-up sources only, in Settings\' order', async () => {
+  assert.deepEqual([...IDS].sort(), [...SETTINGS_ORDER].sort(), 'premise: the configured sources');
   const page = await askPage();
   await choose(page, W.pick);
-  assert.deepEqual(rowIds(page), IDS);
+  assert.deepEqual(rowIds(page), SETTINGS_ORDER);
   assert.ok(!page.text().includes(W.S6a), 'a not-set-up source is listed before any words');
   // A query with no searchable word reads as no words: the same list, and no S3.
   await search(page, 'the of and');
-  assert.deepEqual(rowIds(page), IDS);
+  assert.deepEqual(rowIds(page), SETTINGS_ORDER);
   assert.ok(!page.text().includes(W.S3), 'S3 shows for a query with no searchable word');
 });
 
@@ -419,15 +499,34 @@ test('W1-6 (S3; D2 = A, S6a): S3 only for a searchable query with no hit; a hit 
   assert.equal(charter.props['data-row-kind'], 'not-set-up');
   assert.ok(textOf(charter).includes(W.S6a));
   assert.equal(pickBoxOf(charter), undefined, 'a not-set-up row has a pick control');
-  assert.ok(!within(charter).some((el) => el.props.role === 'radiogroup'), 'a not-set-up row has a state control');
+  assert.ok(!within(charter).some((el) => el.props.role === 'radiogroup' || el.props['data-part'] === 'enable-disable'), 'a not-set-up row has a state control');
   assert.ok(!page.text().includes(W.S3));
+});
+
+// CKAN-2-WEB P2 criterion 1 (OA-1043, M1 = A and M3 = A): the picker's not-set-up row prints CKAN's ruled description
+// line, its first letter upper-cased (`PickerPanel.tsx`, `capitalized`, `NotSetUpRow`). `CKAN_MCP_URL` is unset in this
+// file, so a search for "CKAN" finds the source as not set up, the row production's picker shows. At `c451a735` the
+// row prints P1b's two sentences only, so the equality fails there.
+test('CKAN-2-WEB P2 criterion 1: the picker\'s not-set-up CKAN row prints the ruled description line, upper-cased first', async () => {
+  assert.equal(process.env.CKAN_MCP_URL, undefined, 'premise: CKAN is not set up in this file');
+  const page = await askPage();
+  await choose(page, W.pick);
+  await search(page, 'CKAN');
+  const ckan = rowFor(page, 'ckan-server');
+  assert.equal(ckan.props['data-row-kind'], 'not-set-up');
+  const lines = within(ckan).filter((el) => el.type === 'div').map((el) => textOf(el));
+  assert.deepEqual(lines, [
+    'CKAN',
+    'An open-source platform for open-data portals. Many governments publish their data on CKAN portals. Universities and other groups run CKAN portals too. The AI chooses the portal for each request, and the record names each portal.', // K10-26 (S4 W4-B)
+    W.S6a,
+  ]);
 });
 
 test('W1-6 (D2 = A): a set-up hit is the Settings row, with its control and S4, the box named for its source', async () => {
   const page = await askPage();
   await choose(page, W.pick);
   const row = rowFor(page, IDS[0]);
-  assert.ok(within(row).some((el) => el.props.role === 'radiogroup' && el.props['aria-label'] === `${NAME[IDS[0]]}: On, Ask first or Off`), 'the row lacks the Settings control');
+  assert.ok(within(row).some((el) => el.props.role === 'group' && el.props['aria-label'] === `${NAME[IDS[0]]}: Enable or Disable`), 'the row lacks the Settings control');
   const box = pickBoxOf(row)!;
   assert.equal(box.props['aria-label'], W.S4name(NAME[IDS[0]]));
   assert.ok(textOf(within(row).find((el) => part(el) === 'pick-control')!).includes(W.S4));
@@ -442,9 +541,8 @@ test('W1-4 (B10): an Off row cannot be picked, and shows S5, until its control r
   const box = pickBoxOf(rowFor(page, off))!;
   assert.equal(box.props.disabled, true, 'an Off row\'s pick control is enabled');
   assert.ok(textOf(rowFor(page, off)).includes(W.S5));
-  // Its own control set to Ask first: now it can be picked.
-  const askFirst = within(rowFor(page, off)).find((el) => el.type === 'input' && el.props.type === 'radio' && el.props.value === 'ask-first')!;
-  await page.check(askFirst);
+  // Its own control set to Enable (S4 W2a: the control has no way back to Ask first): now it can be picked.
+  await chooseState(page, rowFor(page, off), 'on');
   await settle(page, 100);
   assert.equal(pickBoxOf(rowFor(page, off))!.props.disabled, false);
   assert.ok(!textOf(rowFor(page, off)).includes(W.S5));
@@ -474,14 +572,12 @@ test('W1-4 (B10): a picked row set to Off loses its pick, and does not get it ba
   await pick(page, IDS[0]);
   assert.equal(await dataSourcesValue(page), W.S13(1));
   await choose(page, W.pick);
-  const offRadio = within(rowFor(page, IDS[0])).find((el) => el.type === 'input' && el.props.type === 'radio' && el.props.value === 'off')!;
-  await page.check(offRadio);
+  await chooseState(page, rowFor(page, IDS[0]), 'off');
   await settle(page, 100);
   assert.equal(pickBoxOf(rowFor(page, IDS[0]))!.props.checked, false);
   assert.equal(await dataSourcesValue(page), W.S13(0));
   await choose(page, W.pick);
-  const onRadio = within(rowFor(page, IDS[0])).find((el) => el.type === 'input' && el.props.type === 'radio' && el.props.value === 'on')!;
-  await page.check(onRadio);
+  await chooseState(page, rowFor(page, IDS[0]), 'on');
   await settle(page, 100);
   assert.equal(pickBoxOf(rowFor(page, IDS[0]))!.props.checked, false, 'the pick came back');
 });
@@ -505,7 +601,8 @@ test('A13: the picker row\'s control writes what the Settings row writes, and co
   const page = await askPage();
   await choose(page, W.pick);
   const from = sent.length;
-  await page.check(within(rowFor(page, target)).find((el) => el.type === 'input' && el.props.type === 'radio' && el.props.value === 'ask-first')!);
+  // S4 W2a: Disable on a source the consent wrote On (the control has no way back to Ask first).
+  await chooseState(page, rowFor(page, target), 'off');
   await settle(page, 100);
   const pickerWrites = sent.slice(from).filter((r) => r.path === '/api/sources/consent' && r.method !== 'GET').map((r) => ({ method: r.method, body: r.body }));
   const pickerConfirmation = within(rowFor(page, target)).filter((el) => el.props.role === 'status').map(textOf);
@@ -517,7 +614,7 @@ test('A13: the picker row\'s control writes what the Settings row writes, and co
   const settings = await mountPage(h(SettingsOverlay, { mount: 'page', initialTab: 'data-sources' }));
   const settingsRow = settings.elements().find((el) => el.type === 'li' && el.props['data-source'] === target)!;
   const from2 = sent.length;
-  await settings.check(within(settingsRow).find((el) => el.type === 'input' && el.props.type === 'radio' && el.props.value === 'ask-first')!);
+  await chooseState(settings, settingsRow, 'off');
   await settle(settings, 100);
   const settingsWrites = sent.slice(from2).filter((r) => r.path === '/api/sources/consent' && r.method !== 'GET').map((r) => ({ method: r.method, body: r.body }));
   const after = settings.elements().find((el) => el.type === 'li' && el.props['data-source'] === target)!;
@@ -556,7 +653,7 @@ test('W1-6 (D3 = A, D6 = A): with picks, S7 names them and "Change" opens the pa
   await settle(page);
   assert.deepEqual(lineText(page, 'picks-line'), [`${W.S7(`${NAME[IDS[0]]} and ${NAME[IDS[2]]}`)} ${W.S8}`]);
   const where = lineText(page, 'where-this-question-goes');
-  assert.deepEqual(where, ['Where your question goes: the model service, the notebook runner and 2 data sources · Select sources']);
+  assert.deepEqual(where, ['Where your question goes: the AI provider, the notebook runner and 2 data sources · Select sources']);
   assert.notDeepEqual(where, autoLine, 'premise: the where-line over every source differs');
   // Both links under the box: "Change" (the picker) and "Select sources" (Settings).
   assert.ok(page.elements().some((el) => el.type === 'a' && textOf(el) === W.settingsLink));
@@ -670,7 +767,14 @@ test('W1-5 pin: the flows statement\'s bytes and hash are the base\'s', () => {
   // Measured at 15a52942 with this file's environment.
   assert.equal(statementHash(statement), STATEMENT_HASH_AT_BASE);
   assert.equal(statementHash(statement), (createHashOf(serializeFlowsStatement(statement))));
+  const without = { ...statement, sources: statement.sources.map(({ place: _place, base: _base, ...rest }: Mod) => rest) }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  assert.equal(statementHash(without), STATEMENT_HASH_WITHOUT_PLACE_AND_BASE, 'more than the place and the base moved');
 });
 
 const createHashOf = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
-const STATEMENT_HASH_AT_BASE = '1b2fb5a80abbe26ecc7a9f72ec750db26cf1537b6cd6487499efb4992644bdba';
+// Re-pinned at S6 B1 (router 0.12.0 to 0.13.1): the statement moves by Socrata's and City Record's freshness lines
+// alone; 0.13.1 with the two lines set back reproduces `1b2fb5a8…`. Re-pinned again at S6 B1 (the inventory file
+// loaded): every row gains the file's `place`, and City Record's its `base`, and nothing else; with those taken out the
+// hash is `59a1375f…`, the value pinned at the router bump.
+const STATEMENT_HASH_AT_BASE = '686e4ce22dbf06fa1276189e6f1fd5a5d26dc08d809df64bf768d9d8409bf1b4';
+const STATEMENT_HASH_WITHOUT_PLACE_AND_BASE = '59a1375f41206a700499ffb42fdadeef1314cc850b827d1dea6a0f60ccabbcee';

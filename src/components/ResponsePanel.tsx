@@ -4,6 +4,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import ProgressLog from './ProgressLog';
 import McpResponseDisplay from './shared/McpResponseDisplay';
+import { withImageLinks } from './shared/markdown-image-links';
 import type { ProgressLogEntry, ProgressGroup, ToolCall, EvidenceTrace } from '@/hooks/useStreamingComparison';
 import type { WhereItWentModel } from '@/lib/flows/where-it-went';
 
@@ -19,6 +20,10 @@ interface ResponsePanelProps {
   tools_called?: ToolCall[];
   /** R6 W4: where the question went, forwarded unchanged to the with-data display. */
   flows?: WhereItWentModel;
+  /** CV3a (website #837): the completion's `cited_values`, forwarded unchanged to the with-data display. */
+  citedValues?: unknown;
+  /** OF4 (website #810): the hash the site kept the run's map under; absent when none was kept. */
+  keptMap?: string;
   isLoading?: boolean;
   variant: 'without-mcp' | 'with-mcp';
   /** Friendly error copy for this panel (already mapped via friendlyStreamError). */
@@ -49,6 +54,8 @@ export default function ResponsePanel({
   token_limit_exceeded,
   tools_called,
   flows,
+  citedValues,
+  keptMap,
   isLoading,
   variant,
   error,
@@ -94,7 +101,7 @@ export default function ResponsePanel({
 
   const markdownContent = (text: string, showCursor?: boolean) => (
     <div className="response-markdown">
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={withImageLinks()}>{text}</ReactMarkdown>
       {showCursor && (
         <span
           style={{
@@ -164,6 +171,8 @@ export default function ResponsePanel({
           progressGroups={progressGroups}
           toolsCalled={tools_called}
           flows={flows}
+          citedValues={citedValues}
+          keptMap={keptMap}
           duration_ms={duration_ms}
           tokens_used={tokens_used}
           prompt_tokens={prompt_tokens}
@@ -337,7 +346,7 @@ export default function ResponsePanel({
                       color: 'var(--text-muted)',
                     }}
                   >
-                    This response is based on the model&apos;s training data only. It cannot access current government records.
+                    This response is based on the AI&apos;s training data only. It cannot access current government records.
                   </div>
                 )}
               </div>
@@ -358,7 +367,7 @@ export default function ResponsePanel({
                       color: 'var(--text-muted)',
                     }}
                   >
-                    This response is based on the model&apos;s training data only. It cannot access current government records.
+                    This response is based on the AI&apos;s training data only. It cannot access current government records.
                   </div>
                 )}
               </div>

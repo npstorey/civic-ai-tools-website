@@ -38,6 +38,9 @@ const RAW_CASES: { raw: unknown; kind: ReturnType<typeof classifyStreamError> }[
   { raw: undefined, kind: 'generic' },
 ];
 
+/** RL-1, the limit's refusal as ruled (C1 = A, the batched gate's `report.md`), byte for byte. */
+const RL1 = 'You have no questions left today, so this question went no further than this site. Ask again after the count resets at midnight UTC.';
+
 test('classifyStreamError maps each real raw string to the right kind', () => {
   for (const { raw, kind } of RAW_CASES) {
     assert.equal(classifyStreamError(raw), kind, `classify: ${JSON.stringify(raw)}`);
@@ -68,7 +71,8 @@ test('friendlyStreamError gives distinct copy for timeout vs unavailable vs rate
   const rate = friendlyStreamError({ status: 429 });
   assert.match(timeout, /too long to respond/i);
   assert.match(unavailable, /temporarily unavailable/i);
-  assert.match(rate, /request limit/i);
+  // UX-2 P6 + P10, RL-1 (C1 = A; contract p6p10.md v5.2, criterion 17): the reader's own daily limit, in the ruled words.
+  assert.equal(rate, RL1);
   // "data source" is user language (design-principles P9), not "MCP server".
   assert.match(timeout, /data source/i);
   assert.match(unavailable, /data source/i);
@@ -149,7 +153,7 @@ test('friendlyStreamError gives distinct, operator-actionable copy for the two c
   assert.match(rejected, /MODEL_API_KEY/);
   assert.match(rejected, /OPENROUTER_API_KEY/);
   // Distinguishing language: absent vs rejected.
-  assert.match(notConfigured, /no AI model API key configured/i);
+  assert.match(notConfigured, /no API key configured for the AI provider/i);
   assert.match(rejected, /rejected/i);
 });
 
@@ -167,10 +171,10 @@ test('#30 P4: this app’s own limiter still classifies as rate_limit', () => {
   assert.equal(classifyStreamError({ status: 429, message: 'Rate limit exceeded' }), 'rate_limit');
   assert.equal(classifyStreamError('Rate limit exceeded'), 'rate_limit');
   assert.equal(classifyStreamError({ status: 429 }), 'rate_limit');
-  // And its copy is untouched — the reader's own daily allowance, with the
-  // sign-in affordance that only applies to it.
-  assert.match(friendlyStreamError({ status: 429 }), /today’s request limit/);
-  assert.match(friendlyStreamError({ status: 429 }), /Sign in/);
+  // And its copy is RL-1's, byte for byte (UX-2 P6 + P10, criterion 17; C1 = A): the reader's own daily allowance,
+  // with the reset as the one step the reader can take. One text serves a signed-in reader too, so it asks no sign-in.
+  assert.equal(friendlyStreamError({ status: 429 }), RL1);
+  assert.doesNotMatch(friendlyStreamError({ status: 429 }), /Sign in/);
 });
 
 test('#30 P4: a carried model_rate_limited code renders its own copy', () => {
@@ -178,7 +182,8 @@ test('#30 P4: a carried model_rate_limited code renders its own copy', () => {
   assert.equal(classifyStreamError({ code: 'model_rate_limited' }), 'model_rate_limited');
   assert.notEqual(copy, friendlyStreamError({ status: 429 }), 'the two limits read differently');
   // Honest about whose limit it is, in both directions.
-  assert.match(copy, /AI model service/i);
+  // OF-W (website #810): the provider is "the AI provider" (it read "The AI model service").
+  assert.match(copy, /the AI provider/i);
   assert.match(copy, /not your own daily limit/i);
   assert.match(copy, /try again shortly/i);
   // No promised retry time — nothing here knows one (design-principles P3).
@@ -227,11 +232,16 @@ test('#258 C4: friendlyStreamError names SOCRATA_MCP_URL and stays distinct from
   assert.notEqual(copy, friendlyStreamError(new Error('MCP tool "get_data" timed out after 45s')));
 });
 
-test('#258 C4: describeToolFailureForLlm handles the unconfigured kind without leaking configuration detail', () => {
-  const text = describeToolFailureForLlm('get_data', { code: 'mcp_not_configured' });
+test('#258 C4: describeToolFailureForLlm handles the unconfigured kind; Socrata\'s names no variable, another source\'s names its own (#539)', () => {
+  const text = describeToolFailureForLlm('get_data', { code: 'mcp_not_configured', variable: 'SOCRATA_MCP_URL' });
   assert.match(text, /Do not estimate, guess, or fabricate/);
   assert.match(text, /no live data source configured/i);
-  assert.ok(!text.includes('SOCRATA_MCP_URL'), 'env-var names never reach the model-relayed answer');
+  assert.ok(!text.includes('SOCRATA_MCP_URL'), 'the primary source\'s variable reaches the model');
+  // Website #539 (CKAN-1 P3, A18): the model is told which setting is missing, and told not to relay it.
+  const other = describeToolFailureForLlm('ckan__search_datasets', { code: 'mcp_not_configured', variable: 'BOSTON_OPENCONTEXT_MCP_URL' });
+  assert.match(other, /Do not estimate, guess, or fabricate/);
+  assert.match(other, /This source is not configured on this instance/);
+  assert.ok(other.includes('BOSTON_OPENCONTEXT_MCP_URL') && /do not include any raw error text, setting names/.test(other));
 });
 
 // --- #154: the wire carries a typed kind, never raw infrastructure text -----
@@ -264,8 +274,14 @@ test('#154: every StreamErrorKind round-trips server -> wire -> render into its 
   // consent was in force; thirteen since R6 W3 (#632) added `no_sources_on`, a
   // consent in force with no source On, refused before anything was sent;
   // fourteen since S3-B W1 (npstorey/civic-ai-tools#318) added `no_picks_usable`,
-  // a question none of whose picks could be used, refused before anything was sent.
-  assert.equal(STREAM_ERROR_KINDS.length, 14, 'the fourteen classified kinds');
+  // a question none of whose picks could be used, refused before anything was sent;
+  // fifteen since FIX-1 FX-S2 added `session_ended`, a run route's own 401: a
+  // reader whose session ended is asked to sign in again; sixteen since OF2
+  // (website #810) added `output_format_not_offered`, a question naming an
+  // output format the site does not offer, refused before anything was sent;
+  // seventeen since OF3b (website #810) added `map_format_compare_not_offered`,
+  // a map format asked with the comparison's second panel, refused the same way.
+  assert.equal(STREAM_ERROR_KINDS.length, 17, 'the seventeen classified kinds');
 
   for (const kind of STREAM_ERROR_KINDS) {
     // `streamErrorPayload` is the exact call the server chokepoint

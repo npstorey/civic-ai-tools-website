@@ -84,6 +84,7 @@ const STUB_SOURCE: Record<string, string> = {
     export async function checkRateLimit() { globalThis.__r6w2Gate.checks += 1; return { remaining: 99, limit: 100, resetAt: 0 }; }
     export function isRateLimited() { return false; }
     export async function incrementRateLimit() { globalThis.__r6w2Gate.increments += 1; }
+    export async function consumeRateLimit(...a) { const info = await checkRateLimit(...a); await incrementRateLimit(...a); return info; }
     export function getMissingRateLimitSecretError() { return null; }`,
   '@/lib/sandbox': `
     export class NotebookExecutionError extends Error {}
@@ -189,7 +190,6 @@ for (const name of [
   'MODEL_API_VERSION', 'MODEL_CATALOG', 'MODEL_CATALOG_PATH', 'OPENROUTER_API_KEY', 'SITE_PORTAL_LOCKED',
   'SITE_DEFAULT_PORTAL', 'EXECUTOR_DRIVER', 'VERCEL_ENV', 'APP_HOST', 'NEXTAUTH_URL', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET',
   'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID',
-  'NEXT_PUBLIC_GA_MEASUREMENT_ID',
 ]) delete process.env[name];
 process.env.MODEL_API_KEY = 'placeholder-model-key-r6-w2-gate';
 process.env.SOCRATA_MCP_URL = `${MCP_ORIGIN}/socrata`;
@@ -388,14 +388,14 @@ const DC_OFF = cookieFor({ socrata: 'on', 'data-commons': 'off' });
 
 const REFUSED: Array<[string, Drive]> = [
   ['/api/compare-stream', await drive(compareStream.POST, STREAM_URL, STREAM_BODY, { session: ANON })],
-  ['/api/query-notebook', await drive(notebook.POST, NOTEBOOK_URL, NOTEBOOK_BODY, { session: ANON })],
+  ['/api/query-notebook', await drive(notebook.POST, NOTEBOOK_URL, NOTEBOOK_BODY, { session: SIGNED_IN_NO_DB })],
   ['/api/compare', await drive(compare.POST, COMPARE_URL, COMPARE_BODY, { session: ANON, replies: ANSWER_ONLY })],
   ['/api/evidence/[slug]/replay', await drive(replayRoute.POST, REPLAY_URL, REPLAY_BODY, { session: SIGNED_IN_NO_DB, replies: ANSWER_ONLY, slug: 'gate' })],
 ];
 
 const SERVED_DC_OFF: Array<[string, Drive]> = [
   ['/api/compare-stream', await drive(compareStream.POST, STREAM_URL, STREAM_BODY, { session: ANON, cookie: DC_OFF })],
-  ['/api/query-notebook', await drive(notebook.POST, NOTEBOOK_URL, NOTEBOOK_BODY, { session: ANON, cookie: DC_OFF })],
+  ['/api/query-notebook', await drive(notebook.POST, NOTEBOOK_URL, NOTEBOOK_BODY, { session: SIGNED_IN_NO_DB, cookie: DC_OFF })],
 ];
 const COMPARE_DC_OFF = await drive(compare.POST, COMPARE_URL, COMPARE_BODY, { session: ANON, cookie: DC_OFF, replies: ANSWER_ONLY });
 const REPLAY_DC_OFF = await drive(replayRoute.POST, REPLAY_URL, REPLAY_BODY, { session: SIGNED_IN_NO_DB, cookie: DC_OFF, replies: ANSWER_ONLY, slug: 'gate' });
@@ -484,8 +484,9 @@ test('criterion 4: a stale cookie naming a removed source is ignored, and the re
   const offered = statedOffered(STALE);
   assert.ok(!offered.some((s) => s.sourceId === 'retired-source'), 'the record names a source the instance does not have');
   assert.equal(offered.find((s) => s.sourceId === 'data-commons')?.reason, 'not-consented', 'Ask first is recorded not-consented');
-  // Every manifest source, router 0.6.0's three hosted entries included (R8 W3).
-  assert.deepEqual(offered.map((s) => s.sourceId), ['socrata', 'data-commons', 'boston-opencontext', 'nyc-charter', 'nyc-checkbook', 'nyc-record', 'nys-legislation']);
+  // Every manifest source, router 0.6.0's three hosted entries included (R8 W3), and router 0.11.0's CKAN server and
+  // Boston pack (CKAN-1 P3); router 0.12.0 retired the pack (CKAN-2-WEB P1), so the CKAN server is last.
+  assert.deepEqual(offered.map((s) => s.sourceId), ['socrata', 'data-commons', 'boston-opencontext', 'nyc-charter', 'nyc-checkbook', 'nyc-record', 'nys-legislation', 'ckan-server']);
 });
 
 test('criterion 4 (D12): a session carrying a dbId, with no row, is refused consent_required even with an anonymous cookie present', () => {

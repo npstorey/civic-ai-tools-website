@@ -5,10 +5,12 @@ import { buildProviders } from '@/lib/auth-providers';
 import { toSignInOptions } from '@/lib/auth-provider-options';
 import {
   SIGN_IN_INTENT_PARAM,
+  askCallbackUrl,
   readSignInIntent,
   shouldAutoSignIn,
 } from '@/lib/sign-in-intent';
 import QuerySurface from '@/components/shared/QuerySurface';
+import SourceLanding from '@/components/SourceLanding';
 import AskSignInPanel from './AskSignInPanel';
 import { pageTitle } from '@/lib/brand-config';
 import { hasPublishedEvidence } from '@/lib/db/creator-evidence';
@@ -121,7 +123,8 @@ export default async function AskPage({ searchParams }: AskPageProps) {
           get an answer built from live public data, and publish it as a
           signed analysis anyone can verify independently.
         </p>
-        <AskSignInPanel options={options} autoSignIn={autoSignIn} />
+        {/* #790 item 2: a sign-in started at `?source=<id>` returns to it, so the signed-in page lands at that source. */}
+        <AskSignInPanel options={options} autoSignIn={autoSignIn} callbackUrl={askCallbackUrl(params.source)} />
       </div>
     );
   }
@@ -146,8 +149,11 @@ export default async function AskPage({ searchParams }: AskPageProps) {
   }
 
   return (
-    // The h1 handed to the surface apart from the lede and the note, which give way at the first send (UX-2 P3b-1
-    // leg H, A1 = A); the note returns on the next visit, until the first publish.
+    <>
+    {/* "Ask with this source" lands here signed in, with `?source=` (UX-2 P6 + P10, item 7). */}
+    <SourceLanding />
+    {/* The h1 handed to the surface apart from the lede and the note, which give way at the first send (UX-2 P3b-1
+        leg H, A1 = A); the note returns on the next visit, until the first publish. */}
     <QuerySurface
       presentation="answer-first"
       defaultMode="notebook"
@@ -192,5 +198,6 @@ export default async function AskPage({ searchParams }: AskPageProps) {
         </div>
       )}
     </QuerySurface>
+    </>
   );
 }

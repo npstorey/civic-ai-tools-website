@@ -20,6 +20,8 @@ import { McpRoutingProvider } from '@/components/McpRoutingProvider';
 import { DefaultPortalProvider } from '@/components/DefaultPortalProvider';
 import { SignInOptionsProvider } from '@/components/SignInOptionsProvider';
 import { NotebookModeProvider } from '@/components/NotebookModeProvider';
+import { OutputFormatSetting } from '@/components/OutputFormatSetting';
+import { CitedValuesSetting } from '@/components/CitedValuesSetting';
 import { AnswerLayoutsProvider } from '@/components/answer-view/AnswerLayoutsProvider';
 import { instanceAnswerLayouts } from '@/lib/answer-layout/reading';
 import { notebooksOffered } from '@/lib/notebook-availability';
@@ -42,15 +44,25 @@ import {
   getRoadmapSource,
 } from '@/lib/site-config';
 import { resolveRobotsMetadata } from '@/lib/site-indexing';
-import { AnalyticsTags, resolveAnalytics } from '@/lib/analytics';
+import { resolveAnalytics } from '@/lib/analytics';
+import { analyticsSiteFor } from '@/lib/analytics-notice-site';
+import { AnalyticsSiteProvider } from '@/components/analytics-notice/AnalyticsSiteProvider';
+import AnalyticsGate from '@/components/analytics-notice/AnalyticsGate';
+import AnalyticsNotice from '@/components/analytics-notice/AnalyticsNotice';
 
 // Read here, by literal name, so `next build` inlines each value: these are
 // build-time variables (scripts/preflight-env.mjs, `readBy: 'build'`).
 const ANALYTICS = resolveAnalytics({
   NEXT_PUBLIC_ANALYTICS_SERVICE: process.env.NEXT_PUBLIC_ANALYTICS_SERVICE,
   NEXT_PUBLIC_ANALYTICS_ID: process.env.NEXT_PUBLIC_ANALYTICS_ID,
-  NEXT_PUBLIC_GA_MEASUREMENT_ID: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID,
 });
+
+/**
+ * The site's analytics as the notice, the tag gate and Settings' Analytics tab read it (S4 W2d,
+ * npstorey/civic-ai-tools#335): the service, its form (NA-2 B) and the names the statement in force gives it (N3).
+ * `null` with no analytics configured: no notice, no tab, no tag.
+ */
+const ANALYTICS_SITE = analyticsSiteFor(ANALYTICS);
 
 /**
  * `SITE_NOINDEX` (#258 E1): `undefined` (the default — indexable) omits the
@@ -245,11 +257,12 @@ export default function RootLayout({
 
   return (
     <html lang="en" {...accentProps}>
-      {ANALYTICS && (
-        <AnalyticsTags config={ANALYTICS} />
-      )}
       <body className={`${spaceGrotesk.variable} ${notoSans.variable}`}>
         <Providers>
+          {/* S4 W2d (NA-2 B, N6), every service asking since S4 W4 (K1 = B): the tag renders after hydration, held
+              to the reader's answer in this browser: every service's tag renders only after the reader allows it. */}
+          <AnalyticsSiteProvider value={ANALYTICS_SITE}>
+          <AnalyticsGate />
           <HostLinksProvider value={hostLinks}>
           {/* Brand name for client components props cannot reach (#217) —
               currently the chat citation preview. Same pattern and mount
@@ -286,6 +299,14 @@ export default function RootLayout({
               unavailable and starts in standard mode. Same reason for a
               context as the two above: the home page is a client component. */}
           <NotebookModeProvider offered={notebooksOffered()}>
+          {/* The output formats this instance offers (SITE_OUTPUT_FORMAT, OF2):
+              on, the query form's menu shows "Output format". A server
+              component: off, it renders its children alone, so the tree and
+              the page's bytes are what they were before the setting existed. */}
+          <OutputFormatSetting>
+          {/* CV3b (website #837): the cited-values setting (SITE_CITED_VALUES), for the citation block's words
+              (contract Q2). A server component: off, it renders its children alone. */}
+          <CitedValuesSetting>
           {/* This instance's answer layouts (ANSWER_LAYOUT, ANSWER_LAYOUT_PATH;
               LAYOUT-WEB W4 P1): every answer view, on the comparison, the
               executed run and the record page, renders with the default
@@ -318,6 +339,9 @@ export default function RootLayout({
             {/* ADR-0020: running-unsigned indicator — renders only when this
                 instance has no signing key AND is outside a dev environment. */}
             <RunningUnsignedBanner />
+            {/* S4 W2d: the analytics notice shown when the site loads (the owner's note on G0-5; N1 to N5). Fixed at the
+                lower left where it is clear of the question box, else in the flow here, above <main> (ND-2 A; B9). */}
+            <AnalyticsNotice />
             <main>{children}</main>
             {modal}
             <footer className="border-t py-8 text-center" style={{ borderColor: 'var(--border-color)' }}>
@@ -402,6 +426,8 @@ export default function RootLayout({
             </footer>
           </div>
           </AnswerLayoutsProvider>
+          </CitedValuesSetting>
+          </OutputFormatSetting>
           </NotebookModeProvider>
           </SignInOptionsProvider>
           </DefaultPortalProvider>
@@ -409,6 +435,7 @@ export default function RootLayout({
           </EvidenceOriginProvider>
           </BrandProvider>
           </HostLinksProvider>
+          </AnalyticsSiteProvider>
         </Providers>
       </body>
     </html>

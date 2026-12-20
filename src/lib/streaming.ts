@@ -1,17 +1,20 @@
 // Types for streaming events
-import { civicRouter } from '@typedstandards/civic-typed-router';
+import { civicRouter, RETIRED_PACKS } from '@typedstandards/civic-typed-router';
 import { deriveOperationType, isTool, upstreamToolName } from './mcp/operation-types.ts';
 import { isSourceRefusal } from './mcp/tool-call-failure.ts';
 import { ambiguousToolNameOf } from './mcp/tool-name-refusal.ts';
 import { PortalLockedCallError } from './portal-lock.ts';
-import { PackFilterRefusedError, type PackFilter } from './mcp/pack-filter.ts';
+import { PackFilterRefusedError, SqlStatementRefusedError, type PackFilter } from './mcp/pack-filter.ts';
 import { BaseChangedError, BaseReadFailedError } from './mcp/base-check.ts';
 import type { ToolFailureKind } from './notebook-author/tool-to-cell.ts';
 import type { FlowsLinks, FlowsSource } from './flows/statement.ts';
 import { readerSourceName } from './sources/source-name.ts';
 import { FIND_SOURCE_WORDS } from './sources/copy.ts';
+import { MAP_COMPARE_REASON, MAP_STEP_RUNNING, mapSummaryClause } from './output-format/map-words.ts';
 import { searchProgressLine, searchResultLine } from './flows/search-words.ts';
 import type { WhereItWentModel } from './flows/where-it-went.ts';
+import type { CitedValueEntry } from './cited-values/entry.ts';
+import { citedWord } from './cited-values/words.ts';
 export type StreamEventType = 'progress' | 'token' | 'complete' | 'error' | 'trace';
 export type PanelType = 'withMcp' | 'withoutMcp';
 
@@ -19,6 +22,11 @@ export interface StreamEvent {
   type: StreamEventType;
   panel: PanelType;
   data?: unknown;
+  /**
+   * OF4 (website #810): on a map-format run's `trace` event, the hash the site kept the run's map under
+   * (`storeRunMap`), beside the trace and never in it; absent when no map was kept.
+   */
+  keptMap?: string;
 }
 
 export type ProgressPhase = 'analyze' | 'tool_start' | 'tool_complete' | 'tool_result' | 'thinking' | 'synthesize' | 'consent_pause';
@@ -57,12 +65,15 @@ export interface ConsentPausePayload {
   holds: boolean;
 }
 
-/** The progress line a pause is shown with: the source by its reader name, and whether the question waits. */
+/**
+ * The progress line a pause is shown with: the source by its reader name, and whether the question waits. S4 W2b:
+ * C3-O = B's forms, S122[3] and S122[4] (OA-1158).
+ */
 export function formatConsentPause(pause: Pick<ConsentPausePayload, 'source' | 'holds'>): string {
   const name = readerSourceName(pause.source);
   return pause.holds
-    ? `Waiting for your answer about ${name}, which is set to Ask first`
-    : `${name} is set to Ask first, and this question cannot stop to ask you`;
+    ? `Waiting for your answer about ${name}`
+    : `${name} is not answered yet, and this question cannot stop to ask you`;
 }
 
 export interface ProgressEvent extends StreamEvent {
@@ -95,6 +106,11 @@ export interface ProgressEvent extends StreamEvent {
   failureKind?: ToolFailureKind;
   /** The pause, on a `consent_pause` event only (#644 W2). */
   pause?: ConsentPausePayload;
+  /**
+   * CV3c (W25 = B, Q-A = A2): on the held line's event only (the cited-values setting on): whether the run's citing step
+   * read at least one value before the answering turn. A stream field; no record carries it.
+   */
+  citedValuesRead?: boolean;
 }
 
 export interface TokenEvent extends StreamEvent {
@@ -128,6 +144,8 @@ export interface CompleteEvent extends StreamEvent {
       reason?: string;
       failed?: boolean;
       failureKind?: ToolFailureKind;
+      /** CV2a (website #837): how a citing call ended, on a `cite_values` call only; read by its step line (CV3b). */
+      citeOutcome?: string;
     }[];
     /**
      * R6 W4 (C3): where the question went, built by the route from the run's
@@ -135,6 +153,12 @@ export interface CompleteEvent extends StreamEvent {
      * no publish body and no package carries it. Absent on the without-data panel.
      */
     flows?: WhereItWentModel;
+    /**
+     * CV3a (website #837; Q7): the values the site wrote into `content`, the list the run's root span states as
+     * `analysis.cited_values`, on the with-data panel only. Absent when the answer cites nothing, and always with the
+     * cited-values setting off (`docs/api/answers.md`).
+     */
+    cited_values?: CitedValueEntry[];
   };
 }
 
@@ -188,9 +212,17 @@ export interface ErrorEvent extends StreamEvent {
 // place error-to-copy mapping lives, consumed by every SSE-consuming hook.
 
 /**
- * The fourteen kinds every streaming failure classifies into. Single-sourced as
+ * The sixteen kinds every streaming failure classifies into. Single-sourced as
  * an array rather than a bare union so the round-trip test can enumerate them
- * (#154): a fourteenth kind is covered by that test the moment it is added here.
+ * (#154): a new kind is covered by that test the moment it is added here.
+ *
+ * `session_ended` (FIX-1 FX-S2): a reader whose session ended is asked to sign
+ * in again. It is a run route's own 401 (`/api/query-notebook` refuses a
+ * request with no session before the body, the model, the sandbox and the
+ * limiter), as the page's stream client reads it (`SSEError`, `./sse-client.ts`,
+ * read by its name). Only that client's 401 selects it: a 401 from anything the
+ * server itself calls (the model service, a data source) is not the reader's
+ * session.
  *
  * `consent_required` (R6 W2, #632) is set explicitly by the consent gate
  * (`./sources/consent-gate.ts`), never derived from text: a question this site
@@ -207,6 +239,17 @@ export interface ErrorEvent extends StreamEvent {
  * question was sent with "Only the ones I pick", and none of its picks could
  * be used (none is configured and not Off, or none is On where the run cannot
  * ask), so it was refused before the model or any source was called.
+ *
+ * `output_format_not_offered` (OF2, Sprint OF-1, website #810) is set
+ * explicitly by the routes from the question's format
+ * (`./output-format/registry.ts`): the question named an output format this
+ * site does not offer (or offers none, with `SITE_OUTPUT_FORMAT` off), so it
+ * was refused before the limiter, the model or any source.
+ *
+ * `map_format_compare_not_offered` (OF3b, website #810; C3 = A) is set
+ * explicitly by the compare route: the question named a map format and asked
+ * for the comparison's second panel too, so it was refused before the limiter,
+ * the model or any source. Its copy is Compare's reason line in the menu.
  *
  * `not_offered` (R6 W1) is set explicitly by the dispatch, never derived from
  * message text: `SourceNotOfferedError` (`./mcp/registry.ts`) carries it as
@@ -240,12 +283,15 @@ export const STREAM_ERROR_KINDS = [
   'consent_required',
   'no_sources_on',
   'no_picks_usable',
+  'output_format_not_offered',
+  'map_format_compare_not_offered',
+  'session_ended',
   'generic',
 ] as const;
 
 export type StreamErrorKind = (typeof STREAM_ERROR_KINDS)[number];
 
-/** True for a value that is one of the fourteen kinds (an unknown code is not). */
+/** True for a value that is one of the sixteen kinds (an unknown code is not). */
 export function isStreamErrorKind(value: unknown): value is StreamErrorKind {
   return typeof value === 'string' && (STREAM_ERROR_KINDS as readonly string[]).includes(value);
 }
@@ -309,6 +355,12 @@ export function classifyStreamError(input: unknown): StreamErrorKind {
   // it here. Two limiters, two paths, two kinds — a reader is told which one
   // stopped them.
   if (status === 429) return 'rate_limit';
+  // FIX-1 FX-S2: a run route's own 401, as the page's stream client reads it.
+  // Only the client's `SSEError` (`./sse-client.ts`, which names itself so) is
+  // read here, by its name: that module is browser-only and this one is not,
+  // so it is not imported. A 401 the server met calling anything else is not
+  // the reader's session, and keeps the classification below.
+  if (input instanceof Error && input.name === 'SSEError' && status === 401) return 'session_ended';
 
   // --- Fallback: matching the shape of the message text --------------------
   // Secondary by design since #154, never the primary path for a payload that
@@ -366,15 +418,16 @@ export function classifyStreamError(input: unknown): StreamErrorKind {
 
 const FRIENDLY_STREAM_COPY: Record<StreamErrorKind, string> = {
   // THIS APP's own per-day budget — the reader's own allowance, and the only
-  // one of the two limits they can do anything about.
-  rate_limit: 'You’ve reached today’s request limit. Sign in for more requests, or try again tomorrow.',
+  // one of the two limits they can do anything about. RL-1 (C1 = A; UX-2 P6 + P10):
+  // one text for every reader, so it asks no sign-in; the reset is its one step.
+  rate_limit: 'You have no questions left today, so this question went no further than this site. Ask again after the count resets at midnight UTC.',
   // The MODEL SERVICE's limit, which has nothing to do with the reader's
   // allowance (website#30 G0 D6). Saying so explicitly is the point: without
   // this kind, every upstream limit told a reader they had hit a daily cap they
   // had not hit. No retry time is promised — nothing here knows one, and
   // inventing a number would be false precision (design-principles P3).
   model_rate_limited:
-    'The AI model service is limiting how many requests this server can make right now, so this query couldn’t run. This is not your own daily limit — please try again shortly.',
+    'The AI provider is limiting how many requests this server can make right now, so this query couldn’t run. This is not your own daily limit — please try again shortly.',
   // The two credential kinds are deliberately operator-actionable (they name
   // the env var): they only appear on self-hosted instances with a broken
   // configuration, where the reader is the person who can fix it (#178).
@@ -383,9 +436,9 @@ const FRIENDLY_STREAM_COPY: Record<StreamErrorKind, string> = {
   // already exists — telling an operator whose key lives under the prior-era
   // name to check a variable they never set would send them the wrong way.
   model_not_configured:
-    'This server has no AI model API key configured, so queries can’t run. If you operate this instance, set MODEL_API_KEY in the server environment and restart.',
+    'This server has no API key configured for the AI provider, so queries can’t run. If you operate this instance, set MODEL_API_KEY in the server environment and restart.',
   model_auth_rejected:
-    'The AI model service rejected this server’s API key, so the query couldn’t run. If you operate this instance, check that the key in MODEL_API_KEY — or in its still-accepted prior-era name OPENROUTER_API_KEY — is valid for the endpoint this instance is configured to call.',
+    'The AI provider rejected this server’s API key, so the query couldn’t run. If you operate this instance, check that the key in MODEL_API_KEY — or in its still-accepted prior-era name OPENROUTER_API_KEY — is valid for the endpoint this instance is configured to call.',
   // Same operator-actionable register as the two credential kinds: this only
   // appears on an instance with no data-source endpoint configured, where the
   // reader is the person who can fix it. There is deliberately no fallback
@@ -415,9 +468,21 @@ const FRIENDLY_STREAM_COPY: Record<StreamErrorKind, string> = {
   // R6 W3: a consent is in force, and every source is Off or Ask first, so
   // nothing was sent. Data source settings (the Settings overlay) is what
   // turns one On (UX-2 P4b, items 42/50; a link where the surface can carry one).
-  no_sources_on: 'Every data source is set to Off or Ask first, so nothing was sent. Turn a source On in Data source settings, then ask again.',
+  // S4 W2b: S90 ("Seen and not carded", item 6, the words W2 uses).
+  no_sources_on: 'No data source is enabled, so nothing was sent. Enable a source in Data source settings, then ask again.',
   // S3-B W1 (S10, D9 = A): the reader picked sources for this question and none could be used, so nothing was sent.
   no_picks_usable: 'None of the data sources you picked could be used, so nothing was sent. Pick again, or choose Auto.',
+  // OF2 (website #810): the question named an output format this site does not offer, so nothing was sent. Ruled at G0b,
+  // W2 = A, styled (seat 7168515476): a stale page is the reader's usual way here, so the copy names the way back, and
+  // the two controls it names are set off in typographic quotation marks, as this site's reader prose names a control
+  // (`EvidenceIndex.tsx`'s click “Publish”). Every block that shows it renders it as text.
+  output_format_not_offered: 'This site does not offer the output format you chose, so nothing was sent. Choose “Auto” under “Output format”, then ask again.',
+  // OF3b (website #810; C3 = A, the seat's 7175166118 item 3): a map format asked with the comparison's second panel.
+  // The menu's own reason line for Compare, so the menu states what the route enforces.
+  map_format_compare_not_offered: MAP_COMPARE_REASON,
+  // FIX-1 FX-S2 (Seat ruling 7072824077, S1): a reader whose session ended is asked to sign in again. The run route
+  // refused before the body, the model, the sandbox and the limiter, so nothing was sent.
+  session_ended: 'You are no longer signed in, so nothing was sent. Sign in again, then ask your question again.',
   generic: 'Something went wrong while running this query. Please try again in a moment.',
 };
 
@@ -987,6 +1052,52 @@ export function packFilterRefusalForLlm(filter: Pick<PackFilter, 'source' | 'por
 }
 
 /**
+ * What the model is told when the loop core did not send a CKAN pack's
+ * `ckan_datastore_search_sql` call because its `sql` is not one statement
+ * beginning with SELECT or WITH
+ * statement (CKAN-1 P3, D3 = A): the statement's twin of
+ * `packFilterRefusalForLlm`, recognised by its own type so the model is not told
+ * a portal was wrong when a statement was. The rule is the tool's own `sql`
+ * description's, word for word, and `isOneSelectOrWithStatement` (`./mcp/pack-filter.ts`)
+ * enforces it. The call was never sent.
+ */
+export function sqlStatementRefusalForLlm(filter: Pick<PackFilter, 'source'>): string {
+  const { source } = filter;
+  return (
+    `${TOOL_FAILURE_PREAMBLE} This tool belongs to ${source}, which sends one statement only: it begins, after any whitespace and SQL comments, with SELECT or WITH, and no second statement follows a semicolon outside a quoted literal. This request's sql was not one such statement, so it was not sent.` +
+    ` If the question can be answered by one SELECT or WITH statement, make the request again with that statement;` +
+    ` if it cannot, tell the user in plain language that the query could not be run, and do not include any raw error text, status codes, server names, or system details.`
+  );
+}
+
+/**
+ * What the model is told when a call's source is not configured on this
+ * instance (website #539; CKAN-1 P3, A18): the dispatch refused it before any
+ * request because the variable that configures the source is not set
+ * (`routeToolCall`, `./mcp/registry.ts`, which carries the variable on the
+ * error). It names the variable, so the model is not told that no data can be
+ * retrieved at all: other sources may answer. Socrata's variable keeps the
+ * no-primary-source text (`describeToolFailureForLlm`), since a run with no
+ * Socrata is refused up front and this is only its backstop.
+ */
+export function sourceNotConfiguredForLlm(variable: string): string {
+  return (
+    `${TOOL_FAILURE_PREAMBLE} This source is not configured on this instance: the setting that configures it, ${variable}, is not set, so this request was not sent.` +
+    ` Do not call this source's tools again for this question. If the question can be answered from another data source you have tools for, make that request instead;` +
+    ` if it cannot, tell the user in plain language that this data source is not set up on the site that ran this question, and do not include any raw error text, setting names, status codes, server names, or system details.`
+  );
+}
+
+/** The variable a not-configured refusal names, read by its field (`McpConfigurationError.variable`), never its words. */
+function unconfiguredVariableOf(input: unknown): string | undefined {
+  const variable = input !== null && typeof input === 'object' ? (input as { variable?: unknown }).variable : undefined;
+  return typeof variable === 'string' && variable !== '' ? variable : undefined;
+}
+
+/** The required source's variable: its absence keeps the no-primary-source text. */
+const PRIMARY_SOURCE_VARIABLE = 'SOCRATA_MCP_URL';
+
+/**
  * What the model is told when the loop core did not send a pack's call because
  * the server its requests go through did not match what the pack was written
  * for (S2-B P3R, the base check; the owner's D3 in R2, OA-790): the twin of
@@ -1043,6 +1154,8 @@ export function describeToolFailureForLlm(_toolName: string, input: unknown): st
   // The pack's twin (S2-B W3): refused by the loop core before anything was
   // sent; recognised by type, as the lock's is.
   if (input instanceof PackFilterRefusedError) return packFilterRefusalForLlm(input.filter);
+  // The statement's twin (CKAN-1 P3, D3 = A): refused before anything was sent, recognised by its own type.
+  if (input instanceof SqlStatementRefusedError) return sqlStatementRefusalForLlm(input.filter);
   // The base check's refusal (S2-B P3R): not sent, recognised by type.
   if (input instanceof BaseChangedError) return baseChangedRefusalForLlm(input.filter);
   // Dispatch refused a bare name two offered sources share (#599 W3, D6),
@@ -1057,13 +1170,19 @@ export function describeToolFailureForLlm(_toolName: string, input: unknown): st
       );
     case 'mcp_unavailable':
       return tellUser('The live data source is temporarily unavailable. Suggest trying again shortly.');
-    case 'mcp_not_configured':
+    case 'mcp_not_configured': {
+      // One source this instance does not configure, named by its variable
+      // (website #539): the model is told that source is not set up here,
+      // not that no data can be retrieved at all.
+      const variable = unconfiguredVariableOf(input);
+      if (variable !== undefined && variable !== PRIMARY_SOURCE_VARIABLE) return sourceNotConfiguredForLlm(variable);
       // Backstop only: the routes refuse up front when no data source is
       // configured (#258 C4), but if a tool call still fires the model must
       // relay honest absence, not raw configuration detail.
       return tellUser(
         'This server has no live data source configured, so no data can be retrieved. Suggest contacting whoever operates this instance.',
       );
+    }
     case 'not_offered':
       // R6 W1: the dispatch refused a call to a data source this run was not
       // offered, before anything was sent. Its own copy, not the preamble's
@@ -1168,7 +1287,8 @@ function loadedSourceName(args: Record<string, unknown>): string | undefined {
   const alias = args.alias;
   if (typeof alias !== 'string') return undefined;
   const entry = civicRouter.manifest.find((candidate) => candidate.alias === alias);
-  return entry ? entry.displayName.replace(/ MCP Server$/, '') : undefined;
+  // A retired pack's alias reads as that pack (CKAN-2-WEB P1, W12), as `loadAliasReaderName` reads it.
+  return entry ? entry.displayName.replace(/ MCP Server$/, '') : RETIRED_PACKS.find((pack) => pack.alias === alias)?.displayName;
 }
 
 // Format tool call arguments into human-readable progress messages
@@ -1212,6 +1332,12 @@ export function formatToolProgress(
     case 'find_source':
       // The instance's own search (S3-B W2): the words as the span records them.
       return searchProgressLine(args);
+    case 'present_result':
+      // OF3b (website #810; W10): the site's own step in a map format; no source is asked anything.
+      return MAP_STEP_RUNNING;
+    case 'cite_values':
+      // CV3b (website #837): the citing step, the site's own; no source is asked anything (drafted from S4.b and S5.b).
+      return citedWord('S1.progress');
     default:
       // `fetch` derives to no operation type by design (see
       // mcp/operation-types.ts): the identifier's shape decides, server-side,
@@ -1257,6 +1383,20 @@ export function getPortalCity(portal: string | undefined): string {
   };
 
   return portalCities[portal] || 'open data';
+}
+
+/**
+ * The dataset a `present_result` call named (OF3b, website #810): `result` counts every tool call of the run from 1,
+ * as the step reads it (`output-format/present-step.ts`), and the named call's `dataset_id` (or CKAN `resource_id`) is
+ * named as `getDatasetName` names it, as the map's own name was built (`plain-map.ts`, `datasetOfCall`). Undefined
+ * when the call names no earlier call, or the call it names named no dataset or resource.
+ */
+export function presentedDatasetName(args: Record<string, unknown>, calls: ReadonlyArray<{ args?: Record<string, unknown> }>): string | undefined {
+  const n = args.result;
+  if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > calls.length) return undefined;
+  const named = calls[n - 1]?.args ?? {};
+  const id = named.dataset_id ?? named.resource_id;
+  return typeof id === 'string' && id.length > 0 ? getDatasetName(id) : undefined;
 }
 
 export function getDatasetName(datasetId: string | undefined): string {
@@ -1527,7 +1667,7 @@ export function generateQueryIntentLabel(
     const groupCols = humanizeColumns(group);
     label = aggregation ? `${aggregation} by ${groupCols}` : `Counting by ${groupCols}`;
   } else if (aggregation) {
-    label = `${aggregation} ${datasetName} records`;
+    label = `${aggregation} ${datasetName} rows`;
   } else if (select && select !== '*') {
     const cols = select.split(',').map(c => c.trim());
     if (cols.length <= 3) {
@@ -1559,6 +1699,10 @@ export function formatToolResult(
   loadOutcome?: string,
   /** A search's outcome and hits (S3-B W2), on a `find_source` call only. */
   search?: { outcome?: string; hits?: readonly string[] },
+  /** A `declined` load refused by an answer about another source in its group (the record's `loadByGroup`; GR1-B part 2). */
+  loadByGroup?: boolean,
+  /** Beside `loadByGroup`: the run sent a call to the source before the answer (the record's `loadCalledBefore`; GR1-B flag 2). */
+  loadCalledBefore?: boolean,
 ): string | null {
   const type = resolveOperationType({ name, args }) ?? (args.type as string | undefined);
   const datasetId = args.dataset_id as string | undefined;
@@ -1578,7 +1722,7 @@ export function formatToolResult(
     }
     case 'query':
       return resultSummary
-        ? `Retrieved ${resultSummary.rows} record${resultSummary.rows !== 1 ? 's' : ''} from ${datasetName}`
+        ? `Retrieved ${resultSummary.rows} row${resultSummary.rows !== 1 ? 's' : ''} from ${datasetName}`
         : `Query to ${datasetName} complete`;
     case 'metadata':
       return `Loaded metadata for ${datasetName}`;
@@ -1595,19 +1739,35 @@ export function formatToolResult(
       switch (loadOutcome) {
         case 'loaded':
           return source ? `Loaded the ${source} source` : 'Loaded a data source';
+        // S4 W2b: C3-O = B's forms, S123[4] and S123[5] (OA-1158); on every record "declined" is a refusal at the
+        // pause (the seat's ruling 7136409623).
         case 'declined':
+          // GR1-B part 2 (DECLINED-BY-GROUP = A, drafted): refused with its group, on the group answer only.
+          if (loadByGroup === true) {
+            // GR1-B flag 2 (the owner's ruling A, 7495749439): draft A's "again" forms, only for a source the run called
+            // before the answer; a source loaded but not called keeps the card's lines.
+            if (loadCalledBefore === true) {
+              return source
+                ? `The ${source} source was not used again for this question, because of your answer about another source in its group`
+                : 'A source was not used again for this question, because of your answer about another source in its group';
+            }
+            return source
+              ? `The ${source} source was not used for this question, because of your answer about another source in its group`
+              : 'A source was not used for this question, because of your answer about another source in its group';
+          }
           return source
-            ? `The ${source} source is set to Ask first, so it was not used for this question`
-            : 'A source set to Ask first was not used for this question';
+            ? `The ${source} source was declined when you were asked, so it was not used for this question`
+            : 'A source declined when you were asked was not used for this question';
         case 'not-offered':
           return 'No source was loaded: the request named none this question can use';
         // #644 W2: true whether the reader did not decide in time or could
         // not be asked; the record cannot tell the two apart, so the line
         // names both.
+        // S4 W2b: the unnamed form is S123[6]; the named form has no taken form and keeps its words.
         case 'no-answer':
           return source
             ? `The ${source} source was not used: this site could not ask you, or no answer arrived in time`
-            : 'A source set to Ask first was not used: this site could not ask you, or no answer arrived in time';
+            : 'A source not enabled was not used. This site could not ask you, or no answer arrived in time.';
         // The load step threw, which it is not expected to do.
         case 'unavailable':
           return source ? `This site could not load the ${source} source for this question` : 'This site could not load a data source for this question';
@@ -1626,7 +1786,7 @@ export function formatToolResult(
       if (isTool(name, 'fetch')) {
         const what = id ?? 'one item';
         return resultSummary
-          ? `Retrieved ${resultSummary.rows} record${resultSummary.rows !== 1 ? 's' : ''} for ${what}`
+          ? `Retrieved ${resultSummary.rows} row${resultSummary.rows !== 1 ? 's' : ''} for ${what}`
           : `Looked up ${what}`;
       }
       return null;
@@ -1659,7 +1819,7 @@ export function generateToolReason(args: Record<string, unknown>, name?: string)
       return `to understand ${datasetName} structure`;
     case 'query':
       if (group) return `to aggregate ${datasetName} by ${group}`;
-      if (where) return `to filter ${datasetName} records`;
+      if (where) return `to filter ${datasetName} rows`;
       if (select) return `to retrieve specific fields from ${datasetName}`;
       return `to query ${datasetName}`;
     case 'metrics':
@@ -1670,6 +1830,13 @@ export function generateToolReason(args: Record<string, unknown>, name?: string)
     }
     case 'find_source':
       return FIND_SOURCE_WORDS.purpose;
+    case 'present_result':
+      // OF3b (website #810): the site's own step in a map format, in W10's words (unchecked as a purpose phrase).
+      return 'to choose what to map';
+    case 'cite_values':
+      // CV3b2 (website #837; N_S4 = B): the citing step, the site's own, by its purpose (S4.b). The loop records it as
+      // the call's reason, which the card's reason line and the step views' sentence read.
+      return citedWord('S4.b');
     default:
       if (isTool(name, 'fetch')) return id ? `to look up ${id}` : 'to look up one item';
       // A tool whose operation neither its name nor its arguments state: the
@@ -1751,7 +1918,7 @@ export function generatePlainEnglishQuery(args: Record<string, unknown>): string
     const fields = select.split(',').map(s => s.trim());
     const hasAgg = fields.some(f => /count|sum|avg|min|max/i.test(f));
     if (hasAgg) {
-      parts.push('count or aggregate records');
+      parts.push('count or aggregate rows');
     } else {
       parts.push(`look at ${fields.join(', ')}`);
     }
@@ -1825,7 +1992,7 @@ export function getEducationalAnnotation(phase: string, operationType?: string, 
         return 'Reading the data dictionary — the list of columns and what each one contains.';
       case 'query': {
         if (queryStepIndex === undefined || queryStepIndex === 0) {
-          return 'Running a structured query against the dataset — filtering and aggregating records to answer the question.';
+          return 'Running a structured query against the dataset — filtering and aggregating rows to answer the question.';
         }
         if (queryStepIndex === 1) {
           return 'Each query builds on the last — the AI is narrowing its focus based on what it found.';
@@ -1833,7 +2000,7 @@ export function getEducationalAnnotation(phase: string, operationType?: string, 
         return null;
       }
       case 'metrics':
-        return 'Checking dataset statistics — how many records exist and how often the data is updated.';
+        return 'Checking dataset statistics — how many rows exist and how often the data is updated.';
       case 'load_source':
         return "The AI is loading a data source it chose from this site's list, so it can use that source's tools next.";
       default:
@@ -1895,7 +2062,7 @@ export function buildBreadcrumbLabel(
         return `${verb} by ${truncate(humanizeColumns(group), 18)}`;
       }
       if (aggregation) {
-        return `${shortVerb(aggregation)} records`;
+        return `${shortVerb(aggregation)} rows`;
       }
 
       const filterDesc = where ? extractFilterDescription(where) : null;
@@ -1909,6 +2076,12 @@ export function buildBreadcrumbLabel(
     }
     case 'find_source':
       return FIND_SOURCE_WORDS.breadcrumb;
+    case 'present_result':
+      // OF3b (website #810): the map format's step, in W10's running words.
+      return MAP_STEP_RUNNING;
+    case 'cite_values':
+      // CV3b2 (website #837; S3): the citing step's chip, in its step label's words (S1.b).
+      return citedWord('S1.b');
     default: {
       if (isTool(tool.name, 'fetch')) {
         const id = tool.args.id as string | undefined;
@@ -1923,7 +2096,7 @@ export function buildBreadcrumbLabel(
 
 // Describe a tool call in past-tense narrative form
 function describeToolNarrative(
-  tool: { name?: string; args: Record<string, unknown>; operationType?: string; loadOutcome?: string; searchOutcome?: string },
+  tool: { name?: string; args: Record<string, unknown>; operationType?: string; loadOutcome?: string; loadByGroup?: boolean; loadCalledBefore?: boolean; searchOutcome?: string },
   index: number,
   allTools: { name?: string; args: Record<string, unknown>; operationType?: string }[],
 ): string {
@@ -1931,6 +2104,12 @@ function describeToolNarrative(
   const query = tool.args.query as string | undefined;
 
   switch (opType) {
+    case 'present_result':
+      // OF3b (website #810; W10, the seat's 7175461805): the dataset the call named, or none.
+      return mapSummaryClause(presentedDatasetName(tool.args, allTools));
+    case 'cite_values':
+      // CV3b2 (website #837; N_S5 = B): the citing step's clause, with no count, as the map's clause is the map step's.
+      return citedWord('S5.b');
     case 'catalog':
       return query ? `searched for datasets about "${query}"` : 'searched the data catalog';
     case 'search': {
@@ -1977,11 +2156,11 @@ function describeToolNarrative(
 
       if (aggregation) {
         const filterDesc = where ? extractFilterDescription(where) : null;
-        return filterDesc ? `${pastTense(aggregation)} records ${filterDesc}` : `${pastTense(aggregation)} records`;
+        return filterDesc ? `${pastTense(aggregation)} rows ${filterDesc}` : `${pastTense(aggregation)} rows`;
       }
 
       const filterDesc = where ? extractFilterDescription(where) : null;
-      return filterDesc ? `queried records ${filterDesc}` : 'queried the data';
+      return filterDesc ? `queried rows ${filterDesc}` : 'queried the data';
     }
     case 'metrics':
       return 'checked dataset statistics';
@@ -2000,8 +2179,21 @@ function describeToolNarrative(
       switch (tool.loadOutcome) {
         case 'loaded':
           return `loaded ${named}`;
+        // S4 W2b: C3-O = B's forms, S124[3] and S124[4] (OA-1158).
         case 'declined':
-          return source ? `did not use ${named}, which is set to Ask first` : 'did not use a source set to Ask first';
+          // GR1-B part 2 (DECLINED-BY-GROUP = A, drafted): refused with its group, on the group answer only.
+          if (tool.loadByGroup === true) {
+            // GR1-B flag 2 (A): "again" only for a source the run called before the answer.
+            if (tool.loadCalledBefore === true) {
+              return source
+                ? `did not use ${named} again, because of your answer about another source in its group`
+                : 'did not use a source again, because of your answer about another source in its group';
+            }
+            return source
+              ? `did not use ${named}, because of your answer about another source in its group`
+              : 'did not use a source, because of your answer about another source in its group';
+          }
+          return source ? `did not use ${named}, which was declined when you were asked` : 'did not use a source declined when you were asked';
         case 'not-offered':
           return 'asked for a source this question cannot use';
         case 'no-answer':
@@ -2046,7 +2238,7 @@ function describeRejectedAttempt(reason: string | undefined): string {
 
 // Build a narrative summary telling the analytical story of what the AI did
 export function buildNarrativeSummary(
-  toolsCalled: { name?: string; args: Record<string, unknown>; resultSummary?: { rows: number; columns: number }; duration_ms?: number; operationType?: string; reason?: string; failed?: boolean; loadOutcome?: string; searchOutcome?: string }[],
+  toolsCalled: { name?: string; args: Record<string, unknown>; resultSummary?: { rows: number; columns: number }; duration_ms?: number; operationType?: string; reason?: string; failed?: boolean; loadOutcome?: string; loadByGroup?: boolean; loadCalledBefore?: boolean; searchOutcome?: string }[],
 ): string {
   if (toolsCalled.length === 0) return '';
 
@@ -2201,7 +2393,7 @@ export function buildStatsSummary(
 
   const totalRows = sumQueryRows(toolsCalled);
   if (totalRows > 0) {
-    statParts.push(`${totalRows.toLocaleString()} records analyzed`);
+    statParts.push(`${totalRows.toLocaleString()} rows analyzed`);
   }
 
   const queryCount = toolsCalled.filter(isQueryCall).length;

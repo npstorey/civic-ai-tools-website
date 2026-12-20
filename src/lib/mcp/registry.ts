@@ -28,6 +28,8 @@ import {
   configuredSources,
   DATA_COMMONS_TOOL_NAMES,
   exposedToolName,
+  CKAN_SERVER_SOURCE_ID,
+  CKAN_TOOL_NAMES,
   readMcpEnv,
   resolveCalledName,
   SOCRATA_TOOL_NAMES,
@@ -40,6 +42,7 @@ import {
   type SourceSelection,
 } from '@typedstandards/civic-typed-router';
 import { AmbiguousToolNameError } from './tool-name-refusal.ts';
+import { oldExposedNameServer } from './operation-types.ts';
 import { getDefaultPortal, isPortalLocked } from '../site-config.ts';
 
 export { AmbiguousToolNameError } from './tool-name-refusal.ts';
@@ -72,12 +75,17 @@ export interface McpServerConfig {
  * `variant` is the switch's value (`configuredSources`: `sandbox` for NYC
  * Charter); a source offered by an address is in force as its single remote
  * variant, selected by the address's presence. The router reads none of it.
+ * `addresses` is what selection reads: by default the code list's
+ * (`configuredSources`); a reader over a loaded manifest passes the router's
+ * `manifestConfiguredSources` for it (S6 B1), so a pack the code does not name
+ * is keyed by its base's address too.
  */
 export function hostingVariantInForce(
   entry: Pick<ManifestEntry, 'sourceId' | 'hostings'>,
   configured: McpRegistryEnv,
+  addresses: ReturnType<typeof configuredSources> = configuredSources(configured),
 ): HostingVariant | undefined {
-  const value = configuredSources(configured)[entry.sourceId];
+  const value = addresses[entry.sourceId];
   if (value === undefined || value === '') return undefined;
   const switched = entry.hostings.find(
     (variant): variant is NpmPackageVariant => variant.kind === 'npm-package' && variant.variant === value,
@@ -188,7 +196,20 @@ export interface McpRegistry {
  */
 export type McpRegistryEnv = RouterMcpRegistryEnv & {
   readonly hostedKeyMissing?: Readonly<Record<string, string>>;
+  /**
+   * The key that places this instance outside the hosted Socrata server's
+   * per-caller request limits (socrata-mcp-server#110), read from
+   * `SOCRATA_TRUSTED_CLIENT_KEY`: present only when that variable is set. It
+   * rides on every request to the Socrata server as `X-Trusted-Client-Key`
+   * (`SOCRATA_TRUSTED_CLIENT_KEY_HEADER`), as the Data Commons key rides as
+   * `X-API-Key`, and goes nowhere else: it is never logged, recorded or sent to
+   * another server. The package reads none of it.
+   */
+  readonly socrataTrustedClientKey?: string;
 };
+
+/** The header the Socrata server reads its trusted-client key from (socrata-mcp-server#110). */
+export const SOCRATA_TRUSTED_CLIENT_KEY_HEADER = 'X-Trusted-Client-Key';
 
 /**
  * The variable a keyed hosted variant's key is read from, by source id (R8 W3).
@@ -224,6 +245,7 @@ const loggedMissingKeys = new Set<string>();
 const SOCRATA_TOOLS = [...SOCRATA_TOOL_NAMES];
 const DATA_COMMONS_TOOLS = [...DATA_COMMONS_TOOL_NAMES];
 const BOSTON_OPENCONTEXT_TOOLS = [...BOSTON_OPENCONTEXT_TOOL_NAMES];
+const CKAN_TOOLS = [...CKAN_TOOL_NAMES];
 
 /**
  * Sources a run is offered only when the instance configures them, each with
@@ -247,10 +269,10 @@ const BOSTON_OPENCONTEXT_TOOLS = [...BOSTON_OPENCONTEXT_TOOL_NAMES];
  * whose `configuration.requirement` is `optional`, with its address variable
  * and its routing list.
  */
-const OPTIONAL_SOURCES: Record<string, { variable: string; alias: string; tools: readonly string[] }> = Object.fromEntries(
+const OPTIONAL_SOURCES: Record<string, { variable: string; alias: string; tools: readonly string[]; base?: string }> = Object.fromEntries(
   CIVIC_MANIFEST.filter((entry) => entry.configuration.requirement === 'optional').map((entry) => [
     entry.sourceId,
-    { variable: entry.configuration.addressVariable, alias: entry.alias, tools: entry.toolNames },
+    { variable: entry.configuration.addressVariable, alias: entry.alias, tools: entry.toolNames, ...(entry.base !== undefined ? { base: entry.base } : {}) },
   ]),
 );
 
@@ -339,6 +361,7 @@ export function buildMcpRegistry(env: McpRegistryEnv, selection?: SourceSelectio
             sourceId: 'socrata',
             label: 'Socrata MCP Server',
             endpointUrl: normalizeMcpEndpoint(env.socrataUrl),
+            headers: env.socrataTrustedClientKey ? { [SOCRATA_TRUSTED_CLIENT_KEY_HEADER]: env.socrataTrustedClientKey } : undefined,
             tools: SOCRATA_TOOLS,
             ...manifestIdentity('socrata'),
           },
@@ -362,6 +385,21 @@ export function buildMcpRegistry(env: McpRegistryEnv, selection?: SourceSelectio
             endpointUrl: normalizeMcpEndpoint(env.bostonOpencontextUrl),
             tools: BOSTON_OPENCONTEXT_TOOLS,
             ...manifestIdentity('boston-opencontext'),
+          },
+        }
+      : {}),
+    // The hosted CKAN server (router 0.11.0, CKAN-1 P3), optional: present only
+    // when `CKAN_MCP_URL` is set. Since router 0.12.0 (CKAN-2, D2 = B) it routes
+    // seven tools of its own (`CKAN_TOOL_NAMES`, offered as `ckan__<name>`),
+    // each naming its portal in `server_url`; no pack is over it.
+    ...(env.ckanUrl
+      ? {
+          [CKAN_SERVER_SOURCE_ID]: {
+            sourceId: CKAN_SERVER_SOURCE_ID,
+            label: 'CKAN MCP Server',
+            endpointUrl: normalizeMcpEndpoint(env.ckanUrl),
+            tools: CKAN_TOOLS,
+            ...manifestIdentity(CKAN_SERVER_SOURCE_ID),
           },
         }
       : {}),
@@ -419,8 +457,14 @@ export function buildMcpRegistry(env: McpRegistryEnv, selection?: SourceSelectio
     const baseVariable = CIVIC_MANIFEST.find((entry) => entry.sourceId === target.base)?.configuration.addressVariable;
     if (baseVariable) unconfiguredTools[target.exposedName] = baseVariable;
   }
-  for (const [sourceId, { variable, alias, tools }] of Object.entries(OPTIONAL_SOURCES)) {
+  for (const [sourceId, { variable, alias, tools, base }] of Object.entries(OPTIONAL_SOURCES)) {
     if (servers[sourceId] || hosted[sourceId]) continue;
+    // A pack has no server of its own (CKAN-1 P3, C2): the loop above names its
+    // base's variable when the base is not routable, and when it is, the pack's
+    // tools are routable and a selection that leaves the pack out refuses them
+    // `not-offered`, as City Record's are. Recording them here would refuse a
+    // pack the reader turned Off as not configured while its variable is set.
+    if (base !== undefined) continue;
     // A keyed source whose switch is on and whose key is not set names the
     // key, the one thing the operator has left to set (R8 W3).
     const missing = env.hostedKeyMissing && Object.hasOwn(env.hostedKeyMissing, sourceId) ? env.hostedKeyMissing[sourceId] : undefined;
@@ -466,22 +510,27 @@ export const MCP_SOURCE_ADDRESS_FIELD = {
   socrata: 'socrataUrl',
   'data-commons': 'dataCommonsUrl',
   'boston-opencontext': 'bostonOpencontextUrl',
+  // Router 0.11.0 (CKAN-1 P3): the hosted CKAN server; its packs take its address.
+  'ckan-server': 'ckanUrl',
 } as const satisfies Record<string, keyof McpRegistryEnv>;
 
 /** A source's configured address as configured, or `undefined` when the
  *  source has no mapping or the instance configured no address for it. An
  *  empty string is `undefined` too: absence is stated by absence, never by
  *  `''`. Any other value is returned untouched — the value routing builds its
- *  endpoint from, before `normalizeMcpEndpoint`. */
+ *  endpoint from, before `normalizeMcpEndpoint`. `manifest` is where a pack's
+ *  base is read: the code list by default; a reader over a loaded manifest
+ *  passes it (S6 B1). */
 export function configuredAddressForSource(
   configured: McpRegistryEnv,
   sourceId: string,
+  manifest: readonly Pick<ManifestEntry, 'sourceId' | 'base'>[] = CIVIC_MANIFEST,
 ): string | undefined {
   // A pack has no address of its own: its requests go to its base's server
   // (router 0.8.0 keys a pack by its base's address), so the address is the
   // base's (S2-B W8).
-  const base = CIVIC_MANIFEST.find((entry) => entry.sourceId === sourceId)?.base;
-  if (base !== undefined) return configuredAddressForSource(configured, base);
+  const base = manifest.find((entry) => entry.sourceId === sourceId)?.base;
+  if (base !== undefined) return configuredAddressForSource(configured, base, manifest);
   if (!Object.hasOwn(MCP_SOURCE_ADDRESS_FIELD, sourceId)) return undefined;
   const field = MCP_SOURCE_ADDRESS_FIELD[sourceId as keyof typeof MCP_SOURCE_ADDRESS_FIELD];
   const value = configured[field];
@@ -620,6 +669,16 @@ function isRoutable(registry: McpRegistry, sourceId: string): boolean {
  * reads routability only to choose the refusal.
  */
 function resolveToolCall(registry: McpRegistry, toolName: string, map: DispatchMap): ToolCallResolution {
+  // An old or retired exposed name (CKAN-2-WEB P1, W11; D7 = A): Boston OpenContext's tools under its alias before
+  // router 0.11.0, or the retired Analyze Boston pack's. No source has the name now, so it is never routed: refused
+  // `not-configured` naming the variable of the source whose server would answer it while that variable is unset,
+  // else `not-offered`. Read only when the map does not hold the name.
+  const oldServer = map.has(toolName) ? undefined : oldExposedNameServer(toolName);
+  if (oldServer !== undefined) {
+    if (isRoutable(registry, oldServer)) return { ok: false, refusal: 'not-offered' };
+    const variable = CIVIC_MANIFEST.find((entry) => entry.sourceId === oldServer)?.configuration.addressVariable;
+    return variable ? { ok: false, refusal: 'not-configured', variable } : { ok: false, refusal: 'unknown' };
+  }
   const resolution = resolveCalledName(map, registry.offeredSources, toolName);
   if (resolution.ok) {
     const sourceId = Object.hasOwn(registry.toolIndex, resolution.exposedName)
@@ -694,6 +753,7 @@ export function routeToolCall(
     case 'not-configured':
       throw new McpConfigurationError(
         `The MCP server for tool "${toolName}" is not configured: ${resolved.variable} is missing or empty in the server environment. Set it and restart the server.`,
+        resolved.variable,
       );
     case 'not-offered':
       throw new SourceNotOfferedError(toolName);
@@ -788,7 +848,7 @@ function presentOrUndefined(raw: string | undefined): string | undefined {
  * builds a configuration with the router's raw reader.
  */
 export function readMcpEnvFromProcess(): McpRegistryEnv {
-  // The package's reader over exactly these seven variables, each read by name
+  // The package's reader over exactly these eight variables, each read by name
   // here so the environment this module reads stays visible
   // (`scripts/env-reads-declared.test.mjs`); `process.env` is never handed over
   // whole.
@@ -797,6 +857,9 @@ export function readMcpEnvFromProcess(): McpRegistryEnv {
     DATA_COMMONS_MCP_URL: process.env.DATA_COMMONS_MCP_URL,
     DATA_COMMONS_API_KEY: process.env.DATA_COMMONS_API_KEY,
     BOSTON_OPENCONTEXT_MCP_URL: process.env.BOSTON_OPENCONTEXT_MCP_URL,
+    // The hosted CKAN server (router 0.11.0, CKAN-1 P3; its own tools since
+    // 0.12.0): its address offers it, optional.
+    CKAN_MCP_URL: process.env.CKAN_MCP_URL,
     // The switches that offer the hosted sources (#617 D7; router 0.6.0, R8
     // W3): only `sandbox` turns one on; none names an address. NYC City
     // Record's switch was retired by router 0.8.0 (a pack over Socrata).
@@ -828,8 +891,14 @@ export function readMcpEnvFromProcess(): McpRegistryEnv {
       );
     }
   }
-  if (Object.keys(hostedKeyMissing).length === 0) return read;
-  return { ...withLock(readMcpEnv(variables)), hostedKeyMissing };
+  // The site's own field (socrata-mcp-server#110), beside the package's reading
+  // and absent when the variable is not set, so an unset configuration keeps
+  // its exact shape.
+  const socrataTrustedClientKey = presentOrUndefined(process.env.SOCRATA_TRUSTED_CLIENT_KEY);
+  const withKey = (configuration: McpRegistryEnv): McpRegistryEnv =>
+    socrataTrustedClientKey === undefined ? configuration : { ...configuration, socrataTrustedClientKey };
+  if (Object.keys(hostedKeyMissing).length === 0) return withKey(read);
+  return withKey({ ...withLock(readMcpEnv(variables)), hostedKeyMissing });
 }
 
 /**
@@ -841,10 +910,17 @@ export function readMcpEnvFromProcess(): McpRegistryEnv {
  */
 export class McpConfigurationError extends Error {
   readonly code = 'mcp_not_configured' as const;
+  /**
+   * The variable that configures the source, when the refusal is one tool's
+   * whose source is known (`routeToolCall`): read by `describeToolFailureForLlm`
+   * (`../streaming.ts`) by this field, never from the message (website #539).
+   */
+  readonly variable?: string;
 
-  constructor(message: string) {
+  constructor(message: string, variable?: string) {
     super(message);
     this.name = 'McpConfigurationError';
+    if (variable !== undefined) this.variable = variable;
   }
 }
 

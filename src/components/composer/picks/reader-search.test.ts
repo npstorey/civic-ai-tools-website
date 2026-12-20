@@ -19,6 +19,13 @@
 // RED at 15a52942: `src/components/composer/picks/search.ts` is absent; every test fails at that assertion. It is
 // imported through a path held in a variable, so this file type-checks there.
 //
+// S6 B1 (Q1 = A as R2 rules it): the browser no longer imports the router's index; it builds the same index with the
+// router's `createSearchIndex` over the entries the server serves (`pickerEntries`, `/api/sources/picker`), and keeps
+// the served `searchable` ids, which the server reads from the router's own search under the browser's configuration.
+// So the reader's function now takes the served entries where it took the configuration, and W1-3 asserts, besides the
+// model's result, that the reader's ranking IS the loaded router's `searchSources` with no space and no cut, query for
+// query (where the spy asserted the call before).
+//
 // Run with: npm test
 
 import { test } from 'node:test';
@@ -47,6 +54,14 @@ const { civicRouter, SEARCH_DEFAULT_TOP } = await import('@typedstandards/civic-
 const { readMcpEnvFromProcess } = await import('../../../lib/mcp/registry.ts');
 const { getDefaultPortal, isPortalLocked } = await import('../../../lib/site-config.ts');
 const routingMode = await import('../../../lib/mcp/routing-mode.ts');
+const { loadedInventory } = await import('../../../lib/mcp/inventory.ts');
+const PICKER_ENTRIES_MODULE = '../../../lib/mcp/picker-entries.ts';
+const pickerEntriesModule = (await import(PICKER_ENTRIES_MODULE).catch(() => null)) as Loose | null;
+/** What `/api/sources/picker` serves under `configured`. */
+const served = (configured: Loose): Loose => {
+  assert.ok(pickerEntriesModule, 'src/lib/mcp/picker-entries.ts is absent');
+  return pickerEntriesModule!.pickerEntries(loadedInventory(), configured);
+};
 
 const SEARCH_MODULE = './search.ts';
 const search = (await import(SEARCH_MODULE).catch(() => null)) as Loose | null;
@@ -55,7 +70,8 @@ const need = (): Loose => {
   return search!;
 };
 
-const MANIFEST_LENGTH = civicRouter.manifest.length;
+/** The loaded router's manifest: the seam's output (S6 B1). */
+const MANIFEST_LENGTH = loadedInventory().router.manifest.length;
 
 // --- W1-3 ---------------------------------------------------------------------------------------------------------------
 
@@ -84,27 +100,28 @@ async function modelSearch(configured: Loose, states: Record<string, string>, qu
 
 for (const [label, lock] of [['unlocked', undefined], ['locked to another portal', 'data.cityofchicago.org']] as const) {
   test(`W1-3 (${label}): over the 516 recorded queries, the reader's full ranking limited to the model's space and cut to ten is the model's find_source result`, async () => {
-    const { readerRanking, readerSearchConfiguration, READER_SEARCH_TOP } = need();
+    const { readerRanking, readerSearchConfiguration, readerSearchTop } = need();
     // Five sources configured; NYC Checkbook Off, so it is outside the model's space; Boston OpenContext not set up.
     const configured = { ...readMcpEnvFromProcess(), nycCheckbookHosting: 'sandbox', nysLegislationHosting: 'sandbox', ...(lock ? { lockedPortal: lock } : {}) };
     const states = { socrata: 'on', 'data-commons': 'on', 'nyc-checkbook': 'off', 'nyc-record': 'ask-first', 'nys-legislation': 'on' };
     const browser = readerSearchConfiguration(lock !== undefined, lock ?? null);
-    const tops: Array<number | undefined> = [];
-    const spaces: unknown[] = [];
-    const spy = (input: Loose) => { tops.push(input.top); spaces.push(input.space); return civicRouter.searchSources(input as never); };
+    const entries = served(browser);
+    const router = loadedInventory().router;
+    // The served entries are the router's index, entry for entry: its manifest without a held entry, in its order.
+    assert.deepEqual(entries.entries.map((e: Loose) => e.sourceId), router.manifest.filter((e) => e.held === undefined).map((e) => e.sourceId));
     let hitting = 0;
     let crossing = 0;
     for (const query of FIXTURE.queries) {
-      const ranking: string[] = readerRanking(query, browser, spy);
+      const ranking: string[] = readerRanking(query, entries);
+      // The reader's ranking is the loaded router's own search with no space and no cut.
+      assert.deepEqual(ranking, router.searchSources({ configured: browser as never, query, top: MANIFEST_LENGTH }).map((hit) => hit.sourceId), `router, query: ${query}`);
       const model = await modelSearch(configured, states, query);
       if (ranking.length > 0) hitting += 1;
       if (ranking.some((id) => !model.space.includes(id))) crossing += 1;
       assert.deepEqual(ranking.filter((id) => model.space.includes(id)).slice(0, SEARCH_DEFAULT_TOP), model.hits, `query: ${query}`);
     }
-    // A11: the reader's cut is the manifest's length, never the router's default of ten.
-    assert.equal(READER_SEARCH_TOP, MANIFEST_LENGTH);
-    assert.ok(tops.length === FIXTURE.queries.length && tops.every((top) => typeof top === 'number' && top >= MANIFEST_LENGTH), `a reader search passed top ${tops.find((top) => !(typeof top === 'number' && top >= MANIFEST_LENGTH))}`);
-    assert.ok(spaces.every((space) => space === undefined), 'the reader\'s search passed a space');
+    // A11: the reader's cut is the index's length, never the router's default of ten.
+    assert.equal(readerSearchTop(entries), MANIFEST_LENGTH);
     // The space is crossed, so the comparison rests on more than the space holding every hit.
     assert.ok(hitting >= 400, `only ${hitting} queries hit the manifest`);
     assert.ok(crossing >= 300, `only ${crossing} queries crossed the space`);
@@ -151,6 +168,9 @@ for (const [label, env] of MATRIX) {
       // The root layout renders `<DefaultPortalProvider value={getDefaultPortal()} locked={isPortalLocked()}>`.
       const browser = readerSearchConfiguration(isPortalLocked(), getDefaultPortal());
       assert.equal(browser.lockedPortal, readMcpEnvFromProcess().lockedPortal);
+      // S6 B1: the server reads the served `searchable` ids under the same configuration.
+      assert.ok(pickerEntriesModule, 'src/lib/mcp/picker-entries.ts is absent');
+      assert.deepEqual(pickerEntriesModule!.siteReaderSearchConfiguration(), browser);
       assert.deepEqual(Object.keys(browser).filter((k) => k !== 'lockedPortal'), ['dataCommonsUrl'], 'the browser is given more of the configuration than the lock');
       assert.equal(browser.dataCommonsUrl, '');
     });
@@ -160,9 +180,9 @@ for (const [label, env] of MATRIX) {
 test('O5 (G0-6 = A): a site locked to another portal cannot find NYC City Record; unlocked, or locked to its own portal, it can', () => {
   const { readerRanking, readerSearchConfiguration } = need();
   const words = 'city record procurement notices';
-  assert.equal(readerRanking(words, readerSearchConfiguration(false, null))[0], 'nyc-record', 'decoy: unlocked, City Record is the first hit');
-  assert.ok(readerRanking(words, readerSearchConfiguration(true, 'data.cityofnewyork.us')).includes('nyc-record'), 'decoy: locked to its own portal, City Record is a hit');
-  const locked = readerRanking(words, readerSearchConfiguration(true, 'data.cityofchicago.org'));
+  assert.equal(readerRanking(words, served(readerSearchConfiguration(false, null)))[0], 'nyc-record', 'decoy: unlocked, City Record is the first hit');
+  assert.ok(readerRanking(words, served(readerSearchConfiguration(true, 'data.cityofnewyork.us'))).includes('nyc-record'), 'decoy: locked to its own portal, City Record is a hit');
+  const locked = readerRanking(words, served(readerSearchConfiguration(true, 'data.cityofchicago.org')));
   assert.ok(locked.length > 0, 'premise: the words still hit other sources');
   assert.ok(!locked.includes('nyc-record'), `a site locked to another portal found City Record: ${locked.join(', ')}`);
 });

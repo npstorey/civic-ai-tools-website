@@ -2,9 +2,10 @@ import type { ChatCompletionMessageParam, ChatCompletionTool } from 'openai/reso
 import { getModelClient, classifyModelError, includeStreamUsage, getModelApiKind } from './model-client.ts';
 import { modelRequestParameters, type ModelIdentity } from './model-catalog.ts';
 import { formatConsentPause, formatToolProgress, formatToolResult, classifyStreamError, errorLogFacts, streamErrorPayload, type ConsentPausePayload, type PanelType, type ProgressPhase, type StreamErrorCode, type StreamErrorKind } from './streaming.ts';
-import { runToolLoop, type LoadStep, type LoopEvent, type SearchStep, type ToolCallRecord, type TraceContext } from './model-loop/run-tool-loop.ts';
+import { runToolLoop, type CiteStep, type LoadStep, type LoopEvent, type PresentStep, type SearchStep, type ToolCallRecord, type TraceContext } from './model-loop/run-tool-loop.ts';
 import { describeQueryOutcome } from './evidence/query-step.ts';
 import type { ToolFailureKind } from './notebook-author/tool-to-cell.ts';
+import { citedWord } from './cited-values/words.ts';
 
 /**
  * The tool-calling loop itself lives in `model-loop/run-tool-loop.ts` (#345):
@@ -38,7 +39,17 @@ export interface ProgressOpts {
   failureKind?: ToolFailureKind;
   /** The pause, on the `consent_pause` phase only (#644 W2). No iteration travels with it. */
   pause?: ConsentPausePayload;
+  /**
+   * CV3c (W25 = B, the seat's Q-A = A2): on the held line's event only, which exists only with the cited-values setting
+   * on: whether the run's citing step read at least one value before the answering turn (a citing call `accepted` or
+   * `partly-accepted`). The live view stands W25's annotation under the held line only when it is `true`. A stream
+   * field, never a record field: no span and no package carries it.
+   */
+  citedValuesRead?: boolean;
 }
+
+/** CV3c: a citing call's outcomes under which the step read at least one value. */
+const READ_OUTCOMES: ReadonlySet<string> = new Set(['accepted', 'partly-accepted']);
 
 export interface StreamCallbacks {
   onProgress: (panel: PanelType, message: string, opts?: ProgressOpts) => void;
@@ -170,7 +181,15 @@ function toolIdentity(call: ToolCallRecord): Pick<ProgressOpts, 'toolName' | 'op
  * reports structurally and knows nothing about panels; the copy and the
  * formatters live here, on the side that has a reader.
  */
-function reportLoopEvent(panel: PanelType, event: LoopEvent, callbacks: StreamCallbacks): void {
+/**
+ * The progress line a reader sees while the answering turn is held (CV2, website #837; D6 = A, and the seat's
+ * 7599135226): under the citing step the turn's text is held whole until the writer has run, so no text streams, and
+ * this line stands in for the base's "Generating final response..." for the length of the hold. With the setting off
+ * nothing is held and the base's line is written. CV3c: its words are the table's (`held.line`, W25).
+ */
+export const HELD_ANSWER_PROGRESS = citedWord('held.line');
+
+function reportLoopEvent(panel: PanelType, event: LoopEvent, callbacks: StreamCallbacks, held = false, citedValuesRead = false): void {
   switch (event.type) {
     case 'tool_start':
       callbacks.onProgress(
@@ -209,7 +228,7 @@ function reportLoopEvent(panel: PanelType, event: LoopEvent, callbacks: StreamCa
     case 'tool_result': {
       // A search's outcome and hits (S3-B W2) reach the result line as a load's outcome does.
       const search = event.call.searchOutcome ? { outcome: event.call.searchOutcome, hits: event.call.searchHits } : undefined;
-      const resultMessage = formatToolResult(event.call.args, event.call.resultSummary, event.call.name, event.call.loadOutcome, search);
+      const resultMessage = formatToolResult(event.call.args, event.call.resultSummary, event.call.name, event.call.loadOutcome, search, event.call.loadByGroup, event.call.loadCalledBefore);
       if (resultMessage) {
         callbacks.onProgress(panel, resultMessage, {
           phase: 'tool_result',
@@ -234,7 +253,10 @@ function reportLoopEvent(panel: PanelType, event: LoopEvent, callbacks: StreamCa
       );
       return;
     case 'answering_turn':
-      if (!event.tokenLimitExceeded) {
+      // A held turn (CV2) says so whether or not the token limit sent the run here; a turn that streams says what it did.
+      if (held) {
+        callbacks.onProgress(panel, HELD_ANSWER_PROGRESS, { phase: 'synthesize', citedValuesRead });
+      } else if (!event.tokenLimitExceeded) {
         callbacks.onProgress(panel, 'Generating final response...', { phase: 'synthesize' });
       }
       return;
@@ -349,6 +371,10 @@ export type McpToolTransport =
       loadStep?: LoadStep;
       /** The search step (S3-B W2), when the routing offers `find_source`. */
       searchStep?: SearchStep;
+      /** The present step (OF3a, website #810), in a run asked in a map format; absent under "Auto". */
+      presentStep?: PresentStep;
+      /** The citing step (CV2a, website #837), with the cited-values setting on; absent with it off. */
+      citeStep?: CiteStep;
     };
 
 export async function queryWithMcpStreaming(
@@ -369,9 +395,12 @@ export async function queryWithMcpStreaming(
 ): Promise<void> {
   const startTime = Date.now();
   const panel: PanelType = 'withMcp';
-  const { executeToolCall, dispatchTarget, loadStep, searchStep } = typeof transport === 'function'
-    ? { executeToolCall: transport, dispatchTarget: undefined, loadStep: undefined, searchStep: undefined }
+  const { executeToolCall, dispatchTarget, loadStep, searchStep, presentStep, citeStep } = typeof transport === 'function'
+    ? { executeToolCall: transport, dispatchTarget: undefined, loadStep: undefined, searchStep: undefined, presentStep: undefined, citeStep: undefined }
     : transport;
+
+  // CV3c (Q-A = A2): whether a citing call has read a value so far; set from its end event, read by the held line's.
+  let citedValuesRead = false;
 
   try {
     callbacks.onProgress(panel, 'Reading your question...', { phase: 'analyze' });
@@ -402,6 +431,12 @@ export async function queryWithMcpStreaming(
       // as a load is. Undefined wherever the routing offers no search: every
       // route in S3 (G0-4 = A).
       searchStep,
+      // The present step (OF3a), answered before and outside the transport as a load is; in a map format only, and
+      // undefined under "Auto", so the loop keeps no result.
+      presentStep,
+      // The citing step (CV2a), answered before and outside the transport as the present step is; undefined with the
+      // setting off, so the loop keeps no result, numbers no row and writes nothing.
+      citeStep,
       maxIterations: MAX_ITERATIONS,
       maxTokens: MAX_TOKENS_PER_RESPONSE,
       maxCumulativeTokens: MAX_TOKENS_PER_REQUEST,
@@ -409,7 +444,11 @@ export async function queryWithMcpStreaming(
       finalTurn: 'stream',
       passThroughDelivery: PASS_THROUGH_DELIVERY,
       onDelta: (delta) => callbacks.onToken(panel, delta),
-      onEvent: (event) => reportLoopEvent(panel, event, callbacks),
+      // Held (CV2): under the citing step the answering turn's text is held until the writer has run (D6 = A).
+      onEvent: (event) => {
+        if (event.type === 'tool_complete' && event.call.citeOutcome !== undefined && READ_OUTCOMES.has(event.call.citeOutcome)) citedValuesRead = true;
+        reportLoopEvent(panel, event, callbacks, citeStep !== undefined, citedValuesRead);
+      },
       trace,
       logContext: panel,
     });

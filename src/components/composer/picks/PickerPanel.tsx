@@ -11,7 +11,8 @@
  * "Change".
  *
  * THE LIST. Before any words (R1), the site's set-up sources in Settings' order, the flows statement's. With words,
- * the router's own search over its whole manifest (`./search.ts`), in the ranking's order: a set-up source as the
+ * the router's own search over the entries the server serves (`./search.ts`, `./entries.ts`; S6 B1: the loaded
+ * inventory's, read on the server only), in the ranking's order: a set-up source as the
  * Settings row (`SourceRow`) with a pick control (S4); a source the site has not set up with its name, its "what"
  * line and S6a, no control and no pick (D2 = A). A query the search can match no word of reads as no words; S3 shows
  * only for a query with a searchable word and no hit. A pack the portal lock removes is never a hit (G0-6 = A).
@@ -19,45 +20,82 @@
  * THE PICK (G0-3 = A, B10). A pick changes no setting. An Off row cannot be picked, and shows S5, until its own control
  * reads On or Ask first; a picked row set to Off loses its pick (the mount drops it, `QueryForm`).
  *
- * THE ROW'S CONTROL is Settings' own (`SourceStateRadios`, `SourceStateConfirmation`, through `SourceRow`), given the
- * same props Settings gives it, from the same `useSourceConsent` (the ORCH's A13; `SettingsOverlay.tsx` is another
- * lane's file this phase does not touch; a shared builder is a later change).
+ * THE ROW'S CONTROL is Settings' own (`SourceStateButtons`, `SourceStateConfirmation`, through `SourceRow`), given the
+ * same props Settings gives it, from the same `useSourceConsent` (the ORCH's A13).
+ *
+ * THE GROUPS (S4 W2a, npstorey/civic-ai-tools#335; C1 = A). Before any words the list is Settings' grouping
+ * (`SourceGroups`): a group's head with its count and one control, and its rows, each with its pick. With words the
+ * ranking's hits are listed flat, as before, a row set on its own inside a group carrying the mark (S10).
  */
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import { CIVIC_MANIFEST } from '@typedstandards/civic-typed-router';
 import type { FlowsSource, FlowsStatement } from '@/lib/flows/statement';
 import { SETTINGS_TEXT } from '@/lib/sources/copy';
 import { readerSourceName, sourceRowLines } from '@/lib/sources/source-name';
+import SourceGroups from '@/components/sources/SourceGroups';
 import SourceRow from '@/components/sources/SourceRow';
 import type { ConfirmedChange, SourceStateControlProps } from '@/components/sources/SourceStateControl';
-import { panelStates, useSourceConsent, type SourceStateValue } from '@/components/sources/useSourceConsent';
-import { useDefaultPortal, usePortalLocked } from '@/components/DefaultPortalProvider';
+import { ownSources, panelStates, useSourceConsent, type SourceStateValue } from '@/components/sources/useSourceConsent';
+import { readerBlocks } from '@/lib/sources/reader-groups';
 import { PICKER_TEXT } from '../copy';
-import { hasSearchableWord, readerRanking, readerSearchConfiguration } from './search';
+import { usePickerEntries } from './entries';
+import { hasSearchableWord, readerRanking, type PickerEntries } from './search';
 import { closePicker, setPickerQuery, togglePick, usePicks } from './store';
-
-const MANIFEST = CIVIC_MANIFEST as unknown as ReadonlyArray<{ sourceId: string; displayName: string }>;
 
 /** One row of the list: a source the statement lists, or a hit this site has not set up. */
 type PickerRow =
   | { kind: 'set-up'; sourceId: string; source: FlowsSource; name: string }
   | { kind: 'not-set-up'; sourceId: string; name: string; what: string | null };
 
-/** The rows for `query`: R1's list before any words, the ranking's hits after. */
-export function pickerRows(query: string, statement: FlowsStatement | null, configured: ReturnType<typeof readerSearchConfiguration>): { rows: PickerRow[]; searched: boolean } {
+/**
+ * The rows for `query`: R1's list before any words, the ranking's hits after. The ranking reads the entries the server
+ * serves (`served`, S6 B1); until they are read, or when the read failed, the list is R1's, as before any words.
+ */
+export function pickerRows(query: string, statement: FlowsStatement | null, served: PickerEntries | null): { rows: PickerRow[]; searched: boolean } {
   const sources = statement?.sources ?? [];
   const setUp = (source: FlowsSource): PickerRow => ({ kind: 'set-up', sourceId: source.sourceId, source, name: readerSourceName(source) });
-  if (!hasSearchableWord(query)) return { rows: sources.map(setUp), searched: false };
-  const rows = readerRanking(query, configured).flatMap((id): PickerRow[] => {
+  if (!hasSearchableWord(query) || served === null) return { rows: sources.map(setUp), searched: false };
+  const rows = readerRanking(query, served).flatMap((id): PickerRow[] => {
     const source = sources.find((s) => s.sourceId === id);
     if (source) return [setUp(source)];
-    const entry = MANIFEST.find((e) => e.sourceId === id);
+    const entry = served.entries.find((e) => e.sourceId === id);
     if (!entry) return [];
-    const { what } = sourceRowLines({ sourceId: id, publisher: 'not stated', variant: { variant: 'remote', kind: 'remote', runsAt: 'other' } as FlowsSource['variant'] });
+    const { what } = sourceRowLines({
+      sourceId: id,
+      publisher: 'not stated',
+      variant: { variant: 'remote', kind: 'remote', runsAt: 'other' } as FlowsSource['variant'],
+      ...(entry.place ? { place: entry.place } : {}),
+      ...(entry.base !== undefined ? { base: entry.base } : {}),
+    });
     return [{ kind: 'not-set-up', sourceId: id, name: readerSourceName(entry), what }];
   });
   return { rows, searched: true };
+}
+
+/** The open modal (`Dialog.tsx`'s `aria-modal` panel) that holds `active`, if any. */
+function modalHolding(active: Element | null): Element | null {
+  return active && typeof active.closest === 'function' ? active.closest('[aria-modal="true"]') : null;
+}
+
+/**
+ * Focus back to `opener` once `modal` has left the page (FIX-1, website #786 item 3). The modal returns focus first, to
+ * what had it when it opened (`useModalFocus`); only where that returned it nowhere (its opener left the page with the
+ * panel, so focus is on the body) does the panel's opener take it. Measured at the base: the panel's close focused its
+ * opener behind the open overlay, and the overlay's close then restored the page's scroll with that opener off screen
+ * (FX0's check 6, -305.7 px at 390). Focusing after the close scrolls the opener into view.
+ */
+function returnFocusAfter(modal: Element, opener: HTMLElement): void {
+  if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return;
+  const observer = new MutationObserver(() => {
+    if (modal.isConnected) return;
+    observer.disconnect();
+    const settle = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (run: () => void) => setTimeout(run, 0);
+    settle(() => {
+      const active = document.activeElement;
+      if ((active === null || active === document.body) && opener.isConnected) opener.focus();
+    });
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
 }
 
 const ROW = { padding: '8px 0', borderTop: '1px solid var(--border-color)' } as const;
@@ -101,8 +139,7 @@ function NotSetUpRow({ row }: { row: Extract<PickerRow, { kind: 'not-set-up' }> 
 export default function PickerPanel({ docked }: { docked: boolean }) {
   const consent = useSourceConsent({ load: false });
   const picks = usePicks();
-  const locked = usePortalLocked();
-  const defaultPortal = useDefaultPortal();
+  const served = usePickerEntries();
   const headingId = `pick-panel-heading-${useId()}`;
   const [confirmed, setConfirmed] = useState<ConfirmedChange>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -112,15 +149,54 @@ export default function PickerPanel({ docked }: { docked: boolean }) {
     const opener = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
     searchRef.current?.focus();
     return () => {
-      if (opener && typeof opener.focus === 'function' && opener.isConnected) opener.focus();
+      if (!opener || typeof opener.focus !== 'function') return;
+      // FIX-1 (website #786 item 3): closed while a modal over the page holds focus (the Settings overlay, whose
+      // refresh closed the panel). Focus stays in the modal, and comes back to the opener only after the modal closes.
+      const modal = modalHolding(document.activeElement);
+      if (modal) returnFocusAfter(modal, opener);
+      else if (opener.isConnected) opener.focus();
     };
   }, []);
 
   const statement = consent.statement;
+  // A later refresh whose `/api/flows` read failed (after a refused route, or a save) leaves no statement to list the
+  // sources by or to word a hit by (S3-B F fix round 1, F-6): the panel closes, as a failed load of its code closes it
+  // (`load-picker.ts`), and the option stays disabled until a read succeeds (`HarnessMenu.tsx`).
+  useEffect(() => {
+    if (statement === null) closePicker();
+  }, [statement]);
   const ids = statement?.sources.map((s) => s.sourceId) ?? [];
   const states = panelStates(consent, ids);
   const inForce = consent.status?.inForce === true;
-  const { rows, searched } = pickerRows(picks.query, statement, readerSearchConfiguration(locked, defaultPortal));
+  const { rows, searched } = pickerRows(picks.query, statement, served);
+  // S4 W2a: the sources set on their own (the mark, inside a group), and the row Settings renders, with its pick.
+  const own = ownSources(consent);
+  const grouped = new Set(readerBlocks(statement?.sources ?? []).flatMap((block) => (block.kind === 'group' ? block.members.map((m) => m.sourceId) : [])));
+  const setUpRow = (source: FlowsSource, name: string, marked: boolean) => {
+    const state = states[source.sourceId] ?? 'ask-first';
+    const control: SourceStateControlProps = {
+      sourceId: source.sourceId,
+      name,
+      state,
+      since: consent.status?.states?.[source.sourceId]?.since,
+      inForce,
+      writing: consent.writing,
+      setState: consent.setState,
+      confirmed,
+      setConfirmed,
+      sinceLine: false,
+    };
+    return (
+      <SourceRow
+        key={source.sourceId}
+        source={source}
+        control={control}
+        consent={consent}
+        marked={marked}
+        pick={<PickControl sourceId={source.sourceId} name={name} state={state} picked={picks.picked.includes(source.sourceId)} />}
+      />
+    );
+  };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === 'Escape') {
@@ -166,32 +242,23 @@ export default function PickerPanel({ docked }: { docked: boolean }) {
           style={{ width: '100%', boxSizing: 'border-box', padding: '6px 10px', fontSize: '14px', border: '1px solid var(--border-color)', borderRadius: '6px', margin: '0 0 6px' }}
         />
         {searched && rows.length === 0 ? <p data-part="pick-no-match" style={{ margin: '0 0 6px', color: 'var(--text-secondary)' }}>{SETTINGS_TEXT.noMatch}</p> : null}
-        {rows.length > 0 ? (
+        {rows.length > 0 && !searched ? (
+          // S4 W2a (C1 = A): before any words, Settings' grouping, each row with its pick.
+          <SourceGroups
+            sources={rows.flatMap((row) => (row.kind === 'set-up' ? [row.source] : []))}
+            states={states}
+            own={own}
+            consent={consent}
+            confirmed={confirmed}
+            setConfirmed={setConfirmed}
+            renderRow={(source, marked) => setUpRow(source, readerSourceName(source), marked)}
+            listProps={{ 'data-part': 'pick-rows' }}
+          />
+        ) : rows.length > 0 ? (
           <ul data-part="pick-rows" style={{ listStyle: 'none', margin: 0, padding: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>
             {rows.map((row) => {
               if (row.kind === 'not-set-up') return <NotSetUpRow key={row.sourceId} row={row} />;
-              const state = states[row.sourceId] ?? 'ask-first';
-              const control: SourceStateControlProps = {
-                sourceId: row.sourceId,
-                name: row.name,
-                state,
-                since: consent.status?.states?.[row.sourceId]?.since,
-                inForce,
-                writing: consent.writing,
-                setState: consent.setState,
-                confirmed,
-                setConfirmed,
-                sinceLine: false,
-              };
-              return (
-                <SourceRow
-                  key={row.sourceId}
-                  source={row.source}
-                  control={control}
-                  consent={consent}
-                  pick={<PickControl sourceId={row.sourceId} name={row.name} state={state} picked={picks.picked.includes(row.sourceId)} />}
-                />
-              );
+              return setUpRow(row.source, row.name, grouped.has(row.sourceId) && own.has(row.sourceId));
             })}
           </ul>
         ) : null}

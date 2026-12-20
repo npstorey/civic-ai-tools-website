@@ -343,6 +343,12 @@ export const ENV_SPEC = [
   // queries through infrastructure it does not operate. Absent, every data
   // query refuses with a typed error naming this variable.
   { name: 'SOCRATA_MCP_URL', tier: 'required', purpose: 'Socrata MCP endpoint (the primary data source) — every data query refuses without it (no fallback)' },
+  // The hosted Socrata server's trusted-client key (socrata-mcp-server#110):
+  // sent as `X-Trusted-Client-Key` on every request to SOCRATA_MCP_URL, so the
+  // instance is outside that server's per-caller request limits. Optional:
+  // unset, no header is sent and nothing else changes; a server that sets no
+  // key of its own ignores the header. Never logged or recorded.
+  { name: 'SOCRATA_TRUSTED_CLIENT_KEY', tier: 'optional', purpose: "Sent to the Socrata MCP server as X-Trusted-Client-Key, exempting this instance from that server's per-caller request limits; must equal the server's TRUSTED_CLIENT_KEY. Unset, no header is sent" },
   // The portal an unqualified question goes to (#407). No coded fallback, for
   // the reason SOCRATA_MCP_URL has none: the literal it replaced named one
   // deployment's city at nine sites, so every instance answered an unqualified
@@ -361,6 +367,13 @@ export const ENV_SPEC = [
   // and prerendered pages bake what the layout resolved. The routes and the
   // loop read it at request time and enforce it whatever a page rendered.
   { name: 'SITE_PORTAL_LOCKED', readBy: 'build-and-runtime', tier: 'optional', purpose: "Serve ONE Socrata portal: '1'/'true' makes SITE_DEFAULT_PORTAL the only Socrata portal the query routes and the model's socrata__get_data/socrata__fetch calls (or get_data/fetch, the bare names) use; a request or call naming another is refused. Data Commons and Boston OpenContext stay outside it. A lock to a Socrata portal other than New York City's removes NYC City Record (a pack fixed to New York City's portal) from what the site offers, lists and finds. Off by default", hasFallback: true },
+  // The output-format menu item (OF2, website #810; the seat's S8). Off by
+  // default. Read at both times for the reason SITE_PORTAL_LOCKED is: the root
+  // layout resolves it for the query form's menu, and prerendered pages bake
+  // what the layout resolved. The two query routes read it at request time
+  // and refuse a format whatever a page rendered.
+  { name: 'SITE_CITED_VALUES', readBy: 'build-and-runtime', tier: 'optional', purpose: "Cited values: 'on' offers the AI a step in which it names where each figure it reports stands in the data a source returned, and the site writes those values into the answer and lists them in the record; 'off' or unset, nothing is offered and every request and record is as before. Also read by the root layout for the citation block's name, so the prerendered home page follows the value the build saw. Off by default", hasFallback: true },
+  { name: 'SITE_OUTPUT_FORMAT', readBy: 'build-and-runtime', tier: 'optional', purpose: "Offer readers a choice of output format: 'on' shows \"Output format\" in the menu beside the question box, and a question may name a format this instance offers; 'off' or unset, the menu shows no such item and a question naming a format is refused. Auto is the only choice offered so far. Off by default", hasFallback: true },
   // The answer view's layout (LAYOUT-WEB W4 P1). No coded fallback is needed:
   // absent, every surface renders the built-in `answer-first`. Read at both
   // times for the reason SITE_DEFAULT_PORTAL is: the root layout resolves it
@@ -565,6 +578,10 @@ export const ENV_SPEC = [
   // request. Optional rather than recommended: absence is a configuration,
   // not a degraded feature, so it is not nagged about.
   { name: 'BOSTON_OPENCONTEXT_MCP_URL', tier: 'optional', purpose: "Boston OpenContext MCP endpoint — opt-in: unset, the source is not offered to a run (no tools, no guidance, no record entry). No default: the public endpoint refuses requests that carry no bearer token, and this app sends none" },
+  // The hosted CKAN server (router 0.12.0, CKAN-2-WEB P1): opt-in, like Boston
+  // OpenContext. Set, it offers the CKAN source, whose calls each name the CKAN
+  // portal they read; unset, it is not offered. No default.
+  { name: 'CKAN_MCP_URL', tier: 'optional', purpose: "Hosted CKAN MCP server endpoint — opt-in: set, the CKAN source is offered, its seven tools each naming a CKAN portal in server_url; unset, it is not offered to a run (no tools, no guidance, no record entry). No default" },
   // A source the instance RUNS rather than calls at an address (#617 P3,
   // ruling D7): NYC Charter, Laws and Rules, a publisher-bundled stdio server,
   // in a Vercel Sandbox this instance creates (src/lib/mcp/hosting/). Opt-in,
@@ -742,13 +759,17 @@ export const ENV_SPEC = [
   // Page analytics (#516 P2): two variables, both read at build by the root
   // layout through src/lib/analytics.tsx. Neither set: no tag. An unknown
   // service fails the run by name (`allowedValues`, the value never printed);
-  // half of the pair is the "Page analytics" group below. The prior-era id is
-  // its own row, not a `priorEraName` (G0-2): `resolveEnvName` lets a defined
-  // but empty canonical name win, and here an empty new name must fall through
-  // to it. It is read only when both new names are empty.
+  // half of the pair is the "Page analytics" group below. The prior-era single
+  // variable is no longer read (S4 W4 A2), so it has no row.
   { name: 'NEXT_PUBLIC_ANALYTICS_SERVICE', readBy: 'build', tier: 'optional', purpose: "Page analytics service: 'google-analytics' or 'plausible'; unset, no tag. Any other value is refused", allowedValues: ['google-analytics', 'plausible'] },
   { name: 'NEXT_PUBLIC_ANALYTICS_ID', readBy: 'build', tier: 'optional', purpose: "Page analytics id for that service: the GA4 measurement id, or the Plausible site's script key (pa-…); unset, no tag" },
-  { name: 'NEXT_PUBLIC_GA_MEASUREMENT_ID', readBy: 'build', tier: 'optional', purpose: 'Google Analytics 4 id, prior-era: read only when both NEXT_PUBLIC_ANALYTICS_* are empty, as google-analytics with this id' },
+  // S4 W2c (npstorey/civic-ai-tools#335; the public dashboard link): read at run time by the privacy page, which is
+  // rendered per request, so it needs no build argument. It links only while analytics is configured (the two build
+  // variables above); set alone, it renders nothing. An address that is not absolute `https:` is ignored.
+  { name: 'ANALYTICS_DASHBOARD_URL', tier: 'optional', purpose: "Address of the analytics service's public dashboard for this site (absolute https:); with analytics configured, the privacy page links it. Unset, no link" },
+  // S4 W4-B (K7-S = A, G0-3 as ruled): civicaitools.org's own analytics history, read at run time by the privacy page
+  // only (never by the flows statement), as SITE_OPERATOR_STATES_NO_TRAINING is read.
+  { name: 'SITE_OPERATOR_STATES_ANALYTICS_HISTORY', tier: 'optional', purpose: "'1' or 'true' states civicaitools.org's own analytics history on the privacy page, as its operator's statement: Google Analytics from March 2026 to October 2026, Plausible since, and that Google Analytics still holds the data it collected. It shows only while the analytics service is Plausible. A copy of the site leaves it unset (unset: nothing is said)", allowedValues: ['1', 'true'] },
 
   // --- Tuning knobs with coded defaults (previously unenumerated; the app
   //     reads them but runs on built-in defaults when absent) ---
@@ -857,9 +878,8 @@ export const ENV_GROUPS = [
     name: 'Page analytics',
     members: ['NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID'],
     // src/lib/analytics.tsx renders a tag only for the complete pair. Half of
-    // it renders nothing, and the prior-era id is not read beside it: either
-    // new name set means the new pair alone decides (#516 G0-2).
-    feature: 'no analytics tag renders, and NEXT_PUBLIC_GA_MEASUREMENT_ID is not read',
+    // it renders nothing.
+    feature: 'no analytics tag renders',
   },
 ];
 

@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import McpResponseDisplay from '@/components/shared/McpResponseDisplay';
+import { useHostLinks } from '@/components/HostLinksProvider';
 import type { ProgressLogEntry, ProgressGroup, ToolCall } from '@/hooks/useStreamingComparison';
 
 const TIMEOUT_MESSAGES = [
@@ -27,6 +28,8 @@ interface LiveResponsePanelProps {
   progressLog: ProgressLogEntry[];
   progressGroups: ProgressGroup[];
   toolsCalled: ToolCall[];
+  /** CV3b (website #837; CV3a's flag 3): the completion's `cited_values`, forwarded unchanged, as `ResponsePanel` does. */
+  citedValues?: unknown;
   queryText?: string;
   exampleStatus?: ExampleStatus;
   completionCta?: React.ReactNode;
@@ -42,11 +45,13 @@ export default function LiveResponsePanel({
   progressLog,
   progressGroups,
   toolsCalled,
+  citedValues,
   queryText,
   exampleStatus,
   completionCta,
   onAbort,
 }: LiveResponsePanelProps) {
+  const { marketingOrigin } = useHostLinks();
   const [timeoutMessage, setTimeoutMessage] = useState<string | null>(null);
   const [isProminent, setIsProminent] = useState(false);
   // Stamped by the isRunning effect before the interval ever reads it;
@@ -165,6 +170,7 @@ export default function LiveResponsePanel({
         progressLog={progressLog}
         progressGroups={progressGroups}
         toolsCalled={toolsCalled}
+        {...(citedValues !== undefined ? { citedValues } : {})}
         duration_ms={isComplete ? elapsedMs : undefined}
         isComplete={isComplete}
         isActive={isRunning}
@@ -185,7 +191,7 @@ export default function LiveResponsePanel({
           {timeoutMessage === '__too_complex__' ? (
             <>
               <div>
-                This query is taking longer than usual. Complex queries on this demo are subject to token and tool-call limits &mdash; the analysis may be cut short. Don&apos;t close this tab &mdash; results will appear when complete.
+                This query is taking longer than usual. Complex queries on this site are subject to token and tool-call limits &mdash; the analysis may be cut short. Don&apos;t close this tab &mdash; results will appear when complete.
               </div>
               <div style={{ marginTop: '6px', fontSize: '13px', color: 'var(--text-muted)', fontWeight: 400 }}>
                 {onAbort && (
@@ -213,10 +219,16 @@ export default function LiveResponsePanel({
                 <Link href="/" style={{ color: 'var(--text-muted)', textDecoration: 'underline', textUnderlineOffset: '2px' }}>
                   Try a simpler question
                 </Link>
-                <span style={{ margin: '0 6px' }}>&middot;</span>
-                <a href="https://github.com/npstorey/civic-ai-tools" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--text-muted)', textDecoration: 'underline', textUnderlineOffset: '2px' }}>
-                  Run locally (no limits)
-                </a>
+                {/* UX-2-FIX P3, D13 = A (13.3): /project's setup section, through the host links; still a new tab, as
+                    the line above says "Don't close this tab". No marketing pages, no link. */}
+                {marketingOrigin !== null && (
+                  <>
+                    <span style={{ margin: '0 6px' }}>&middot;</span>
+                    <a href={`${marketingOrigin}/project#run-it-yourself`} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--text-muted)', textDecoration: 'underline', textUnderlineOffset: '2px' }}>
+                      Run it yourself
+                    </a>
+                  </>
+                )}
               </div>
             </>
           ) : (

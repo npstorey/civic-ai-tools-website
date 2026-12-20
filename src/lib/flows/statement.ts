@@ -47,7 +47,8 @@
  */
 import { createHash } from 'node:crypto';
 import canonicalize from 'canonicalize';
-import { CIVIC_MANIFEST, type HostingVariant, type LoggingPosture } from '@typedstandards/civic-typed-router';
+import { CKAN_SERVER_SOURCE_ID, manifestConfiguredSources, type EntryPlace, type HostingVariant, type LoggingPosture, type ManifestEntry } from '@typedstandards/civic-typed-router';
+import { loadedInventory } from '../mcp/inventory.ts';
 import type { AnalyticsConfig, AnalyticsService } from '../analytics.tsx';
 import { buildProviders, normalizeIssuer, OIDC_PROVIDER_ID } from '../auth-providers.ts';
 import { toSignInOptions } from '../auth-provider-options.ts';
@@ -128,6 +129,13 @@ export interface FlowsSource {
   /** The configured address's host, for an addressed source. */
   host?: string;
   freshness: string;
+  /**
+   * Where the source's data is about, as the inventory file states it (S6 B1): absent for an entry that states none.
+   * Not in the source's version (`computeSourceVersion`), which keys only what a question can reach.
+   */
+  place?: EntryPlace;
+  /** For a pack, the source whose server it runs on (S6 B1; the manifest's `base`). Not in the source's version. */
+  base?: string;
   recipients: FlowsRecipient[];
   /** This source's own version (`computeSourceVersion`). */
   version: string;
@@ -247,20 +255,42 @@ const EXECUTOR_SANDBOX_MEASURED = [
 ];
 
 /**
+ * The portal operator's lines for the CKAN source (CKAN-2-WEB P2, the owner's
+ * M4 = A, OA-1043; G0's D6: one line for every portal). The CKAN server reads
+ * any portal on its operator's list, and the record names the portal each call
+ * named, so the line names the operator of each portal a call names. This site
+ * has not read each portal's statement, so it says "not read", a word the
+ * privacy page defines (`PRIVACY_CONSENT_SECTIONS`). Router 0.11.0's draft line,
+ * the City of Boston for the retired Analyze Boston pack's one portal, is gone.
+ */
+export const CKAN_PORTAL_OPERATOR_LINES: readonly FlowsKeptBy[] = [
+  { holder: 'the operator of each portal a call names (the record names each portal by its address)', keeps: 'not-read' },
+];
+
+/** The sources whose portal is a CKAN portal: the CKAN server (router 0.12.0 retired the pack over it, CKAN-2-WEB P1). */
+const CKAN_SOURCE_IDS: ReadonlySet<string> = new Set([CKAN_SERVER_SOURCE_ID]);
+
+/** Socrata's portal operator: the platform's vendor, for every source whose portal is a Socrata portal. */
+const SOCRATA_PORTAL_OPERATOR: FlowsKeptBy = {
+  holder: 'Tyler Technologies',
+  keeps: 'not-stated',
+  statementUrl: TYLER_PRIVACY,
+  readOn: FLOWS_READ_DATE,
+  basis: ["its privacy statement gives a retention rule for personal information and says nothing about what it keeps of a portal's data requests"],
+};
+
+/**
  * The postures of the log holders the manifest names by role
  * (`statedBy: 'instance'`, ADR-0036): the manifest is the same for every
- * instance and cannot name them, so this instance states each.
+ * instance and cannot name them, so this instance states each, per source
+ * (CKAN-1 P3): one line or more. The portal operator is the portal's: Tyler
+ * Technologies for a Socrata portal, the CKAN portal's own lines for a CKAN
+ * source.
  */
-export const INSTANCE_ROLE_POSTURES: Readonly<Record<string, (host: string | undefined) => FlowsKeptBy>> = {
-  'server-operator': (host) => ({ holder: host ? `the operator of ${host}` : "the server's operator", keeps: 'operator-states' }),
-  'portal-operator': () => ({
-    holder: 'Tyler Technologies',
-    keeps: 'not-stated',
-    statementUrl: TYLER_PRIVACY,
-    readOn: FLOWS_READ_DATE,
-    basis: ["its privacy statement gives a retention rule for personal information and says nothing about what it keeps of a portal's data requests"],
-  }),
-  'sandbox-platform': () => sandboxPlatform(HOSTED_SANDBOX_MEASURED, VERCEL_SANDBOX_SNAPSHOTS, SANDBOX_SNAPSHOTS_READ_DATE),
+export const INSTANCE_ROLE_POSTURES: Readonly<Record<string, (host: string | undefined, sourceId: string) => readonly FlowsKeptBy[]>> = {
+  'server-operator': (host) => [{ holder: host ? `the operator of ${host}` : "the server's operator", keeps: 'operator-states' }],
+  'portal-operator': (_host, sourceId) => (CKAN_SOURCE_IDS.has(sourceId) ? CKAN_PORTAL_OPERATOR_LINES : [SOCRATA_PORTAL_OPERATOR]),
+  'sandbox-platform': () => [sandboxPlatform(HOSTED_SANDBOX_MEASURED, VERCEL_SANDBOX_SNAPSHOTS, SANDBOX_SNAPSHOTS_READ_DATE)],
 };
 
 /** What a source's server receives. */
@@ -268,24 +298,83 @@ const SOURCE_RECEIVES = 'the searches and queries the AI model writes to answer 
 
 // --- Building ------------------------------------------------------------------------
 
-function keptByFor(logging: readonly LoggingPosture[], host: string | undefined): FlowsKeptBy[] {
-  const lines = logging.map((posture): FlowsKeptBy => {
+function keptByFor(logging: readonly LoggingPosture[], host: string | undefined, sourceId: string): FlowsKeptBy[] {
+  const lines = logging.flatMap((posture): FlowsKeptBy[] => {
     if (posture.statedBy === 'manifest') {
-      return {
+      return [{
         holder: posture.holder,
         keeps: posture.keeps,
         ...(posture.retention ? { retention: posture.retention } : {}),
         statementUrl: posture.statementUrl,
         readOn: posture.readOn,
-      };
+      }];
     }
     const stated = INSTANCE_ROLE_POSTURES[posture.role];
-    return stated ? stated(host) : { holder: posture.role, keeps: 'not-read' };
+    return stated ? stated(host, sourceId).map((line) => ({ ...line })) : [{ holder: posture.role, keeps: 'not-read' }];
   });
   return lines.length > 0 ? lines : [{ holder: 'not stated', keeps: 'not-read' }];
 }
 
-function sourceRows(configured: McpRegistryEnv): FlowsSource[] {
+// --- The source loop's inputs, and the test hook (S4 W1, npstorey/civic-ai-tools#335 A14) -----------------
+
+/**
+ * What the statement's source loop reads: the manifest, and the configuration read beside it (the variant in force
+ * for an entry, and a remote source's configured address). In the app these are always the loaded inventory's
+ * admitted entries (S6 B1) and this process's environment, read once per build (`processSourceInputs`).
+ */
+export interface FlowsSourceInputs {
+  readonly manifest: readonly ManifestEntry[];
+  variantInForce(entry: ManifestEntry): HostingVariant | undefined;
+  addressFor(sourceId: string): string | undefined;
+}
+
+/**
+ * THE TEST HOOK (A14). A test sets the inputs the statement is built from, so the consent gate, the consent route and
+ * the pause's route, which all build through `buildFlowsStatement`, see a manifest of any size (the 200-source
+ * fixture). It is a module variable set only by `setFlowsSourceInputsForTests`: no request, header, cookie or
+ * environment variable reaches it, and no app module calls the setter
+ * (`src/app/api/sources/consent/consent-stores-s4-driven.test.ts` holds both).
+ */
+let sourceInputsForTests: FlowsSourceInputs | null = null;
+
+/** Tests only: the inputs every statement is built from until reset with `null`. */
+export function setFlowsSourceInputsForTests(inputs: FlowsSourceInputs | null): void {
+  sourceInputsForTests = inputs;
+}
+
+/**
+ * S6 B1: the manifest is the loaded inventory's, through the seam (`admittedSources`, `../mcp/inventory.ts`), and
+ * selection is the router's over that manifest (`manifestConfiguredSources`), so a pack the router's code does not
+ * name is configured by its base's address as a coded one is. Under the seam's eight the variants and addresses are
+ * the code list's, key for key (the router's own statement of `manifestConfiguredSources` over `CIVIC_MANIFEST`).
+ */
+function processSourceInputs(): FlowsSourceInputs {
+  const configured: McpRegistryEnv = readMcpEnvFromProcess();
+  const manifest = loadedInventory().admitted;
+  const addresses = manifestConfiguredSources(manifest, configured);
+  return {
+    manifest,
+    variantInForce: (entry) => hostingVariantInForce(entry, configured, addresses),
+    addressFor: (sourceId) => configuredAddressForSource(configured, sourceId, manifest),
+  };
+}
+
+/** The inputs in force: a test's, else this process's. */
+export function flowsSourceInputs(): FlowsSourceInputs {
+  return sourceInputsForTests ?? processSourceInputs();
+}
+
+/** Whether a test set the hook (A14): a reader that also takes a configuration of its own reads the hook's inputs. */
+export function flowsSourceInputsHooked(): boolean {
+  return sourceInputsForTests !== null;
+}
+
+/** The manifest the statement is built from: the seam's output (S6 B1), unless a test set the hook. */
+export function flowsManifest(): readonly ManifestEntry[] {
+  return sourceInputsForTests?.manifest ?? loadedInventory().admitted;
+}
+
+function sourceRows(inputs: FlowsSourceInputs): FlowsSource[] {
   // R8 W3: a hosted variant's upstream host (its `outbound`) is a recipient of
   // its own, after the sandbox: keyed by the outbound-kinds row of a hosted
   // source's own requests (the row's first cell, whose proxy exception reads
@@ -299,24 +388,24 @@ function sourceRows(configured: McpRegistryEnv): FlowsSource[] {
   const upstreamKey = "Hosted source (`<SOURCE>_HOSTING=sandbox`): its sandbox's lifecycle";
   const upstreamReceives = 'the requests the connector makes for data, which can include words from your question';
   const rows: FlowsSource[] = [];
-  for (const entry of CIVIC_MANIFEST) {
-    const variant = hostingVariantInForce(entry, configured);
+  for (const entry of inputs.manifest) {
+    const variant = inputs.variantInForce(entry);
     if (!variant) continue;
-    const address = variant.kind === 'remote' ? configuredAddressForSource(configured, entry.sourceId) : undefined;
+    const address = variant.kind === 'remote' ? inputs.addressFor(entry.sourceId) : undefined;
     const host = address ? hostOf(address) : undefined;
     const outbound = variant.kind === 'npm-package' ? variant.outbound : [];
     const sandboxLogging = outbound.length > 0 ? variant.logging.filter((posture) => posture.statedBy === 'instance') : variant.logging;
     const recipient: FlowsRecipient =
       variant.kind === 'npm-package'
-        ? { id: `source:${entry.sourceId}`, key: held('sandbox-platform'), role: 'sandbox-platform', runsAt: 'instance-sandbox', receives: SOURCE_RECEIVES, keptBy: keptByFor(sandboxLogging, undefined) }
-        : { id: `source:${entry.sourceId}`, key: 'MCP servers', role: 'source', ...(host ? { host } : { runsAt: variant.runsAt }), receives: SOURCE_RECEIVES, keptBy: keptByFor(variant.logging, host) };
+        ? { id: `source:${entry.sourceId}`, key: held('sandbox-platform'), role: 'sandbox-platform', runsAt: 'instance-sandbox', receives: SOURCE_RECEIVES, keptBy: keptByFor(sandboxLogging, undefined, entry.sourceId) }
+        : { id: `source:${entry.sourceId}`, key: 'MCP servers', role: 'source', ...(host ? { host } : { runsAt: variant.runsAt }), receives: SOURCE_RECEIVES, keptBy: keptByFor(variant.logging, host, entry.sourceId) };
     const upstream: FlowsRecipient[] = outbound.map((outboundHost) => ({
       id: `source:${entry.sourceId}:${outboundHost}`,
       key: upstreamKey,
       role: 'source',
       host: outboundHost,
       receives: upstreamReceives,
-      keptBy: keptByFor(variant.logging.filter((posture) => posture.statedBy === 'manifest'), undefined),
+      keptBy: keptByFor(variant.logging.filter((posture) => posture.statedBy === 'manifest'), undefined, entry.sourceId),
     }));
     const summary: FlowsSourceVariant = {
       variant: variant.variant,
@@ -331,6 +420,9 @@ function sourceRows(configured: McpRegistryEnv): FlowsSource[] {
       variant: summary,
       ...(host ? { host } : {}),
       freshness: entry.freshness,
+      // S6 B1: the place and the base a row's words are written from where no table entry names the source (card 2 = B).
+      ...(entry.place !== undefined ? { place: entry.place } : {}),
+      ...(entry.base !== undefined ? { base: entry.base } : {}),
       recipients: [recipient, ...upstream],
     };
     rows.push({ ...row, version: computeSourceVersion(row) });
@@ -368,7 +460,6 @@ async function analyticsInForce(): Promise<AnalyticsConfig | null> {
   const env = {
     NEXT_PUBLIC_ANALYTICS_SERVICE: process.env.NEXT_PUBLIC_ANALYTICS_SERVICE,
     NEXT_PUBLIC_ANALYTICS_ID: process.env.NEXT_PUBLIC_ANALYTICS_ID,
-    NEXT_PUBLIC_GA_MEASUREMENT_ID: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID,
   };
   if (!Object.values(env).some((value) => typeof value === 'string' && value.trim() !== '')) return null;
   const { resolveAnalytics } = await import('../analytics.tsx');
@@ -431,7 +522,10 @@ export function deploymentGuideUrl(): string | null {
   return value ? value : null;
 }
 
-/** The operator's statement about the model endpoint, as the card and the privacy page say it. */
+/**
+ * The operator's statement about the model endpoint, as the card and the record's row say it. The privacy page words
+ * the same fact in its own sentence since S4 W4-B (K10-24 = A, `PRIVACY_ENDPOINT_SENTENCES`); this copy is unchanged.
+ */
 export const OPERATOR_NO_TRAINING_STATEMENT = 'the endpoint is set to send questions only to providers that do not train on them';
 
 /**
@@ -466,7 +560,7 @@ export function buildFlowsStatementFor(analytics: AnalyticsConfig | null): Flows
   const guide = deploymentGuideUrl();
   return assembleFlowsStatement({
     recipients,
-    sources: sourceRows(readMcpEnvFromProcess()),
+    sources: sourceRows(flowsSourceInputs()),
     links: guide ? { privacy: '/privacy', deploymentGuide: guide } : { privacy: '/privacy', deploymentGuideOmitted: NO_GUIDE_SENTENCE },
   });
 }

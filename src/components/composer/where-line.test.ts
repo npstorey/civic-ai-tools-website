@@ -60,7 +60,7 @@ registerSurfaceHooks({
 for (const name of [
   'NYC_CHARTER_HOSTING', 'DATA_COMMONS_MCP_URL', 'DATA_COMMONS_API_KEY', 'MODEL_API_BASE_URL', 'VERCEL_ENV', 'GITHUB_CLIENT_ID',
   'GITHUB_CLIENT_SECRET', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID',
-  'NEXT_PUBLIC_GA_MEASUREMENT_ID', 'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL', 'NEXT_PUBLIC_CAPTURE_TRACES',
+  'APP_HOST', 'NEXTAUTH_URL', 'SITE_DEPLOYMENT_GUIDE_URL', 'NEXT_PUBLIC_CAPTURE_TRACES',
 ]) delete process.env[name];
 process.env.SOCRATA_MCP_URL = 'https://socrata.fixture.example';
 process.env.BOSTON_OPENCONTEXT_MCP_URL = 'https://boston.fixture.example/mcp';
@@ -341,14 +341,16 @@ const SELF = 'src/components/composer/where-line.test.ts';
 const LEAD = 'Where your question goes: ';
 const LINK = ' · Select sources';
 const n = (count: number) => (count === 1 ? '1 data source' : `${count} data sources`);
+// Moved by S4 W2b (npstorey/civic-ai-tools#335): the Standard forms and the two shared lines take S87[1] to S87[5]; the
+// two Sandbox forms have no taken form of S87's, and OF-W (website #810) gives them the provider's ruled name.
 const FORM = {
-  standardOn: (count: number) => `${LEAD}the model service and ${n(count)}${LINK}`,
-  sandboxOn: (count: number) => `${LEAD}the model service, the notebook runner and ${n(count)}${LINK}`,
-  standardAsk: `${LEAD}the model service; data sources ask first${LINK}`,
-  sandboxAsk: `${LEAD}the model service and the notebook runner; data sources ask first${LINK}`,
-  everyOff: `${LEAD}nowhere; every data source is Off${LINK}`,
-  /** UX-2 P3b-2, CA-1a (C1 = A; v2 ruling 2): no source On where this site cannot ask, in both session types. */
-  cannotAsk: `${LEAD}nowhere; no data source is On${LINK}`,
+  standardOn: (count: number) => `${LEAD}the AI provider; the AI's searches go to ${n(count)}${LINK}`,
+  sandboxOn: (count: number) => `${LEAD}the AI provider, the notebook runner and ${n(count)}${LINK}`,
+  standardAsk: `${LEAD}the AI provider; the AI's searches go to data sources you enable${LINK}`,
+  sandboxAsk: `${LEAD}the AI provider and the notebook runner; data sources ask first${LINK}`,
+  everyOff: `${LEAD}nowhere; every data source is disabled${LINK}`,
+  /** UX-2 P3b-2, CA-1a (C1 = A; v2 ruling 2): no source enabled where this site cannot ask, in both session types. */
+  cannotAsk: `${LEAD}nowhere; no data source is enabled${LINK}`,
 };
 
 const lineOf = (page: Surface): string[] => parts(page, 'where-this-question-goes').map((el) => textOf(el));

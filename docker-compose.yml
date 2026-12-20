@@ -153,9 +153,10 @@ services:
       # readable in image history.
       args:
         # Inlined into bundles at build; a run-time value cannot change them.
+        # (The analytics dashboard's address, ANALYTICS_DASHBOARD_URL, is a
+        # run-time value: it is in `environment` below.)
         NEXT_PUBLIC_ANALYTICS_SERVICE:
         NEXT_PUBLIC_ANALYTICS_ID:
-        NEXT_PUBLIC_GA_MEASUREMENT_ID:
         NEXT_PUBLIC_CAPTURE_TRACES:
         # Read at BOTH times: prerendered pages bake these at build, dynamic
         # pages read the container's environment. Passed in both places so
@@ -170,6 +171,8 @@ services:
         SITE_SPONSOR_PREFIX:
         SITE_DEFAULT_PORTAL:
         SITE_PORTAL_LOCKED:
+        SITE_OUTPUT_FORMAT:
+        SITE_CITED_VALUES:
         ANSWER_LAYOUT:
         ANSWER_LAYOUT_PATH:
         ANSWER_LAYOUT_URL:
@@ -350,10 +353,12 @@ services:
       MODEL_CATALOG:
       MODEL_CATALOG_PATH:
       SOCRATA_MCP_URL:
+      SOCRATA_TRUSTED_CLIENT_KEY:
       SOCRATA_APP_TOKEN:
       DATA_COMMONS_MCP_URL:
       DATA_COMMONS_API_KEY:
       BOSTON_OPENCONTEXT_MCP_URL:
+      CKAN_MCP_URL:
       DC_API_KEY:
       CRON_SECRET:
       KV_REST_API_URL:
@@ -435,6 +440,14 @@ services:
       # operator's own statement about the model endpoint (each a fork's own).
       SITE_DEPLOYMENT_GUIDE_URL:
       SITE_OPERATOR_STATES_NO_TRAINING:
+      # The analytics service's public dashboard for this site, linked from the
+      # privacy page while analytics (the build args above) is configured. Read
+      # at run time: the privacy page is rendered per request.
+      ANALYTICS_DASHBOARD_URL:
+      # civicaitools.org's own analytics history on the privacy page (S4 W4-B):
+      # its operator's statement; a copy of the site leaves it unset. Read at
+      # run time, with Plausible configured only.
+      SITE_OPERATOR_STATES_ANALYTICS_HISTORY:
       # The hosting platform's environment name: a hosted source's sandbox name,
       # and the usage table's environment column. VERCEL_TARGET_ENV, a custom
       # environment's own name, is read first. Both unset off the platform.
@@ -442,6 +455,9 @@ services:
       VERCEL_TARGET_ENV:
       SITE_DEFAULT_PORTAL:
       SITE_PORTAL_LOCKED:
+      SITE_OUTPUT_FORMAT:
+      # The cited-values switch (website #837): read at run time only, so no build argument.
+      SITE_CITED_VALUES:
       ANSWER_LAYOUT:
       ANSWER_LAYOUT_PATH:
       ANSWER_LAYOUT_URL:

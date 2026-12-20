@@ -30,7 +30,7 @@
 // because replay derives the `get_data`-addressable catalogue types from it,
 // and `readerFacingSourceNames` keeps it as its default.
 
-import { CIVIC_MANIFEST } from '@typedstandards/civic-typed-router';
+import { CIVIC_MANIFEST, CKAN_SERVER_SOURCE_ID, RETIRED_PACKS } from '@typedstandards/civic-typed-router';
 import { sourceIdForToolName } from '../mcp/operation-types.ts';
 import { hostedServerPurl, npmPackageVariants } from '../mcp/registry.ts';
 import { RETIRED_HOSTED_SERVERS } from '../mcp/retired-sources.ts';
@@ -94,6 +94,32 @@ export function dataSourceRegistry(runMcpServers?: readonly DatHereMcpServer[]):
       agentTitle: `${sourceId} MCP Server`,
       catalogType: hosting.kind,
       aggregatePortalUrl: recorded ? recorded : hostedServerPurl(hosting),
+    };
+  }
+  // The hosted CKAN server (router 0.12.0; CKAN-2-WEB P1, W4, D1 = A, F1 = (a)): a PER-PORTAL entry,
+  // `catalogType` `ckan`, naming `portalArgument` `server_url` (harness 0.15.0). A run mints one `dataSources`
+  // entry per portal its accepted calls named, in first-seen order, `portalUrl` that portal as the call named
+  // it, with no `datasetId`; a rejected call mints none. No static portal: the server reads any portal its
+  // operator lists, and the record names the portal each call named, not where the server sent it.
+  const ckanServer = CIVIC_MANIFEST.find((candidate) => candidate.sourceId === CKAN_SERVER_SOURCE_ID);
+  if (ckanServer && !Object.hasOwn(registry, ckanServer.sourceId)) {
+    registry[ckanServer.sourceId] = {
+      displayName: ckanServer.displayName.replace(/ MCP Server$/, ''),
+      agentTitle: `${ckanServer.sourceId} MCP Server`,
+      catalogType: 'ckan',
+      portalArgument: 'server_url',
+    };
+  }
+  // A pack a router release retired (router 0.12.0's `RETIRED_PACKS`: Analyze Boston) keeps the entry it had, so
+  // a record made while it was offered still names it, as a retired hosted server's does below. A run since the
+  // retirement attributes no call to it, so the entry mints nothing new.
+  for (const pack of RETIRED_PACKS) {
+    if (Object.hasOwn(registry, pack.sourceId)) continue;
+    registry[pack.sourceId] = {
+      displayName: pack.displayName,
+      agentTitle: `${pack.sourceId} MCP Server`,
+      catalogType: 'ckan',
+      aggregatePortalUrl: pack.portal,
     };
   }
   for (const [sourceId, retired] of Object.entries(RETIRED_HOSTED_SERVERS)) {

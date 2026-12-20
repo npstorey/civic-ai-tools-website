@@ -35,6 +35,9 @@
  * before it loads one. The refusal travels on each route's existing
  * `!consent.ok` branch; its copy points to the panel that turns a source On.
  *
+ * THE BASE CONSENT ALONE (`baseConsentInForce`, below): the same read for a route that sends text to the AI provider
+ * and calls no data source, which `no_sources_on` does not refuse.
+ *
  * THE SWITCH (`CONSENT_GATE_ENFORCED`, `./consent-enforced.ts`), on since W3.
  * Off, the gate reads no store and builds no statement, and answers what each
  * route did before W2: the selection `DEFAULT_SOURCE_SELECTION` (every
@@ -56,6 +59,7 @@ import {
   reaskOf,
   recordSourcesOffered,
   selectionFromStates,
+  setOnItsOwn,
   type Reask,
   type SourceState,
 } from '@/lib/sources/consent';
@@ -112,6 +116,11 @@ export type ConsentDecision =
       statement?: FlowsStatement;
       /** Every stored state (stale ids are harmless where it is read); empty while dormant. */
       states: Record<string, SourceState>;
+      /**
+       * The stored sources set on their own (premise 7's rule, `setOnItsOwn`), which a class answer at a pause leaves
+       * as they are in the run too (S4 W2b; `directorySet`). Absent while dormant.
+       */
+      own?: string[];
     }
   | { ok: false; store: 'row' | 'cookie'; statement: FlowsStatement; payload: ConsentRefusalPayload };
 
@@ -146,6 +155,7 @@ export async function consentInForce(request: Request, session: ConsentSession |
   const configured = statement.sources.map((source) => source.sourceId);
   const dbId = session?.user?.dbId;
   let states: Record<string, SourceState>;
+  let own: string[];
   let store: 'row' | 'cookie';
   if (dbId) {
     store = 'row';
@@ -154,13 +164,16 @@ export async function consentInForce(request: Request, session: ConsentSession |
     const reask = reaskOf(classifyFlowsChange(row.flowsStatement, statement));
     if (reask.base || reask.sources.length > 0) return refusal(store, statement, reask);
     states = flatStates(row.states);
+    own = Object.entries(row.states).filter(([, entry]) => setOnItsOwn(entry)).map(([id]) => id);
   } else {
     store = 'cookie';
-    const cookie = readConsentCookie(request);
+    // Either form; a second-form entry is matched against the sources the statement in force lists (S4 W1).
+    const cookie = readConsentCookie(request, configured);
     if (!cookie) return refusal(store, statement, { base: true, sources: [] });
     const verdict = cookieConsentInForce(cookie, statement);
     if (!verdict.inForce) return refusal(store, statement, verdict.reask);
     states = flatStates(cookie.states);
+    own = Object.entries(cookie.states).filter(([, entry]) => setOnItsOwn(entry)).map(([id]) => id);
   }
   const selection = selectionFromStates(configured, states);
   // No source On: refused unless the run can ask and a configured source is
@@ -177,5 +190,25 @@ export async function consentInForce(request: Request, session: ConsentSession |
     selection,
     recordReasons: (offered) => recordSourcesOffered(offered, states),
     states,
+    own,
   };
+}
+
+export type BaseConsentDecision = { ok: true; enforced: boolean } | { ok: false; payload: ConsentRefusalPayload };
+
+/**
+ * The base consent alone (S4, npstorey/civic-ai-tools#335; key 1-P = A): what a route asks that sends a question, or
+ * text from it, to the AI provider and calls no data source. A withdrawn consent holds on every such route.
+ *
+ * It reads the consent in force exactly as `consentInForce` does, the switch included (off, it answers `ok` as the
+ * question routes are answered), and refuses as it refuses: no consent in force, or one asked again under the re-ask
+ * rule, is the typed `consent_required`, which the route answers 403 before any request to the provider. The one
+ * difference: a consent in force with no source On is `ok` here, because `no_sources_on` is a refusal about sources
+ * and these routes call none.
+ */
+export async function baseConsentInForce(request: Request, session: ConsentSession | null | undefined): Promise<BaseConsentDecision> {
+  const decision = await consentInForce(request, session);
+  if (decision.ok) return { ok: true, enforced: decision.enforced };
+  if (decision.payload.code === 'no_sources_on') return { ok: true, enforced: true };
+  return { ok: false, payload: decision.payload };
 }

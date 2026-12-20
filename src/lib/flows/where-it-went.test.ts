@@ -140,14 +140,21 @@ const fromPackage = (pkg: unknown, served: FlowsStatement | null) => {
 
 // --- The reasons (§2), in their order of precedence --------------------------------
 
+// Moved by S4 W2b (npstorey/civic-ai-tools#335; C3-O = B, OA-1158): S125[7], S125[8], S125[3], S125[4], S125[5] and
+// S125[6]. Each case below reads the same reason key; only the words moved (B7).
 const REASON = {
-  allowedNotUsed: 'Ask first: allowed when asked, but not used for this question.',
-  declined: 'Ask first: not allowed for this question.',
-  noAnswer: 'Ask first: no answer arrived in time, so it was not used.',
+  allowedNotUsed: 'Accepted when asked, but not used for this question.',
+  // S4 W2b fix round 1 (drafted, for the words check): loaded on an answer about another source.
+  // Moved by S4 W2 final words round (OA-1379, G09 B).
+  allowedByAnother: 'Enabled for this question by an answer about another source, but not used.',
+  declined: 'Declined when asked, so not used for this question.',
+  // GR1-B part 2 (npstorey/civic-ai-tools#335; DECLINED-BY-GROUP = A, the card's drafted words, ruled).
+  declinedByGroup: 'Not used for this question, because of your answer about another source in its group.',
+  noAnswer: 'Not enabled: it could not be asked about, or no answer arrived in time.',
   unavailable: 'Unavailable. This site could not load it for this question.',
-  onNotUsed: 'On, not used for this question.',
-  off: 'Off.',
-  notAsked: 'Ask first: not asked for this question.',
+  onNotUsed: 'Enabled, not used for this question.',
+  off: 'Disabled.',
+  notAsked: 'Not enabled: not asked for this question.',
   // S3-B W1 (npstorey/civic-ai-tools#318): D7 = B's words for not-configured, and S11 for not-selected (B8).
   notSetUp: 'Not set up on the site that ran this question.',
   notPicked: 'Not picked for this question.',
@@ -367,7 +374,7 @@ const REFUSED_UNKNOWN: Run = {
 };
 /** The kind decides, whatever the span's source says: `not_offered` and `not_configured` are not received. */
 const REFUSED_NAMED: Run = {
-  steps: [llm, call('nyc_charter__search', 'nyc-charter', 'not_offered'), call('boston__ckan__search', 'boston-opencontext', 'not_configured'), llm, call('socrata__get_data', 'socrata'), llm],
+  steps: [llm, call('nyc_charter__search', 'nyc-charter', 'not_offered'), call('boston_opencontext__ckan__search', 'boston-opencontext', 'not_configured'), llm, call('socrata__get_data', 'socrata'), llm],
   sourcesOffered: [R.socrata, R.dcOff, R.bostonUnset, R.charterAsk],
   statement: RUN_STATEMENT,
 };
@@ -387,7 +394,7 @@ const IN_LOOP_RUN: Run = {
     llm,
     load('socrata', 'loaded'),
     load('data_commons', 'loaded'),
-    load('boston', 'loaded'),
+    load('boston_opencontext', 'loaded'),
     load('nyc_charter', 'unavailable'),
     load('fixture_declined', 'no-answer'),
     load('fixture_declined', 'declined'),
@@ -418,7 +425,7 @@ const STATED_RUN: Run = {
 const F = { socrata: offered('socrata', 'selected'), dc: offered('data-commons', 'selected'), boston: offered('boston-opencontext', 'selected') };
 /** Calls that failed in ways the request may have arrived: each source counts as reached. */
 const FAILED_RUN: Run = {
-  steps: [llm, call('socrata__get_data', 'socrata', 'unavailable'), call('data_commons__get_observations', 'data-commons', 'timeout'), call('boston__ckan__search', 'boston-opencontext', 'unknown'), llm],
+  steps: [llm, call('socrata__get_data', 'socrata', 'unavailable'), call('data_commons__get_observations', 'data-commons', 'timeout'), call('boston_opencontext__ckan__search', 'boston-opencontext', 'unknown'), llm],
   sourcesOffered: [F.socrata, F.dc, F.boston],
   statement: RUN_STATEMENT,
 };
@@ -849,7 +856,13 @@ test('criterion 4: the reasons are one export of copy.ts, pinned to §2\'s strin
   const reasons = (copyModule as unknown as Record<string, unknown>).WHERE_IT_WENT_REASONS;
   assert.ok(reasons !== undefined && reasons !== null && typeof reasons === 'object', 'copy.ts exports no WHERE_IT_WENT_REASONS');
   assert.deepEqual(Object.entries(reasons as Record<string, string>), Object.entries(REASON));
-  for (const text of Object.values(REASON)) assert.ok(text.split(/\s+/).length <= 13, `"${text}" runs over 13 words`);
+  // Moved by S4 W2b: S125[3], the owner's ruled form (C3-O = B), runs to 14 words; the ruling's words are not cut to fit
+  // R6's limit, and every other reason keeps it. GR1-B part 2: DECLINED-BY-GROUP = A's ruled words run to 15, kept whole
+  // on the same terms.
+  for (const text of Object.values(REASON)) {
+    const limit = text === REASON.noAnswer ? 14 : text === REASON.declinedByGroup ? 15 : 13;
+    assert.ok(text.split(/\s+/).length <= limit, `"${text}" runs over ${limit} words`);
+  }
 });
 
 test('criterion 4: the service label is never a place, and no row uses the words the contract retires', () => {
@@ -886,7 +899,8 @@ test('R10 P1: each saved record, none of which states routing, carries the choos
 
 // --- R9 P3 (#680; #660): the model's role label is "Model service" --------------------------------
 
-test('R9 P3: the model row is named "Model service", and so is its recipient line, on the run side and from a record', () => {
+// Moved by S4 W4-B (K10-58): the label is "AI provider".
+test('R9 P3, K10-58: the model row is named "AI provider", and so is its recipient line, on the run side and from a record', () => {
   // Written out, not read from `roleLabel`: the expectations above derive from it, so they move with it.
   const run = overSpans(COMPARISON);
   const record = fromPackage(D887C1, SERVED_78);
@@ -894,8 +908,45 @@ test('R9 P3: the model row is named "Model service", and so is its recipient lin
   for (const [label, model] of [['a comparison', run], ['d887c1', record!]] as const) {
     const [row] = model.reached;
     assert.equal(row.kind, 'model', `${label}: premise: the first row is the model's`);
-    assert.equal(row.name, 'Model service', `${label}: the model row's name`);
-    assert.equal(row.recipients[0].role, 'Model service', `${label}: the model's recipient line`);
+    assert.equal(row.name, 'AI provider', `${label}: the model row's name`);
+    assert.equal(row.recipients[0].role, 'AI provider', `${label}: the model's recipient line`);
     assert.ok(!JSON.stringify(model).includes('Model endpoint'), `${label}: the model still carries "Model endpoint"`);
   }
+});
+
+// --- S3-B F, F-4 (the cold read's S1): "Not picked for this question." only on a picked record ----------------------
+
+// The publish contract admits `not-selected` in `sourcesOffered` from any producer's trace, where it need not mean a
+// reader's pick. A record says its sources were picked by its composition block's `considered.rule`, `reader-picked`.
+// RED at 71b43b0f: the two records that do not say so read S11 for their `not-selected` source. What makes it able to
+// fail: each record states the same `not-selected` source beside a `selected` one, so its row is listed exactly when
+// the reason has words; only `considered` differs between the three.
+const pickedRecord = (considered: Record<string, unknown> | undefined) => ({
+  extensions: {
+    'org.civicaitools.composition': {
+      sourcesOffered: [
+        { sourceId: 'socrata', alias: 'socrata', reason: 'selected' },
+        { sourceId: 'data-commons', alias: 'data_commons', reason: 'not-selected' },
+      ],
+      ...(considered ? { considered } : {}),
+    },
+  },
+  trace: { resourceSpans: [] },
+});
+const CONSIDERED = (rule: string) => ({ inventory: { id: 'civic', version: 'v', hash: 'a'.repeat(64) }, total: 7, listed: 1, rule, ruleVersion: '1' });
+const notReachedOf = (pkg: unknown) => Object.fromEntries((fromPackage(pkg, null)?.notReached ?? []).map((row) => [row.sourceId, row.whyNotSent]));
+
+test('F-4: a record whose considered rule is directory-set gives its not-selected source no words', () => {
+  assert.deepEqual(notReachedOf(pickedRecord(CONSIDERED('directory-set'))), { socrata: REASON.onNotUsed });
+});
+
+test('F-4: a record with no considered gives its not-selected source no words', () => {
+  assert.deepEqual(notReachedOf(pickedRecord(undefined)), { socrata: REASON.onNotUsed });
+});
+
+test('F-4 pin: a record whose considered rule is reader-picked reads "Not picked for this question." for it', async () => {
+  // The rule this site's picked runs record (`READER_PICKED_RULE`), so the record and its words cannot part.
+  const { READER_PICKED_RULE } = await import('../mcp/routing-mode.ts');
+  assert.equal(READER_PICKED_RULE.id, 'reader-picked');
+  assert.deepEqual(notReachedOf(pickedRecord(CONSIDERED(READER_PICKED_RULE.id))), { socrata: REASON.onNotUsed, 'data-commons': REASON.notPicked });
 });

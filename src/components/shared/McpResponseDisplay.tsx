@@ -14,6 +14,7 @@ import { useSession, signIn } from 'next-auth/react';
 import { useHostLinks } from '@/components/HostLinksProvider';
 import { useSignInOptions } from '@/components/SignInOptionsProvider';
 import { useInstanceAttribution } from '@/components/EvidenceOriginProvider';
+import { useCitedValuesSetting } from '@/components/CitedValuesSettingProvider';
 import { resolveSignInAffordance } from '@/lib/auth-provider-options';
 import PublishEvidenceDialog from '@/components/PublishEvidenceDialog';
 
@@ -52,6 +53,10 @@ interface McpResponseDisplayProps {
   toolsCalled?: ToolCall[];
   /** R6 W4: where the question went, forwarded unchanged to the comparison adapter. */
   flows?: WhereItWentModel;
+  /** CV3a (website #837): the completion's `cited_values`, forwarded unchanged to the comparison adapter. */
+  citedValues?: unknown;
+  /** OF4 (website #810): the hash the site kept the run's map under; absent when none was kept. */
+  keptMap?: string;
   duration_ms?: number;
   tokens_used?: number;
   prompt_tokens?: number;
@@ -348,6 +353,8 @@ export default function McpResponseDisplay({
   progressGroups = [],
   toolsCalled = [],
   flows,
+  citedValues,
+  keptMap,
   duration_ms,
   tokens_used,
   prompt_tokens,
@@ -382,6 +389,8 @@ export default function McpResponseDisplay({
   // EvidenceOriginProvider (server-resolved; env never reaches this bundle).
   // Null members mean "not configured": attribution is then omitted.
   const instanceAttribution = useInstanceAttribution();
+  // CV3b (website #837; contract Q2): the citation's words follow the cited-values setting.
+  const citedValuesSetting = useCitedValuesSetting();
   const attributionHost = instanceAttribution.host;
 
   // Use parent-controlled state if provided, otherwise local
@@ -432,16 +441,24 @@ export default function McpResponseDisplay({
         lineHeight: '1.5',
       }}
     >
-      Analysis may be incomplete. This demo has token and tool-call limits that can cut short complex queries. For the full analysis with no limits,{' '}
-      <a
-        href="https://github.com/npstorey/civic-ai-tools"
-        target="_blank"
-        rel="noopener noreferrer"
-        style={{ color: '#6b5900', textDecoration: 'underline', textUnderlineOffset: '2px' }}
-      >
-        run locally
-      </a>{' '}
-      with Claude Code or Cursor.
+      Analysis may be incomplete. This site has token and tool-call limits that can cut short complex queries.
+      {/* UX-2-FIX P3, D13 = A (13.1): the pointer to /project's setup section, through the host links like the banner's
+          below; an instance that serves no marketing pages renders no third sentence. A new tab, as before: the answer
+          stays on this page. */}
+      {marketingOrigin !== null && (
+        <>
+          {' '}To work without this site&apos;s limits, see{' '}
+          <a
+            href={`${marketingOrigin}/project#run-it-yourself`}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ color: '#6b5900', textDecoration: 'underline', textUnderlineOffset: '2px' }}
+          >
+            Run it yourself
+          </a>{' '}
+          on the project page.
+        </>
+      )}
     </div>
   );
 
@@ -713,7 +730,11 @@ export default function McpResponseDisplay({
         {showContent && (
           <AnswerView
             model={adaptComparison({
-              content: processedContent,
+              // CV3a (website #837): with cited values, the adapter places the marks on the text the route delivered
+              // and links the dataset ids after, so a place is checked against the bytes it was written for.
+              ...(citedValues !== undefined
+                ? { content, citedValues, linkAnswer: (markdown: string) => linkDatasetIds(markdown, toolsCalled) }
+                : { content: processedContent }),
               isComplete: !!isComplete,
               isActive: !!isActive,
               queryText,
@@ -726,6 +747,8 @@ export default function McpResponseDisplay({
               evidenceTrace,
               instance: attributionHost,
               flows,
+              citedValuesSetting,
+              keptMap,
             })}
             notices={showIncompleteBanner ? incompleteBanner : undefined}
             disclosureExtras={toolsCalled.length > 0 ? <SkillPromptDisclosure /> : undefined}
@@ -784,15 +807,16 @@ export default function McpResponseDisplay({
                 Continue this analysis
               </button>
             )}
-            {/* Marketing route (P4d): the app host withholds /learn, so the
-                CTA carries the marketing origin when one is configured,
-                stays exactly relative when nothing is, and is omitted on an
-                app-only instance — which has no marketing site, and where
-                a link to /learn could only 404. Same treatment the header
-                and footer marketing links got in P4c. */}
+            {/* Marketing route (P4d): the app host withholds the marketing
+                pages, so the CTA carries the marketing origin when one is
+                configured, stays exactly relative when nothing is, and is
+                omitted on an app-only instance — which has no marketing site,
+                and where the link could only 404. Same treatment the header
+                and footer marketing links got in P4c. UX-2-FIX P3, D13 = A
+                (13.2): it points at /project's setup section. */}
             {marketingOrigin !== null && (
               <a
-                href={`${marketingOrigin}/learn#try-it`}
+                href={`${marketingOrigin}/project#run-it-yourself`}
                 style={{
                   fontSize: '12px',
                   color: '#8a6d00',
@@ -800,7 +824,7 @@ export default function McpResponseDisplay({
                   textUnderlineOffset: '2px',
                 }}
               >
-                Try this locally (no limits)
+                Run it yourself
               </a>
             )}
           </div>

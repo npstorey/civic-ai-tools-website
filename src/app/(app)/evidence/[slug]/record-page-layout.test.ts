@@ -443,6 +443,10 @@ const { default: EvidencePage } = (await import('./page.tsx')) as unknown as {
 const { AnswerLayoutsProvider } = (await import('@/components/answer-view/AnswerLayoutsProvider')) as unknown as {
   AnswerLayoutsProvider: ComponentType<{ value: unknown; children?: ReactNode }>;
 };
+// CV3b (contract Q2): the root layout's cited-values setting, mounted around the page as the layout mounts it.
+const { CitedValuesSetting } = (await import('@/components/CitedValuesSetting')) as unknown as {
+  CitedValuesSetting: ComponentType<{ children?: ReactNode }>;
+};
 
 /** The page as a reader meets it; with `layouts` (LAYOUT-WEB W4 P1), under the instance's layouts. */
 async function render(c: Case, layouts?: unknown): Promise<string> {
@@ -453,7 +457,9 @@ async function render(c: Case, layouts?: unknown): Promise<string> {
   globals.__p2Evaluations = c.evaluations;
   globals.__p2Headers = { host: HOST, 'x-forwarded-proto': 'https' };
   const page = await EvidencePage({ params: Promise.resolve({ slug: c.record.slug }) });
-  const element = layouts === undefined ? page : createElement(AnswerLayoutsProvider, { value: layouts }, page);
+  const laidOut = layouts === undefined ? page : createElement(AnswerLayoutsProvider, { value: layouts }, page);
+  // CV3b: under the root layout's cited-values setting, which mounts nothing with the setting off.
+  const element = createElement(CitedValuesSetting, null, laidOut);
   const Session = SessionProvider as unknown as ComponentType<{ session: null; children?: ReactNode }>;
   return renderToStaticMarkup(createElement(Session, { session: null }, element));
 }
@@ -1108,7 +1114,7 @@ const STEPS_HTML = {
   agfAnonymous: await renderWithInstance(AGF, null),
   aliased: await renderWithInstance(ALIASED_AGF, INSTANCE),
 };
-const STEPS_AUTHOR_LINE = `Steps, written by ${INSTANCE} from the model&#x27;s calls`;
+const STEPS_AUTHOR_LINE = `Steps, written by ${INSTANCE} from the AI&#x27;s calls`;
 
 function stepView(html: string): string {
   const start = at(html, '<div data-part="steps"');
@@ -1232,9 +1238,9 @@ const { upstreamToolName: upstreamOf } = await import('@/lib/mcp/operation-types
 
 const W3P2 = {
   question: 'Question, written by the person who asked',
-  answer: (pkg: { cost: { model: string } }) => `Answer, written by the model ${modelName(pkg.cost.model)}`,
+  answer: (pkg: { cost: { model: string } }) => `Answer, written by the AI (${modelName(pkg.cost.model)})`,
   citation: `Citation, assembled by ${INSTANCE}`,
-  steps: `Steps, written by ${INSTANCE} from the model's calls`,
+  steps: `Steps, written by ${INSTANCE} from the AI's calls`,
   instructions: `Instructions, written by ${INSTANCE} and the data source's skill`,
 };
 
@@ -1603,7 +1609,7 @@ const OUTPUT_UNAVAILABLE = 'The answer is not shown: the stored copy of this ana
 test('W3 P2 fix 1 (1) an output that could not be fetched: no line names the model, and the page says so in its own words', () => {
   const lines = authorLines(UNFETCHED_HTML);
   assert.deepEqual(lines.filter((l) => l.key === 'answer' || l.key === 'computed'), [], 'a line names the model over text the site wrote');
-  assert.doesNotMatch(UNFETCHED_HTML, /written by the model/, 'no line on the page names the model');
+  assert.doesNotMatch(UNFETCHED_HTML, /written by the (?:model|AI)\b/, 'no line on the page names the model');
   const answers = occurrences(UNFETCHED_HTML, '<div data-part="answer"').map((s) => UNFETCHED_HTML.slice(s, elementEnd(UNFETCHED_HTML, s, 'div')));
   assert.equal(answers.length, 2, 'the answer part is placed first and as F');
   for (const a of answers) assert.ok(unescapeHtml(a.replace(/<[^>]*>/g, '')).includes(OUTPUT_UNAVAILABLE), 'the answer part states that the output is unavailable');
@@ -1809,7 +1815,7 @@ test('W3 fix (4) the record’s none: the site’s sentence, and no "written by 
   const answers = answerParts(html);
   assert.equal(answers.length, 2, 'the answer part is placed first and as F');
   for (const a of answers) assert.ok(plain(a).includes('No synthesis was produced for this analysis.'), 'the answer part renders the site’s sentence');
-  assert.doesNotMatch(html, /Answer, written by the model/, 'no line names the model over it');
+  assert.doesNotMatch(html, /Answer, written by the (?:model|AI)\b/, 'no line names the model over it');
   assert.ok(authorLines(html).some((l) => l.key === 'question'), 'premise: the other author lines stay');
 });
 
@@ -2121,7 +2127,35 @@ for (const [name, file, c] of [
     while (i < golden.length && golden[i] === actual[i]) i++;
     assert.fail(`${name} differs from the base at character ${i}:\n  base: …${golden.slice(Math.max(0, i - 60), i + 80)}…\n  head: …${actual.slice(Math.max(0, i - 60), i + 80)}…`);
   });
+  // CV3a B7 (pin), as CV3b's Q2 moves it: with the setting on, a record with no cited values is the base's page but for
+  // the rename (W2_heading = A), B7's one exception: the citation's heading and its author line read "Analysis citation".
+  test(`CV3b B7 (pin) ${name}: with SITE_CITED_VALUES on, a record with no cited values is the base's page but for Q2's rename`, async () => {
+    process.env.SITE_CITED_VALUES = 'on';
+    try {
+      const actual = withoutLayoutFoot(await inUtc(() => renderWithInstance(c, INSTANCE)));
+      const golden = fs.readFileSync(path.join(HERE, file), 'utf8');
+      const renamed = golden.replaceAll('>Citation</h3>', '>Analysis citation</h3>').replaceAll('>Citation, assembled by ', '>Analysis citation, assembled by ');
+      assert.notEqual(renamed, golden, 'premise: the base page has a citation block to rename');
+      assert.equal(actual, renamed);
+    } finally {
+      delete process.env.SITE_CITED_VALUES;
+    }
+  });
 }
+
+// CV3a (website #837; contract §6.1 item 5, the page's half in node; the browser half is `scripts/layout-measure`'s check
+// 9): the real page draws a record's cited values from its bytes, and no longer lists their key as an unknown extension.
+test('CV3a B4 (red), the page: a record with cited values is drawn with its marks and list, and its key is not an Additional Artifact', async () => {
+  const output = String((AGF.pkg as Record<string, unknown>).output);
+  const at = Buffer.byteLength(output.slice(0, output.indexOf('**42**') + 2), 'utf8');
+  const pkg = structuredClone(AGF.pkg!) as Record<string, unknown>;
+  pkg.extensions = { ...(pkg.extensions as Record<string, unknown>), 'org.civicaitools.cited-values': { values: [{ n: 1, value: 42, shown: '42', call: 1, row: 3, column: 'count', places: [[at, at + 2]] }] } };
+  const html = (await render({ ...AGF, pkg } as typeof AGF)).replace(/<!-- -->/g, '');
+  // CV3c (Q-C = C1): the value is text before its number's button, its last word kept with the button.
+  assert.match(html, /<strong><span data-part="cited-mark-value" data-cited-n="1"[^>]*><span style="white-space:nowrap">42<button type="button" data-part="cited-mark" data-cited-n="1"[^>]*><sup/, 'the figure is marked where it stands');
+  assert.equal(occurrences(html, 'data-part="cited-values"').length, 1, 'the count line and the list');
+  assert.ok(!html.includes('<li>org.civicaitools.cited-values</li>'), 'the cited values are drawn, not listed as an unknown extension');
+});
 
 // =====================================================================================
 // UX-2 P5 (#729 part 2, "P5"; contracts/p5.md criteria 5 and 6; X6, X9, X10, S28,

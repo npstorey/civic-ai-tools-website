@@ -95,6 +95,9 @@ const FILES: readonly string[] = [
   'src/app/api/evidence/[slug]/withdraw/route.ts',
   'src/app/api/evidence/route.ts',
   'src/lib/evidence/identifier.ts',
+  // OF4 (website #810): the map's reader words, its button and its lines among them (contract section 5, "The
+  // vocabulary check").
+  'src/lib/output-format/map-words.ts',
 ];
 
 /**
@@ -132,6 +135,8 @@ const ALLOWLIST: readonly Allowed[] = [
 
   // The P9 frame's width name (UX-2 P5, the record frame): a value, never rendered.
   { file: 'src/app/(app)/evidence/page.tsx', rows: 'UX-2 P5 (`<Page width="record">`)', reason: 'code value', text: 'record', count: 1 },
+  // The /records lede as ruled (UX-2 P10-48, C1 = A): "records" is a verb there, as AnswerView's below.
+  { file: 'src/app/(app)/evidence/page.tsx', rows: 'UX-2 P10-48 (C1 = A)', reason: 'ruled copy', text: 'Published analyses of civic data, made with AI assistance. Each one records its queries, data sources and model, and says where something was not recorded. Anyone can check that an analysis is unchanged.', count: 1 },
   { file: 'src/app/(app)/evidence/[slug]/page.tsx', rows: 'UX-2 P5 (`<Page width="record">`)', reason: 'code value', text: 'record', count: 1 },
   { file: 'src/app/(app)/dashboard/page.tsx', rows: 'UX-2 P4a (`<Page width="record">`; relay 46, R1)', reason: 'code value', text: 'record', count: 1 },
 
@@ -142,13 +147,8 @@ const ALLOWLIST: readonly Allowed[] = [
   { file: 'src/lib/streaming.ts', rows: ':1064', reason: 'sense 2', text: 'bill, law or other legislative record', count: 1 },
   { file: 'src/lib/streaming.ts', rows: ':1065', reason: 'sense 2', text: 'bills, laws and other legislative records', count: 1 },
   { file: 'src/lib/streaming.ts', rows: ':1067', reason: 'sense 2', text: 'Search legislative records', count: 1 },
-  { file: 'src/lib/streaming.ts', rows: ':1510, :1554 (`Retrieved ${n} record${…}`)', reason: 'sense 2', text: 'record', count: 2 },
-  { file: 'src/lib/streaming.ts', rows: ':1461, :1587, :1821, :1901 (twice)', reason: 'sense 2', text: 'records', count: 5 },
-  { file: 'src/lib/streaming.ts', rows: ':1677', reason: 'sense 2', text: 'count or aggregate records', count: 1 },
-  { file: 'src/lib/streaming.ts', rows: ':1751', reason: 'sense 2', text: 'Running a structured query against the dataset — filtering and aggregating records to answer the question.', count: 1 },
-  { file: 'src/lib/streaming.ts', rows: ':1759', reason: 'sense 2', text: 'Checking dataset statistics — how many records exist and how often the data is updated.', count: 1 },
-  { file: 'src/lib/streaming.ts', rows: ':1905', reason: 'sense 2', text: 'queried records', count: 1 },
-  { file: 'src/lib/streaming.ts', rows: ':2118', reason: 'sense 2', text: 'records analyzed', count: 1 },
+  // OF-W (website #810, W4 = A): the step lines, labels and stats line that counted rows of a dataset as "record(s)"
+  // now say "row(s)"; their eleven sense-2 text parts left this list with the words (`ai-words-guard.test.ts`).
 
   // composer/copy.ts: "execution record" (C12), moved from QueryForm.tsx with the words by UX-2 P3b-2 (fix 5, #729
   // 6865424128): the Sandbox option's description (`notebookDesc`; its last sentence as ruled, D4 = B, #729 6877110969).

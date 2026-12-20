@@ -2,39 +2,63 @@
  * The reader's search for data sources (S3-B W1, npstorey/civic-ai-tools#318; B7, B11, O5; the ORCH's A1, A2, A9,
  * A11), in the browser.
  *
- * ONE FUNCTION, ONE INDEX. The search is the router's own, `civicRouter.searchSources` (method `bm25` version 1), over
- * the router's index of its whole manifest: the function and the index the model's `find_source` reads
- * (`src/lib/mcp/routing-mode.ts`). The reader's search passes no space and no cut: every hit, offered or not, in the
- * ranking's order, with `top` the manifest's length, never the router's default of ten. So the reader's ranking,
- * limited to the model's search space and cut to ten, is the model's result for the same words.
+ * ONE FUNCTION, ONE INDEX. The search is the router's own method (`createSearchIndex`, method `bm25` version 1), over
+ * the router's index, entry for entry: the entries the server serves (`/api/sources/picker`, S6 B1), which are the
+ * loaded router's manifest without a held entry, in its order (`src/lib/mcp/picker-entries.ts`). Every score is
+ * computed against that whole index, as the router's `searchSources` computes it; the served `searchable` ids are the
+ * entries the router's search may return with no space under this site's lock, and the reader's ranking keeps those
+ * alone. The reader's search passes no space and no cut: every hit, offered or not, in the ranking's order, with `top`
+ * the index's length, never the router's default of ten. So the reader's ranking, limited to the model's search space
+ * and cut to ten, is the model's result for the same words (`reader-search.test.ts`).
  *
- * WHAT IT NEEDS TO KNOW. With no space the search reads the configuration only for the one-portal lock: a Socrata pack
- * fixed to another portal is never a hit (G0-6 = A). The browser gets the lock from what the root layout already
- * renders, `DefaultPortalProvider`'s two values, which the server resolves with the two functions
- * `readMcpEnvFromProcess()` reads (`isPortalLocked()`, `getDefaultPortal()`); `reader-search-lock.test.ts` holds the two
- * equal on every row of the environment matrix. No other part of the configuration reaches the browser (it holds a
- * key). Which hits this site has set up is the flows statement's, which the page already reads.
+ * WHAT IT NEEDS TO KNOW. The lock is the server's: the served `searchable` ids are read under the configuration
+ * `readerSearchConfiguration` builds from the two values the root layout renders (`isPortalLocked()`,
+ * `getDefaultPortal()`), so a Socrata pack fixed to another portal is never a hit (G0-6 = A). No other part of the
+ * configuration reaches the browser (it holds a key). Which hits this site has set up is the flows statement's, which
+ * the page already reads.
  *
- * NOTHING IS SENT. The words stay in the page: the search reads the router's manifest, already in the page's bundle
- * (`src/lib/streaming.ts` imports the router), and nothing else.
+ * NOTHING IS SENT. The entries are read once when the question box mounts (`./entries.ts`); the words stay in the page.
+ *
+ * S6 B1 (Q1 = A as R2 rules it): before B1 the browser searched the router's code list (`civicRouter`). The app's
+ * sources now come from the inventory file, read on the server only, so the browser searches what the server serves.
  */
 
-import { civicRouter, createSearchIndex, type McpRegistryEnv, type SearchSourcesInput, type SourceHit } from '@typedstandards/civic-typed-router';
+import { createSearchIndex, type EntryPlace, type McpRegistryEnv } from '@typedstandards/civic-typed-router';
 
-/** The reader's cut: none. Every entry of the manifest may be a hit. */
-export const READER_SEARCH_TOP: number = civicRouter.manifest.length;
+/** One source the picker may list: the search's fields, and the fields card 2 = B's words read. */
+export interface PickerEntry {
+  sourceId: string;
+  alias: string;
+  displayName: string;
+  description: string;
+  /** The place the inventory states, when it states one. */
+  place?: EntryPlace;
+  /** A pack's base, by its source id. */
+  base?: string;
+}
 
-/** The configuration the reader's search is given in the browser: the lock, and nothing else (A9). */
+/** What `/api/sources/picker` serves: the index's entries in order, and the ids the search may return. */
+export interface PickerEntries {
+  entries: readonly PickerEntry[];
+  searchable: readonly string[];
+}
+
+/** The configuration the reader's search is read under: the lock, and nothing else (A9). */
 export function readerSearchConfiguration(locked: boolean, defaultPortal: string | null): McpRegistryEnv {
   return { dataCommonsUrl: '', ...(locked && defaultPortal ? { lockedPortal: defaultPortal } : {}) };
 }
 
-/** The search as the reader's function calls it; the router's by default (a test passes a spy). */
-export type ReaderSearch = (input: SearchSourcesInput) => SourceHit[];
+/** The reader's cut: none. Every entry of the index may be a hit. */
+export function readerSearchTop(served: PickerEntries): number {
+  return served.entries.length;
+}
 
 /** The reader's full ranking for `query`: source ids, best first, offered or not, with no space and no cut. */
-export function readerRanking(query: string, configured: McpRegistryEnv, search: ReaderSearch = (input) => civicRouter.searchSources(input)): string[] {
-  return search({ configured, query, top: READER_SEARCH_TOP }).map((hit) => hit.sourceId);
+export function readerRanking(query: string, served: PickerEntries): string[] {
+  const searchable = new Set(served.searchable);
+  return createSearchIndex(served.entries)
+    .search(query, { top: readerSearchTop(served), within: (entry) => searchable.has(entry.sourceId) })
+    .map((entry) => entry.sourceId);
 }
 
 /**

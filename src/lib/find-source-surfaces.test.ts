@@ -5,9 +5,9 @@
 // THE WORDS. Those marked "bundle :N" are bundle revision 5's, verbatim (pinned to its digest in
 // `chooser-search-revision-5.test.ts`). The site's own are words r2 (planning `temp/s3/s3b-orch/words/
 // w2-words-a2.r2.md`), checked by an independent research check (`research-check-w2.md`, 39d99d20…44828; KEEP 11,
-// REVISE 12, folded in r2); the owner's memo is pending. Ids S1 to S23 are r2's. No route shows any of them in S3: no
-// route offers `find_source` (G0-4 = A), and the replay dialog shows S22 and S23 only for a record whose run offered
-// a search (the ORCH's condition 2), which no production record is.
+// REVISE 12, folded in r2); the owner ruled them on 2026-11-16 (D9 = A). Ids S1 to S23 are r2's. No route shows any
+// of them in S3: no route offers `find_source` (G0-4 = A), and the replay dialog shows S22 and S23 only for a record
+// whose run offered a search (the ORCH's condition 2), which no production record is.
 //
 // THE FIX ROUND'S CONDITIONS, each held here: (1) the record page's search step leads with bundle :205's sentence, or
 // :196's (S14, S15); (2) the dialog's decoy is `attestation-dialog-routing-configuration.test.ts`; (3) the progress
@@ -43,10 +43,10 @@ test('A2: find_source derives its own operation type, as load_source does', () =
 });
 
 test('A2 (S3, S4): the progress line names a search for sources, never a source\'s tool', () => {
-  assert.equal(streaming.formatToolProgress('find_source', { query: QUERY }), `The model asked for a search for sources, using the words: “${QUERY}”`);
+  assert.equal(streaming.formatToolProgress('find_source', { query: QUERY }), `The AI asked for a search for sources, using the words: “${QUERY}”`);
   // Condition 3: the query exactly as the span records it, '' for missing or non-string arguments (A6).
   for (const args of [{}, { query: 5 }, { query: null }, { query: ['a'] }, { query: '' }]) {
-    assert.equal(streaming.formatToolProgress('find_source', args), 'The model asked for a search for sources, with no search words', JSON.stringify(args));
+    assert.equal(streaming.formatToolProgress('find_source', args), 'The AI asked for a search for sources, with no search words', JSON.stringify(args));
   }
 });
 
@@ -77,9 +77,9 @@ test('A2 (S11 to S13): the narrative says what the search did, and never that a 
 
 test('A2 (S1, S2): the step label', () => {
   const start = { message: 'x', timestamp: 0, phase: 'tool_start', iteration: 1, args: { query: QUERY }, toolName: 'find_source', operationType: 'find_source' };
-  assert.equal(steps.generateGroupLabel([start, { ...start, phase: 'tool_complete', isComplete: true }]), 'The model asked for a search for sources');
+  assert.equal(steps.generateGroupLabel([start, { ...start, phase: 'tool_complete', isComplete: true }]), 'The AI asked for a search for sources');
   assert.equal(typeof steps.openStepLabel, 'function', 'steps.ts exports no openStepLabel');
-  assert.equal(steps.openStepLabel([start]), 'The model asked for a search for sources');
+  assert.equal(steps.openStepLabel([start]), 'The AI asked for a search for sources');
 });
 
 test('A2 (S14 to S16): the record page\'s step view states a search\'s outcome in the bundle\'s words, never "No result summary"', () => {
@@ -109,7 +109,7 @@ test('A2 (S18 to S21): the notebook states the searches in a note, and lists non
   const text = ([] as string[]).concat(cell.source).join('');
   assert.ok(!text.includes('### Discovery'), text);
   assert.ok(text.includes('### Searches for sources'), text);
-  assert.ok(text.includes('The model asked the site that ran this question to search for data sources. The site answered each request itself and sent none to any source, so nothing is re-run for them here.'), text);
+  assert.ok(text.includes('The AI asked the site that ran this question to search for data sources. The site answered each request itself and sent none to any source, so nothing is re-run for them here.'), text);
   assert.ok(text.includes(`- The model searched for sources, using the words: “${QUERY}”. The search returned 2 sources. They are listed in the search's order, its best match first: NYC City Record; Socrata.`), text);
   assert.ok(text.includes(`- The model asked for another search, using the words: “${QUERY}”. The site that ran this question did not run this search. It had already run two searches for this question, which was its limit.`), text);
 });
@@ -131,7 +131,7 @@ test('A2 (S22, S23): the replay dialog shows the recorded configuration, and say
     inventory: { id: 'civic', version: '2026-11-09.1+ed7302810ed4', hash: 'a'.repeat(64) }, hash: 'b'.repeat(64),
   }) as string[];
   assert.deepEqual(lines, [
-    'Each of these replays shows the model all the sources it can use, and none offers it a search. The original analysis showed the model its sources under the configuration below, which the replays do not apply again.',
+    'Each of these replays shows the AI all the sources it can use, and none offers it a search. The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.', // K10-42 (S4 W4-B)
     'The model was offered a search for sources. The search method is recorded as bm25, version 1.',
     'The first list of sources had no size limit.',
     'routing rule recorded as test-listed-subset, version 1',
@@ -144,6 +144,42 @@ test('A2 (S22, S23): the replay dialog shows the recorded configuration, and say
     inventory: { id: 'civic', version: 'v', hash: 'a'.repeat(64) }, hash: 'b'.repeat(64),
   }), []);
   assert.deepEqual(searchWords.replayRoutingLines(undefined), []);
+});
+
+// S3-B F, F-1 (the cold read's F2): a record's composition block can carry any object as its `routingConfiguration`
+// (`recordRoutingConfiguration` passes any object, and a caller's `extensions` reach the block), and `offeredASearch`
+// asks only that `search` is an object. A configuration not of the complete shape gives no lines and never throws.
+// RED at 71b43b0f: the first two shapes the cold read drove throw reading `rule.id`; the others return six lines,
+// one of which names `undefined` or a number. What makes each able to fail: every shape has an object `search`, so
+// each passes the guard the dialog had; and the complete configuration beside them still gives its six lines.
+const COMPLETE = {
+  rule: { id: 'test-listed-subset', version: '1' }, cap: 'none', search: { method: 'bm25', version: '1' },
+  inventory: { id: 'civic', version: '2026-11-09.1+ed7302810ed4', hash: 'a'.repeat(64) }, hash: 'b'.repeat(64),
+};
+const WITHOUT_HASH = { rule: COMPLETE.rule, cap: COMPLETE.cap, search: COMPLETE.search, inventory: COMPLETE.inventory };
+for (const [name, value] of [
+  ['search with a method and a version, and nothing else (the cold read\'s first)', { search: { method: 'bm25', version: '1' } }],
+  ['an empty search, and nothing else (the cold read\'s second)', { search: {} }],
+  ['the complete configuration with no hash', WITHOUT_HASH],
+  ['a rule with no version', { ...COMPLETE, rule: { id: 'test-listed-subset' } }],
+  ['a number for the cap', { ...COMPLETE, cap: 5 }],
+  ['a search with no version', { ...COMPLETE, search: { method: 'bm25' } }],
+  ['an inventory with no id', { ...COMPLETE, inventory: { version: 'v', hash: 'a'.repeat(64) } }],
+] as const) {
+  test(`F-1: a configuration not of the complete shape gives the dialog no lines and does not throw: ${name}`, () => {
+    let lines: unknown;
+    try {
+      lines = searchWords.replayRoutingLines(value);
+    } catch (error) {
+      lines = `threw: ${(error as Error).message}`;
+    }
+    assert.deepEqual(lines, []);
+  });
+}
+
+test('F-1 pin: the complete configuration still gives the six lines, and a cap other than none is named', () => {
+  assert.equal((searchWords.replayRoutingLines(COMPLETE) as string[]).length, 6);
+  assert.equal((searchWords.replayRoutingLines({ ...COMPLETE, cap: '3' }) as string[])[2], 'The first list of sources was limited to 3.');
 });
 
 test('Where this question went: a search is no contact with any source', () => {

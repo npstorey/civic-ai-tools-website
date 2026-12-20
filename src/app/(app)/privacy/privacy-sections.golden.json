@@ -7,7 +7,7 @@
         {
           "id": "consent-1",
           "trace": "const:src/lib/sources/copy.ts#PRIVACY_CONSENT_SECTIONS",
-          "text": "Before your first question, we ask once whether this site may send questions onward. Your question is not sent beyond this site before you answer. Allow: your question is sent to the model service. A data source is used only if it is On, or if it is set to Ask first and you allow it when asked. Don't allow: nothing is sent. You are asked again when you send a question. You can set each data source to On, Ask first or Off in Data source settings at any time. After you withdraw consent, we send no questions until you agree again. Withdrawing cannot take back a question already sent."
+          "text": "Before your first question, we ask once whether this site may send questions onward. Your question is not sent beyond this site before you answer. Allow: your question is sent to the AI provider. A data source is used only if it is enabled, or if you choose Enable when asked. Don't allow: nothing is sent. You are asked again when you send a question. You can enable or disable each data source in Data source settings at any time. After you withdraw consent, we send no questions until you agree again. Withdrawing cannot take back a question already sent."
         },
         {
           "id": "consent-kept",
@@ -49,7 +49,7 @@
         {
           "id": "consent-3",
           "trace": "const:src/lib/sources/copy.ts#PRIVACY_CONSENT_SECTIONS",
-          "text": "For each recipient, we state what it says it keeps, and for how long when it gives a time. Where it says so on a page, we give that page and the date we read it. If a provider says nothing, we write \"not stated.\" Nobody, including this site, can check a hosted service's logging from outside. That is why there is another option. You can also run this whole system on your own computer, with your own model and data sources."
+          "text": "For each recipient, we state what it says it keeps, and for how long when it gives a time. Where it says so on a page, we give that page and the date we read it. If a provider says nothing, we write \"not stated.\" If we have not read a recipient's page, we write \"not read.\" Nobody, including this site, can check a hosted service's logging from outside. That is why there is another option. You can also run this whole system on your own computer, with your own model and data sources."
         },
         {
           "id": "consent-guide",
@@ -75,7 +75,7 @@
         {
           "id": "limit-reason",
           "trace": "const:src/lib/privacy-facts.ts#LIMIT_REASON",
-          "text": "Each question is answered by an AI model working with live data sources, and every answer costs money. That is why the number of questions per day is limited."
+          "text": "Each question is answered by an AI working with live data sources, and every answer costs money. That is why the number of questions per day is limited."
         }
       ]
     },
@@ -86,12 +86,32 @@
         {
           "id": "consent-4",
           "trace": "const:src/lib/sources/copy.ts#PRIVACY_CONSENT_SECTIONS",
-          "text": "Each source's row gives who publishes its connector, where it runs, who holds its logs and what they say they keep, and how current its data is. Where we read the holder's own page, the logs line gives that page and the date we read it."
+          "text": "Sources that share a server are listed as a group. A server is the connector this site reaches a source through. A group is the source the server belongs to, and the other sources reached through it. A source that shares no server is listed by itself. Each group's line gives how many sources it has, where it runs, who holds its logs and what they say they keep. Each source's own line gives what the source is, who publishes its server, and how current its data is. In a group, it is in the list under the group's line. Where we read the holder's own page, the logs line gives that page and the date we read it."
+        },
+        {
+          "id": "source-table-heads",
+          "trace": "const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE",
+          "text": "Group or source How many sources Where it runs Who holds its logs, and what each says it keeps"
+        },
+        {
+          "id": "source-table-row-data-commons",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE const:src/lib/sources/reader-groups.ts#readerBlocks env:SOCRATA_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL",
+          "text": "Data Commons one api.datacommons.org Google says it keeps what it receives (how long: varies by kind of data and use; the statement gives no period) ( its statement , read 2026-10-18)"
+        },
+        {
+          "id": "source-table-more-data-commons",
+          "trace": "const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE const:src/lib/sources/reader-groups.ts#readerBlocks",
+          "text": "This source's own line"
         },
         {
           "id": "source-row-data-commons",
           "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS const:src/lib/sources/copy.ts#REACH_SENTENCE env:SOCRATA_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL",
           "text": "Data Commons: public statistics from government agencies and international organizations, gathered by Google. This site reaches it through an MCP server, a connector that Google publishes, running at api.datacommons.org. Who holds its logs: Google says it keeps what it receives (how long: varies by kind of data and use; the statement gives no period) ( its statement , read 2026-10-18). How current its data is: Live API over published statistical releases: a figure changes only when an agency publishes a new release, and each carries its release vintage (the ACS releases annually)."
+        },
+        {
+          "id": "source-table-key",
+          "trace": "const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE const:src/lib/sources/copy.ts#NOT_STATED_DEFINED const:src/lib/sources/copy.ts#NOT_READ_DEFINED",
+          "text": "If a provider says nothing, we write \"not stated.\" If we have not read a recipient's page, we write \"not read.\""
         }
       ]
     },
@@ -155,12 +175,12 @@
         {
           "id": "recipient-model",
           "trace": "env:MODEL_API_BASE_URL const:src/lib/model-client.ts#DEFAULT_BASE_URL",
-          "text": "Your question, and the data the sources return for it, are sent to the AI model service at openrouter.ai ."
+          "text": "Your question, and the data the sources return for it, are sent to the AI provider at openrouter.ai ."
         },
         {
           "id": "recipient-source-data-commons",
           "trace": "env:SOCRATA_MCP_URL env:DATA_COMMONS_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL const:@typedstandards/civic-typed-router#CIVIC_MANIFEST",
-          "text": "The data source Data Commons, at api.datacommons.org , receives the searches and queries the AI model writes to answer your question. These can include words from your question. How current its data is: Live API over published statistical releases: a figure changes only when an agency publishes a new release, and each carries its release vintage (the ACS releases annually)."
+          "text": "The data source Data Commons, at api.datacommons.org , receives the searches and queries the AI writes to answer your question. These can include words from your question. How current its data is: Live API over published statistical releases: a figure changes only when an agency publishes a new release, and each carries its release vintage (the ACS releases annually)."
         },
         {
           "id": "recipient-blob-vercel",
@@ -190,7 +210,7 @@
         {
           "id": "recipient-executor-vercel-sandbox",
           "trace": "env:EXECUTOR_DRIVER const:src/lib/sandbox/execute.ts#resolveExecutorDriverName const:src/lib/privacy-facts.ts#NOTEBOOK_PURPOSE const:src/lib/privacy-facts.ts#NOTEBOOK_CARRIES_QUESTION const:src/lib/notebook-author/synthesize.ts#synthesizeNotebook const:src/lib/notebook-author/prompt.ts#buildCell0Source",
-          "text": "In notebook mode, the AI model writes a notebook (a short program) to answer your question, and the site runs it. The notebook requests its data from the public data portals it names. The notebook sent to run includes your question's text. Each notebook runs in a Vercel Sandbox, a short-lived computer the site starts for the run."
+          "text": "In notebook mode, the AI writes a notebook (a short program) to answer your question, and the site runs it. The notebook requests its data from the public data portals it names. The notebook sent to run includes your question's text. Each notebook runs in a Vercel Sandbox, a short-lived computer the site starts for the run."
         },
         {
           "id": "held-function-logs-operator",
@@ -227,7 +247,7 @@
         {
           "id": "operator-states",
           "trace": "const:src/lib/privacy-facts.ts#OPERATOR_STATES const:src/lib/privacy-facts.ts#OPERATOR_STATES_ITEMS",
-          "text": "This site cannot read the following, so they are the operator's to state: how long the operator and each service named on this page keep what they receive the operator's account settings with the AI model service, including whether that service may keep or learn from what it receives which plan this site's hosting account is on, which sets how long its logs are kept any legal position"
+          "text": "This site cannot read the following, so they are the operator's to state: how long the operator and each service named on this page keep what they receive the operator's account settings with the AI provider, including whether that provider may keep or learn from what it receives which plan this site's hosting account is on, which sets how long its logs are kept any legal position"
         }
       ]
     }
@@ -240,7 +260,7 @@
         {
           "id": "consent-1",
           "trace": "const:src/lib/sources/copy.ts#PRIVACY_CONSENT_SECTIONS",
-          "text": "Before your first question, we ask once whether this site may send questions onward. Your question is not sent beyond this site before you answer. Allow: your question is sent to the model service. A data source is used only if it is On, or if it is set to Ask first and you allow it when asked. Don't allow: nothing is sent. You are asked again when you send a question. You can set each data source to On, Ask first or Off in Data source settings at any time. After you withdraw consent, we send no questions until you agree again. Withdrawing cannot take back a question already sent."
+          "text": "Before your first question, we ask once whether this site may send questions onward. Your question is not sent beyond this site before you answer. Allow: your question is sent to the AI provider. A data source is used only if it is enabled, or if you choose Enable when asked. Don't allow: nothing is sent. You are asked again when you send a question. You can enable or disable each data source in Data source settings at any time. After you withdraw consent, we send no questions until you agree again. Withdrawing cannot take back a question already sent."
         },
         {
           "id": "consent-kept",
@@ -282,7 +302,7 @@
         {
           "id": "consent-3",
           "trace": "const:src/lib/sources/copy.ts#PRIVACY_CONSENT_SECTIONS",
-          "text": "For each recipient, we state what it says it keeps, and for how long when it gives a time. Where it says so on a page, we give that page and the date we read it. If a provider says nothing, we write \"not stated.\" Nobody, including this site, can check a hosted service's logging from outside. That is why there is another option. You can also run this whole system on your own computer, with your own model and data sources."
+          "text": "For each recipient, we state what it says it keeps, and for how long when it gives a time. Where it says so on a page, we give that page and the date we read it. If a provider says nothing, we write \"not stated.\" If we have not read a recipient's page, we write \"not read.\" Nobody, including this site, can check a hosted service's logging from outside. That is why there is another option. You can also run this whole system on your own computer, with your own model and data sources."
         },
         {
           "id": "consent-guide",
@@ -329,7 +349,7 @@
         {
           "id": "limit-reason",
           "trace": "const:src/lib/privacy-facts.ts#LIMIT_REASON",
-          "text": "Each question is answered by an AI model working with live data sources, and every answer costs money. That is why the number of questions per day is limited."
+          "text": "Each question is answered by an AI working with live data sources, and every answer costs money. That is why the number of questions per day is limited."
         }
       ]
     },
@@ -340,12 +360,42 @@
         {
           "id": "consent-4",
           "trace": "const:src/lib/sources/copy.ts#PRIVACY_CONSENT_SECTIONS",
-          "text": "Each source's row gives who publishes its connector, where it runs, who holds its logs and what they say they keep, and how current its data is. Where we read the holder's own page, the logs line gives that page and the date we read it."
+          "text": "Sources that share a server are listed as a group. A server is the connector this site reaches a source through. A group is the source the server belongs to, and the other sources reached through it. A source that shares no server is listed by itself. Each group's line gives how many sources it has, where it runs, who holds its logs and what they say they keep. Each source's own line gives what the source is, who publishes its server, and how current its data is. In a group, it is in the list under the group's line. Where we read the holder's own page, the logs line gives that page and the date we read it."
+        },
+        {
+          "id": "source-table-heads",
+          "trace": "const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE",
+          "text": "Group or source How many sources Where it runs Who holds its logs, and what each says it keeps"
+        },
+        {
+          "id": "source-table-row-socrata",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE const:src/lib/sources/reader-groups.ts#readerBlocks env:SOCRATA_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL",
+          "text": "Sources reached through Socrata two socrata.example.test the operator of socrata.example.test: what it keeps is for this site's operator to state; Tyler Technologies: not stated ( its statement , read 2026-10-19)"
+        },
+        {
+          "id": "source-table-more-socrata",
+          "trace": "const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE const:src/lib/sources/reader-groups.ts#readerBlocks",
+          "text": "Each of the two sources"
         },
         {
           "id": "source-row-socrata",
-          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS const:src/lib/sources/copy.ts#REACH_SENTENCE env:SOCRATA_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL",
-          "text": "Socrata: an open-data portal platform from Tyler Technologies. Many cities and states publish their data on its portals. This site reaches it through an MCP server, a connector that npstorey publishes, running at socrata.example.test. Who holds its logs: the operator of socrata.example.test: what it keeps is for this site's operator to state; Tyler Technologies: not stated ( its statement , read 2026-10-19). How current its data is: Live: queries reach the portal when they are made (a dataset's metadata or a single record may be reused for up to five minutes); each dataset updates on its publisher's schedule."
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS const:src/lib/sources/copy.ts#REACH_SENTENCE const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE env:SOCRATA_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL",
+          "text": "Socrata: the open-data portal software from Tyler Technologies, which many cities and states use to publish their data. This site reaches it through an MCP server, a connector that npstorey publishes, running at socrata.example.test. Who holds its logs: the same as its group. How current its data is: Live: queries reach the portal when they are made (a row fetched by its ID may be reused for up to five minutes); each dataset updates on its publisher's schedule."
+        },
+        {
+          "id": "source-row-nyc-record",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS const:src/lib/sources/copy.ts#REACH_SENTENCE const:src/lib/sources/copy.ts#NYC_RECORD_EXAMPLES_SENTENCE const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE env:SOCRATA_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL",
+          "text": "NYC City Record: notices in The City Record, New York City's official journal: procurement, public hearings and other agency notices. This site reaches it through the Socrata source's MCP server, a connector that npstorey publishes, running at socrata.example.test. The AI is given example queries for these notices, taken from BetaNYC 's City Record connector, which this site does not run. Who holds its logs: the same as its group. How current its data is: Live: queries reach data.cityofnewyork.us when they are made (a row fetched by its ID may be reused for up to five minutes); the City Record Online dataset is updated daily."
+        },
+        {
+          "id": "source-table-row-data-commons",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE const:src/lib/sources/reader-groups.ts#readerBlocks env:SOCRATA_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL",
+          "text": "Data Commons one api.datacommons.org Google says it keeps what it receives (how long: varies by kind of data and use; the statement gives no period) ( its statement , read 2026-10-18)"
+        },
+        {
+          "id": "source-table-more-data-commons",
+          "trace": "const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE const:src/lib/sources/reader-groups.ts#readerBlocks",
+          "text": "This source's own line"
         },
         {
           "id": "source-row-data-commons",
@@ -353,9 +403,29 @@
           "text": "Data Commons: public statistics from government agencies and international organizations, gathered by Google. This site reaches it through an MCP server, a connector that Google publishes, running at api.datacommons.org. Who holds its logs: Google says it keeps what it receives (how long: varies by kind of data and use; the statement gives no period) ( its statement , read 2026-10-18). How current its data is: Live API over published statistical releases: a figure changes only when an agency publishes a new release, and each carries its release vintage (the ACS releases annually)."
         },
         {
+          "id": "source-table-row-boston-opencontext",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE const:src/lib/sources/reader-groups.ts#readerBlocks env:SOCRATA_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL",
+          "text": "Boston OpenContext one boston.example.test City of Boston says it keeps facts about each request (how long: under the City's records retention schedule; the statement gives no period for server logs) ( its statement , read 2026-10-18)"
+        },
+        {
+          "id": "source-table-more-boston-opencontext",
+          "trace": "const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE const:src/lib/sources/reader-groups.ts#readerBlocks",
+          "text": "This source's own line"
+        },
+        {
           "id": "source-row-boston-opencontext",
           "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS const:src/lib/sources/copy.ts#REACH_SENTENCE env:SOCRATA_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL",
           "text": "Boston OpenContext: the City of Boston's open data, from data.boston.gov. This site reaches it through an MCP server, a connector that the City of Boston publishes, running at boston.example.test. Who holds its logs: City of Boston says it keeps facts about each request (how long: under the City's records retention schedule; the statement gives no period for server logs) ( its statement , read 2026-10-18). How current its data is: Live: each call queries the CKAN data store behind data.boston.gov; each dataset updates on the City's schedule (311 daily, crime weekly, assessor annually)."
+        },
+        {
+          "id": "source-table-row-nyc-charter",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE const:src/lib/sources/reader-groups.ts#readerBlocks env:SOCRATA_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL env:NYC_CHARTER_HOSTING",
+          "text": "NYC Charter, Laws and Rules one this site's sandbox Vercel: not stated ( its statement , read 2026-10-20)"
+        },
+        {
+          "id": "source-table-more-nyc-charter",
+          "trace": "const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE const:src/lib/sources/reader-groups.ts#readerBlocks",
+          "text": "This source's own line"
         },
         {
           "id": "source-row-nyc-charter",
@@ -363,9 +433,9 @@
           "text": "NYC Charter, Laws and Rules: the text of New York City's Charter, Administrative Code and Rules. This site reaches it through an MCP server, a connector that BetaNYC publishes, running at this site's sandbox. Who holds its logs: Vercel: not stated ( its statement , read 2026-10-20). How current its data is: Pinned to version 0.3.1 of the publisher's package and the index it bundles: the Charter and the Administrative Code are current through Local Law 2026/147, enacted September 12, 2026, and the Rules through rules effective October 4, 2026."
         },
         {
-          "id": "source-row-nyc-record",
-          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS const:src/lib/sources/copy.ts#REACH_SENTENCE const:src/lib/sources/copy.ts#NYC_RECORD_EXAMPLES_SENTENCE env:SOCRATA_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL",
-          "text": "NYC City Record: notices in The City Record, New York City's official journal: procurement, public hearings and other agency notices. This site reaches it through the Socrata source's MCP server, a connector that npstorey publishes, running at socrata.example.test. The model is given example queries for these notices, taken from BetaNYC 's City Record connector, which this site does not run. Who holds its logs: the operator of socrata.example.test: what it keeps is for this site's operator to state; Tyler Technologies: not stated ( its statement , read 2026-10-19). How current its data is: Live: every call queries the City Record Online dataset on NYC Open Data, which is updated daily."
+          "id": "source-table-key",
+          "trace": "const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE const:src/lib/sources/copy.ts#NOT_STATED_DEFINED const:src/lib/sources/copy.ts#NOT_READ_DEFINED",
+          "text": "If a provider says nothing, we write \"not stated.\" If we have not read a recipient's page, we write \"not read.\""
         }
       ]
     },
@@ -423,7 +493,7 @@
         {
           "id": "also-kept",
           "trace": "env:DATABASE_URL const:src/lib/privacy-facts.ts#ALSO_KEPT const:src/lib/privacy-facts.ts#ALSO_KEPT_ITEMS const:src/lib/privacy-facts.ts#ATTESTATION_TEXT_IS_SERVED const:src/lib/db/schema.ts#deviceCodes const:src/lib/db/schema.ts#apiTokens const:src/lib/db/schema.ts#attestationNodes const:src/lib/db/schema.ts#sourceConsents const:src/lib/evidence/attestation.ts#buildAttestationNode const:src/lib/evidence/expert-attestation.ts#buildExpertAttestationPayload",
-          "text": "The site also keeps: the name a program gives itself when you approve it to sign in for you from another device, such as a command-line tool the name you give each API token (a key a program uses to publish for you), with what it is allowed to do and when it was last used the text you write when you withdraw or reinstate a record, or add a review to one your consent to send questions onward: each source's state (On, Ask first or Off), the flows statement it refers to, and the dates you gave it and last changed it That text becomes part of a signed attestation (a signed statement about the record) that this site serves publicly: a withdrawal or reinstatement reason with the record's public proof, which anyone can look up, and a review with the record."
+          "text": "The site also keeps: the name a program gives itself when you approve it to sign in for you from another device, such as a command-line tool the name you give each API token (a key a program uses to publish for you), with what it is allowed to do and when it was last used the text you write when you withdraw or reinstate a record, or add a review to one your consent to send questions onward: each source's state (enabled, disabled or not answered yet), whether you set it on its own, and the flows statement it refers to the dates you gave that consent and last changed it That text becomes part of a signed attestation (a signed statement about the record) that this site serves publicly: a withdrawal or reinstatement reason with the record's public proof, which anyone can look up, and a review with the record."
         },
         {
           "id": "prompt-text",
@@ -449,6 +519,16 @@
           "id": "upload-cleanup",
           "trace": "env:CRON_SECRET const:src/lib/evidence/blob-gc.ts#ORPHAN_GRACE_MS",
           "text": "Parts of a record are uploaded while it is being prepared. If the record is never published, those parts are deleted by a daily cleanup once they are 24 hours old."
+        },
+        {
+          "id": "map-kept",
+          "trace": "const:src/lib/privacy-facts.ts#MAP_KEPT const:src/lib/output-format/map-send.ts#storeRunMap env:SITE_OUTPUT_FORMAT env:PUBLISHER_SITE_ORIGIN const:src/lib/output-format/map-send.ts#sendMapToProvider const:src/lib/output-format/map-send.ts#MAP_PROVIDER_BASE const:src/lib/output-format/map-words.ts#MAP_PROVIDER_NAME const:src/lib/privacy-facts.ts#mapKeptCleaned env:CRON_SECRET const:src/lib/evidence/blob-gc.ts#ORPHAN_GRACE_MS",
+          "text": "For an answer drawn as a map, this site keeps the map so it can be opened on Squidmaps. The map holds its points, labels and title, and nothing about you. A daily cleanup deletes it once it is 24 hours old, whether or not you publish the answer. A published analysis carries its own copy of the map."
+        },
+        {
+          "id": "analytics-memory",
+          "trace": "env:NEXT_PUBLIC_ANALYTICS_SERVICE env:NEXT_PUBLIC_ANALYTICS_ID env:APP_HOST env:MARKETING_HOST env:APP_ONLY const:src/lib/analytics-notice.ts#ANALYTICS_NOTICE_KEY const:src/lib/privacy-facts.ts#ANALYTICS_MEMORY_WORDS const:src/lib/privacy-facts.ts#ANALYTICS_RECIPIENTS",
+          "text": "This site remembers that you hid its message, and your answer about analytics if you gave one. It keeps both in your browser's storage for this site, under the name civicaitools.analyticsNotice , for six months."
         }
       ]
     },
@@ -459,27 +539,32 @@
         {
           "id": "recipient-model",
           "trace": "env:MODEL_API_BASE_URL const:src/lib/model-client.ts#DEFAULT_BASE_URL",
-          "text": "Your question, and the data the sources return for it, are sent to the AI model service at openrouter.ai ."
+          "text": "Your question, and the data the sources return for it, are sent to the AI provider at openrouter.ai ."
         },
         {
           "id": "recipient-source-socrata",
           "trace": "env:SOCRATA_MCP_URL env:DATA_COMMONS_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL const:@typedstandards/civic-typed-router#CIVIC_MANIFEST",
-          "text": "The data source Socrata, at socrata.example.test , receives the searches and queries the AI model writes to answer your question. These can include words from your question. How current its data is: Live: queries reach the portal when they are made (a dataset's metadata or a single record may be reused for up to five minutes); each dataset updates on its publisher's schedule."
+          "text": "The data source Socrata, at socrata.example.test , receives the searches and queries the AI writes to answer your question. These can include words from your question. How current its data is: Live: queries reach the portal when they are made (a row fetched by its ID may be reused for up to five minutes); each dataset updates on its publisher's schedule."
         },
         {
           "id": "recipient-source-data-commons",
           "trace": "env:SOCRATA_MCP_URL env:DATA_COMMONS_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL const:@typedstandards/civic-typed-router#CIVIC_MANIFEST",
-          "text": "The data source Data Commons, at api.datacommons.org , receives the searches and queries the AI model writes to answer your question. These can include words from your question. How current its data is: Live API over published statistical releases: a figure changes only when an agency publishes a new release, and each carries its release vintage (the ACS releases annually)."
+          "text": "The data source Data Commons, at api.datacommons.org , receives the searches and queries the AI writes to answer your question. These can include words from your question. How current its data is: Live API over published statistical releases: a figure changes only when an agency publishes a new release, and each carries its release vintage (the ACS releases annually)."
         },
         {
           "id": "recipient-source-boston-opencontext",
           "trace": "env:SOCRATA_MCP_URL env:DATA_COMMONS_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL const:@typedstandards/civic-typed-router#CIVIC_MANIFEST",
-          "text": "The data source Boston OpenContext, at boston.example.test , receives the searches and queries the AI model writes to answer your question. These can include words from your question. How current its data is: Live: each call queries the CKAN data store behind data.boston.gov; each dataset updates on the City's schedule (311 daily, crime weekly, assessor annually)."
+          "text": "The data source Boston OpenContext, at boston.example.test , receives the searches and queries the AI writes to answer your question. These can include words from your question. How current its data is: Live: each call queries the CKAN data store behind data.boston.gov; each dataset updates on the City's schedule (311 daily, crime weekly, assessor annually)."
         },
         {
           "id": "recipient-blob-vercel",
-          "trace": "env:BLOB_DRIVER const:src/lib/privacy-facts.ts#DEFAULT_BLOB_DRIVER",
-          "text": "Published records, and the parts of a record uploaded while it is being prepared, are stored with Vercel Blob, a file storage service."
+          "trace": "env:BLOB_DRIVER const:src/lib/privacy-facts.ts#DEFAULT_BLOB_DRIVER const:src/lib/privacy-facts.ts#MAP_KEPT_IN_STORE env:SITE_OUTPUT_FORMAT env:PUBLISHER_SITE_ORIGIN const:src/lib/output-format/map-send.ts#sendMapToProvider const:src/lib/output-format/map-send.ts#MAP_PROVIDER_BASE const:src/lib/output-format/map-words.ts#MAP_PROVIDER_NAME",
+          "text": "Published records, and the parts of a record uploaded while it is being prepared, are stored with Vercel Blob, a file storage service. So are the maps this site keeps for answers drawn as a map."
+        },
+        {
+          "id": "recipient-map-provider",
+          "trace": "const:src/lib/privacy-facts.ts#MAP_SEND_RECIPIENT_LEAD const:src/lib/privacy-facts.ts#MAP_SEND_RECIPIENT_REST env:SITE_OUTPUT_FORMAT env:PUBLISHER_SITE_ORIGIN const:src/lib/output-format/map-send.ts#sendMapToProvider const:src/lib/output-format/map-send.ts#MAP_PROVIDER_BASE const:src/lib/output-format/map-words.ts#MAP_PROVIDER_NAME",
+          "text": "If you choose to open a map on Squidmaps, this site's server sends Squidmaps that map. It sends the map's points, each point's label and its title, never your question. The map there is temporary unless you save it to an account on Squidmaps. Squidmaps sets how long it lasts. Anyone with the Squidmaps link can see the map until it expires. Squidmaps, a map service at squidmaps.io , receives it from this site, not from you. When the map opens in your browser, Squidmaps sees your IP address and browser, as any website you visit does. So do its network provider and its map-tile host. Squidmaps is not among the recipients you are asked about, because it never receives your question or words from it."
         },
         {
           "id": "recipient-timestamp",
@@ -524,7 +609,7 @@
         {
           "id": "recipient-executor-vercel-sandbox",
           "trace": "env:EXECUTOR_DRIVER const:src/lib/sandbox/execute.ts#resolveExecutorDriverName const:src/lib/privacy-facts.ts#NOTEBOOK_PURPOSE const:src/lib/privacy-facts.ts#NOTEBOOK_CARRIES_QUESTION const:src/lib/notebook-author/synthesize.ts#synthesizeNotebook const:src/lib/notebook-author/prompt.ts#buildCell0Source",
-          "text": "In notebook mode, the AI model writes a notebook (a short program) to answer your question, and the site runs it. The notebook requests its data from the public data portals it names. The notebook sent to run includes your question's text. Each notebook runs in a Vercel Sandbox, a short-lived computer the site starts for the run."
+          "text": "In notebook mode, the AI writes a notebook (a short program) to answer your question, and the site runs it. The notebook requests its data from the public data portals it names. The notebook sent to run includes your question's text. Each notebook runs in a Vercel Sandbox, a short-lived computer the site starts for the run."
         },
         {
           "id": "recipient-hosted-nyc-charter",
@@ -534,7 +619,7 @@
         {
           "id": "recipient-hosted-exchange-nyc-charter",
           "trace": "env:NYC_CHARTER_HOSTING const:@typedstandards/civic-typed-router#CIVIC_MANIFEST",
-          "text": "The searches and queries the AI model writes for NYC Charter, Laws and Rules, which can include words from your question, reach it inside that sandbox."
+          "text": "The searches and queries the AI writes for NYC Charter, Laws and Rules, which can include words from your question, reach it inside that sandbox."
         },
         {
           "id": "held-function-logs-operator",
@@ -548,8 +633,8 @@
         },
         {
           "id": "recipient-analytics-plausible",
-          "trace": "env:NEXT_PUBLIC_ANALYTICS_SERVICE env:NEXT_PUBLIC_ANALYTICS_ID env:NEXT_PUBLIC_GA_MEASUREMENT_ID const:src/lib/privacy-facts.ts#ANALYTICS_RECIPIENTS const:src/lib/privacy-facts.ts#READER_INPUT_ADDRESSES",
-          "text": "Your browser loads Plausible from plausible.io , which records the pages you visit on this site. A published record's address includes its title, so the title of any record you open reaches Plausible too. Page addresses also carry what you type into some pages: a search on the directory page ( /directory?q=… ) and the code you enter to approve a sign-in from another device ( /auth/device?user_code=… ). Plausible says that of a page address it keeps the site name and the path, and discards the query part, which holds those words, except the parts it uses to tell where a visit came from, such as a campaign or a referring site (its data policy and query parameters pages, read 2026-10-18). Plausible says it sets no cookies and stores no raw network address (its data policy , read 2026-10-18). To object, use an ad blocker or other content blocker that blocks plausible.io, or set the browser flag Plausible describes at plausible.io/docs/excluding-localstorage . If your browser does not load that script, nothing is sent to plausible.io."
+          "trace": "env:NEXT_PUBLIC_ANALYTICS_SERVICE env:NEXT_PUBLIC_ANALYTICS_ID const:src/lib/privacy-facts.ts#ANALYTICS_RECIPIENTS const:src/lib/privacy-facts.ts#READER_INPUT_ADDRESSES const:src/lib/privacy-facts.ts#ANALYTICS_STATEMENT_WORDS",
+          "text": "If you allow analytics, your browser loads Plausible from plausible.io , which records the pages you visit on this site. A published record's address includes its title, so the title of any record you open reaches Plausible too. Page addresses also carry what you type into some pages: a search on the directory page ( /directory?q=… ) and the code you enter to approve a sign-in from another device ( /auth/device?user_code=… ). Plausible says that of a page address it keeps the site name and the path, and discards the query part, which holds those words, except the parts it uses to tell where a visit came from, such as a campaign or a referring site (its data policy and query parameters pages, read 2026-10-18). Plausible says it sets no cookies and stores no raw network address (its data policy , read 2026-10-18). To object, use an ad blocker or other content blocker that blocks plausible.io, or set the browser flag Plausible describes at plausible.io/docs/excluding-localstorage . You can also change your answer in Data source settings . If your browser does not load that script, nothing is sent to plausible.io."
         }
       ]
     },
@@ -581,7 +666,7 @@
         {
           "id": "operator-states",
           "trace": "const:src/lib/privacy-facts.ts#OPERATOR_STATES const:src/lib/privacy-facts.ts#OPERATOR_STATES_ITEMS",
-          "text": "This site cannot read the following, so they are the operator's to state: how long the operator and each service named on this page keep what they receive the operator's account settings with the AI model service, including whether that service may keep or learn from what it receives which plan this site's hosting account is on, which sets how long its logs are kept any legal position"
+          "text": "This site cannot read the following, so they are the operator's to state: how long the operator and each service named on this page keep what they receive the operator's account settings with the AI provider, including whether that provider may keep or learn from what it receives which plan this site's hosting account is on, which sets how long its logs are kept any legal position"
         }
       ]
     }

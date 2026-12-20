@@ -13,21 +13,23 @@
  * `data: { type: "notebook", … }` event carries the executed notebook for
  * the curl-driven Phase 1 acceptance test (project plan §6).
  *
- * Authentication / rate-limiting mirror the existing /api/compare-stream
- * route; this endpoint is gated by the same per-user / per-IP daily quotas.
+ * Sign-in is required: a request with no session is refused 401, after the
+ * executor-off refusal and before the body is read. Rate limiting mirrors
+ * /api/compare-stream; this endpoint draws on the same per-user daily quota.
  */
 import { NextRequest } from 'next/server';
 import { headers } from 'next/headers';
 import { randomUUID } from 'node:crypto';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { checkRateLimit, getMissingRateLimitSecretError, incrementRateLimit, isRateLimited } from '@/lib/rate-limit';
+import { consumeRateLimit, getMissingRateLimitSecretError, isRateLimited } from '@/lib/rate-limit';
 import { mcpToolsFor, offeredMcpTools } from '@/lib/mcp/tools';
 import { callMcpTool, startRunServerReads, withReportedKeys } from '@/lib/mcp/client';
 import { configuredMcpServers, dispatchTargetOf, getMissingMcpRoutingError, readMcpEnvFromProcess, routedSourceId } from '@/lib/mcp/registry';
+import { inventoryUnavailableError } from '@/lib/mcp/inventory';
 import { getDefaultModel, resolveModel, ModelNotOfferedError } from '@/lib/model-resolver';
 import { ModelConfigurationError, getGenAiSystem, getMissingModelCredentialError, getModelApiKind } from '@/lib/model-client';
-import { whereItWentFromCalls, type WhereItWentModel } from '@/lib/flows/where-it-went';
+import { packOfDispatchTarget, whereItWentFromCalls, type WhereItWentModel } from '@/lib/flows/where-it-went';
 import { modelAccessPhrase, modelIdentity, type ModelIdentity } from '@/lib/model-catalog';
 import { composeSystemPrompt, withPortalLockGuidance } from '@/lib/mcp/socrata-skill';
 import type { SourceSelection } from '@typedstandards/civic-typed-router';
@@ -41,7 +43,8 @@ import {
   type StreamCallbacks,
 } from '@/lib/openrouter-streaming';
 import { errorClassOf, isStreamErrorKind, notebookExecutionErrorMessage, notebookFailureFacts, notebookTracebackForReader, startSseKeepAlive, streamErrorPayload, withoutCredentialsIn, type ConsentPausePayload, type StreamErrorCode } from '@/lib/streaming';
-import { TraceBuilder, hash as traceHash, CIVICAITOOLS_TRACE_CONFIG, RUN_RECORD_ATTRIBUTE, runRecordAttributes } from '@/lib/evidence/trace';
+import { TraceBuilder, hash as traceHash, CIVICAITOOLS_TRACE_CONFIG, outputFormatAttributes, RUN_RECORD_ATTRIBUTE, runRecordAttributes } from '@/lib/evidence/trace';
+import { outputFormatFromBody, outputFormatRefusalPayload } from '@/lib/output-format/registry';
 import { getConfiguredKeyId } from '@/lib/evidence/signing';
 import { storeRunPrompt } from '@/lib/evidence/prompt-blob';
 import { resolveRunPortal } from '@/lib/site-config';
@@ -56,6 +59,9 @@ import { buildNotebookExtension } from '@/lib/notebook-author/notebook-extension
 import { executeNotebook, NotebookExecutionError } from '@/lib/sandbox';
 import { notebookRouteRefusal } from '@/lib/notebook-availability';
 import { startUsageCount, type UsageOutcome } from '@/lib/usage/count';
+import { citedValuesSettingOn } from '@/lib/cited-values/setting';
+import { createCiteStep, withCitedValuesGuidance, withCiteTool, type CitedValueEntry, type RunCiteStep } from '@/lib/cited-values/step';
+import { citedValuesAttributes } from '@/lib/cited-values/record';
 
 interface QueryNotebookRequest {
   query: string;
@@ -63,14 +69,17 @@ interface QueryNotebookRequest {
   model?: string;
   /** "Only the ones I pick" (S3-B W1): the reader's picks; absent, an Auto question (`picksFromBody`). */
   picks?: unknown;
+  /** The output format asked (OF2): `{ id, version }`; absent, "Auto" (`outputFormatFromBody`). */
+  outputFormat?: unknown;
 }
 
 type NotebookEvent =
   // R6 W4 (§6): the `complete` phase carries where the question went.
   | { type: 'phase'; name: 'A' | 'B' | 'C' | 'D' | 'complete'; message: string; flows?: WhereItWentModel }
   | { type: 'phase_a_progress'; message: string; phase?: string; iteration?: number; toolName?: string; operationType?: string; failed?: boolean; failureKind?: PhaseAToolCall['failureKind']; pause?: ConsentPausePayload }
-  | { type: 'phase_a_tool_call'; name: string; operationType?: string; reason?: string; resultSummary?: { rows: number; columns: number }; args?: Record<string, unknown>; duration_ms?: number; failed?: boolean; failureKind?: PhaseAToolCall['failureKind'] }
-  | { type: 'phase_a_answer'; content: string }
+  | { type: 'phase_a_tool_call'; name: string; operationType?: string; reason?: string; resultSummary?: { rows: number; columns: number }; args?: Record<string, unknown>; duration_ms?: number; failed?: boolean; failureKind?: PhaseAToolCall['failureKind']; citeOutcome?: string }
+  // CV3a (website #837; Q7): `cited_values` after `content`, the citing step's list; absent when nothing is cited.
+  | { type: 'phase_a_answer'; content: string; cited_values?: CitedValueEntry[] }
   // `signingKeyId` is null when this instance has declared no PUBLISHER_KEY_ID:
   // the Signers section then shows honest absence rather than some other
   // deployment's kid. This is a DISPLAY surface, so it reads the non-throwing
@@ -116,6 +125,18 @@ export async function POST(request: NextRequest) {
     return new Response(
       JSON.stringify(notebookRefusal.body),
       { status: notebookRefusal.status, headers: { 'Content-Type': 'application/json' } },
+    );
+  }
+
+  // The notebook route requires sign-in, as documented (docs/deploy.md,
+  // "Sign-in prerequisite"). A request with no session is refused 401 here:
+  // after the executor-off refusal above, and before the body is read, before
+  // any model call, before the sandbox and before the rate limiter.
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.id) {
+    return new Response(
+      JSON.stringify({ error: 'Authentication required' }),
+      { status: 401, headers: { 'Content-Type': 'application/json' } },
     );
   }
 
@@ -180,7 +201,7 @@ export async function POST(request: NextRequest) {
   //      there, and the variable at fault is named nowhere the operator looks.
   //      The typed message names the variable and the fix, and it survives
   //      because it is returned from here rather than classified downstream.
-  //   2. IT BURNED QUOTA TO FAIL. `incrementRateLimit` below ran before
+  //   2. IT BURNED QUOTA TO FAIL. The limiter below (then `incrementRateLimit`) ran before
   //      anything had established the endpoint was usable, so every attempt
   //      against a misconfigured instance spent a day's allowance of a reader
   //      who could never have got an answer. Guard first, then increment.
@@ -251,8 +272,9 @@ export async function POST(request: NextRequest) {
   // SOCRATA_MCP_URL has no coded fallback. Checked before rate limiting (a
   // misconfigured instance must not burn quota). The JSON body rides the
   // pre-stream error channel the client already handles (SSEError →
-  // friendlyStreamError), carrying the typed code alongside the message.
-  const mcpRoutingError = getMissingMcpRoutingError();
+  // friendlyStreamError), carrying the typed code alongside the message. An
+  // inventory file that failed its check refuses the same way (S6 B1).
+  const mcpRoutingError = getMissingMcpRoutingError() ?? inventoryUnavailableError();
   if (mcpRoutingError) {
     console.error('[query-notebook]', mcpRoutingError.message);
     return new Response(
@@ -261,9 +283,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Rate-limit identical to /api/compare-stream — per-user when signed in,
-  // per-IP otherwise.
-  const session = await getServerSession(authOptions);
+  // Rate-limit as /api/compare-stream does. The session read above is
+  // required here, so the key is the account.
   const headersList = await headers();
   const forwardedFor = headersList.get('x-forwarded-for');
   const ip = forwardedFor?.split(',')[0] || 'unknown';
@@ -298,20 +319,32 @@ export async function POST(request: NextRequest) {
   if (picked && !picked.usable) {
     return new Response(JSON.stringify(picksRefusalPayload(consent.statement)), { status: 403, headers: { 'Content-Type': 'application/json' } });
   }
-  const rateLimitInfo = await checkRateLimit(identifier, isAuthenticated);
+  // OF2 (website #810): a format this instance does not offer (or any format, with SITE_OUTPUT_FORMAT off) is refused
+  // here, at the picks' point and on their channel, 403, before the limiter, the model, the sandbox or any source.
+  // OF3a (K3 = A): a map format is Standard-session only, so this route refuses one as a format it does not offer.
+  const requestFormat = outputFormatFromBody(body, process.env, { mapFormats: false });
+  if (requestFormat.kind === 'refused') {
+    return new Response(JSON.stringify(outputFormatRefusalPayload()), { status: 403, headers: { 'Content-Type': 'application/json' } });
+  }
+  const outputFormat = requestFormat.kind === 'asked' ? requestFormat.format : undefined;
+  // CV2 (website #837): with `SITE_CITED_VALUES` on, read per request, the run carries the citing step; off, none, and
+  // every byte is the base's.
+  const citeStep = citedValuesSettingOn() ? createCiteStep() : undefined;
+  // The rate limit counts a request before it checks it (`consumeRateLimit`).
+  const rateLimitInfo = await consumeRateLimit(identifier, isAuthenticated);
   if (isRateLimited(rateLimitInfo)) {
     return new Response(
       JSON.stringify({ error: 'Rate limit exceeded', rateLimit: rateLimitInfo }),
       { status: 429, headers: { 'Content-Type': 'application/json' } },
     );
   }
-  await incrementRateLimit(identifier, isAuthenticated);
 
   // Build the multi-source system prompt up front so its hash anchors the trace.
   // The configuration is read once, so the prompt, the tools and what the
   // record states about them describe one configuration (#599 W4); the
   // selection is the reader's, configured ∩ On, from the consent store (R6 W2,
-  // D3 = A), never from the request.
+  // D3 = A). A question's picks can narrow it and never widen it (`pickedRunOf`;
+  // S3-B W1, G0-2 = A).
   // Under the lock one section is appended (#436, D7); unlocked, unchanged.
   // What each server reports of itself, as this run reads it (S2-B P3R):
   // opened before anything here contacts a server, read back by `runRecord`.
@@ -333,17 +366,19 @@ export async function POST(request: NextRequest) {
   // A hold ends when its reader is gone (R9 P1, #668): the request's signal, or a cancelled stream.
   const presence = readerGone(request);
   const inLoop = entersInLoop(routingMode, directory)
-    ? await createInLoopRouting({ portal, lockedPortal, configured, directory, searchable: directory, rule: picked ? READER_PICKED_RULE : DIRECTORY_SET_RULE, selection, pause: streamingRoutePause(consent, session, configured, presence.signal) })
+    ? await createInLoopRouting({ portal, lockedPortal, configured, directory, searchable: directory, rule: picked ? READER_PICKED_RULE : DIRECTORY_SET_RULE, selection, pause: streamingRoutePause(consent, session, configured, presence.signal), citeStep })
     : undefined;
   const composition = inLoop
     ? { prompt: inLoop.firstSystemPrompt, assertedDate: inLoop.assertedDate, sourcesOffered: inLoop.sourcesOffered, components: inLoop.components() }
     : await composeSystemPrompt({ portal, configured, selection });
-  const systemPrompt = inLoop ? inLoop.firstSystemPrompt : withPortalLockGuidance(composition.prompt, lockedPortal, configured, selection);
+  // CV2: the citing step's guidance follows every other section (in loop, the routing adds it).
+  const systemPrompt = inLoop ? inLoop.firstSystemPrompt : withCitedValuesGuidance(withPortalLockGuidance(composition.prompt, lockedPortal, configured, selection), citeStep);
   const systemPromptHash = traceHash(systemPrompt);
   // `mcpTools` itself when unlocked; the locked text otherwise (#436, D7).
   // Only the sources this instance configures (sprint 238, D2), narrowed by
   // the selection. In loop, `load_source` alone.
-  const offeredTools = inLoop ? inLoop.firstTools : offeredMcpTools(mcpToolsFor(lockedPortal), configured, selection);
+  // CV2: with the setting on, `cite_values` follows every other tool (in loop, the routing adds it).
+  const offeredTools = inLoop ? inLoop.firstTools : withCiteTool(offeredMcpTools(mcpToolsFor(lockedPortal), configured, selection), citeStep);
   // Which source a call went to: the resolver the loop tags each span with,
   // and the one "Where this question went" reads the run's calls through (R6 W4).
   const resolveToolSource = inLoop ? inLoop.resolveToolSource : (name: string) => routedSourceId(name, configured, selection);
@@ -369,7 +404,9 @@ export async function POST(request: NextRequest) {
       assertedDate: composition.assertedDate,
       mcpServers: configuredMcpServers(configured),
       toolDefinitions: offeredTools,
-      // The router's `not-selected` as the reader's state (D2 = A).
+      // The router's `not-selected` as the reader's state (D2 = A), except on a
+      // picked run, where an allowed source the reader did not pick stays
+      // `not-selected` (`picked.recordReasons`; S3-B W1, B8).
       sourcesOffered: recordReasons(composition.sourcesOffered),
       components: composition.components,
       // The flows statement in force (D2 = A).
@@ -395,6 +432,8 @@ export async function POST(request: NextRequest) {
     // trace leaves here as a publish input, so an absent portal is recorded
     // as absent rather than as a default the instance never set.
     ...(portal ? { 'analysis.portal': portal } : {}),
+    // The format the question asked for (OF2, S8); nothing under "Auto", so its root span is the base's.
+    ...outputFormatAttributes(outputFormat),
     // What this run states about itself (#599 W4, ADR-0033): the date its
     // prompt asserted (#475), the servers its configuration had (#495), the
     // tools it offered, each source's offered-reason and the prompt's
@@ -447,6 +486,7 @@ export async function POST(request: NextRequest) {
         usageCalls,
         inLoop,
         resolveToolSource,
+        citeStep,
       });
 
       await emit({ type: 'phase', name: 'B', message: 'Synthesizing notebook…' });
@@ -465,9 +505,9 @@ export async function POST(request: NextRequest) {
 
       await emit({ type: 'phase', name: 'C', message: 'Executing in sandbox…' });
       const execStart = Date.now();
-      const execution = await executeNotebook(synthesis.notebook);
+      const execution = await executeNotebook(synthesis.notebook, { reach: synthesis.reach });
       // A NOTEBOOK OUTPUT NEVER CARRIES THE VALUE OF A NOTEBOOK CREDENTIAL
-      // (#516). The notebook ran with both in its environment
+      // (#516). The notebook ran with the keys its run reads in its environment
       // (`buildNotebookEnv`), and the model wrote its cells, so any output can
       // print one. Both are removed by value from every string of the executed
       // notebook HERE, before anything reads it: the provenance stamp below
@@ -521,6 +561,10 @@ export async function POST(request: NextRequest) {
       const flows = whereItWentFromCalls({
         toolCalls: phaseAResult.tools_called ?? [],
         resolveSource: resolveToolSource,
+        // F8 (CKAN-1 P3): a call's pack from the same dispatch decision the loop core made for it.
+        // In loop, over the loaded set: a call the group refusal later disabled keeps the pack it was made to
+        // (GR1-B part 2, flag 1; the routing's `dispatchTarget` names none for it).
+        resolvePack: (name: string) => packOfDispatchTarget(dispatchTargetOf(name, configured, inLoop ? inLoop.loaded() : selection)),
         sourcesOffered: recordReasons(composition.sourcesOffered),
         statement: consent.statement,
         model: model.declared,
@@ -538,7 +582,11 @@ export async function POST(request: NextRequest) {
       // record to reference (`src/lib/evidence/prompt-blob.ts`). Before
       // `publish_inputs`, so a publish finds it; it never throws.
       await storeRunPrompt(inLoop ? inLoop.systemPrompt() : systemPrompt);
-      trace.endRoot(inLoop ? afterLoopAttributes(runRecord(), true) : componentsOnly(runRecord()));
+      // CV2 (D1): a completed run's cited values, at the root's end; none when the answer cites nothing.
+      trace.endRoot({
+        ...(inLoop ? afterLoopAttributes(runRecord(), true) : componentsOnly(runRecord())),
+        ...(citeStep ? citedValuesAttributes(citeStep.citedValues()) : {}),
+      });
       await emit({
         type: 'publish_inputs',
         trace: trace.finalize() as unknown as Record<string, unknown>,
@@ -694,8 +742,10 @@ async function runPhaseA(args: {
   inLoop?: InLoopRouting;
   /** Which source a call went to, for each call's span (R6 W4: the same resolver the route reads the calls through). */
   resolveToolSource: (name: string) => string | undefined;
+  /** The run's citing step (CV2), with the setting on; in loop the routing carries the same step. */
+  citeStep?: RunCiteStep;
 }): Promise<CompletionResult> {
-  const { query, portal, lockedPortal, model, emit: emitToStream, trace, systemPrompt, systemPromptHash, tools, usageCalls, inLoop, configured, selection, resolveToolSource } = args;
+  const { query, portal, lockedPortal, model, emit: emitToStream, trace, systemPrompt, systemPromptHash, tools, usageCalls, inLoop, configured, selection, resolveToolSource, citeStep } = args;
   // The callbacks below do not await their writes, so a write that fails
   // after the reader has cancelled the stream must not reject unhandled (R6 W5).
   const emit = (event: NotebookEvent): Promise<void> =>
@@ -741,8 +791,11 @@ async function runPhaseA(args: {
         if (panel !== 'withMcp') return;
         completionResult = result;
         for (const call of result.tools_called ?? []) {
+          // D10 = (a) (CV2, website #837; the seat's 7596389548): with the citing step offered, every call is sent at
+          // its position, a repeat included, so the record's `queries[]` is the numbering the model cited by. With the
+          // setting off, a repeated `name:args` call is sent once, as before.
           const key = `${call.name}:${JSON.stringify(call.args)}`;
-          if (sentToolCalls.has(key)) continue;
+          if (!citeStep && sentToolCalls.has(key)) continue;
           sentToolCalls.add(key);
           void emit({
             type: 'phase_a_tool_call',
@@ -761,9 +814,14 @@ async function runPhaseA(args: {
             // only when the record carried them; absent stays absent.
             ...(call.failed !== undefined ? { failed: call.failed } : {}),
             ...(call.failureKind !== undefined ? { failureKind: call.failureKind } : {}),
+            // CV3b (website #837): a citing call's outcome, for its step line (D8 = A); only a citing call carries it, so
+            // with the setting off every event is the base's.
+            ...(call.citeOutcome !== undefined ? { citeOutcome: call.citeOutcome } : {}),
           });
         }
-        void emit({ type: 'phase_a_answer', content: result.content });
+        // CV3a: the list the root span will state (`citedValuesAttributes` at the run's end reads the same step).
+        const cited = citeStep ? citeStep.citedValues() : [];
+        void emit({ type: 'phase_a_answer', content: result.content, ...(cited.length > 0 ? { cited_values: cited } : {}) });
       },
       onError: (panel, message, code) => {
         if (panel !== 'withMcp') return;
@@ -789,9 +847,11 @@ async function runPhaseA(args: {
       // to, from the same selection: the loop core decides a pack's call from
       // it (S2-B F1).
       // In loop (#644 W1), the session: its transport, its target and its load step.
+      // CV2: the citing step beside them, with the setting on (in loop, the session carries it).
       inLoop ?? {
         executeToolCall: (name, args) => callMcpTool(name, args, { selection }),
         dispatchTarget: (name) => dispatchTargetOf(name, configured, selection),
+        ...(citeStep ? { citeStep } : {}),
       },
       systemPrompt,
       callbacks,

@@ -447,6 +447,22 @@ a:focus-visible {
   }
 }
 
+/* /explore's "Exit fullscreen" (UX-2-FIX P3, D9 = A): over the view's top right corner at 640 px and up; below 640 px
+   in the flow, at the top of the view, right-aligned, so the tab row starts below it instead of under it. */
+.explore-fullscreen-exit {
+  position: absolute;
+  top: 16px;
+  right: 24px;
+}
+
+@media (max-width: 639px) {
+  .explore-fullscreen-exit {
+    position: static;
+    align-self: flex-end;
+    flex-shrink: 0;
+  }
+}
+
 .skeleton {
   background-color: var(--skeleton-color);
   animation: skeleton-pulse 2s infinite;
@@ -714,7 +730,10 @@ footer a:visited {
   z-index: 20;
   min-width: 220px;
   max-width: 360px;
-  max-height: 60vh;
+  /* #790 item 8: `--ui-menu-cap` is the room on the side the panel opens into, set by Menu at open (to the sticky
+     header's bottom above, the window's bottom below). A rule with its own cap takes the least of the two (the
+     directory's filters, below). */
+  max-height: min(60vh, var(--ui-menu-cap, 60vh));
   overflow-y: auto;
   padding: 4px 0;
   background-color: var(--white);
@@ -1381,6 +1400,19 @@ footer a:visited {
   outline-offset: 2px;
 }
 
+/* A tab strip directly in a dialog's scrolling body (Settings, S4 W4 A4) stays at the body's top while its panel
+   scrolls under it. The strip takes the body's top padding as its own, so it sits where it did and, once stuck, covers
+   the band above it too (a sticky box is held inside the scroller's padding). Only Settings puts Tabs in a Dialog; the
+   page-level strips are unchanged. */
+.ui-dialog-body > .ui-tabs {
+  position: sticky;
+  top: calc(-1 * var(--space-sm));
+  z-index: 1;
+  margin-top: calc(-1 * var(--space-sm));
+  padding-top: var(--space-sm);
+  background-color: var(--white);
+}
+
 /* P9 Page frame: three widths, one h1, one lede, one section heading. */
 .ui-page {
   margin: 0 auto;
@@ -1536,11 +1568,13 @@ footer a:visited {
 /* The bar: held at the viewport's bottom while the reader scrolls the answer,
    in its own place below the answer's last line at the end. Its z-index stays
    under the header's 50, a stacking context that holds the drawer, and under
-   every dialog (#728 line 3). */
+   every dialog (#728 line 3). It sits above the analytics notice's 45: the bar
+   is a stacking context that holds what opens from it (the harness menu opens
+   upward), so a notice lifted above the bar lies under that menu (S4 W2F). */
 .composer--docked > .composer-bar {
   position: sticky;
   bottom: 0;
-  z-index: 40;
+  z-index: 46;
   padding-top: 12px;
   padding-bottom: 12px;
   background-color: var(--background);
@@ -1655,4 +1689,296 @@ footer a:visited {
   clip-path: inset(50%) !important;
   white-space: nowrap !important;
   border: 0 !important;
+}
+
+/* UX-2 P6 (#729): the directory's filters and portal list, at the site's 639/640 split (PQ11 = (a)).
+   - A filter keeps its own width in the filter row (a field menu otherwise fills its container).
+   - The filters sit in a Disclosure ("Show Filters") below 640 px; at 640 px and up its summary is hidden and its
+     content always shows, as before the change (0d item 6).
+   - The portal list is a table at 640 px and up (its wrapper scrolls sideways) and one card per row below, each cell
+     labelled by its column's own heading. */
+.directory-filter {
+  flex: 0 1 auto;
+}
+
+/* Fix round 1 (#729, seat 6936790257 item 1): a filter's open panel keeps the 280 px cap of the dropdown it replaced.
+   Menu's panel is up to 60vh and is capped to the room only for a menu with a group, so a filter opened mid-screen ran
+   past the window. */
+.directory-filter .ui-menu-panel {
+  max-height: min(60vh, 280px, var(--ui-menu-cap, 280px));
+}
+
+/* Fix round 2, A3 (b) (#729, OA-942): the Settings row "Ask with this source" landed on carries the mark the directory
+   gives that source's card (DirectoryClient's server card: an accent border, the accent at 3%). The overlay sets the
+   attribute before it scrolls the row into view. The row's own padding and top border are inline (SourceRow), so these
+   two take `!important`; the vertical padding stays the row's 8px. */
+/* S4 W2a: a row in a group sits in its group's list, under the marked one, so the row is any descendant. */
+ul[data-target-source] li[data-landing-target] {
+  border: 1px solid var(--accent) !important;
+  border-radius: 4px;
+  background-color: rgba(var(--accent-rgb), 0.03);
+  padding: 8px !important;
+}
+
+/* S4 W2a (npstorey/civic-ai-tools#335; P-1 = A, C9-L = A): a source's control, and a group's, is two equal buttons,
+   Enable and Disable, each keeping its word; the one set is drawn pressed (`aria-pressed="true"`: the accent's light
+   fill, the accent's border, the weight up). A source not answered yet, and a group whose sources differ, show neither
+   pressed. */
+.source-toggle {
+  min-width: 88px;
+  padding: 4px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  background-color: var(--white);
+  border: 1px solid var(--neutral-70);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.source-toggle[aria-pressed="true"] {
+  font-weight: 600;
+  color: var(--accent-hover);
+  background-color: var(--accent-light);
+  border-color: var(--accent);
+}
+
+.source-toggle:focus-visible,
+.source-enable-all:focus-visible {
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+}
+
+.source-toggle:disabled,
+.source-enable-all:disabled {
+  cursor: not-allowed;
+  color: var(--text-muted);
+}
+
+/* S4 W2a (C3-ALL = A): "Enable all data sources", above the rows, drawn lighter than a row's control. */
+.source-enable-all {
+  padding: 4px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--accent);
+  background-color: transparent;
+  border: 1px dashed var(--neutral-70);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+/* The directory's filters at 640 px and up: the Disclosure's summary hidden and its closed body shown through
+   ::details-content. Gated (#791): an engine without the pseudo-element drops that rule but would keep the summary's
+   display: none, hiding the filters with no control to open them. There the whole block reads false and the toggle
+   shown below 640 px stays, top border and body gap included. directory-filter-fallback.test.ts guards the gate. */
+@supports selector(::details-content) {
+  @media (min-width: 640px) {
+    .directory-filter-toggle > .ui-disclosure {
+      border-top: none;
+    }
+    .directory-filter-toggle > .ui-disclosure > .ui-disclosure-summary {
+      display: none;
+    }
+    .directory-filter-toggle > .ui-disclosure::details-content {
+      content-visibility: visible;
+      display: block;
+    }
+    .directory-filter-toggle > .ui-disclosure > .ui-disclosure-body {
+      margin-top: 0;
+    }
+  }
+}
+
+@media (max-width: 639px) {
+  .directory-filters {
+    flex-direction: column;
+    align-items: stretch !important;
+  }
+  .portal-table table {
+    min-width: 0 !important;
+    table-layout: auto !important;
+  }
+  .portal-table thead {
+    display: none;
+  }
+  .portal-table tr,
+  .portal-table td {
+    display: block;
+  }
+  .portal-table tr {
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+  }
+  .portal-table td {
+    border: none !important;
+    padding: 2px 0 !important;
+    white-space: normal !important;
+  }
+  .portal-table td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: var(--text-muted);
+  }
+}
+
+/* The privacy page's "Each data source" table (S4 W2c, npstorey/civic-ai-tools#335; C5 = A, criterion B5): one row
+   per group or source alone under four heads, each row's sources' own lines behind a closed disclosure under it. */
+.privacy-source-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 16px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+.privacy-source-table th,
+.privacy-source-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px 10px 8px 0;
+}
+.privacy-source-table thead th {
+  font-weight: 600;
+  border-bottom: 1px solid var(--border-color);
+}
+.privacy-source-table tbody th {
+  font-weight: 600;
+}
+.privacy-source-table tbody {
+  border-bottom: 1px solid var(--border-color);
+}
+.privacy-source-table-more td {
+  padding-top: 0;
+}
+.privacy-source-table summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+/* At 640 px and narrower each row is a stacked block, its four heads shown as its cells' labels. */
+@media (max-width: 640px) {
+  .privacy-source-table thead {
+    display: none;
+  }
+  .privacy-source-table tbody,
+  .privacy-source-table tr,
+  .privacy-source-table th,
+  .privacy-source-table td {
+    display: block;
+  }
+  .privacy-source-table th,
+  .privacy-source-table td {
+    padding: 2px 0;
+  }
+  .privacy-source-table tbody {
+    padding: 8px 0;
+  }
+  .privacy-source-table [data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--text-secondary);
+  }
+}
+
+/* The analytics notice (S4 W2d, `src/components/analytics-notice/AnalyticsNotice.tsx`; ND-2 A). Its place is written
+   by the component: `measure` (fixed and hidden, to read its height out of the flow), `fixed` at the lower left (its
+   `bottom` set inline: the foot gap, or above the docked bar), or `flow`, above <main>. Fixed: 360 px wide, 24 px from
+   the left, from 640 px wide; below, the window's width less 16 px gutters. Its z-index sits below the docked bar's 46,
+   so the menu that opens upward from the bar lies over it (S4 W2F), and below the header's 50 and every dialog, so a
+   dialog's backdrop covers it. No backdrop of its own. */
+.analytics-notice {
+  box-sizing: border-box;
+  padding: 16px 20px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  background-color: var(--card-background);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+.analytics-notice[hidden] {
+  display: none;
+}
+.analytics-notice p {
+  margin: 0 0 8px;
+}
+.analytics-notice-heading {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.analytics-notice[data-place='measure'],
+.analytics-notice[data-place='fixed'] {
+  position: fixed;
+  left: 24px;
+  width: 360px;
+  z-index: 45;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+.analytics-notice[data-place='measure'] {
+  visibility: hidden;
+}
+.analytics-notice[data-place='flow'] {
+  position: static;
+  max-width: 900px;
+  margin: 16px auto;
+  width: calc(100% - 48px);
+}
+@media (max-width: 639px) {
+  .analytics-notice[data-place='measure'],
+  .analytics-notice[data-place='fixed'] {
+    left: 16px;
+    width: auto;
+    right: 16px;
+  }
+  .analytics-notice[data-place='flow'] {
+    width: calc(100% - 32px);
+  }
+}
+.analytics-notice-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 4px 0 10px;
+}
+/* The pair's two buttons: one size and one style, as the first-consent card's are (NA-2's equal pair). */
+.analytics-notice-button {
+  flex: 1 1 0;
+  min-width: 120px;
+  padding: 8px 14px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+  background-color: var(--white);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  cursor: pointer;
+}
+/* The asking form's "Hide this message", drawn lighter than the pair (ND-X-2 A). */
+.analytics-notice-lighter {
+  padding: 0;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.analytics-notice-hide {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.analytics-notice-links {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 0;
+  font-size: 13px;
 }

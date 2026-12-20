@@ -171,8 +171,14 @@ const EXCEPTIONS: readonly Exception[] = [
   {
     path: 'src/app/(marketing)/learn/page.tsx',
     classification: 'marketing-copy',
-    hits: 6,
-    why: 'Teaching copy on /learn quoting real skill text and a real tool call so a reader can see what one looks like, and a local set-up example naming a portal for the reader to replace; the page starts no run.',
+    hits: 1,
+    why: 'Teaching copy on /learn quoting a real tool call so a reader can see what one looks like; the page starts no run. Its skill-text excerpts left with P10-33 and its set-up example moved to /project (UX-2 P10, site Q3 = P).',
+  },
+  {
+    path: 'src/app/(marketing)/project/page.tsx',
+    classification: 'marketing-copy',
+    hits: 2,
+    why: 'The local set-up example in "Run it yourself", moved from /learn by UX-2 P10 (site Q3 = P): a configuration and a command naming a portal for the reader to replace; the page starts no run.',
   },
   // UX-2 P3b-2 (Q7 = A) removed the form's `PORTALS` menu, and with it this list's `src/components/QueryForm.tsx` row
   // (`reference-table`, 5 hits): the form now names no portal hostname.
@@ -216,7 +222,7 @@ const EXCEPTIONS: readonly Exception[] = [
     path: 'src/lib/sources/copy.ts',
     classification: 'server-endpoint',
     hits: 1,
-    why: "Boston OpenContext's what-line on the Sources rows (R6 PL, ruling D1 = A) names the domain that server fronts, so a reader knows whose data it is; it is reader text, and no run reads it.",
+    why: "Boston OpenContext's what-line on the Sources rows (R6 PL, ruling D1 = A) names the domain that server fronts, so a reader knows whose data it is; it is reader text, and no run reads it. (Router 0.11.0's Analyze Boston row, two more, left with the pack: CKAN-2-WEB P1.)",
   },
   {
     path: 'src/lib/notebook-author/helpers/fetch_data_commons.py',
@@ -338,11 +344,35 @@ const EXCEPTIONS: readonly Exception[] = [
   // Router 0.8.0 (S2-B): City Record is a pack over Socrata whose filter fixes
   // that portal, named in its header comments, its seven query recipes and
   // their intro, its filter and its inventory id.
+  // Router 0.13.1 (S6 B1, hub #346): its corrected freshness line names the
+  // portal its queries reach, one more.
   {
     path: 'node_modules/@typedstandards/civic-typed-router/dist/civic/nyc-record.js',
     classification: 'server-endpoint',
-    hits: 13,
-    why: "The one portal the NYC City Record pack reads (its City Record Online dataset, dg92-zbpx), fixed by the pack's filter and named in its header comments, its query recipes, the filter, its inventory id and, since router 0.9.0, its `api` member; the pack's, every instance's the same, never a portal a run chooses or inherits.",
+    hits: 14,
+    why: "The one portal the NYC City Record pack reads (its City Record Online dataset, dg92-zbpx), fixed by the pack's filter and named in its header comments, its query recipes, the filter, its inventory id, since router 0.9.0 its `api` member and, since router 0.13.1, its freshness line; the pack's, every instance's the same, never a portal a run chooses or inherits.",
+  },
+  // Router 0.12.0 (CKAN-2 P2, hub #329; CKAN-2-WEB P1, W13): the hosted CKAN server offers seven tools of its own,
+  // each call naming its portal in `server_url`, and the Analyze Boston pack is retired (`boston-ckan.js` is gone).
+  // The server's guidance and words name Boston's portal as the one to name for a Boston question; the retired pack's
+  // row keeps the one portal it read.
+  {
+    path: 'node_modules/@typedstandards/civic-typed-router/dist/civic/ckan.js',
+    classification: 'reference-table',
+    hits: 3,
+    why: "Boston's CKAN portal as the CKAN guidance names it (`CKAN_GUIDANCE`, from the hub's docs/skills/ckan.md): as the example of a portal's base URL, as the portal for Boston questions, and in the doc comment saying so. A portal the model is told to name for a question about Boston, a choice and not a default: every call names its own `server_url`, and nothing inherits this one.",
+  },
+  {
+    path: 'node_modules/@typedstandards/civic-typed-router/dist/civic/ckan-words.js',
+    classification: 'reference-table',
+    hits: 2,
+    why: "The CKAN server's words: its description names Boston's portal (\"Boston's portal, Analyze Boston, is data.boston.gov\"), and the preamble's Boston rule (`CKAN_BOSTON_RULE`) routes a Boston question to it with that `server_url`. A choice for a question about Boston, never a portal a run chooses or inherits without naming it.",
+  },
+  {
+    path: 'node_modules/@typedstandards/civic-typed-router/dist/civic/retired.js',
+    classification: 'server-endpoint',
+    hits: 2,
+    why: "The retired Analyze Boston pack's row (`RETIRED_PACKS`): its inventory id and the one portal it read, frozen so a record made while it was offered still names it. Never a portal a run chooses or inherits: no run is offered the pack.",
   },
 ];
 
@@ -359,7 +389,7 @@ const OUT_OF_SCOPE = /\.test\.(?:ts|tsx|js|jsx|mjs)$/;
 
 /**
  * ONE CAVEAT ON `documentation`, found by driving a notebook rather than by
- * reading the tree (#407). The three Python helpers under
+ * reading the tree (#407). The Python helpers under
  * `lib/notebook-author/helpers/` are embedded VERBATIM into cell 3 of every
  * executed notebook, and an executed notebook is an extension of a signed
  * record package. Text in them is therefore shipped, not developer-facing, and
@@ -367,9 +397,11 @@ const OUT_OF_SCOPE = /\.test\.(?:ts|tsx|js|jsx|mjs)$/;
  * `fetch_socrata.py` had one worked example naming a city in its `portal`
  * docstring; it rode into every instance's signed notebooks and this phase
  * replaced it with the `<portal>` placeholder the same docstring already used
- * one line above. The other two helpers keep their hostnames as
- * `server-endpoint`: those are the URLs the embedded cell actually requests,
- * so the notebook stating them is the notebook stating what it does.
+ * one line above. `fetch_data_commons.py` and `fetch_opencontext.py` keep their
+ * hostnames as `server-endpoint`: those are the URLs the embedded cell actually
+ * requests, so the notebook stating them is the notebook stating what it does.
+ * `fetch_ckan.py` (CKAN-1 P3) names no host: it requests the `server_url` each
+ * call carried.
  */
 interface Hit {
   readonly path: string;
