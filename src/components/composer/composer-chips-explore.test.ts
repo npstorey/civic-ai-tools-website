@@ -188,7 +188,9 @@ test('criterion 2, the home page: the example row is a ui-chip-row named by the 
   const row = rows[0];
   assert.equal(attr(row, 'role'), 'group', 'the row is not a named group');
   assert.equal(attr(row, 'aria-label'), CHIP_ROW_LABEL, 'the row is not named by CHIP_ROW_LABEL');
-  const expected = (offeredExampleQueries(false) as Array<{ text: string }>).map((e) => e.text);
+  // #868 D1: a chip shows the suggestion's short label, never its full question.
+  const offered = offeredExampleQueries(false, '') as Array<{ label: string; text: string }>;
+  const expected = offered.map((e) => e.label);
   assert.ok(expected.length >= 2, 'premise: at least two offered examples, so a separator could appear');
   const kids = childrenOf(row);
   assert.deepEqual(kids.map((el) => el.type), expected.map(() => 'button'), `the row's children are not one <button> per example: ${JSON.stringify(kids.map((el) => el.type))}`);
@@ -222,18 +224,65 @@ test('#868: the home page\'s example row wraps (ui-chip-row--wrap), so every chi
   assert.ok(classesOf(row!).includes('ui-chip-row--wrap'), `the home row does not wrap: [${classesOf(row!).join(' ')}]`);
 });
 
-test('criterion 2, the reading of "the second question": a chip fills the box and sends nothing', async () => {
+// #868, the chip's accessible name: the label it shows (WCAG 2.5.3, label in name: a reader who speaks a control by
+// the words they see reaches it), with the full question as its description, the words a click puts in the box.
+test('#868: a chip is named by its label alone and described by its full question', async () => {
+  ANON();
+  answers();
+  const page = await mountPage(h(Home));
+  const row = within(composerOf(page)).find((el) => classesOf(el).includes('ui-chip-row'));
+  assert.ok(row, 'no ui-chip-row inside the composer');
+  const offered = offeredExampleQueries(false, '') as Array<{ label: string; text: string }>;
+  const kids = childrenOf(row!);
+  assert.equal(kids.length, offered.length, 'premise: one chip per offered suggestion');
+  kids.forEach((chip, i) => {
+    assert.equal(attr(chip, 'aria-label'), null, `"${offered[i].label}": an aria-label replaces the shown words`);
+    assert.equal(attr(chip, 'aria-labelledby'), null, `"${offered[i].label}": aria-labelledby replaces the shown words`);
+    assert.equal(textOf(chip), offered[i].label, 'the chip\'s name (its text)');
+    assert.equal(attr(chip, 'title'), offered[i].text, `"${offered[i].label}": the full question is not its description`);
+  });
+});
+
+test('criterion 2, the reading of "the second question": a chip fills the box with its full question and sends nothing', async () => {
   ANON();
   answers();
   const page = await mountPage(h(Home));
   const row = within(composerOf(page)).find((el) => classesOf(el).includes('ui-chip-row'));
   assert.ok(row, 'no ui-chip-row inside the composer');
   const first = childrenOf(row!)[0];
-  const words = textOf(first);
+  const [example] = offeredExampleQueries(false, '') as Array<{ label: string; text: string }>;
+  assert.equal(textOf(first), example.label, 'premise: the first chip shows the first label');
   await page.click(first);
   await settle(page);
-  assert.equal(boxIn(composerOf(page)).props.value, words, 'the chip did not fill the box with its words');
+  assert.equal(boxIn(composerOf(page)).props.value, example.text, 'the chip did not fill the box with its full question');
   assert.equal(queries.length, 0, 'a chip sent a question');
+});
+
+// #868 D2: a click selects the suggestion's portal (one with none would select "All portals", ''). Driven to the
+// request: each chip, clicked on a fresh page and sent from the box, posts its full question and its portal. Able to
+// fail: the Chicago chip after two NYC ones, on an instance with no default portal, where today's click sends ''.
+test('#868 D2: each chip\'s send posts its full question and its portal', async () => {
+  ANON();
+  const offered = offeredExampleQueries(false, '') as Array<{ label: string; text: string; portal?: string }>;
+  const sent: Array<[string, unknown, unknown]> = [];
+  for (let i = 0; i < offered.length; i++) {
+    answers();
+    const page = await mountPage(h(Home));
+    const row = within(composerOf(page)).find((el) => classesOf(el).includes('ui-chip-row'));
+    assert.ok(row, 'no ui-chip-row inside the composer');
+    await page.click(childrenOf(row!)[i]);
+    await settle(page);
+    const forms = page.elements().filter((el) => el.type === 'form' && within(el).includes(boxIn(composerOf(page))));
+    assert.equal(forms.length, 1, 'premise: one form holds the box');
+    await page.submit(forms[0]);
+    await settle(page);
+    assert.equal(queries.length, 1, `"${offered[i].label}": the send did not reach the route`);
+    sent.push([offered[i].label, queries[0].body.query, queries[0].body.portal]);
+    page.unmount();
+    mounted.splice(mounted.indexOf(page), 1);
+  }
+  assert.deepEqual(sent, offered.map((e) => [e.label, e.text, e.portal ?? '']));
+  assert.ok(new Set(sent.map((s) => s[2])).size >= 2, 'premise: at least two distinct portals sent, so a stale selection would show');
 });
 
 // --- Criterion 3: /explore -------------------------------------------------------------------------------------
