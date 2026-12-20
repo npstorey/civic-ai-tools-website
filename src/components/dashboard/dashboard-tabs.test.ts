@@ -260,7 +260,8 @@ const ROWS: Array<{ fixture: Record<string, unknown>; signals: string[]; meta: s
   { fixture: PUBLIC_NONE, signals: ['Public', 'No reviews yet'], meta: [MODEL_NAME], menu: ['Open', 'Withdraw', 'Copy link'], withdrawn: false },
   { fixture: WITHDRAWN, signals: ['Withdrawn on Nov 2, 2026', 'No reviews yet'], meta: [MODEL_NAME], menu: ['Open', 'Reinstate', 'Copy link'], withdrawn: true },
   // Reinstated: the record reads as its state (public) again; "Reinstated <date>" stays today's words, in the meta line (brief measurement 5).
-  { fixture: REINSTATED, signals: ['Public', 'No reviews yet'], meta: [MODEL_NAME, 'Reinstated Nov 3, 2026'], menu: ['Open', 'Copy link'], withdrawn: false },
+  // It can be withdrawn again (#870: the withdraw route allows any number of cycles).
+  { fixture: REINSTATED, signals: ['Public', 'No reviews yet'], meta: [MODEL_NAME, 'Reinstated Nov 3, 2026'], menu: ['Open', 'Withdraw', 'Copy link'], withdrawn: false },
 ];
 
 for (const want of ROWS) {
@@ -295,7 +296,7 @@ test('UX-2 P4a C2: on a seal-only instance, a sealed row\'s Publish is disabled 
   s.unmount();
 });
 
-test('UX-2 P4a C2: the five fixtures\' menus are five different menus', async () => {
+test('UX-2 P4a C2: the five fixtures\' menus are four different menus, the reinstated row\'s the public row\'s (#870)', async () => {
   const menus: string[] = [];
   for (const [fixture, over] of [
     [SEALED, {}], [PUBLIC_NONE, {}], [WITHDRAWN, {}], [REINSTATED, {}], [SEALED, { sealOnly: true }],
@@ -305,7 +306,9 @@ test('UX-2 P4a C2: the five fixtures\' menus are five different menus', async ()
     menus.push(JSON.stringify(items.map((i) => [i.label, i.disabled])));
     s.unmount();
   }
-  assert.equal(new Set(menus).size, 5, `the menus: ${menus.join(' | ')}`);
+  // A reinstated record is public again and can be withdrawn again, so its actions are a public record's.
+  assert.equal(menus[3], menus[1], 'the reinstated row\'s menu is the public row\'s');
+  assert.equal(new Set(menus).size, 4, `the menus: ${menus.join(' | ')}`);
 });
 
 test('UX-2 P4a C2: the Evaluations and Activity lists are P7 rows, their kind a P6 signal', async () => {
