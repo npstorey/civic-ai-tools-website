@@ -13,6 +13,8 @@
  * comparison, the standard response mode, and two model arms per run.
  */
 
+import { normalizePortal } from './portal-lock.ts';
+
 /** The two response modes the query form offers. */
 export type QueryMode = 'standard' | 'notebook';
 
@@ -109,45 +111,56 @@ export function isComparisonRunComplete(
 // --- The suggested questions, and the one-portal switch (#436) ---------------
 
 /**
- * One suggested question under the query box.
+ * One suggested question under the query box (#868).
  *
- * `usesDefaultPortal`: the example demonstrates the portal-scoped path, so
- * clicking it selects the instance's configured portal (#407) — or '' ("All
- * portals") when none is configured.
+ * `label`: the 2-4 words the chip shows, and its accessible name. `text`: the
+ * full question a click puts in the box, which the chip carries as its
+ * description.
+ *
+ * `portal`: the Socrata portal the question is about. A click selects it,
+ * whatever this instance's default is; a suggestion with none (a Data Commons
+ * question) selects '' ("All portals"). Under the lock a suggestion for any
+ * other portal is hidden (`offeredExampleQueries`).
  *
  * `crossPortal`: the example asks for a comparison across two cities. A locked
  * instance queries one Socrata portal (`SITE_PORTAL_LOCKED`), so it does not
- * offer these: a comparison of two cities' Socrata data is one it cannot
- * answer. (Data Commons stays callable under the lock, so a locked instance
- * could still answer the income comparison from that source; it is withheld
- * because it invites the same cross-city reading of the portal.)
+ * offer these, whatever portal one names (#436). None of today's suggestions
+ * is one; the rule stays for a list that carries one.
  */
 export interface ExampleQuery {
+  label: string;
   text: string;
-  usesDefaultPortal?: boolean;
+  portal?: string;
   crossPortal?: boolean;
 }
 
 /**
- * The suggested questions, in display order. Moved here from `QueryForm` so the
- * lock's effect on them is testable under `node --test`. An example that
- * carries no portal is a working suggestion on an unconfigured instance, so an
- * unconfigured, unlocked instance keeps all three. The second replaced "Top
- * 311 complaints: NYC vs SF" in October 2026: San Francisco's portal moved to
- * a new address and answers its old one with a redirect, which the Socrata
- * server's data path does not follow (npstorey/socrata-mcp-server#75).
+ * The suggested questions, in display order (#868, the owner's D1-D4). Each was
+ * run on production signed out before it shipped; a Data Commons question
+ * ("Cook County population") failed there and was dropped. The rodent question
+ * says "Show", not "Map": the home page sends no output format, so its run has
+ * no map step. The months are fixed as worded (D3).
  */
 export const EXAMPLE_QUERIES: readonly ExampleQuery[] = [
-  { text: 'Noise trends in NYC', usesDefaultPortal: true },
-  { text: 'Restaurant inspection grades by NYC borough', usesDefaultPortal: true },
-  { text: 'Median household income: NYC vs SF', crossPortal: true },
+  { label: 'NYC restaurant grades', text: 'Restaurant inspection grades by NYC borough', portal: 'data.cityofnewyork.us' },
+  { label: 'Rodent complaints, 11211', text: 'Show the most recent rodent complaints in ZIP 11211', portal: 'data.cityofnewyork.us' },
+  { label: 'Chicago crime by ward', text: 'Which Chicago ward had the most crimes in February 2026?', portal: 'data.cityofchicago.org' },
 ];
 
 /**
- * The suggested questions a form offers: all of them unlocked, and none that
- * compares two cities when the instance is locked to one Socrata portal (#436). Unlocked, the
- * list returned is `EXAMPLE_QUERIES` itself, so the form is unchanged.
+ * The suggested questions a form offers. Unlocked, every one: the list returned
+ * is `list` itself. Locked to one Socrata portal (#436), none that compares two
+ * cities, and none for a portal other than `configuredPortal`, compared the way
+ * the lock compares a portal (`normalizePortal`); one with no portal stays.
+ * `list` is for tests; the form passes none.
  */
-export function offeredExampleQueries(portalLocked: boolean): readonly ExampleQuery[] {
-  return portalLocked ? EXAMPLE_QUERIES.filter((example) => !example.crossPortal) : EXAMPLE_QUERIES;
+export function offeredExampleQueries(
+  portalLocked: boolean,
+  configuredPortal: string,
+  list: readonly ExampleQuery[] = EXAMPLE_QUERIES,
+): readonly ExampleQuery[] {
+  if (!portalLocked) return list;
+  const configured = normalizePortal(configuredPortal);
+  return list.filter((example) => !example.crossPortal
+    && (example.portal === undefined || (configured !== '' && normalizePortal(example.portal) === configured)));
 }

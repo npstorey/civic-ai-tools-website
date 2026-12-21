@@ -189,6 +189,12 @@ const EXCEPTIONS: readonly Exception[] = [
     why: "`getPortalCity`'s portal-to-city display map, which translates a portal a run already named into a reader's word for it and supplies none when it does not recognise one. San Francisco appears under its current address and its old one, which published records name.",
   },
   {
+    path: 'src/lib/query-presentation.ts',
+    classification: 'reference-table',
+    hits: 3,
+    why: "The suggested questions' own portals (#868 D2 = A): each question names a city, and the portal travels with it to the run only when a reader clicks that suggestion, as a choice they made; a run that names no portal inherits none of these, and a locked instance hides every one not its own.",
+  },
+  {
     path: 'src/lib/notebook-author/tool-to-cell.ts',
     classification: 'server-endpoint',
     hits: 4,
