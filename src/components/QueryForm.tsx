@@ -511,7 +511,7 @@ export default function QueryForm({
       canSubmit={canSubmit}
       isLoading={isLoading}
       docked={docked}
-      placeholder="What data is available about child care in NYC?"
+      placeholder="Ask a question about public data"
       chips={exampleQueries.map((example, idx) => ({ id: String(idx), label: example.label, description: example.text, onSelect: () => handleExampleClick(example) }))}
       line={(
         <>
