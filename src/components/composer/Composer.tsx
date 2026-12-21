@@ -66,7 +66,10 @@ import { CHIP_ROW_LABEL, DOCKED_PLACEHOLDER, FIRST_TIME_LINE } from './copy';
 /** One example question: a chip fills the box; it does not submit. */
 export interface ComposerChip {
   id: string;
+  /** The words the chip shows, and so its accessible name (#868; WCAG 2.5.3, label in name). */
   label: string;
+  /** The full question the chip puts in the box: its `title`, which is its accessible description and a tooltip. */
+  description?: string;
   onSelect: () => void;
 }
 
@@ -317,6 +320,7 @@ export default function Composer({
                   onClick={chip.onSelect}
                   disabled={isLoading}
                   style={isLoading ? CHIP_STYLE_LOADING : undefined}
+                  title={chip.description}
                 >
                   {chip.label}
                 </button>

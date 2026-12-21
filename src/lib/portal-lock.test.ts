@@ -497,21 +497,55 @@ test('#436 D7: the prompt gains one section under the lock, naming only callable
 
 // --- Criterion 4: the form's examples ----------------------------------------
 
-test('#436 C4: unlocked, the form offers its three examples unchanged; locked, none that compares portals', () => {
-  // The list as `QueryForm.tsx` carried it at 109eecb, text and order, with the
-  // second example replaced in October 2026 (socrata-mcp-server#75): a
-  // single-city question on the default portal, where a NYC-vs-SF 311
-  // comparison stood.
-  assert.deepEqual(EXAMPLE_QUERIES.map((e) => e.text), [
-    'Noise trends in NYC',
-    'Restaurant inspection grades by NYC borough',
-    'Median household income: NYC vs SF',
+// #868 (seat ruling 7893202611 on hub #346): D1, each suggestion a short chip
+// label and the full question a click puts in the box; D2 = A, a `portal` per
+// suggestion, none for a Data Commons question; D3 = A, fixed months as worded.
+// D4 = A (the seat, 19:44Z): the owner ran the new questions on production
+// first; the Data Commons question failed and was dropped, so three remain.
+// The rodent question says "Show", not "Map": the home page sends no output
+// format, so its run has no map step (`compare-stream/route.ts`, OF3a). The
+// list replaced the three of #436's time.
+const NYC = 'data.cityofnewyork.us';
+const CHICAGO = 'data.cityofchicago.org';
+
+test('#868 D1: the three suggestions, in order, each a 2-4 word label and its full question', () => {
+  assert.deepEqual(EXAMPLE_QUERIES.map((e) => [e.label, e.text]), [
+    ['NYC restaurant grades', 'Restaurant inspection grades by NYC borough'],
+    ['Rodent complaints, 11211', 'Show the most recent rodent complaints in ZIP 11211'],
+    ['Chicago crime by ward', 'Which Chicago ward had the most crimes in February 2026?'],
   ]);
-  assert.deepEqual(EXAMPLE_QUERIES.map((e) => Boolean(e.usesDefaultPortal)), [true, true, false]);
-  assert.equal(offeredExampleQueries(false), EXAMPLE_QUERIES);
-  const locked = offeredExampleQueries(true);
-  assert.deepEqual(locked.map((e) => e.text), ['Noise trends in NYC', 'Restaurant inspection grades by NYC borough']);
-  for (const e of locked) assert.doesNotMatch(e.text, /\bvs\b/);
+  for (const e of EXAMPLE_QUERIES) {
+    const words = e.label.trim().split(/\s+/).length;
+    assert.ok(words >= 2 && words <= 4, `"${e.label}" is ${words} words`);
+    assert.notEqual(e.label, e.text, `"${e.label}": the label is the question`);
+  }
+});
+
+test('#868 D2: each suggestion names the portal its question is about', () => {
+  assert.deepEqual(EXAMPLE_QUERIES.map((e) => e.portal), [NYC, NYC, CHICAGO]);
+  // The field replaced `usesDefaultPortal`: a question that names a city selects that city's portal, whatever
+  // this instance's default is.
+  for (const e of EXAMPLE_QUERIES) assert.equal('usesDefaultPortal' in e, false, `"${e.label}" still carries usesDefaultPortal`);
+  assert.equal(EXAMPLE_QUERIES.some((e) => e.crossPortal), false, 'premise: no suggestion compares two portals');
+});
+
+test('#868 D2 + #436 C4: unlocked, every suggestion; locked, only those for the configured portal and those with none', () => {
+  assert.equal(offeredExampleQueries(false, ''), EXAMPLE_QUERIES);
+  assert.equal(offeredExampleQueries(false, CHICAGO), EXAMPLE_QUERIES, 'unlocked, the default portal filters nothing');
+  const labels = (list: readonly { label: string }[]) => list.map((e) => e.label);
+  assert.deepEqual(labels(offeredExampleQueries(true, NYC)), ['NYC restaurant grades', 'Rodent complaints, 11211']);
+  assert.deepEqual(labels(offeredExampleQueries(true, CHICAGO)), ['Chicago crime by ward']);
+  // Compared the way the lock compares a portal (trimmed, lower-cased: `normalizePortal`).
+  assert.deepEqual(labels(offeredExampleQueries(true, ' Data.CityOfChicago.org ')), ['Chicago crime by ward']);
+  assert.deepEqual(labels(offeredExampleQueries(true, 'data.example.org')), [], 'locked elsewhere, no suggestion');
+  // A suggestion with no portal (a Data Commons question) is offered under any lock, and a comparison of two
+  // portals never is, whatever portal it names. Driven on a list given in, since the shipped list holds neither.
+  const portalless = { label: 'A county', text: 'A county question' };
+  const comparison = { label: 'A vs B', text: 'A vs B', portal: NYC, crossPortal: true };
+  const list = [comparison, ...EXAMPLE_QUERIES, portalless];
+  assert.deepEqual(labels(offeredExampleQueries(true, NYC, list)), ['NYC restaurant grades', 'Rodent complaints, 11211', 'A county']);
+  assert.deepEqual(labels(offeredExampleQueries(true, '', list)), ['A county'], 'locked with none configured: only the portal-less one');
+  assert.equal(offeredExampleQueries(false, NYC, list), list, 'unlocked, every one, the comparison included');
 });
 
 // --- Replay is outside the lock ----------------------------------------------
