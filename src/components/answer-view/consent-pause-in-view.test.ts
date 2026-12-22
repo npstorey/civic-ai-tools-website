@@ -60,14 +60,18 @@ import {
   h,
   installFetch,
   mount,
+  pageFinished,
   registerSurfaceHooks,
   sessions,
   textOf,
+  trackPageTimers,
   type HostElement,
   type Surface,
 } from '../sources/surface-test-harness.ts';
 
 registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS, './BpmnViewer': 'export default function BpmnViewer() { return null; }' });
+// The page's deferred scrolls are waited for by `pageFinished`, not by a fixed time (#890).
+trackPageTimers();
 
 for (const name of [
   'NYC_CHARTER_HOSTING', 'DATA_COMMONS_MCP_URL', 'DATA_COMMONS_API_KEY', 'MODEL_API_BASE_URL', 'VERCEL_ENV', 'GITHUB_CLIENT_ID',
@@ -280,8 +284,6 @@ const settle = async (surface: Surface, ms = 50) => {
   await new Promise((resolve) => setTimeout(resolve, ms));
   await surface.settle();
 };
-/** Long enough for the surface's deferred scroll (it waits for the card to render, as the results scroll does). */
-const SCROLL_WAIT = 250;
 
 function onePrompt(surface: Surface, where: string): HostElement {
   const found = prompts(surface);
@@ -383,7 +385,7 @@ for (const [reduced, out] of [[false, false], [false, true], [true, true]] as co
     await askOnQueryForm(p);
     const stream = streams[0];
     assert.ok(stream, 'premise: the question was sent');
-    await settle(p, SCROLL_WAIT);
+    await pageFinished(p);
     const rowBefore = rowCopy(p);
     stream.push({ type: 'progress', panel: 'withMcp', message: 'Reading your question...', phase: 'analyze' });
     stream.push({ type: 'progress', panel: 'withMcp', ...LOAD_START });
@@ -393,7 +395,7 @@ for (const [reduced, out] of [[false, false], [false, true], [true, true]] as co
     const key = nextKey();
     const pause = pauseOf(key);
     stream.push({ type: 'progress', panel: 'withMcp', message: PAUSE_LINE, phase: 'consent_pause', pause });
-    await settle(p, SCROLL_WAIT);
+    await pageFinished(p);
     if (out) assertScrolledToPrompt(from, reduced ? 'auto' : 'smooth', 'the home page');
     else assertNoScroll(from, 'the home page');
     if (reduced) assert.ok(mediaQueries.includes('(prefers-reduced-motion: reduce)'), 'the reduced-motion query was never read');
@@ -426,14 +428,14 @@ test('criterion 1, /ask (the executed run): a holding pause shows the prompt, in
   await askOnQueryForm(p);
   const stream = streams[0];
   assert.ok(stream, 'premise: the question was sent');
-  await settle(p, SCROLL_WAIT);
+  await pageFinished(p);
   stream.push({ type: 'phase', name: 'A', message: 'Discovering datasets…' });
   stream.push({ type: 'phase_a_progress', ...LOAD_START });
   await settle(p);
   assert.equal(prompts(p).length, 0, `a prompt before any pause: ${summary(p)}`);
   const from = scrolls.length;
   stream.push({ type: 'phase_a_progress', message: PAUSE_LINE, phase: 'consent_pause', pause: pauseOf(nextKey()) });
-  await settle(p, SCROLL_WAIT);
+  await pageFinished(p);
   assertNoScroll(from, '/ask');
   const prompt = onePrompt(p, '/ask');
   assertPrompt(prompt, '/ask');
@@ -464,7 +466,7 @@ for (const [where, box] of [
     await askOnQueryForm(p);
     const stream = streams[0];
     assert.ok(stream, 'premise: the question was sent');
-    await settle(p, SCROLL_WAIT);
+    await pageFinished(p);
     assert.equal(dockedBars().length, 1, 'premise: the composer is docked while the run streams');
     stream.push({ type: 'progress', panel: 'withMcp', message: 'Reading your question...', phase: 'analyze' });
     stream.push({ type: 'progress', panel: 'withMcp', ...LOAD_START });
@@ -474,7 +476,7 @@ for (const [where, box] of [
     promptBox = box;
     const from = scrolls.length;
     stream.push({ type: 'progress', panel: 'withMcp', message: PAUSE_LINE, phase: 'consent_pause', pause: pauseOf(nextKey()) });
-    await settle(p, SCROLL_WAIT);
+    await pageFinished(p);
     onePrompt(p, `a prompt that ${where}`);
     const made = windowScrolls.filter((x) => typeof x.top === 'number');
     assert.equal(made.length, 1, `a prompt that ${where} was not brought out from under the docked bar: window scrolls ${JSON.stringify(windowScrolls)}, element scrolls ${describeScrolls(scrolls.slice(from))}`);
@@ -521,7 +523,7 @@ test('criterion 1, /explore: a holding pause shows the prompt under the running 
   assert.equal(prompts(p).length, 0, `a prompt before any pause: ${summary(p)}`);
   const from = scrolls.length;
   stream.push({ type: 'progress', panel: 'withMcp', message: PAUSE_LINE, phase: 'consent_pause', pause: pauseOf(nextKey()) });
-  await settle(p, SCROLL_WAIT);
+  await pageFinished(p);
   assertNoScroll(from, '/explore');
   const prompt = onePrompt(p, '/explore');
   assertPrompt(prompt, '/explore');
@@ -589,7 +591,7 @@ test('criterion 3, /explore on the browser\'s abort path (Amendment 3, the owner
   assert.ok(stream, 'premise: the question was sent');
   stream.push({ type: 'progress', panel: 'withMcp', ...LOAD_START });
   stream.push({ type: 'progress', panel: 'withMcp', message: PAUSE_LINE, phase: 'consent_pause', pause: pauseOf(nextKey()) });
-  await settle(p, SCROLL_WAIT);
+  await pageFinished(p);
   // UX-2 HG (D3 A): during the hold the prompt holds the answers, and the step card none.
   assert.deepEqual(labels(onePrompt(p, '/explore')), PAUSE_LABELS, `premise: the prompt offers the buttons during the hold: ${summary(p)}`);
   assert.deepEqual(labels(stepCards(p)[0]), [], `premise: the step card offers none during the hold: ${summary(p)}`);
@@ -631,7 +633,7 @@ async function pausedOnExplore(): Promise<{ p: Surface; stream: Held }> {
   assert.ok(stream, 'premise: the question was sent');
   stream.push({ type: 'progress', panel: 'withMcp', ...LOAD_START });
   stream.push({ type: 'progress', panel: 'withMcp', message: PAUSE_LINE, phase: 'consent_pause', pause: pauseOf(nextKey()) });
-  await settle(p, SCROLL_WAIT);
+  await pageFinished(p);
   // UX-2 HG (D3 A): during the hold the prompt holds the answers, and the step card none.
   assert.deepEqual(labels(onePrompt(p, '/explore')), PAUSE_LABELS, `premise: the prompt offers the buttons during the hold: ${summary(p)}`);
   assert.deepEqual(labels(stepCards(p)[0]), [], `premise: the step card offers none during the hold: ${summary(p)}`);

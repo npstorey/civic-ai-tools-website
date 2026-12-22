@@ -44,14 +44,18 @@ import {
   h,
   installFetch,
   mount,
+  pageFinished,
   registerSurfaceHooks,
   sessions,
   textOf,
+  trackPageTimers,
   type HostElement,
   type Surface,
 } from '../sources/surface-test-harness.ts';
 
 registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS });
+// The page's deferred scrolls are waited for by `pageFinished`, not by a fixed time (#890).
+trackPageTimers();
 
 for (const name of [
   'NYC_CHARTER_HOSTING', 'DATA_COMMONS_MCP_URL', 'DATA_COMMONS_API_KEY', 'MODEL_API_BASE_URL', 'VERCEL_ENV', 'GITHUB_CLIENT_ID',
@@ -299,8 +303,6 @@ const settle = async (surface: Surface, ms = 50) => {
   await new Promise((resolve) => setTimeout(resolve, ms));
   await surface.settle();
 };
-/** Longer than the surface's deferred measure (it waits for the answer to render, as the results scroll does). */
-const MEASURE_WAIT = 250;
 
 async function mountPage(element: ReturnType<typeof h>): Promise<Surface> {
   const p = await mount(element);
@@ -316,7 +318,7 @@ async function ask(surface: Surface, question = 'How many service requests did B
   assert.ok(box, 'premise: no question box');
   await surface.type(box!, question);
   await surface.submit(surface.elements().find((el) => el.type === 'form' && surface.elements().some((x) => x.type === 'textarea'))!);
-  await settle(surface, MEASURE_WAIT);
+  await pageFinished(surface);
   assert.equal(streams.length, before + 1, 'premise: the question started a run');
   return streams[streams.length - 1];
 }
@@ -368,13 +370,13 @@ async function notebookSteps(surface: Surface, stream: Held): Promise<void> {
 /** The notebook arrives (the swap), then the run's last phases. */
 async function notebookArrives(surface: Surface, stream: Held, withAnswer = true): Promise<void> {
   stream.push({ type: 'notebook', notebook: notebookOf(withAnswer), sandboxId: 'fixture-sandbox-fx2', executionDuration_ms: 4200, validation: { ok: true, issues: [] } });
-  await settle(surface, MEASURE_WAIT);
+  await pageFinished(surface);
 }
 async function notebookEnds(surface: Surface, stream: Held): Promise<void> {
   stream.push({ type: 'phase', name: 'D', message: 'Finalizing…' });
   stream.push({ type: 'phase', name: 'complete', message: 'Done.' });
   stream.close();
-  await settle(surface, MEASURE_WAIT);
+  await pageFinished(surface);
 }
 
 const ASK_NOTEBOOK = () => h(QuerySurface, { presentation: 'answer-first', defaultMode: 'notebook' });
@@ -502,15 +504,15 @@ test(`D4, D5, D7, the chat path (the home page): the view moves once, at the ans
   assert.equal(answersOn(p).length, 0, 'premise: no answer before the first token');
   const from = windowScrolls.length;
   stream.push({ type: 'token', panel: 'withMcp', content: 'RUNANSWER-fx2: ' });
-  await settle(p, MEASURE_WAIT);
+  await pageFinished(p);
   assert.ok(answersOn(p).length >= 1, 'premise: the answer rendered at its first token');
   assertBroughtUnderHeader(from, -400, 'smooth', 'the chat path, at the first token');
   assert.equal(holding(p, READY).length, 0, `"${READY}" is announced while the answer still streams`);
   stream.push({ type: 'token', panel: 'withMcp', content: '**42** requests.' });
-  await settle(p, MEASURE_WAIT);
+  await pageFinished(p);
   stream.push({ type: 'complete', panel: 'withMcp', data: { content: RUN_ANSWER, duration_ms: 7, tools_called: [] } });
   stream.close();
-  await settle(p, MEASURE_WAIT);
+  await pageFinished(p);
   assert.equal(windowScrolls.length - from, 1, `the page moved more than once in the run: ${JSON.stringify(windowScrolls.slice(from))}`);
   assert.equal(holding(p, READY).length, 1, `"${READY}" is not announced once the run is complete; the polite regions read: ${JSON.stringify(politeRegions(p).map((el) => textOf(el)))}`);
 });
@@ -525,7 +527,7 @@ test(`D4, D7, the chat path: an answer that arrives in view moves nothing, and "
   const from = windowScrolls.length;
   stream.push({ type: 'complete', panel: 'withMcp', data: { content: RUN_ANSWER, duration_ms: 7, tools_called: [] } });
   stream.close();
-  await settle(p, MEASURE_WAIT);
+  await pageFinished(p);
   assert.ok(answersOn(p).length >= 1, 'premise: the answer arrived');
   assert.deepEqual(windowScrolls.slice(from), [], 'the page moved although the answer arrived in view');
   assert.equal(holding(p, READY).length, 1, `"${READY}" is not announced when the answer arrived in view`);
@@ -541,7 +543,7 @@ test(`the trigger needs content, the chat path: a with-data answer with no conte
   const from = windowScrolls.length;
   stream.push({ type: 'complete', panel: 'withMcp', data: { content: '', duration_ms: 7, tools_called: [] } });
   stream.close();
-  await settle(p, MEASURE_WAIT);
+  await pageFinished(p);
   assert.deepEqual(windowScrolls.slice(from), [], 'the page moved for an answer with no content');
   assert.equal(holding(p, READY).length, 0, `"${READY}" was announced for an answer with no content`);
 });
@@ -586,10 +588,10 @@ for (const [label, decision, sentence, path] of [
       stream.push({ type: 'progress', panel: 'withMcp', message: 'Loading the Boston OpenContext source', phase: 'tool_start', iteration: 1, args: { alias: 'boston_opencontext' }, toolName: 'load_source', operationType: 'load_source' });
       stream.push({ type: 'progress', panel: 'withMcp', message: 'Waiting for your answer about Boston OpenContext, which is set to Ask first', phase: 'consent_pause', pause: pauseOf(key) });
     }
-    await settle(p, MEASURE_WAIT);
+    await pageFinished(p);
     assert.equal(holding(p, sentence).length, 0, 'premise: no region holds the outcome before the reply');
     await p.click(promptButton(p, label));
-    await settle(p, MEASURE_WAIT);
+    await pageFinished(p);
     assert.deepEqual(decisions, [{ key, decision }], 'premise: the reply was posted under the pause\'s key');
     assert.equal(p.elements().filter((el) => el.props['data-part'] === 'consent-pause-prompt').length, 0, 'premise: the prompt closed after the reply');
     const shown = cardOutcome(p);
@@ -643,7 +645,7 @@ async function notebookArrival(outputs: Json[], top: number): Promise<{ page: Su
   await notebookSteps(p, stream);
   const from = windowScrolls.length;
   stream.push({ type: 'notebook', notebook: notebookWith(outputs), sandboxId: 'fixture-sandbox-fx2', executionDuration_ms: 4200, validation: { ok: true, issues: [] } });
-  await settle(p, MEASURE_WAIT);
+  await pageFinished(p);
   await notebookEnds(p, stream);
   return { page: p, made: windowScrolls.slice(from) };
 }
@@ -681,7 +683,7 @@ test('FX2b criterion 1, one author line, the chat path (the home page): at the f
   await chatSteps(p, stream);
   const from = windowScrolls.length;
   stream.push({ type: 'token', panel: 'withMcp', content: 'RUNANSWER-fx2b: ' });
-  await settle(p, MEASURE_WAIT);
+  await pageFinished(p);
   assert.deepEqual(authorLinesOfMainAnswer(p).map((l) => l.props['data-author']), ['answer'], 'premise: one author line over the answer');
   assertAuthorLineUnderHeader(windowScrolls.slice(from), -400 - AUTHOR_LINE_HEIGHT, 'the chat path');
 });
