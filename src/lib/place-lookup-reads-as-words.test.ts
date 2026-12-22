@@ -39,6 +39,14 @@ import { synthesizeNotebook } from './notebook-author/synthesize.ts';
 import { NOTEBOOK_EXTENSION_KEY } from './notebook-author/notebook-provenance-reading.ts';
 import { generateNotebook } from './notebook.ts';
 
+// The package builder reads the instance's identity when it runs; a suite run states a fixture one.
+process.env.PUBLISHER_SITE_ORIGIN ??= 'https://instance.example';
+process.env.PUBLISHER_PLATFORM_AGENT_TITLE ??= 'Test Instance';
+process.env.PUBLISHER_KEY_ID ??= 'platform:test-suite-kid';
+process.env.PUBLISHER_SIGNER_BINDING_TIER ??= 'self-asserted';
+process.env.PUBLISHER_SIGNER_IDENTIFIER ??= 'https://instance.example';
+process.env.PUBLISHER_SIGNER_DISPLAY_NAME ??= 'Test Instance';
+
 const SPELLINGS = ['resolve_entities', 'data_commons__resolve_entities'] as const;
 const KINGS = 'Kings County, New York, United States';
 const QUEENS = 'Queens County, New York, United States';
@@ -204,13 +212,13 @@ async function drive(answer: () => Promise<string>) {
     const lines: Array<{ message: string; opts?: ProgressOpts }> = [];
     let result: CompletionResult | undefined;
     const builder = new TraceBuilder(CIVICAITOOLS_TRACE_CONFIG);
-    const root = builder.startRoot('analysis', { 'analysis.prompt_hash': hash('Where is it?'), 'analysis.model': 'fake/model' });
+    builder.startRoot('analysis', { 'analysis.prompt_hash': hash('Where is it?'), 'analysis.model': 'fake/model' });
     await queryWithMcpStreaming('Where is it?', carriedModelIdentity('fake/model'), [], answer, undefined, {
       onProgress: (_panel, message, opts) => { lines.push({ message, opts }); },
       onToken: () => {},
       onComplete: (_panel, completion) => { result = completion; },
       onError: (_panel, message) => { assert.fail(message); },
-    }, { builder, parentSpanId: root });
+    }, { builder, parentSpanId: builder.rootSpanId });
     const calls = result?.tools_called ?? [];
     assert.equal(calls.length, 1, 'the run made one call');
     builder.endRoot();

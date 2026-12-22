@@ -456,7 +456,7 @@ export const LIVE_CAPTURES = [
     id: 'data-commons-live',
     source: 'data-commons',
     tool: 'data_commons__search_indicators',
-    args: { query: 'median household income', places: ['New York City, USA'] },
+    args: { query: 'median household income', entity_dcids: ['geoId/3651000'] },
   },
   {
     id: 'boston-opencontext-live',
