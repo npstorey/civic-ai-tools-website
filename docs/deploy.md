@@ -629,7 +629,8 @@ use (and fails the preflight). What the defaults hide:
   `DB_DRIVER=node-postgres` gets a driver that cannot connect, not an
   error naming the mismatch. Any non-Neon Postgres needs
   `DB_DRIVER=node-postgres`. `DATABASE_URL` is load-bearing under both
-  drivers.
+  drivers. For a server that requires TLS, see
+  [TLS to the database](#tls-to-the-database-db_drivernode-postgres).
 - **`BLOB_DRIVER`.** The default, `vercel-blob`, requires the
   platform-issued `BLOB_READ_WRITE_TOKEN` and only makes sense on that
   platform. `s3` works against any S3-compatible endpoint (AWS S3,
@@ -653,6 +654,59 @@ use (and fails the preflight). What the defaults hide:
   executor](#the-lambda-executor)). `none` declares that the instance
   runs no notebooks at all (next section). An unset `EXECUTOR_DRIVER`
   is not that declaration: it is `vercel-sandbox`.
+
+### TLS to the database (`DB_DRIVER=node-postgres`)
+
+Under `node-postgres` the address in `DATABASE_URL` decides TLS; the app
+passes it to `pg` and sets nothing else. `pg` reads it with
+`pg-connection-string`, locked at 2.14.1, whose `sslmode` is stricter than
+`psql`'s:
+
+- **`sslmode=require` checks the certificate and the host name**, as
+  `verify-full` does (so do `prefer` and `verify-ca`). A certificate signed
+  by the provider's own CA is refused (`UNABLE_TO_VERIFY_LEAF_SIGNATURE`)
+  until you supply that CA.
+- **Write `sslmode=verify-full`.** It means the same today. With the other
+  three the parser logs a warning that its next major version will give them
+  `psql`'s weaker meaning.
+- **With no `sslmode`, the connection is not encrypted**, unless `PGSSLMODE`
+  is set in the environment.
+
+A provider whose certificate chains to a public root needs no file. For one
+with its own CA, download its CA bundle (PEM), copy it into an image built on
+the app's, and name it in one of two ways:
+
+```dockerfile
+FROM <your-registry>/civic-app:<tag>
+COPY --chown=node:node db-ca.pem /app/db-ca.pem
+```
+
+| | In the address: `?sslmode=verify-full&sslrootcert=/app/db-ca.pem` | In the environment: `NODE_EXTRA_CA_CERTS=/app/db-ca.pem` |
+| --- | --- | --- |
+| Applies to | the database connection only | every TLS connection the app makes |
+| Node's own roots | replaced, for that connection | kept; the file adds to them |
+| A missing file | every query fails with `ENOENT` | Node logs a warning and starts without the CA |
+
+Use `sslrootcert` when the database is the only thing that needs a CA. When
+the instance also sits behind
+[a proxy that inspects TLS](#a-proxy-that-inspects-tls), one file serves both:
+put the proxy's CA and the database's in a single PEM, name it with
+`NODE_EXTRA_CA_CERTS`, and leave `sslrootcert` out of the address. The first
+file must end with a newline, or the two certificates run together.
+
+```bash
+cat proxy-ca.crt db-ca.pem > extra-cas.pem
+```
+
+**The migration needs the CA too.** `npx drizzle-kit migrate` reads the same
+`DATABASE_URL`, and the `migrate` image is a separate image: copy the file to
+the same path there, and set `NODE_EXTRA_CA_CERTS` there if that is the way you
+chose.
+
+Measured on Node 24 by calling the locked parser, and by driving the app's
+database module and `drizzle-kit migrate` against a loopback server whose
+certificate a throwaway CA signed. No managed database was used. The drive is a
+one-off, not a test in this repository.
 
 ### An instance that runs no notebooks (`EXECUTOR_DRIVER=none`)
 
