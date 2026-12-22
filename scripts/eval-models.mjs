@@ -438,33 +438,10 @@ export const PROBE = Object.freeze({ queries: Object.freeze(['Q1', 'Q2']), askFi
  * probe handed each recorded result to these models through `runToolLoop`,
  * `gpt-4o` the control. Its runner left this file with October's models
  * (#740: neither they nor the check is in any plan now; the runner is at
- * `b4bf703`). What stays is what its recorded fixtures are still tested
- * against: these models' names, the live captures' tool names, and the pure
- * verdict functions below.
+ * `b4bf703`). What stays is these models' names and the pure verdict
+ * functions below, which are still tested.
  */
 export const QUOTE_MODELS = ['google/gemini-3.5-flash-lite', 'google/gemini-3.8-flash', 'openai/gpt-4o'];
-
-/**
- * One live result per other source the site has, captured through the site's
- * own client in the probe — the text the site would send as the tool message.
- * Each tool is named as the app offers it, `<alias>__<name>` (#609): the client
- * routes the name to its source and calls that server by its own name.
- * Socrata's results are recorded in the fixture file instead: they need no key.
- */
-export const LIVE_CAPTURES = [
-  {
-    id: 'data-commons-live',
-    source: 'data-commons',
-    tool: 'data_commons__search_indicators',
-    args: { query: 'median household income', entity_dcids: ['geoId/3651000'] },
-  },
-  {
-    id: 'boston-opencontext-live',
-    source: 'boston-opencontext',
-    tool: 'boston_opencontext__ckan__search_datasets',
-    args: { query: 'building permits', limit: 3 },
-  },
-];
 
 // --- The app's limits (#740 D9 = A) ---
 

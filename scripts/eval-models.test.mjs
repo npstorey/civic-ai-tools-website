@@ -22,10 +22,10 @@
 // against stand-in endpoints (`fakeEndpoints` below), so the results file the
 // owner's run will write is read here first.
 //
-// AND THE APP'S OFFER (#609). The tool names the live captures call, and Q3's
-// portal, which moved with San Francisco's (#587), as a named delta on the
-// query pin. #609's comparison of every request with the app's all-sources
-// offer is superseded by the in-loop one below (#740 A1, replaced by A2).
+// AND THE APP'S OFFER (#609). Q3's portal, which moved with San Francisco's
+// (#587), as a named delta on the query pin. #609's comparison of every
+// request with the app's all-sources offer is superseded by the in-loop one
+// below (#740 A1, replaced by A2).
 //
 // AND THE APP'S IN-LOOP SHAPE (EVAL-OW P1, #740). A row's first request is
 // held to the one `src/app/api/compare-stream/route.ts` itself sends under
@@ -51,7 +51,6 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   ALL_MODELS,
   APP_LIMITS,
-  LIVE_CAPTURES,
   OPEN_WEIGHT_PROVIDER,
   OPENROUTER_SNAPSHOT,
   PAUSE_SET,
@@ -81,9 +80,7 @@ import {
 import { BUILT_IN_CATALOG, modelRequestParameters, modelRequestSettings } from '../src/lib/model-catalog.ts';
 import { createInLoopRouting, DIRECTORY_SET_RULE, directorySet } from '../src/lib/mcp/routing-mode.ts';
 import { CONSENT_GATE_ENFORCED } from '../src/lib/sources/consent-enforced.ts';
-import { mcpTools } from '../src/lib/mcp/tools.ts';
-import { HOSTED_SOURCE_KEY_VARIABLE, routedSourceId } from '../src/lib/mcp/registry.ts';
-import { CIVIC_MANIFEST, HOSTING_SANDBOX, readMcpEnv } from '@typedstandards/civic-typed-router';
+import { CIVIC_MANIFEST, readMcpEnv } from '@typedstandards/civic-typed-router';
 
 const SCRIPT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -970,57 +967,8 @@ test('#573: the recorded tool results are what they claim, and each verdict is r
   ]);
 });
 
-// --- #609: the live captures' names ---
-//
-// Until EVAL-OW P1 (#740) this section also held the harness's all-sources
-// offer to the app's (A1: every request's tools and composed prompt, at two
-// configurations). The harness now runs every row in loop, as production
-// does, and A2 at the foot of this file holds its first request to the one
-// the route itself sends.
-
-/** The environment that configures every optional source the manifest has. */
-function everyOptionalSource() {
-  const env = {};
-  for (const entry of CIVIC_MANIFEST) {
-    if (entry.configuration.requirement !== 'optional') continue;
-    const variable = entry.configuration.addressVariable;
-    env[variable] = variable.endsWith('_HOSTING') ? HOSTING_SANDBOX : `https://fake-${entry.alias}.test/mcp`;
-    if (Object.hasOwn(HOSTED_SOURCE_KEY_VARIABLE, entry.sourceId)) env[HOSTED_SOURCE_KEY_VARIABLE[entry.sourceId]] = 'fixture';
-  }
-  return env;
-}
-
+/** The names a request's tools array offers. */
 const toolNames = (tools) => (tools ?? []).map((t) => t.function?.name);
-
-test('#609: every live capture names a tool the app offers, and the name routes to the capture\'s own source', () => {
-  const offered = new Set(toolNames(mcpTools));
-  for (const capture of LIVE_CAPTURES) {
-    assert.ok(offered.has(capture.tool), `${capture.id}: "${capture.tool}" is not a name mcpTools holds`);
-  }
-  // What the client routes each name to (`routeToolCall`, through the same
-  // registry), with every source configured: the capture's own source.
-  const configured = readMcpEnv({ SOCRATA_MCP_URL: 'https://fake-socrata.test', ...everyOptionalSource() });
-  for (const capture of LIVE_CAPTURES) {
-    assert.equal(routedSourceId(capture.tool, configured), capture.source, capture.id);
-  }
-});
-
-test('#888: the Data Commons capture passes only arguments the server reads, and every one it requires', () => {
-  const listing = JSON.parse(readFileSync(
-    path.join(FIXTURES, '../cv-sources/data-commons/batch-2026-12-18/00-data-commons-tools-list.json'), 'utf-8'));
-  const captures = LIVE_CAPTURES.filter((c) => c.source === 'data-commons');
-  assert.ok(captures.length > 0, 'premise: a Data Commons capture');
-  for (const capture of captures) {
-    const tool = listing.pages.flatMap((page) => page.tools).find((t) => capture.tool === `data_commons__${t.name}`);
-    assert.ok(tool, `${capture.tool} is not in the server's listing`);
-    const { properties, required = [] } = tool.inputSchema;
-    for (const [name, value] of Object.entries(capture.args)) {
-      assert.ok(Object.hasOwn(properties, name), `${capture.id}: the server does not read "${name}"`);
-      assert.equal(Array.isArray(value) ? 'array' : typeof value, properties[name].type, `${capture.id}: ${name}`);
-    }
-    for (const name of required) assert.ok(Object.hasOwn(capture.args, name), `${capture.id}: "${name}" is required`);
-  }
-});
 
 // --- EVAL-OW P1 (#740): the app's in-loop request shape, and the provider object ---
 //
