@@ -3144,17 +3144,17 @@ name>`. This is a contract a fork follows when it adds a source, and it is
 fixed in hub ADR-0032 (tool naming across sources) and the
 `@typedstandards/civic-typed-router` README.
 
-**The eleven tools this codebase offers:**
+**The twelve tools this codebase offers:**
 
 | Source | Alias | Names the model is offered |
 |---|---|---|
 | Socrata | `socrata` | `socrata__get_data`, `socrata__search`, `socrata__fetch` |
-| Google Data Commons | `data_commons` | `data_commons__search_indicators`, `data_commons__get_observations` |
+| Google Data Commons | `data_commons` | `data_commons__resolve_entities`, `data_commons__search_indicators`, `data_commons__get_observations` |
 | Boston OpenContext | `boston_opencontext` | `boston_opencontext__ckan__search_datasets`, `boston_opencontext__ckan__get_dataset`, `boston_opencontext__ckan__query_data`, `boston_opencontext__ckan__get_schema`, `boston_opencontext__ckan__execute_sql`, `boston_opencontext__ckan__aggregate_data` |
 | The hosted CKAN server (offered when `CKAN_MCP_URL` is set) | `ckan` | `ckan__ckan_package_search`, `ckan__ckan_find_relevant_datasets`, `ckan__ckan_package_show`, `ckan__ckan_list_resources`, `ckan__ckan_datastore_search`, `ckan__ckan_datastore_search_sql`, `ckan__ckan_status_show` |
 
 Boston OpenContext's own `ckan__` prefix stays inside the upstream name. The
-longest of the eleven is `boston_opencontext__ckan__search_datasets`, 41 characters (router 0.11.0 renamed
+longest of the twelve is `boston_opencontext__ckan__search_datasets`, 41 characters (router 0.11.0 renamed
 Boston OpenContext's alias from `boston`, which the Analyze Boston pack took until router 0.12.0 retired it; no
 source holds `boston` now). The CKAN server's seven are offered beside them when `CKAN_MCP_URL` is set.
 

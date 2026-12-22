@@ -22,6 +22,7 @@ import {
   generateQueryIntentLabel,
   generateToolReason,
   getDatasetName,
+  placesAskedFor,
   reasonWithoutIdentifier,
   searchSubject,
   type ConsentPausePayload,
@@ -244,6 +245,8 @@ function generateRichLabel(entries: ProgressLogEntry[], previousEntries?: Progre
     const id = firstArgs.id as string | undefined;
     return id ? `Looking up ${id}` : 'Looking up one item';
   }
+  // So does Data Commons' place lookup (#888).
+  if (isTool(first.toolName, 'resolve_entities')) return `Looking up ${placesAskedFor(firstArgs)}`;
 
   return null;
 }
@@ -366,6 +369,8 @@ export function generateGroupLabel(entries: ProgressLogEntry[], previousEntries?
     if (operationType !== undefined && operationType !== NO_STATED_OPERATION) {
       return OPERATION_WORDS[operationType] ?? OPEN_STEP_LABEL;
     }
+    // A place lookup whose arguments did not arrive: the executed run's live lines (#888).
+    if (isTool(named.toolName, 'resolve_entities')) return `Looking up ${placesAskedFor(named.args)}`;
     // With none, the label repeats the name the record carries, read and shown
     // by the upstream name in either spelling (#599 W3). (`get_data`'s name in
     // user language is "gather data", as in `generateToolReason`.)

@@ -1005,6 +1005,23 @@ test('#609: every live capture names a tool the app offers, and the name routes 
   }
 });
 
+test('#888: the Data Commons capture passes only arguments the server reads, and every one it requires', () => {
+  const listing = JSON.parse(readFileSync(
+    path.join(FIXTURES, '../cv-sources/data-commons/batch-2026-12-18/00-data-commons-tools-list.json'), 'utf-8'));
+  const captures = LIVE_CAPTURES.filter((c) => c.source === 'data-commons');
+  assert.ok(captures.length > 0, 'premise: a Data Commons capture');
+  for (const capture of captures) {
+    const tool = listing.pages.flatMap((page) => page.tools).find((t) => capture.tool === `data_commons__${t.name}`);
+    assert.ok(tool, `${capture.tool} is not in the server's listing`);
+    const { properties, required = [] } = tool.inputSchema;
+    for (const [name, value] of Object.entries(capture.args)) {
+      assert.ok(Object.hasOwn(properties, name), `${capture.id}: the server does not read "${name}"`);
+      assert.equal(Array.isArray(value) ? 'array' : typeof value, properties[name].type, `${capture.id}: ${name}`);
+    }
+    for (const name of required) assert.ok(Object.hasOwn(capture.args, name), `${capture.id}: "${name}" is required`);
+  }
+});
+
 // --- EVAL-OW P1 (#740): the app's in-loop request shape, and the provider object ---
 //
 // A2 (C1). A row's first request equals the app's first request for the same
