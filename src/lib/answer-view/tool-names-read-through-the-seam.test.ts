@@ -4,8 +4,8 @@
 // THE PROPERTY. Where the comparison's steps are built and rendered —
 // `src/components/`, `src/hooks/` and `src/lib/answer-view/` (where the
 // grouping and labelling now live), test files excluded — a quoted civic tool
-// name (`'get_data'`, `'search'`, `'fetch'`, `'search_indicators'`) appears
-// only as:
+// name (`'get_data'`, `'search'`, `'fetch'`, `'search_indicators'`, and since #888
+// `'resolve_entities'`) appears only as:
 //   - the name `isTool(name, '…')` compares, in either spelling;
 //   - the right side of a comparison with `upstreamToolName(…)`;
 //   - the right side of a comparison with an operation type (`opType ===
@@ -16,7 +16,7 @@
 //
 // HOW IT READS. The scan is the criterion's own command, run from the
 // repository root:
-//   git grep -nE "'(get_data|search|fetch|search_indicators)'" -- src/components src/hooks src/lib/answer-view ':!*.test.ts' ':!*.test.tsx'
+//   git grep -nE "'(get_data|search|fetch|search_indicators|resolve_entities)'" -- src/components src/hooks src/lib/answer-view ':!*.test.ts' ':!*.test.tsx'
 // At 4598f55 it returned three lines, all compliant (`useStreamingComparison.ts`
 // :303, :330, :353); after the move they are in `src/lib/answer-view/steps.ts`.
 //
@@ -37,7 +37,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const DIRECTORIES = ['src/components', 'src/hooks', 'src/lib/answer-view'];
-const NAMES = ['get_data', 'search', 'fetch', 'search_indicators'];
+const NAMES = ['get_data', 'search', 'fetch', 'search_indicators', 'resolve_entities'];
 const LITERAL = new RegExp(`'(?:${NAMES.join('|')})'`, 'g');
 
 /** The criterion's `git grep`, as `file:line:text` rows; none is an empty list. */
