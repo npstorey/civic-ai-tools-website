@@ -3144,19 +3144,36 @@ name>`. This is a contract a fork follows when it adds a source, and it is
 fixed in hub ADR-0032 (tool naming across sources) and the
 `@typedstandards/civic-typed-router` README.
 
-**The twelve tools this codebase offers:**
+**The tools this codebase offers.** Eight sources, 60 tool names. Three of the
+sources, with eight of the names, need no switch of their own. The other five
+are opt-in: unset, the model is offered none of their tools
+([Environment reference](#environment-reference-tier-by-tier)). The table is
+what the instance offers; one run can hold fewer, after the reader's own data
+source choices and under [in-loop routing](#in-loop-routing).
 
-| Source | Alias | Names the model is offered |
-|---|---|---|
-| Socrata | `socrata` | `socrata__get_data`, `socrata__search`, `socrata__fetch` |
-| Google Data Commons | `data_commons` | `data_commons__resolve_entities`, `data_commons__search_indicators`, `data_commons__get_observations` |
-| Boston OpenContext | `boston_opencontext` | `boston_opencontext__ckan__search_datasets`, `boston_opencontext__ckan__get_dataset`, `boston_opencontext__ckan__query_data`, `boston_opencontext__ckan__get_schema`, `boston_opencontext__ckan__execute_sql`, `boston_opencontext__ckan__aggregate_data` |
-| The hosted CKAN server (offered when `CKAN_MCP_URL` is set) | `ckan` | `ckan__ckan_package_search`, `ckan__ckan_find_relevant_datasets`, `ckan__ckan_package_show`, `ckan__ckan_list_resources`, `ckan__ckan_datastore_search`, `ckan__ckan_datastore_search_sql`, `ckan__ckan_status_show` |
+| Source | Alias | Offered when | Names the model is offered |
+|---|---|---|---|
+| Socrata | `socrata` | always (`SOCRATA_MCP_URL` is required) | `socrata__get_data`, `socrata__search`, `socrata__fetch` |
+| Google Data Commons | `data_commons` | always (its address has a coded default) | `data_commons__resolve_entities`, `data_commons__search_indicators`, `data_commons__get_observations` |
+| NYC City Record, a pack over the Socrata server | `nyc_record` | wherever Socrata is, unless `SITE_PORTAL_LOCKED` locks the instance to another city's portal | `nyc_record__get_data`, `nyc_record__fetch` |
+| Boston OpenContext | `boston_opencontext` | `BOSTON_OPENCONTEXT_MCP_URL` is set | `boston_opencontext__ckan__search_datasets`, `boston_opencontext__ckan__get_dataset`, `boston_opencontext__ckan__query_data`, `boston_opencontext__ckan__get_schema`, `boston_opencontext__ckan__execute_sql`, `boston_opencontext__ckan__aggregate_data` |
+| The hosted CKAN server | `ckan` | `CKAN_MCP_URL` is set | `ckan__ckan_package_search`, `ckan__ckan_find_relevant_datasets`, `ckan__ckan_package_show`, `ckan__ckan_list_resources`, `ckan__ckan_datastore_search`, `ckan__ckan_datastore_search_sql`, `ckan__ckan_status_show` |
+| NYC Charter, Laws and Rules | `nyc_charter` | `NYC_CHARTER_HOSTING=sandbox` | `nyc_charter__search`, `nyc_charter__get_section`, `nyc_charter__list_titles`, `nyc_charter__get_title`, `nyc_charter__get_version` |
+| NYC Checkbook | `nyc_checkbook` | `NYC_CHECKBOOK_HOSTING=sandbox` | ten names, `nyc_checkbook__smart_search` the first |
+| NYS Open Legislation | `nys_legislation` | `NYS_LEGISLATION_HOSTING=sandbox` and `NYS_LEGISLATION_API_KEY` is set | 24 names, `nys_legislation__search_bills` the first |
+
+The lists live in the router package's manifest (`CIVIC_MANIFEST`, one entry a
+source). From a checkout with its dependencies installed, this prints all 60:
+
+```bash
+node --input-type=module -e "import { CIVIC_MANIFEST, exposedToolName } from '@typedstandards/civic-typed-router'; for (const s of CIVIC_MANIFEST) for (const t of s.toolNames) console.log(exposedToolName(s.alias, t))"
+```
 
 Boston OpenContext's own `ckan__` prefix stays inside the upstream name. The
-longest of the twelve is `boston_opencontext__ckan__search_datasets`, 41 characters (router 0.11.0 renamed
+longest names are `boston_opencontext__ckan__search_datasets` and
+`nys_legislation__list_hearing_transcripts`, 41 characters each (router 0.11.0 renamed
 Boston OpenContext's alias from `boston`, which the Analyze Boston pack took until router 0.12.0 retired it; no
-source holds `boston` now). The CKAN server's seven are offered beside them when `CKAN_MCP_URL` is set.
+source holds `boston` now).
 
 ### The rule
 
