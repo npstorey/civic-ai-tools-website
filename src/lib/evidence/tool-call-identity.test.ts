@@ -211,14 +211,18 @@ const PINNED_NAMES = [
   'search', 'search_indicators', 'socrata__fetch', 'socrata__get_data', 'socrata__search',
 ];
 const PINNED_IDENTITY_LIST_SHA256 = 'b10f601d28630683e3f4e8cc071d87bacda19f25cab2b8f1fbe5562ba4a65931';
+// DC-FIX P3 (router 0.13.1 to 0.13.2, hub #255): Data Commons gains `resolve_entities`, in both spellings. The pin above
+// does not move: it is still computed over the 22 names. The new tool has no pre-change keys; its own are stated below.
+const ADDED_AT_ROUTER_0_13_2 = ['data_commons__resolve_entities', 'resolve_entities'];
 
 test('b1: every key of the three pre-W3 sources is byte-identical to the pre-change key set', () => {
   const names: string[] = [];
   for (const [exposed, target] of civicRouter.dispatchMap.entries()) {
     if (PRE_W3_SOURCES.has(target.sourceId)) names.push(exposed, target.upstreamName);
   }
-  const corpus = [...new Set(names)].sort();
-  assert.deepEqual(corpus, PINNED_NAMES, 'the corpus the pin was computed over has changed');
+  const all = [...new Set(names)].sort();
+  assert.deepEqual(all, [...PINNED_NAMES, ...ADDED_AT_ROUTER_0_13_2].sort(), 'the corpus the pin was computed over has changed');
+  const corpus = all.filter((name) => !ADDED_AT_ROUTER_0_13_2.includes(name));
   const ARGS = [{}, { query: 'rent' }, { type: 'query', dataset_id: 'erm2-nwe9', portal: 'data.cityofnewyork.us', where: "borough='BRONX'" }];
   const keys: string[] = [];
   for (const name of corpus) for (const args of ARGS) for (const failed of [false, true]) keys.push(canonicalizeToolCall({ name, args, failed }));
@@ -228,6 +232,11 @@ test('b1: every key of the three pre-W3 sources is byte-identical to the pre-cha
     PINNED_IDENTITY_LIST_SHA256,
     `an existing key moved. The keys now:\n${keys.join('\n')}`,
   );
+  // The added tool is keyed as its source's others are: by its upstream name, in either spelling.
+  for (const name of ADDED_AT_ROUTER_0_13_2) {
+    assert.equal(canonicalizeToolCall({ name, args: { query: 'rent' } }), 'resolve_entities:{"query":"rent"}', name);
+    assert.equal(canonicalizeToolCall({ name, args: { query: 'rent' }, failed: true }), 'resolve_entities:{"query":"rent"}:rejected', name);
+  }
 });
 
 test('b1: socrata__search and nyc_charter__search with equal arguments are different keys', () => {

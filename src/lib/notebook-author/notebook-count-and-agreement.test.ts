@@ -684,6 +684,7 @@ const ARG_SHAPES: Record<string, Array<Record<string, unknown>>> = {
   ],
   search: [{ query: 'noise complaints' }, { type: 'bills', term: 'climate' }],
   fetch: [{ id: 'record:data.cityofnewyork.us:erm2-nwe9:row-8814' }],
+  resolve_entities: [{ entities: [{ name: 'Cook County, Illinois, United States' }] }],
   search_indicators: [{ query: 'median income' }],
   get_observations: [{ variable_dcid: 'Median_Income_Person', place_dcid: 'geoId/36061' }],
   ckan__search_datasets: [{ query: 'potholes' }],

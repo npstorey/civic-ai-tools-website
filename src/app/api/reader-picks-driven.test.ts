@@ -466,8 +466,11 @@ function autoBytes(): string {
  *  published), so the bytes no longer depend on the day the suite runs. Re-pinned at S6 B1 (router 0.12.0 to 0.13.1):
  *  the bytes move by the router's version, the inventory reference, City Record's pack 1.2 and the two freshness
  *  lines; 0.13.1 with those facts set back reproduces `6d1bb1ef…`. The build (S6 B1, rider 2) moved them again:
- *  `considered.total` is the inventory file's 100 entries; with it set back to 8, `534796b8…` returns. */
-const AUTO_BYTES_SHA256 = 'd08501c63cd667ed39e6a2e2135463a18e19b8530dd540d900d0badab6910159';
+ *  `considered.total` is the inventory file's 100 entries; with it set back to 8, `534796b8…` returns.
+ *  DC-FIX P3 (router 0.13.1 to 0.13.2, hub #255), each moved fact measured alone: moved by the router's version, Data
+ *  Commons' three tools with the inventory that states them, the preamble's Data Commons line and the Data Commons
+ *  guidance; 0.13.2 with those facts set back reproduces `d08501c6…`. */
+const AUTO_BYTES_SHA256 = '98959ccd01f87bde3d6a1f84a69f4902d8557c8bc75f9ca2672d6522175d799a';
 
 test('W1-1 pin (decoy): an Auto run\'s request and record bytes do not move', () => {
   assert.equal(sha(autoBytes()), AUTO_BYTES_SHA256);

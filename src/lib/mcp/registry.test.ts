@@ -337,8 +337,9 @@ test('Every tool appears in exactly one server (no accidental overlap)', () => {
       allTools.set(tool, sourceId);
     }
   }
-  // 3 Socrata + 2 Data Commons + 6 Boston OpenContext = 11
-  assert.equal(allTools.size, 11, 'registry should host exactly 11 tools across three sources');
+  // 3 Socrata + 3 Data Commons + 6 Boston OpenContext = 12. Re-pinned at DC-FIX P3 (router 0.13.1 to 0.13.2, hub #255):
+  // Data Commons gains `resolve_entities`.
+  assert.equal(allTools.size, 12, 'registry should host exactly 12 tools across three sources');
 });
 
 // R8 W3 criterion 1: router 0.6.0's three hosted entries (two since router

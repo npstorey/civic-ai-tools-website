@@ -1,5 +1,5 @@
 // S6 B1, B1-file "server only" (npstorey/civic-ai-tools#346; Q1 = A as R2 rules it): no `'use client'` module reaches
-// the inventory loader or the inventory file, by any chain of imports. The file is 324,955 bytes and a bundled JSON
+// the inventory loader or the inventory file, by any chain of imports. The file is 325,424 bytes and a bundled JSON
 // import, so a client module that reached the loader would ship it to the browser. `server-only` is not installed, so
 // this walk is the guard.
 //
