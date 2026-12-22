@@ -194,6 +194,8 @@ test('#323: every tool the model can call is either typed or knowingly untyped',
     // Router 0.12.0 (CKAN-2-WEB P1): the hosted CKAN server's seventh tool. It reads no dataset: it states whether an
     // address answers as a CKAN portal, its version and its locale.
     ckan_status_show: "CKAN server: whether a portal answers, its CKAN version and locale: \"metadata\" reads a dataset's columns, \"catalog\" reads datasets, \"metrics\" reads dataset statistics",
+    // Router 0.13.2 (DC-FIX P3, hub #255): the hosted Data Commons server's place lookup.
+    resolve_entities: "Data Commons: the DCIDs that place names stand for: \"search\" reads what a source holds on a topic, \"query\" would count them in records analyzed, \"metadata\" reads columns",
   };
 
   // Every source on, so dispatch can be asked about every exposed name.

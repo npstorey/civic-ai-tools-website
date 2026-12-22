@@ -6,7 +6,7 @@
 //      the bare bytes W2 sent.
 //   2. Both spellings read the same: `deriveOperationType`, `sourceIdForToolName`
 //      and `routedSourceId` (the trace's `mcp.source`) answer the same for
-//      `socrata__get_data` and `get_data`, for all eleven tools.
+//      `socrata__get_data` and `get_data`, for all twelve tools (eleven before router 0.13.2).
 //   3. The registry indexes the EXPOSED names. Its duplicate refusal reads
 //      exposed names, so it never fires on Socrata's `search`/`fetch` beside a
 //      fourth source's `search`, and still fires on two servers under one alias.
@@ -55,13 +55,15 @@ import {
 } from './registry.ts';
 import { classifyStreamError, describeToolFailureForLlm, friendlyStreamError } from '../streaming.ts';
 
-/** The eleven, by source, each with its exposed name. */
-const ELEVEN: ReadonlyArray<readonly [upstream: string, exposed: string, sourceId: string]> = [
+/** The twelve, by source, each with its exposed name. */
+const TWELVE: ReadonlyArray<readonly [upstream: string, exposed: string, sourceId: string]> = [
   ['get_data', 'socrata__get_data', 'socrata'],
   ['search', 'socrata__search', 'socrata'],
   ['fetch', 'socrata__fetch', 'socrata'],
   ['search_indicators', 'data_commons__search_indicators', 'data-commons'],
   ['get_observations', 'data_commons__get_observations', 'data-commons'],
+  // Router 0.13.2 (DC-FIX P3, hub #255): Data Commons' third tool, first in the router's order.
+  ['resolve_entities', 'data_commons__resolve_entities', 'data-commons'],
   ['ckan__search_datasets', 'boston_opencontext__ckan__search_datasets', 'boston-opencontext'],
   ['ckan__get_dataset', 'boston_opencontext__ckan__get_dataset', 'boston-opencontext'],
   ['ckan__get_schema', 'boston_opencontext__ckan__get_schema', 'boston-opencontext'],
@@ -72,8 +74,8 @@ const ELEVEN: ReadonlyArray<readonly [upstream: string, exposed: string, sourceI
 
 /** Router 0.3.0's hosted source (#617 P3): its five tools join the vocabulary
  *  (replay's tools) and, while NYC_CHARTER_HOSTING is unset, the withheld list.
- *  These are the moves the anchor names for the pin; the eleven above are
- *  unchanged. */
+ *  These are the moves the anchor names for the pin; the eleven above were
+ *  unchanged by them. */
 const CHARTER_FIVE: readonly string[] = [
   'nyc_charter__search',
   'nyc_charter__get_section',
@@ -115,16 +117,17 @@ const names = (tools: typeof mcpTools) => tools.map((t) => (t.type === 'function
 // --- 1. The aliased view ---------------------------------------------------------
 
 test('the tools array names every tool <alias>__<upstream>, and is the router\'s own aliased array', () => {
-  // The vocabulary: the eleven, in their order, then Charter's five at the end
+  // The vocabulary: the twelve (eleven before router 0.13.2 added
+  // `data_commons__resolve_entities`), in their order, then Charter's five at the end
   // (the router 0.3.0 move, #617 P3), then router 0.6.0's forty-one (R8 W3),
   // thirty-six since router 0.8.0 (S2-B).
-  assert.deepEqual(names(mcpTools).slice(0, 11).sort(), ELEVEN.map(([, exposed]) => exposed).sort());
-  assert.deepEqual(names(mcpTools).slice(11, 16), [...CHARTER_FIVE]);
+  assert.deepEqual(names(mcpTools).slice(0, 12).sort(), TWELVE.map(([, exposed]) => exposed).sort());
+  assert.deepEqual(names(mcpTools).slice(12, 17), [...CHARTER_FIVE]);
   assert.equal(AFTER_CHARTER_THIRTY_SIX.length, 36);
-  assert.deepEqual(names(mcpTools).slice(16, 52), [...AFTER_CHARTER_THIRTY_SIX]);
+  assert.deepEqual(names(mcpTools).slice(17, 53), [...AFTER_CHARTER_THIRTY_SIX]);
   assert.equal(SERVER_SEVEN.length, 7);
-  assert.deepEqual(names(mcpTools).slice(52), [...SERVER_SEVEN]);
-  assert.equal(names(mcpTools).length, 59);
+  assert.deepEqual(names(mcpTools).slice(53), [...SERVER_SEVEN]);
+  assert.equal(names(mcpTools).length, 60);
   // The router's own aliased array, less the arguments this site withholds (CKAN-2-WEB P1, criterion 7:
   // `check_source_portal` on `ckan__ckan_list_resources`); every other byte is the router's.
   const withheld = (tools: unknown) => withholdArgumentsFromTools(tools as typeof mcpTools);
@@ -161,14 +164,14 @@ test('the withheld tools are named as the model would have been offered them', (
   assert.deepEqual(withheldToolNames(FULL), [...CHARTER_FIVE, ...HOSTED_THIRTY_FOUR, ...SERVER_SEVEN]);
   assert.deepEqual(
     new Set(withheldToolNames(NO_BOSTON)),
-    new Set([...ELEVEN.filter(([, , source]) => source === 'boston-opencontext').map(([, exposed]) => exposed), ...CHARTER_FIVE, ...HOSTED_THIRTY_FOUR, ...SERVER_SEVEN]),
+    new Set([...TWELVE.filter(([, , source]) => source === 'boston-opencontext').map(([, exposed]) => exposed), ...CHARTER_FIVE, ...HOSTED_THIRTY_FOUR, ...SERVER_SEVEN]),
   );
 });
 
 // --- 2. Both spellings ------------------------------------------------------------
 
 test('deriveOperationType, sourceIdForToolName and routedSourceId answer the same for either spelling', () => {
-  for (const [upstream, exposed, sourceId] of ELEVEN) {
+  for (const [upstream, exposed, sourceId] of TWELVE) {
     const args = upstream === 'get_data' ? { type: 'query' } : {};
     assert.equal(deriveOperationType(exposed, args), deriveOperationType(upstream, args), `operation type of ${exposed}`);
     assert.equal(sourceIdForToolName(exposed), sourceId, `source of ${exposed}`);
@@ -189,9 +192,9 @@ test('deriveOperationType, sourceIdForToolName and routedSourceId answer the sam
 
 test('the registry indexes the exposed names, and names the variable for an unconfigured source by its exposed names', () => {
   // S2-B: and NYC City Record's two (a pack's tools are indexed to its base's server).
-  assert.deepEqual(new Set(Object.keys(buildMcpRegistry(FULL).toolIndex)), new Set([...ELEVEN.map(([, exposed]) => exposed), 'nyc_record__get_data', 'nyc_record__fetch']));
+  assert.deepEqual(new Set(Object.keys(buildMcpRegistry(FULL).toolIndex)), new Set([...TWELVE.map(([, exposed]) => exposed), 'nyc_record__get_data', 'nyc_record__fetch']));
   const noBoston = buildMcpRegistry(NO_BOSTON);
-  for (const [, exposed, sourceId] of ELEVEN) {
+  for (const [, exposed, sourceId] of TWELVE) {
     if (sourceId !== 'boston-opencontext') continue;
     assert.equal(noBoston.unconfiguredTools[exposed], 'BOSTON_OPENCONTEXT_MCP_URL', exposed);
   }
@@ -347,7 +350,7 @@ test('dispatch over four sources: with the stub not offered, the bare name is ac
 test('the shipped dispatch map: a bare name one civic source has is accepted; get_data and fetch are refused naming both full names', () => {
   const routeToolCall = routeToolCallOf();
   const registry = buildMcpRegistry(FULL);
-  for (const [upstream, exposed, sourceId] of ELEVEN) {
+  for (const [upstream, exposed, sourceId] of TWELVE) {
     const viaExposed = routeToolCall(registry, exposed);
     if (upstream === 'get_data' || upstream === 'fetch') {
       assert.throws(
