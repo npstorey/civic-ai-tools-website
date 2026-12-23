@@ -414,34 +414,37 @@ test('B2-2, the boundary can fail: at 26 sources the same run selects 25 and off
   assert.equal(configurationOf(TWENTY_SIX_RUN).cap, '25');
 });
 
-// --- B2-6 (red): "Not requested" names only what the AI was shown ---------------------------------
+// --- B2-6: "Shown to the AI, not loaded" names only what the AI was shown ---------------------------
 //
 // The run's own trace, read by the chooser the run's surfaces read it with. The Haiku 5.5 run listed 25 of 99 and loaded
-// none. THE DECOY: those 25 were shown and not loaded, so they stay under "Not requested"; the 74 the selection left out
-// were never shown, so none of them is named there. A chooser that kept every offered source, or that emptied the
-// group under the rule, fails. The Sonnet 5.5 run, under directory-set, names all 99 as before.
+// none. THE DECOY: those 25 were shown and not loaded, so each is named; the 74 the selection left out were never shown,
+// so none of them is. A chooser that named every source this question could use, or that emptied the group under the
+// rule, fails. The Sonnet 5.5 run, under directory-set, was shown all 99 and names them all. Since B2-5 the runs' lists
+// carry `listedBy`, so the group is the v2 bundle's.
 
 const { chooserFromTrace, sourceReaderName } = await import('../../lib/flows/source-chooser.ts');
 const readerNamesOf = (aliases: readonly string[]) =>
   aliases.map((alias) => sourceReaderName(OFFERED_ENTRIES.find((entry) => entry.alias === alias)!.sourceId, alias)).sort();
-const neverAskedOf = (d: Drive) => {
-  const chooser = chooserFromTrace(traceOf(d));
-  assert.ok(chooser && chooser.method === 'in-loop' && chooser.groups, `${d.name}: premise — the chooser reads the run`);
-  return [...(chooser as { groups: { neverAsked: string[] } }).groups.neverAsked].sort();
+/** The second group's names, off a chooser read from a run or a record. */
+const shownNotLoadedOf = (chooser: ReturnType<typeof chooserFromTrace>, label: string) => {
+  const groups = chooser?.method === 'in-loop' ? chooser.v2?.groups : undefined;
+  assert.ok(groups, `${label}: premise — the chooser reads the v2 groups`);
+  return groups!.shownNotLoaded.map((source) => source.name).sort();
 };
+const runShownNotLoaded = (d: Drive) => shownNotLoadedOf(chooserFromTrace(traceOf(d)), d.name);
 
-test('B2-6, compare-stream, Haiku 5.5, the hundred: "Not requested" names the 25 shown and not loaded, and none of the 74 not shown', () => {
+test('B2-6, compare-stream, Haiku 5.5, the hundred: the second group names the 25 shown and not loaded, and none of the 74 not shown', () => {
   const shown = loadEnum(firstLoopRequest(HAIKU_RUN));
   assert.equal(shown.length, selection.SELECTION_CAP, 'premise: 25 shown');
   const notShown = OFFERED_ALIASES.filter((alias) => !shown.includes(alias));
   assert.ok(notShown.length > 0, 'premise: some sources were not shown');
-  const neverAsked = neverAskedOf(HAIKU_RUN);
-  for (const name of readerNamesOf(notShown)) assert.ok(!neverAsked.includes(name), `"${name}" was not shown, and is named under "Not requested"`);
-  assert.deepEqual(neverAsked, readerNamesOf(shown), 'the decoy: every source shown and not loaded stays under "Not requested"');
+  const named = runShownNotLoaded(HAIKU_RUN);
+  for (const name of readerNamesOf(notShown)) assert.ok(!named.includes(name), `"${name}" was not shown, and is named as shown`);
+  assert.deepEqual(named, readerNamesOf(shown), 'the decoy: every source shown and not loaded is named');
 });
 
-test('B2-6, query-notebook, Haiku 5.5: "Not requested" names only the 25 shown', () => {
-  assert.deepEqual(neverAskedOf(NOTEBOOK_RUN), readerNamesOf(loadEnum(firstLoopRequest(NOTEBOOK_RUN))));
+test('B2-6, query-notebook, Haiku 5.5: the second group names only the 25 shown', () => {
+  assert.deepEqual(runShownNotLoaded(NOTEBOOK_RUN), readerNamesOf(loadEnum(firstLoopRequest(NOTEBOOK_RUN))));
 });
 
 test('B2-6, the record page: a record of the Haiku 5.5 run, its fields read from the run\'s root span, names only the 25 shown', async () => {
@@ -450,17 +453,16 @@ test('B2-6, the record page: a record of the Haiku 5.5 run, its fields read from
   const field = (key: string) => JSON.parse(String(root[key]));
   // The record's composition and environment blocks, as the packager writes them from these attributes (ADR-0033 §C, §E).
   const pkg = {
+    producerProfile: 'ai-assisted-analysis/civicaitools-v2',
     extensions: {
       'org.civicaitools.composition': { routing: field('analysis.routing'), considered: field('analysis.considered'), sourcesOffered: field('analysis.sources_offered'), components: field('analysis.components') },
       'org.civicaitools.environment': { toolDefinitions: field('analysis.tool_definitions') },
     },
     trace: traceOf(HAIKU_RUN),
   };
-  const chooser = chooserFromPackage(pkg) as { groups?: { neverAsked: string[] } };
-  assert.ok(chooser.groups, 'premise: the chooser reads the record');
-  assert.deepEqual([...chooser.groups!.neverAsked].sort(), readerNamesOf(loadEnum(firstLoopRequest(HAIKU_RUN))));
+  assert.deepEqual(shownNotLoadedOf(chooserFromPackage(pkg), 'the record'), readerNamesOf(loadEnum(firstLoopRequest(HAIKU_RUN))));
 });
 
-test('B2-6 pin, compare-stream, Sonnet 5.5, the hundred: under directory-set "Not requested" names every source, as before', () => {
-  assert.deepEqual(neverAskedOf(SONNET_RUN), readerNamesOf(OFFERED_ALIASES));
+test('B2-6 pin, compare-stream, Sonnet 5.5, the hundred: under directory-set the second group names every source, all shown', () => {
+  assert.deepEqual(runShownNotLoaded(SONNET_RUN), readerNamesOf(OFFERED_ALIASES));
 });

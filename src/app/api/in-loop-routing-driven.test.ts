@@ -309,6 +309,7 @@ const router = await import('@typedstandards/civic-typed-router');
 const { readMcpEnvFromProcess } = await import('../../lib/mcp/registry.ts');
 const { DATA_COMMONS_PUBLICATION_HOST } = await import('../../lib/mcp/data-commons-skill.ts');
 const { buildEvidencePackage } = await import('../../lib/evidence/packager.ts');
+const { producerProfileOfRun } = await import('../../lib/evidence/trace.ts');
 const verify = await import('@typedstandards/verify-core');
 
 // --- The drives -------------------------------------------------------------------
@@ -478,6 +479,8 @@ function packageOf(d: Drive) {
     summary: 'Potholes.',
     type: 'content/analysis/v1',
     captureMethod: 'chat-flow-stream',
+    // As the publish route declares it, from the run's own list (S6 B2-5).
+    producerProfile: producerProfileOfRun(traceOf(d)) ?? undefined,
     contentProfile: 'datHere',
     extensions: { 'org.civicaitools.notebook': { nbformat: 4, nbformat_minor: 5, cells: [], metadata: {} } },
   });
@@ -640,6 +643,11 @@ test('R10 P1 P-d: the packaged in-loop record\'s routing.version and its router 
   assert.equal(router?.version, ROUTER_VERSION);
 });
 
+/** Each source the in-loop drive showed the AI and it did not load, all On in that drive: its site sentence, then the first list's phrase. */
+const SHOWN_NOT_LOADED = ['Data Commons', 'Boston OpenContext', 'NYC City Record'].map(
+  (name) => `${name} — Enabled, not used for this question. Listed by what chose the first list, with no first step narrowing it.`,
+);
+
 test('R10 P1 criterion 4: adaptRecord over the packaged in-loop record shows the chooser line and the card', async () => {
   const { SOURCE_CHOOSER_TEXT: T, SOURCE_CHOOSER_CARD: CARD } = (await import(COPY)) as Loose;
   const { chooserLines } = (await import(SOURCE_CHOOSER)) as Loose;
@@ -656,11 +664,10 @@ test('R10 P1 criterion 4: adaptRecord over the packaged in-loop record shows the
     // the inventory file, and `total` is its entry count, so the sentence counts the file's entries.
     { text: `${T.inLoop} The model was shown 4 of the ${INVENTORY_FILE_TOTAL} sources in the source inventory civic (version ${INVENTORY_REFERENCE.version}). Those were the sources set up on the site that ran this question, less any turned off for it.` },
     { text: `${T.loaded}Socrata.` },
-    { text: `${T.askedNotLoaded}${T.none}.` },
-    // S2-B: NYC City Record, in the directory set since router 0.8.0, is never asked about either.
-    { text: `${T.neverAsked}Data Commons${T.separator}Boston OpenContext${T.separator}NYC City Record.` },
-    // S6 B2 (W416): after the groups, the inventory's sources the AI was not shown, and the rule's phrase.
-    { text: `Not shown: ${INVENTORY_FILE_TOTAL - 4} of ${INVENTORY_FILE_TOTAL} sources in civic ${INVENTORY_REFERENCE.version} chosen by a rule. The rule lists every source set up on the site that ran this question, less any turned off for it.` },
+    // S6 B2-5: the run lists what it showed the AI, so its record declares `civicaitools-v2` and reads the v2 bundle's
+    // groups. S2-B: NYC City Record, in the directory set since router 0.8.0, was not asked about either.
+    { text: 'Shown to the AI, not loaded:', items: SHOWN_NOT_LOADED },
+    { text: `Not shown to the AI: ${INVENTORY_FILE_TOTAL - 4} of ${INVENTORY_FILE_TOTAL} sources in the source inventory civic (version ${INVENTORY_REFERENCE.version}). The first list of sources was chosen by a rule that lists every source set up on the site that ran this question, less any turned off for it.` },
   ]);
 });
 
@@ -730,6 +737,7 @@ function packageFrom(trace: Json, toolCalls: unknown) {
     summary: 'City Record notices.',
     type: 'content/analysis/v1',
     captureMethod: 'chat-flow-stream',
+    producerProfile: producerProfileOfRun(trace) ?? undefined,
     contentProfile: 'datHere',
     extensions: { 'org.civicaitools.notebook': { nbformat: 4, nbformat_minor: 5, cells: [], metadata: {} } },
   });

@@ -51,7 +51,7 @@ import { PRESENT_STEP_NAME } from '../output-format/attribute-names.ts';
 import { CITE_VALUES_TOOL_NAME } from '../cited-values/entry.ts';
 import { NOTEBOOK_EXTENSION_KEY, readNotebookProvenanceOfNotebook } from '../notebook-author/notebook-provenance-reading.ts';
 import { civicRouter } from '@typedstandards/civic-typed-router';
-import { aliasOf, attributesOf, chooserFromPackage, NOT_RECEIVED, packSourceOfId, sourceReaderName, spansOfTrace, type SourceChooser } from './source-chooser.ts';
+import { aliasOf, attributesOf, chooserFromPackage, NOT_RECEIVED, packSourceOfId, sourceReaderName, spansOfTrace, statedReasonWords, type SourceChooser } from './source-chooser.ts';
 
 // --- The model ------------------------------------------------------------------------
 
@@ -229,26 +229,11 @@ function whyNotSentFor(
     default:
       break;
   }
-  switch (offered.reason) {
-    case 'selected':
-    case 'configured':
-      return R.onNotUsed;
-    case 'reader-off':
-      return R.off;
-    case 'not-consented':
-      return R.notAsked;
-    case 'not-configured':
-      return R.notSetUp;
-    case 'not-selected':
-      // S3-B W1 (B8, S11): on a run whose sources the reader picked, an allowed source the reader did not pick. Every
-      // other run of this site's routes maps the router's `not-selected` to `reader-off` or `not-consented` before it
-      // reaches here. On a record, only where it says its sources were picked (`notSelectedIsUnpicked`); elsewhere a
-      // reason with no words, as below.
-      return notSelectedIsUnpicked ? R.notPicked : null;
-    default:
-      // A reason with no words.
-      return null;
-  }
+  // `not-selected` has words on a run whose sources the reader picked (S3-B W1: B8, S11): an allowed source the reader
+  // did not pick. Every other run of this site's routes maps the router's `not-selected` to `reader-off` or
+  // `not-consented` before it reaches here. On a record, only where it says its sources were picked
+  // (`notSelectedIsUnpicked`); elsewhere it is a reason with no words.
+  return statedReasonWords(offered, notSelectedIsUnpicked);
 }
 
 /**

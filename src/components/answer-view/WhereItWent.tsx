@@ -156,8 +156,9 @@ function Facts({ recipient, logs }: { recipient: WhereRecipientRow; logs: ReactN
 const logsOf = (recipient: WhereRecipientRow) => <><KeptByLines keptBy={recipient.keptBy ?? []} retention />.</>;
 
 /**
- * `selector`, on the model row (S6 B2, W508): the model that narrowed the list, which the chooser names only on a run
- * whose rule is the selection's and whose selection span says it selected. Its line follows "The model:".
+ * `selector`, on the model row (S6 B2, W508): the model that narrowed the list, which the chooser names only on a
+ * `civicaitools-v2` record, or a run that will be one, whose rule is the selection's and whose selection span says it
+ * selected. Its line follows "The model:".
  */
 function ReachedRow({ row, selector }: { row: WhereReachedRow; selector?: string }) {
   if (row.kind === 'model') {
@@ -219,7 +220,7 @@ export default function WhereItWent({ model }: { model: WhereItWentModel }) {
       </summary>
       {model.chooser !== undefined && <ChooserLine chooser={model.chooser} />}
       <ul style={ROWS}>
-        {model.reached.map((row, i) => <ReachedRow key={i} row={row} selector={model.chooser?.method === 'in-loop' ? model.chooser.selector : undefined} />)}
+        {model.reached.map((row, i) => <ReachedRow key={i} row={row} selector={model.chooser?.method === 'in-loop' ? model.chooser.v2?.selector?.model ?? undefined : undefined} />)}
       </ul>
       {model.statement.kind !== 'in-force' && <p style={{ margin: '6px 0' }}>{CANNOT_SHOW_KEEPS}</p>}
       {model.statement.kind === 'reference' && (

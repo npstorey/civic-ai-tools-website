@@ -892,9 +892,6 @@ export const SOURCE_CHOOSER_CONSIDERED = {
     // Bundle revision 5 `:106` (S3-B W1, B9): a run whose sources the reader picked. Pinned to the installed bundle's
     // digest by `chooser-reader-picked-revision-5.test.ts`.
     'reader-picked': { '1': 'The person who asked this question picked those sources. A picked source was left out if it was turned off, or not set up on the site that ran this question.' },
-    // S6 B2 (W407; B0b card 4 = B): a run whose list a first step narrowed (`fast-model-selection`, version `1`, as the
-    // published profile `civicaitools-v2` names the rule).
-    'fast-model-selection': { '1': 'A first step narrowed the list to those sources before the AI began. The AI could search for the others.' },
   } as Readonly<Record<string, Readonly<Record<string, string>>>>,
   unknownRule: (rule: string, ruleVersion: string) =>
     `They were chosen by a rule recorded as ${rule}, version ${ruleVersion}, which this site has no words for.`,
@@ -905,29 +902,56 @@ export const SOURCE_CHOOSER_CONSIDERED = {
 } as const;
 
 /**
- * The "Not shown" line (S6 B2, B0b card 4 = B): after the groups on a page whose record states what it considered, the
- * sources of the inventory the AI was not shown, and what chose the ones it was. The head is this branch's first build of
- * the line ("Not shown: 88 of 100 sources in", the inventory's id and version, "chosen by"); the phrase is the rule's,
- * by rule and rule version: W408 (the cap the record states), W416 and W417. A phrase that ends its own sentence (W416)
- * takes no closing stop. A rule with no phrase here has no line.
+ * What a `civicaitools-v2` record says where v1's words differ (S6 B2-5, hub ADR-0041), and what a run says before it is
+ * published: the v2 bundle's sentences, verbatim, from `composition.sourcesOffered`, `composition.routing`,
+ * `composition.considered` and `trace.selectionSpan`. The v2 bundle keeps v1's other words (`SOURCE_CHOOSER_TEXT`'s
+ * in-loop sentence, `SOURCE_CHOOSER_CONSIDERED`'s counts and its two rules' words, `CHOOSER_REASONS`), which both read.
+ * `../flows/source-chooser.ts` decides which a page gets, from the record's own `producerProfile`. Held to the installed
+ * bundle's digest by `src/components/answer-view/selection-record-page.test.ts`.
  */
-export const SOURCE_CHOOSER_NOT_SHOWN = {
-  head: (notShown: number, total: number, inventory: string, version: string) =>
-    `Not shown: ${notShown} of ${total} sources in ${inventory} ${version} chosen by `,
-  phrases: {
-    'fast-model-selection': { '1': (cap: string) => `a first step that narrowed the list to ${cap} sources at most` },
-    'directory-set': { '1': () => 'a rule. The rule lists every source set up on the site that ran this question, less any turned off for it.' },
-    'reader-picked': { '1': () => 'the person who asked this question, who picked the sources shown' },
-  } as Readonly<Record<string, Readonly<Record<string, (cap: string) => string>>>>,
-  /** The rules whose phrase states the cap: no line where the record states none. */
-  statesCap: new Set(['fast-model-selection']) as ReadonlySet<string>,
+export const SOURCE_CHOOSER_V2 = {
+  /** The second group: each source shown and not loaded, on its own line, with its reason and what listed it. */
+  shownNotLoaded: 'Shown to the AI, not loaded: ',
+  listedBy: (phrase: string) => `Listed by ${phrase}.`,
+  listedByPhrases: {
+    shortlist: 'what chose the first list, with no first step narrowing it',
+    builder: 'a first step that narrowed the list',
+    search: 'a search for sources that the AI asked for',
+  } as Readonly<Record<string, string>>,
+  unknownListedBy: (value: string) => `something recorded as ${value}, which this site cannot describe`,
+  /** The third group: a count, never a list, then what chose the first list. */
+  notShown: (notShown: number, total: number, inventory: string, version: string) =>
+    `Not shown to the AI: ${notShown} of ${total} sources in the source inventory ${inventory} (version ${version}).`,
+  /** After a search that returned a source, which may have shown the AI sources the first list did not hold. */
+  notShownAtFirst: (notShown: number, total: number, inventory: string, version: string) =>
+    `Not shown to the AI at first: ${notShown} of ${total} sources in the source inventory ${inventory} (version ${version}).`,
+  notShownNone: 'Not shown to the AI: none.',
+  notShownUnrecorded: 'Not shown to the AI: not recorded',
+  firstListBy: (phrase: string) => `The first list of sources was chosen by ${phrase}.`,
+  /** `fast-model-selection` version `1`, after the count; the second sentence only where the run offered a search. */
+  narrowed: 'A first step narrowed the list before the AI began.',
+  narrowedSearch: 'The AI could search for the other sources set up on the site that ran this question, less any turned off for it.',
+  unknownRule: (rule: string, ruleVersion: string) =>
+    `They were chosen by a rule recorded as ${rule}, version ${ruleVersion}, which this site cannot describe.`,
+  /** Each rule's phrase after "The first list of sources was chosen by", by rule and rule version. */
+  rulePhrases: {
+    'fast-model-selection': {
+      '1': (cap: string | null) =>
+        cap === null
+          ? 'a first step that narrowed the list before the AI began'
+          : `a first step that narrowed the list to ${cap} ${cap === '1' ? 'source' : 'sources'} at most, before the AI began`,
+    },
+    'directory-set': { '1': () => 'a rule that lists every source set up on the site that ran this question, less any turned off for it' },
+    'reader-picked': { '1': () => 'the person who asked this question, who picked those sources' },
+  } as Readonly<Record<string, Readonly<Record<string, (cap: string | null) => string>>>>,
+  unknownRulePhrase: (rule: string, ruleVersion: string) => `a rule recorded as ${rule}, version ${ruleVersion}, which this site cannot describe`,
 } as const;
 
 /**
- * The model that narrowed the list, named under the AI provider's row of a published analysis's page (S6 B2, W508;
- * B0b card 5 = B), by its catalog name.
+ * The model that narrowed the list, named under the AI provider's row (S6 B2, W508 as the v2 bundle's
+ * `trace.selectionSpan` words it), by this site's name for it, or its id as written.
  */
-export const SELECTION_PROVIDER_LINE = (model: string) => `Narrowed the list to the sources shown to the AI: ${model}`;
+export const SELECTION_PROVIDER_LINE = (model: string) => `Narrowed the list of sources shown to the AI: ${model}`;
 
 /**
  * A running answer's first step row, where a first step narrowed the list (S6 B2, B0b card 4 = B and card 5 = B): W405
@@ -1131,13 +1155,16 @@ export const SOURCE_CHOOSER_CARD = {
         ? `the AI, from a source list given by ${router} ${version}`
         : `the AI, from a source list given by router version ${version}`,
   /**
-   * In-loop, on a record whose list a first step narrowed (S6 B2, B0b card 4 = B and card 5 = B): W513, naming the model
-   * that made the step by its catalog name, or W414 ("a first step") where the record names none; then the router and
-   * its version as `inLoop` gives them.
+   * In-loop, on a `civicaitools-v2` record whose list a first step narrowed (S6 B2; the v2 bundle's `trace.selectionSpan`
+   * words, W513): the model that made the step, then the router as `inLoop` names it. `null`: the record does not name
+   * that model.
    */
   narrowed: (selector: string | null, router: string | null, version: string | null) => {
-    const by = `the AI, from a source list that ${selector ?? 'a first step'} narrowed`;
-    return version === null ? by : router !== null ? `${by}, given by ${router} ${version}` : `${by}, given by router version ${version}`;
+    if (version === null) return 'the AI';
+    const given = `given by ${router !== null ? router : 'router version'} ${version}`;
+    return selector !== null
+      ? `the AI, from a source list that ${selector} narrowed, ${given}`
+      : `the AI, from a source list ${given} that a first step narrowed; the record does not name the model that made that step`;
   },
   notRecorded: 'not recorded',
   allSources: 'no choice made: every source this question could use was given to the AI from the start',
