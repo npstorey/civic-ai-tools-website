@@ -1,9 +1,10 @@
 // UX-2 P3b-1 (#729), criteria 2 and 3: the composer's example row, and `/explore` on the shared box.
 //
-// CRITERION 2 (1B). The example row is P9's `ChipRow` (`src/components/ui/Page.tsx:88-90`): a `ui-chip-row` group,
+// CRITERION 2 (1B). The example row is P9's `ChipRow` (`src/components/ui/Page.tsx:93-99`): a `ui-chip-row` group,
 // named by the pending word `CHIP_ROW_LABEL` (`composer/copy.ts`; read from the module, since it is not ruled),
 // holding one `<button>` per offered example, in order, with no "·" between them (`QueryForm.tsx:437` drew one).
-// `globals.css` resolves the class to `flex-wrap: nowrap` and `overflow-x: auto` (`Page.test.ts`'s read, reused).
+// `globals.css` resolves the class to `flex-wrap: nowrap` and `overflow-x: auto` (`Page.test.ts`'s read, reused). Since
+// #868 the home row also carries `ui-chip-row--wrap` (ChipRow's `wrap`), which wraps it instead.
 // A chip fills the box and sends nothing (`QueryForm.tsx:331-336`), so a chip reaches a run only through the box's
 // submit: the reading behind "the second question" (`composer-dock.test.ts`).
 //
@@ -19,8 +20,9 @@
 // WHAT MAKES IT ABLE TO FAIL. At the base no element carries `data-part="composer"`, the example row is a wrapping
 // flex of `<span>`s with a "·" between chips, and `/explore` renders its own input and "Run".
 //
-// BLIND SPOTS, stated. No layout: one line at every width and the sideways scroll at 390 px are criterion 5's
-// instrument's reads (CR), not this file's.
+// BLIND SPOTS, stated. No layout: one line at every width and the sideways scroll at 390 px were criterion 5's
+// instrument's reads (CR), not this file's; since #868 every chip whole at 320, 390 and 1280 px is a headless Chrome
+// read, not this file's.
 //
 // Run with: npm test
 
@@ -186,7 +188,9 @@ test('criterion 2, the home page: the example row is a ui-chip-row named by the 
   const row = rows[0];
   assert.equal(attr(row, 'role'), 'group', 'the row is not a named group');
   assert.equal(attr(row, 'aria-label'), CHIP_ROW_LABEL, 'the row is not named by CHIP_ROW_LABEL');
-  const expected = (offeredExampleQueries(false) as Array<{ text: string }>).map((e) => e.text);
+  // #868 D1: a chip shows the suggestion's short label, never its full question.
+  const offered = offeredExampleQueries(false, '') as Array<{ label: string; text: string }>;
+  const expected = offered.map((e) => e.label);
   assert.ok(expected.length >= 2, 'premise: at least two offered examples, so a separator could appear');
   const kids = childrenOf(row);
   assert.deepEqual(kids.map((el) => el.type), expected.map(() => 'button'), `the row's children are not one <button> per example: ${JSON.stringify(kids.map((el) => el.type))}`);
@@ -205,18 +209,85 @@ test('criterion 2: globals.css resolves ui-chip-row to flex-wrap: nowrap and ove
   assert.match(declared, /overflow-x\s*:\s*auto/, 'globals.css: .ui-chip-row does not scroll sideways');
 });
 
-test('criterion 2, the reading of "the second question": a chip fills the box and sends nothing', async () => {
+// #868, requirement 1: every suggested question under the home page's box is fully visible at 320, 390 and 1280 px.
+// Measured in headless Chrome at `0ddb9c79` (production and a local build, the same boxes): the scrolling row showed
+// only the first chip whole at 390 and 320, and at 320 "Restaurant inspection grades by NYC borough" (307 px) was wider
+// than the row (272 px), so no scroll position showed it whole. The home row now opts into ChipRow's `wrap`, whose
+// rules `Page.test.ts` reads. Where each chip lands is the browser's read; this row holds the shape. WHAT MAKES IT ABLE
+// TO FAIL: at `0ddb9c79` the row carries `ui-chip-row` alone.
+test('#868: the home page\'s example row wraps (ui-chip-row--wrap), so every chip shows in full without a sideways scroll', async () => {
+  ANON();
+  answers();
+  const page = await mountPage(h(Home));
+  const row = within(composerOf(page)).find((el) => classesOf(el).includes('ui-chip-row'));
+  assert.ok(row, 'premise: a ui-chip-row inside the composer');
+  assert.ok(classesOf(row!).includes('ui-chip-row--wrap'), `the home row does not wrap: [${classesOf(row!).join(' ')}]`);
+});
+
+// #868, the chip's accessible name: the label it shows (WCAG 2.5.3, label in name: a reader who speaks a control by
+// the words they see reaches it), with the full question as its description, the words a click puts in the box.
+test('#868: a chip is named by its label alone and described by its full question', async () => {
+  ANON();
+  answers();
+  const page = await mountPage(h(Home));
+  const row = within(composerOf(page)).find((el) => classesOf(el).includes('ui-chip-row'));
+  assert.ok(row, 'no ui-chip-row inside the composer');
+  const offered = offeredExampleQueries(false, '') as Array<{ label: string; text: string }>;
+  const kids = childrenOf(row!);
+  assert.equal(kids.length, offered.length, 'premise: one chip per offered suggestion');
+  kids.forEach((chip, i) => {
+    assert.equal(attr(chip, 'aria-label'), null, `"${offered[i].label}": an aria-label replaces the shown words`);
+    assert.equal(attr(chip, 'aria-labelledby'), null, `"${offered[i].label}": aria-labelledby replaces the shown words`);
+    assert.equal(textOf(chip), offered[i].label, 'the chip\'s name (its text)');
+    assert.equal(attr(chip, 'title'), offered[i].text, `"${offered[i].label}": the full question is not its description`);
+  });
+});
+
+test('criterion 2, the reading of "the second question": a chip fills the box with its full question and sends nothing', async () => {
   ANON();
   answers();
   const page = await mountPage(h(Home));
   const row = within(composerOf(page)).find((el) => classesOf(el).includes('ui-chip-row'));
   assert.ok(row, 'no ui-chip-row inside the composer');
   const first = childrenOf(row!)[0];
-  const words = textOf(first);
+  const [example] = offeredExampleQueries(false, '') as Array<{ label: string; text: string }>;
+  assert.equal(textOf(first), example.label, 'premise: the first chip shows the first label');
   await page.click(first);
   await settle(page);
-  assert.equal(boxIn(composerOf(page)).props.value, words, 'the chip did not fill the box with its words');
+  assert.equal(boxIn(composerOf(page)).props.value, example.text, 'the chip did not fill the box with its full question');
   assert.equal(queries.length, 0, 'a chip sent a question');
+});
+
+// #868 D2: a click selects the suggestion's portal (one with none would select "All portals", ''). Driven to the
+// request: each chip, clicked on a fresh page and sent from the box, posts its full question and its portal. Able to
+// fail: the Chicago chip after two NYC ones, on an instance with no default portal, where today's click sends ''.
+test('#868 D2: each chip\'s send posts its full question and its portal', async () => {
+  ANON();
+  const offered = offeredExampleQueries(false, '') as Array<{ label: string; text: string; portal?: string }>;
+  const sent: Array<[string, unknown, unknown]> = [];
+  for (let i = 0; i < offered.length; i++) {
+    answers();
+    const page = await mountPage(h(Home));
+    const row = within(composerOf(page)).find((el) => classesOf(el).includes('ui-chip-row'));
+    assert.ok(row, 'no ui-chip-row inside the composer');
+    await page.click(childrenOf(row!)[i]);
+    await settle(page);
+    const forms = page.elements().filter((el) => el.type === 'form' && within(el).includes(boxIn(composerOf(page))));
+    assert.equal(forms.length, 1, 'premise: one form holds the box');
+    await page.submit(forms[0]);
+    await settle(page);
+    // The first send opens the consent card (criterion 3); a later one runs on the consent already given.
+    if (page.buttons('Allow').length > 0) {
+      await page.click(page.button('Allow'));
+      await settle(page, 600);
+    }
+    assert.equal(queries.length, 1, `"${offered[i].label}": the send did not reach the route`);
+    sent.push([offered[i].label, queries[0].body.query, queries[0].body.portal]);
+    page.unmount();
+    mounted.splice(mounted.indexOf(page), 1);
+  }
+  assert.deepEqual(sent, offered.map((e) => [e.label, e.text, e.portal ?? '']));
+  assert.ok(new Set(sent.map((s) => s[2])).size >= 2, 'premise: at least two distinct portals sent, so a stale selection would show');
 });
 
 // --- Criterion 3: /explore -------------------------------------------------------------------------------------

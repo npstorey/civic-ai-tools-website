@@ -127,12 +127,12 @@ const noAddress = () => null;
 
 /*
  * The suggested questions under the box live in `src/lib/query-presentation.ts`
- * (`EXAMPLE_QUERIES`, `offeredExampleQueries`). One of them demonstrates the
- * portal-scoped path, so it needs a portal to select — and that portal is the
- * instance's, not a literal (#407): `usesDefaultPortal` resolves at render to
- * `SITE_DEFAULT_PORTAL`, or to '' ("All portals") when this instance declared
- * none. The one that compares two cities is not offered on a locked instance
- * (#436).
+ * (`EXAMPLE_QUERIES`, `offeredExampleQueries`). Each chip shows a short label
+ * and a click fills the box with the full question (#868). Each question names
+ * the portal it is about, and a click selects that portal, whatever this
+ * instance's default is: a question about Chicago run on New York's portal
+ * finds nothing. A locked instance offers only its own portal's questions, and
+ * none that compares two cities (#436).
  */
 
 /** The picks a question carries: the reader's, in the statement's order, less any source set Off (B10). */
@@ -167,11 +167,12 @@ export default function QueryForm({
   const defaultPortal = useDefaultPortalArg();
   // SITE_PORTAL_LOCKED, server-resolved like the default portal (#436). Locked,
   // the instance serves its configured Socrata portal only: no cross-portal
-  // examples, and every request goes out with '' or that portal, both of which
-  // the routes resolve to it. (The portal picker this used to drop went with
-  // the Advanced-options region, UX-2 P3b-2, Q7 = A.)
+  // examples and none for another portal (#868), and every request goes out
+  // with '' or that portal, both of which the routes resolve to it. (The portal
+  // picker this used to drop went with the Advanced-options region, UX-2 P3b-2,
+  // Q7 = A.)
   const portalLocked = usePortalLocked();
-  const exampleQueries = offeredExampleQueries(portalLocked);
+  const exampleQueries = offeredExampleQueries(portalLocked, defaultPortal);
   const [query, setQuery] = useState('');
   // UX-2 P3b-1 (1A; addendum 3, 3.2): the box empties when the surface docks. A question the guard holds keeps its
   // text: the guard holds it before its run starts, and only a started run empties the box (`ask`, below).
@@ -471,9 +472,9 @@ export default function QueryForm({
 
   const handleExampleClick = (example: ExampleQuery) => {
     setQuery(example.text);
-    // '' when this instance configured no default — the "All portals" entry,
-    // which is a working selection, not an empty one (#407).
-    setPortal(example.usesDefaultPortal ? defaultPortal : '');
+    // The question's own portal (#868 D2); '' for one with none, the "All
+    // portals" entry, which is a working selection, not an empty one (#407).
+    setPortal(example.portal ?? '');
   };
 
   // The P3b sign-in sentence (Q6 = B with the note; 1B.3), on the home page signed out where sign-in is offered: its
@@ -510,8 +511,8 @@ export default function QueryForm({
       canSubmit={canSubmit}
       isLoading={isLoading}
       docked={docked}
-      placeholder="What data is available about child care in NYC?"
-      chips={exampleQueries.map((example, idx) => ({ id: String(idx), label: example.text, onSelect: () => handleExampleClick(example) }))}
+      placeholder="Ask a question about public data"
+      chips={exampleQueries.map((example, idx) => ({ id: String(idx), label: example.label, description: example.text, onSelect: () => handleExampleClick(example) }))}
       line={(
         <>
           {/* S3-B W1 (D3 = A): with picks, S7 names them, then "Change" (S8), which opens the picker again. */}

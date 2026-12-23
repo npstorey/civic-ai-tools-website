@@ -547,6 +547,53 @@ export async function mount(element: ReactElement): Promise<Surface> {
   return surface;
 }
 
+// --- The page's own timers -------------------------------------------------------------
+
+/** A `setTimeout` of at most this delay is work the page has still to do; a longer one (a pause's 60 s hold) is not waited for. */
+const PAGE_WORK_MS = 1000;
+/** How long `pageFinished` waits before it says the page never finished. */
+const FINISH_LIMIT_MS = 10_000;
+const realSetTimeout = globalThis.setTimeout;
+const realClearTimeout = globalThis.clearTimeout;
+/** The outstanding timers `pageFinished` waits for, each with its delay. */
+const pageTimers = new Map<unknown, number>();
+let tracking = false;
+
+/** Record every `setTimeout` of at most `PAGE_WORK_MS` from now on until it has run or is cleared. Idempotent; call it before mounting. */
+export function trackPageTimers(): void {
+  if (tracking) return;
+  tracking = true;
+  globalThis.setTimeout = ((run: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+    const timer = realSetTimeout(() => {
+      // Dropped after it has run, so a timer it arms is recorded before this one goes.
+      try { run(...args); } finally { pageTimers.delete(timer); }
+    }, ms);
+    if ((ms ?? 0) <= PAGE_WORK_MS) pageTimers.set(timer, ms ?? 0);
+    return timer;
+  }) as typeof setTimeout;
+  globalThis.clearTimeout = ((timer?: Parameters<typeof clearTimeout>[0]) => {
+    pageTimers.delete(timer);
+    realClearTimeout(timer);
+  }) as typeof clearTimeout;
+}
+
+/**
+ * Wait until the page has done its work: no render or request is pending, and every timer `trackPageTimers` recorded
+ * has run or been cleared. A deferred scroll has then been made or never will be, however slow the machine, so this
+ * serves a test that expects a scroll and one that expects none (#890). Throws when the page is not finished in
+ * `FINISH_LIMIT_MS`. It does not see an interval, or a timer longer than `PAGE_WORK_MS`.
+ */
+export async function pageFinished(surface: Surface): Promise<void> {
+  if (!tracking) throw new Error('w3 surface harness: pageFinished needs trackPageTimers() before the page is mounted');
+  const deadline = Date.now() + FINISH_LIMIT_MS;
+  await surface.settle();
+  while (pageTimers.size > 0) {
+    if (Date.now() > deadline) throw new Error(`w3 surface harness: the page still had timers to run after ${FINISH_LIMIT_MS} ms (their delays, in ms: ${[...pageTimers.values()].join(', ')})`);
+    await new Promise((resolve) => realSetTimeout(resolve, 5));
+    await surface.settle();
+  }
+}
+
 // --- Requests ------------------------------------------------------------------------
 
 export interface SentRequest { method: string; path: string; body: string; cookie: string }

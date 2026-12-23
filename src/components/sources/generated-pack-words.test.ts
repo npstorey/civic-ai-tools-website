@@ -2,7 +2,7 @@
 // inventory file and admitted by the seam, shows in the served statement, in Settings and in the picker, with words
 // built from its own entry.
 //
-// THE FIXTURE. The inventory file the app keeps (`src/lib/mcp/inventory/civic-inventory.2026-12-10.2.json`, unchanged,
+// THE FIXTURE. The inventory file the app keeps (`src/lib/mcp/inventory/civic-inventory.2026-12-20.1.json`, unchanged,
 // so its hash check passes), with the seam widened by one id, `data-cityofchicago-org`: a Socrata pack of the file whose
 // id no line of the router's code names, and that the words table (`SOURCE_DESCRIPTIONS`) has no entry for. Set through
 // the loader's test hook (`setInventoryForTests`), which no app module calls. Every source is configured, so the pack's
@@ -76,7 +76,7 @@ const flowsRoute = await load('app/api/flows/route.ts');
 const PICKER_ROUTE = 'app/api/sources/picker/route.ts';
 const pickerRoute = await loadIfPresent(PICKER_ROUTE);
 
-const FILE = path.join(SRC, 'lib', 'mcp', 'inventory', 'civic-inventory.2026-12-10.2.json');
+const FILE = path.join(SRC, 'lib', 'mcp', 'inventory', 'civic-inventory.2026-12-20.1.json');
 const DOCUMENT = JSON.parse(fs.readFileSync(FILE, 'utf8')) as { entries: Json[] };
 const PACK_ID = 'data-cityofchicago-org';
 const FILE_ENTRY = DOCUMENT.entries.find((entry) => entry.sourceId === PACK_ID)!;

@@ -629,7 +629,8 @@ use (and fails the preflight). What the defaults hide:
   `DB_DRIVER=node-postgres` gets a driver that cannot connect, not an
   error naming the mismatch. Any non-Neon Postgres needs
   `DB_DRIVER=node-postgres`. `DATABASE_URL` is load-bearing under both
-  drivers.
+  drivers. For a server that requires TLS, see
+  [TLS to the database](#tls-to-the-database-db_drivernode-postgres).
 - **`BLOB_DRIVER`.** The default, `vercel-blob`, requires the
   platform-issued `BLOB_READ_WRITE_TOKEN` and only makes sense on that
   platform. `s3` works against any S3-compatible endpoint (AWS S3,
@@ -653,6 +654,59 @@ use (and fails the preflight). What the defaults hide:
   executor](#the-lambda-executor)). `none` declares that the instance
   runs no notebooks at all (next section). An unset `EXECUTOR_DRIVER`
   is not that declaration: it is `vercel-sandbox`.
+
+### TLS to the database (`DB_DRIVER=node-postgres`)
+
+Under `node-postgres` the address in `DATABASE_URL` decides TLS; the app
+passes it to `pg` and sets nothing else. `pg` reads it with
+`pg-connection-string`, locked at 2.14.1, whose `sslmode` is stricter than
+`psql`'s:
+
+- **`sslmode=require` checks the certificate and the host name**, as
+  `verify-full` does (so do `prefer` and `verify-ca`). A certificate signed
+  by the provider's own CA is refused (`UNABLE_TO_VERIFY_LEAF_SIGNATURE`)
+  until you supply that CA.
+- **Write `sslmode=verify-full`.** It means the same today. With the other
+  three the parser logs a warning that its next major version will give them
+  `psql`'s weaker meaning.
+- **With no `sslmode`, the connection is not encrypted**, unless `PGSSLMODE`
+  is set in the environment.
+
+A provider whose certificate chains to a public root needs no file. For one
+with its own CA, download its CA bundle (PEM), copy it into an image built on
+the app's, and name it in one of two ways:
+
+```dockerfile
+FROM <your-registry>/civic-app:<tag>
+COPY --chown=node:node db-ca.pem /app/db-ca.pem
+```
+
+| | In the address: `?sslmode=verify-full&sslrootcert=/app/db-ca.pem` | In the environment: `NODE_EXTRA_CA_CERTS=/app/db-ca.pem` |
+| --- | --- | --- |
+| Applies to | the database connection only | every TLS connection the app makes |
+| Node's own roots | replaced, for that connection | kept; the file adds to them |
+| A missing file | every query fails with `ENOENT` | Node logs a warning and starts without the CA |
+
+Use `sslrootcert` when the database is the only thing that needs a CA. When
+the instance also sits behind
+[a proxy that inspects TLS](#a-proxy-that-inspects-tls), one file serves both:
+put the proxy's CA and the database's in a single PEM, name it with
+`NODE_EXTRA_CA_CERTS`, and leave `sslrootcert` out of the address. The first
+file must end with a newline, or the two certificates run together.
+
+```bash
+cat proxy-ca.crt db-ca.pem > extra-cas.pem
+```
+
+**The migration needs the CA too.** `npx drizzle-kit migrate` reads the same
+`DATABASE_URL`, and the `migrate` image is a separate image: copy the file to
+the same path there, and set `NODE_EXTRA_CA_CERTS` there if that is the way you
+chose.
+
+Measured on Node 24 by calling the locked parser, and by driving the app's
+database module and `drizzle-kit migrate` against a loopback server whose
+certificate a throwaway CA signed. No managed database was used. The drive is a
+one-off, not a test in this repository.
 
 ### An instance that runs no notebooks (`EXECUTOR_DRIVER=none`)
 
@@ -1467,6 +1521,7 @@ doesn't):
 | `KV_REST_API_URL` + `KV_REST_API_TOKEN` | Durable rate limiting — the counter falls back to per-process memory (resets on restart; not shared across instances). Fine for a single-node instance. Also needed by the consent pause: without the pair, a question cannot stop to ask about a source set to Ask first, and that source is not used ([The consent pause](#the-consent-pause)). |
 | `SANDBOX_SNAPSHOT_ID` | (vercel-sandbox executor only) Prebuilt snapshot — absent, every execution pays a slow fresh boot + pip install. Not read by the container executor. A snapshot built under `@vercel/sandbox` 1.x boots under 3.x: measured on 2026-10-16 with 3.5.1, it booted Python 3.13.1 with the pinned stack importable. |
 | `SOCRATA_APP_TOKEN` | Socrata API app token passed into executed notebooks — absent, requests run anonymously against Socrata's lower rate limits. Its value, and `DC_API_KEY`'s, never appears in a notebook output, a stream event or a record: both are removed by value (raw, URL-encoded and JSON-escaped, each replaced by `[NAME removed]`) from every executed notebook before it is streamed and from every notebook a publish request submits before the package is built. Under `EXECUTOR_DRIVER=lambda` the function's handler does the removal, so an instance on `lambda` gets it only when it rebuilds and redeploys its function image. |
+| `SOCRATA_TRUSTED_CLIENT_KEY` | The Socrata MCP server's per-caller request limits apply to this instance. Set, its value rides on every request to `SOCRATA_MCP_URL` as the `X-Trusted-Client-Key` header, and a server whose own `TRUSTED_CLIENT_KEY` equals it places the instance outside those limits (socrata-mcp-server#110). Unset, no header is sent and nothing else changes; a server with no key of its own ignores the header. It goes to the Socrata server only, and is never logged or recorded. |
 | `EXECUTOR_DRIVER` set to `none` | Notebook mode, deliberately: the instance runs no notebooks. Unset is not this; unset is `vercel-sandbox`. The query form on `/ask` and the home page shows the notebook option disabled with its reason, signed in or not, and `/ask` starts in standard mode. `POST /api/query-notebook` answers 501, `code: "notebooks_not_offered"`, before the body is read, before any model call and before the rate limiter is charged. Standard mode is unchanged. Read at build and at run time: the prerendered home page follows the build's value. See [An instance that runs no notebooks](#an-instance-that-runs-no-notebooks-executor_drivernone). |
 | `ROADMAP_RAW_URL` | `/roadmap` — absent, the page states that this instance has published no roadmap and the Roadmap link leaves the header and footer nav. An instance serves its own roadmap or none; there is no upstream fallback. |
 | `SITE_DEFAULT_PORTAL` | The default portal a query runs against when the reader picks none. Absent, a run carries **no** default: the query form's "All portals" entry is what an unqualified question uses, the model names its own portal on each call, and every surface that would have named one omits it instead — the trace records no run-level portal, and a downloaded notebook's cover states only the portals its own calls named. Nothing breaks and nothing refuses (unless `SITE_PORTAL_LOCKED`, below, is on); the instance simply asserts no portal it was not told about. Set it to the open-data host this deployment is built around, as a bare hostname with no scheme (the same shape the `portal` tool argument takes). It has no coded fallback for the reason `SOCRATA_MCP_URL` has none: the value it replaced was one deployment's own city, written into the routes and components, and it reached the root span of a trace a publish carries into a signed record. **An instance fronting one portal sets this and the Socrata MCP server's `DATA_PORTAL_URL` to that same portal** (this one takes the bare host, the server's the URL, `https://<host>`). They are two defaults, not one: this is the portal a run names, and the server's is the portal that answers any call naming none — every `socrata__search` (`search` on the server), which takes no portal argument, and every `socrata__fetch` by a bare dataset id. Set to different portals, one run can name one portal while those calls are answered from another; with the server's unset, those calls are refused one at a time, and the run records each as a rejected call. |
@@ -3143,19 +3198,36 @@ name>`. This is a contract a fork follows when it adds a source, and it is
 fixed in hub ADR-0032 (tool naming across sources) and the
 `@typedstandards/civic-typed-router` README.
 
-**The eleven tools this codebase offers:**
+**The tools this codebase offers.** Eight sources, 60 tool names. Three of the
+sources, with eight of the names, need no switch of their own. The other five
+are opt-in: unset, the model is offered none of their tools
+([Environment reference](#environment-reference-tier-by-tier)). The table is
+what the instance offers; one run can hold fewer, after the reader's own data
+source choices and under [in-loop routing](#in-loop-routing).
 
-| Source | Alias | Names the model is offered |
-|---|---|---|
-| Socrata | `socrata` | `socrata__get_data`, `socrata__search`, `socrata__fetch` |
-| Google Data Commons | `data_commons` | `data_commons__search_indicators`, `data_commons__get_observations` |
-| Boston OpenContext | `boston_opencontext` | `boston_opencontext__ckan__search_datasets`, `boston_opencontext__ckan__get_dataset`, `boston_opencontext__ckan__query_data`, `boston_opencontext__ckan__get_schema`, `boston_opencontext__ckan__execute_sql`, `boston_opencontext__ckan__aggregate_data` |
-| The hosted CKAN server (offered when `CKAN_MCP_URL` is set) | `ckan` | `ckan__ckan_package_search`, `ckan__ckan_find_relevant_datasets`, `ckan__ckan_package_show`, `ckan__ckan_list_resources`, `ckan__ckan_datastore_search`, `ckan__ckan_datastore_search_sql`, `ckan__ckan_status_show` |
+| Source | Alias | Offered when | Names the model is offered |
+|---|---|---|---|
+| Socrata | `socrata` | always (`SOCRATA_MCP_URL` is required) | `socrata__get_data`, `socrata__search`, `socrata__fetch` |
+| Google Data Commons | `data_commons` | always (its address has a coded default) | `data_commons__resolve_entities`, `data_commons__search_indicators`, `data_commons__get_observations` |
+| NYC City Record, a pack over the Socrata server | `nyc_record` | wherever Socrata is, unless `SITE_PORTAL_LOCKED` locks the instance to another city's portal | `nyc_record__get_data`, `nyc_record__fetch` |
+| Boston OpenContext | `boston_opencontext` | `BOSTON_OPENCONTEXT_MCP_URL` is set | `boston_opencontext__ckan__search_datasets`, `boston_opencontext__ckan__get_dataset`, `boston_opencontext__ckan__query_data`, `boston_opencontext__ckan__get_schema`, `boston_opencontext__ckan__execute_sql`, `boston_opencontext__ckan__aggregate_data` |
+| The hosted CKAN server | `ckan` | `CKAN_MCP_URL` is set | `ckan__ckan_package_search`, `ckan__ckan_find_relevant_datasets`, `ckan__ckan_package_show`, `ckan__ckan_list_resources`, `ckan__ckan_datastore_search`, `ckan__ckan_datastore_search_sql`, `ckan__ckan_status_show` |
+| NYC Charter, Laws and Rules | `nyc_charter` | `NYC_CHARTER_HOSTING=sandbox` | `nyc_charter__search`, `nyc_charter__get_section`, `nyc_charter__list_titles`, `nyc_charter__get_title`, `nyc_charter__get_version` |
+| NYC Checkbook | `nyc_checkbook` | `NYC_CHECKBOOK_HOSTING=sandbox` | ten names, `nyc_checkbook__smart_search` the first |
+| NYS Open Legislation | `nys_legislation` | `NYS_LEGISLATION_HOSTING=sandbox` and `NYS_LEGISLATION_API_KEY` is set | 24 names, `nys_legislation__search_bills` the first |
+
+The lists live in the router package's manifest (`CIVIC_MANIFEST`, one entry a
+source). From a checkout with its dependencies installed, this prints all 60:
+
+```bash
+node --input-type=module -e "import { CIVIC_MANIFEST, exposedToolName } from '@typedstandards/civic-typed-router'; for (const s of CIVIC_MANIFEST) for (const t of s.toolNames) console.log(exposedToolName(s.alias, t))"
+```
 
 Boston OpenContext's own `ckan__` prefix stays inside the upstream name. The
-longest of the eleven is `boston_opencontext__ckan__search_datasets`, 41 characters (router 0.11.0 renamed
+longest names are `boston_opencontext__ckan__search_datasets` and
+`nys_legislation__list_hearing_transcripts`, 41 characters each (router 0.11.0 renamed
 Boston OpenContext's alias from `boston`, which the Analyze Boston pack took until router 0.12.0 retired it; no
-source holds `boston` now). The CKAN server's seven are offered beside them when `CKAN_MCP_URL` is set.
+source holds `boston` now).
 
 ### The rule
 

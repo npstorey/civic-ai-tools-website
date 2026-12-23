@@ -1,5 +1,5 @@
 // S6 B1-3 (npstorey/civic-ai-tools#346): the usage table accepts a run that offered every source of the inventory file
-// the app keeps, `2026-12-10.2`.
+// the app keeps, `2026-12-20.1`.
 //
 // THE LIMIT. `usage_counts` is keyed on eight columns, `sources_offered` among them (`src/lib/db/schema.ts`), and a
 // Postgres btree key holds at most 2,704 bytes: the figure B1-0's refused control insert printed in a container
@@ -39,7 +39,7 @@ registerHooks({
 const { usageRow } = await import('./count.ts');
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const FILE = path.resolve(HERE, '..', 'mcp', 'inventory', 'civic-inventory.2026-12-10.2.json');
+const FILE = path.resolve(HERE, '..', 'mcp', 'inventory', 'civic-inventory.2026-12-20.1.json');
 const BTREE_KEY_LIMIT = 2704;
 
 const document = JSON.parse(fs.readFileSync(FILE, 'utf8')) as InventoryDocument;
@@ -80,7 +80,7 @@ test('B1-3 premise: the file holds a hundred entries, one held', () => {
   assert.deepEqual(manifest.filter((entry) => entry.held !== undefined).map((entry) => entry.sourceId), ['nyc-record-server']);
 });
 
-test('B1-3: a run offered every source of 2026-12-10.2 builds a sources_offered key below the btree limit', (t) => {
+test('B1-3: a run offered every source of 2026-12-20.1 builds a sources_offered key below the btree limit', (t) => {
   const offered = createCivicRouter(manifest).sourcesOffered(EVERY_SOURCE, undefined);
   const routerRow = rowFor(offered);
   assert.equal(routerRow.sourcesOffered.split(',').length, 99, 'premise: every source but the held server is offered');

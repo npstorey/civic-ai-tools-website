@@ -158,7 +158,9 @@
  *   EVAL_REPEATS     — repeats of the 15 queries, 1 to 3 (default 3; full run only)
  *   EVAL_ROW_GAP_MS  — the pause between rows, in ms (default 1000)
  *   The site's source configuration (`readMcpEnvFromProcess`): DATA_COMMONS_MCP_URL,
- *                      DATA_COMMONS_API_KEY, BOSTON_OPENCONTEXT_MCP_URL and the
+ *                      DATA_COMMONS_API_KEY, SOCRATA_TRUSTED_CLIENT_KEY (sent to
+ *                      the Socrata server only, as `X-Trusted-Client-Key`),
+ *                      BOSTON_OPENCONTEXT_MCP_URL and the
  *                      hosted sources' `*_HOSTING` switches. Read once per run,
  *                      they decide which sources every row's directory lists,
  *                      exactly as on an instance that sets the same variables.
@@ -436,33 +438,10 @@ export const PROBE = Object.freeze({ queries: Object.freeze(['Q1', 'Q2']), askFi
  * probe handed each recorded result to these models through `runToolLoop`,
  * `gpt-4o` the control. Its runner left this file with October's models
  * (#740: neither they nor the check is in any plan now; the runner is at
- * `b4bf703`). What stays is what its recorded fixtures are still tested
- * against: these models' names, the live captures' tool names, and the pure
- * verdict functions below.
+ * `b4bf703`). What stays is these models' names and the pure verdict
+ * functions below, which are still tested.
  */
 export const QUOTE_MODELS = ['google/gemini-3.5-flash-lite', 'google/gemini-3.8-flash', 'openai/gpt-4o'];
-
-/**
- * One live result per other source the site has, captured through the site's
- * own client in the probe — the text the site would send as the tool message.
- * Each tool is named as the app offers it, `<alias>__<name>` (#609): the client
- * routes the name to its source and calls that server by its own name.
- * Socrata's results are recorded in the fixture file instead: they need no key.
- */
-export const LIVE_CAPTURES = [
-  {
-    id: 'data-commons-live',
-    source: 'data-commons',
-    tool: 'data_commons__search_indicators',
-    args: { query: 'median household income', places: ['New York City, USA'] },
-  },
-  {
-    id: 'boston-opencontext-live',
-    source: 'boston-opencontext',
-    tool: 'boston_opencontext__ckan__search_datasets',
-    args: { query: 'building permits', limit: 3 },
-  },
-];
 
 // --- The app's limits (#740 D9 = A) ---
 

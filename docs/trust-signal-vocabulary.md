@@ -27,9 +27,9 @@ The fix is a shared **trust-signal vocabulary**: every verification status maps 
 | Tier | Reads as | Color token | Icon | Meaning |
 |---|---|---|---|---|
 | **Verified** | green, affirmative | `--success` `#008A02` | check | An affirmative check passed. |
-| **Normal** | neutral, calm, informational | `--text-muted` `#757575` | info (`i`) | "Not `ok`" but **expected**. The home of every legacy/back-compat status. **Not a warning.** |
+| **Normal** | neutral, calm, informational | `--text-muted` `#6C6C6C` | info (`i`) | "Not `ok`" but **expected**. The home of every legacy/back-compat status. **Not a warning.** |
 | **Attention** | amber | `--warning` (→ `--caution` `#FFB320`) | warning (`!` triangle) | Something **unconfirmed / unrecognized** — not proven-bad. "Look closer." |
-| **Alarm** | red | `--error` `#EC131E` | error (`!` octagon) | A **genuine integrity failure** — altered content, a forged signature, a revoked key. |
+| **Alarm** | red | `--error` `#EB131E` | error (`!` octagon) | A **genuine integrity failure** — altered content, a forged signature, a revoked key. |
 
 The line that matters most is **Normal vs Attention vs Alarm**. Normal is calm (an expected state). Attention is amber (we could not confirm something). Alarm is red (something is provably wrong). Getting a status into the right one of those three is the whole job.
 

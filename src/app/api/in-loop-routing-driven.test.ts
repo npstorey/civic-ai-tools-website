@@ -845,7 +845,7 @@ for (const [label, which] of [[`portal ${OTHER_PORTAL}`, 3], [`dataset_id ${OTHE
 const harness = await import('@typedstandards/civic-typed-harness');
 // S6 B1, rider 2 (R1 = (i), the seat's 7825563527): the reference names the file the app loads, and `total` counts its
 // entries, read here from the file itself, never from the router's code list of eight.
-const INVENTORY_FILE_TOTAL = (JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/lib/mcp/inventory/civic-inventory.2026-12-10.2.json'), 'utf8')) as { entries: unknown[] }).entries.length;
+const INVENTORY_FILE_TOTAL = (JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/lib/mcp/inventory/civic-inventory.2026-12-20.1.json'), 'utf8')) as { entries: unknown[] }).entries.length;
 const EXPECTED_CONSIDERED = {
   inventory: INVENTORY_REFERENCE,
   total: INVENTORY_FILE_TOTAL,
@@ -857,9 +857,11 @@ const EXPECTED_CONSIDERED = {
 // CKAN-1 P3 (router 0.11.0): inventory version 4, `2026-11-13.1`, nine entries (the CKAN server and its Boston pack).
 // CKAN-2-WEB P1 (router 0.12.0): inventory version 5, `2026-11-18.1`, eight entries (the pack retired).
 // S6 B1 (router 0.13.1): the code list is held to version 8, `2026-12-10.2`, by its eight ids; the file holds a hundred.
-test('S2-B W4 premise: the installed router\'s inventory is civic 2026-12-10.2, its code list eight entries, the file a hundred, and the drives\' directory set lists four', () => {
+// DC-FIX P3 (router 0.13.2, hub #255): version 9, `2026-12-20.1`: version 8's entries with the Data Commons server's
+// tools moved to the hosted server's v2 list.
+test('S2-B W4 premise: the installed router\'s inventory is civic 2026-12-20.1, its code list eight entries, the file a hundred, and the drives\' directory set lists four', () => {
   assert.equal(CIVIC_INVENTORY.id, 'civic');
-  assert.equal(CIVIC_INVENTORY.version, '2026-12-10.2');
+  assert.equal(CIVIC_INVENTORY.version, '2026-12-20.1');
   assert.equal(router.civicRouter.manifest.length, 8);
   assert.equal(INVENTORY_FILE_TOTAL, 100);
   assert.deepEqual(DIRECTORY_IDS, ['socrata', 'data-commons', 'boston-opencontext', 'nyc-record']);
@@ -896,7 +898,7 @@ function seamOfferedProblems(offered: ReadonlyArray<{ sourceId: string; reason?:
 test('S6 B1 rider 2: one record built under the seam with the real file: the reference names the file, total is 100, listed the four, sourcesOffered the seam\'s sources only', () => {
   const composition = packageOf(IN_LOOP).pkg.extensions?.['org.civicaitools.composition'] as Json;
   const considered = composition.considered as typeof EXPECTED_CONSIDERED;
-  assert.deepEqual(considered.inventory, { id: 'civic', version: '2026-12-10.2+46c80c9a71c5', hash: '46c80c9a71c58559b4f390b5894f20f259155614bcb8d0f3e71345db30017934' });
+  assert.deepEqual(considered.inventory, { id: 'civic', version: '2026-12-20.1+78457cdb578e', hash: '78457cdb578e8217352d587d8cf3391e547014c91335c0cdca95bf4296bb67c1' });
   assert.equal(considered.total, 100);
   assert.equal(considered.listed, DIRECTORY_IDS.length);
   const offered = composition.sourcesOffered as Array<{ sourceId: string; alias: string; reason: string }>;

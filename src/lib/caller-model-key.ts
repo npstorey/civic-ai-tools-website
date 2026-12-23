@@ -10,7 +10,8 @@
  * two-name rule only because it is `.mjs` and cannot import TypeScript, and
  * that duplication is already a known hazard. These two routes have no such
  * excuse. It is also why this file is pure — no `next/server`, no `openai` — so
- * the rule is unit-testable under `node --test`, which cannot load a route.
+ * the rule is unit-testable under `node --test` directly, where a route loads
+ * only with its imports stubbed through `module.registerHooks()`.
  *
  * THE RENAME (website#30 G0 D7). The wire field is `modelApiKey`.
  * `openRouterApiKey` is its prior-era name and is **accepted indefinitely** —

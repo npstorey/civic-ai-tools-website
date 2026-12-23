@@ -25,9 +25,11 @@
 //        allowance to say it, because `incrementRateLimit` ran first.
 //
 // WHY THE ROUTES ARE READ AS SOURCE. They import `next/server`, `next-auth`
-// and `next/headers`, none of which loads under `node --test` — the same
-// constraint `rate-limit-split.test.ts` and `segment-alias.test.ts` work
-// under, and the same technique. Ordering is therefore asserted as the
+// and `next/headers`. Those do load under `node --test` when stubbed through
+// `module.registerHooks()` (`src/lib/errors-out-of-logs-driven.test.ts`,
+// `*-driven.test.ts` under `src/app/api/`); this suite reads the source
+// instead, the technique `rate-limit-split.test.ts` and `segment-alias.test.ts`
+// use, because ordering is a property of the source. It is asserted as the
 // relative position of the calls in the file, which is exactly what "before
 // any upstream call" means for a straight-line request handler. The BEHAVIOR
 // each ordering protects is asserted dynamically below and in the two library

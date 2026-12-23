@@ -18,6 +18,8 @@
  *   - a call that is one of the site's own steps: `site-step`;
  *   - a call that failed: `failed-call`;
  *   - a whole result that is not rows: `not-rows`;
+ *   - a whole result whose rows number zero: `no-rows` (CV-S S2F, F3), its last sentence left out when no call in the
+ *     run returned a row;
  *   - a `column` the whole result's rows do not carry: `no-such-column`;
  *   - a `row` past the whole result's rows: `no-such-row`;
  *   - a `row` this site did not show the model (past the cut): `row-not-shown` (CV1a-14 = A);
@@ -90,6 +92,8 @@ export const CITE_VALUES_TEXTS = Object.freeze({
     'failed-call': 'Nothing was cited for call {call}: that call failed and returned no data. Your calls that returned rows: {callsWithRows}.',
     'not-rows':
       'Nothing was cited for call {call}: its result is not a table of rows, so no row and column names a value in it. Write that figure without a citation, or cite it from a call that returned it in rows. Your calls that returned rows: {callsWithRows}.',
+    'no-rows':
+      'Nothing was cited for call {call}: it returned no rows, so nothing in it can be cited. Your calls that returned rows: {callsWithRows}.',
     'no-such-column': 'Nothing was cited for call {call}: a column you named is not in its rows. Its columns are: {columns}.',
     'no-such-row': 'Nothing was cited for call {call}: it has no row {row}. Use the number shown in the row field of the row that holds the figure.',
     'row-not-shown':
@@ -99,6 +103,8 @@ export const CITE_VALUES_TEXTS = Object.freeze({
     'not-a-value':
       'Nothing was cited for call {call}: the cell in row {row}, column {column} holds a value made of parts, not one figure. Cite the cell that holds the figure, or write it without a citation.',
   },
+  /** `no-rows` when no call in the run returned a row (the seat's condition on F3): its first sentence alone. */
+  noRowsAlone: 'Nothing was cited for call {call}: it returned no rows, so nothing in it can be cited.',
 });
 
 export type CiteRefusal = keyof typeof CITE_VALUES_TEXTS.refused;
@@ -222,19 +228,30 @@ function callIdentity(n: number, call: ToolCallRecord, rows: number): string {
   return `call ${n} (${call.name}, ${dataset}, ${rows} ${rows === 1 ? 'row' : 'rows'})`;
 }
 
-/** Every earlier source call whose whole result is rows, identified, joined by "; "; or `none`. */
-function callsWithRows(context: CiteStepContext): string {
+/** Every earlier source call whose whole result is rows, identified; with `atLeastOne`, only those with a row. */
+function listCallsWithRows(context: CiteStepContext, atLeastOne: boolean): string[] {
   const usable: string[] = [];
   context.calls.forEach((call, i) => {
     if (call.failed || isSiteStep(call)) return;
     const text = context.results[i];
     const read = text === undefined ? undefined : rawRowsOf(text, context.rowsDeclarations?.[i]);
-    if (read) usable.push(callIdentity(i + 1, call, read.rows.length));
+    if (read && (!atLeastOne || read.rows.length > 0)) usable.push(callIdentity(i + 1, call, read.rows.length));
   });
+  return usable;
+}
+
+/** Every earlier source call whose whole result is rows, identified, joined by "; "; or `none`. */
+function callsWithRows(context: CiteStepContext): string {
+  const usable = listCallsWithRows(context, false);
   return usable.length === 0 ? 'none' : usable.join('; ');
 }
 
 type Read = { cell: ReadCell } | { refusal: CiteRefusal; fill: Record<string, unknown> };
+
+/** A refusal's text before it is filled: `no-rows` with an empty list of calls is its first sentence alone. */
+function refusalText(refusal: CiteRefusal, values: Record<string, unknown>): string {
+  return refusal === 'no-rows' && values.callsWithRows === '' ? CITE_VALUES_TEXTS.noRowsAlone : CITE_VALUES_TEXTS.refused[refusal];
+}
 
 /** Read one location that fits against the calls before the step (see this file's header for the order). */
 export function readLocation(location: { call: number; row: number; column: string }, context: CiteStepContext): Read {
@@ -247,6 +264,9 @@ export function readLocation(location: { call: number; row: number; column: stri
   const whole = context.results[location.call - 1];
   const read = whole === undefined ? undefined : rawRowsOf(whole, context.rowsDeclarations?.[location.call - 1]);
   if (!read) return wrongCall('not-rows');
+  // CV-S S2F (F3): no rows, so no column either; the calls listed are those that returned a row, and none leaves the
+  // list out (`refusalText`).
+  if (read.rows.length === 0) return { refusal: 'no-rows', fill: { ...at, callsWithRows: listCallsWithRows(context, true).join('; ') } };
   const columns = columnsOfRows(read.rows as unknown as Record<string, unknown>[]);
   if (!columns.includes(location.column)) return { refusal: 'no-such-column', fill: { ...at, columns: columns.join(', ') } };
   if (location.row > read.rows.length) return { refusal: 'no-such-row', fill: at };
@@ -284,7 +304,7 @@ export function createCiteStep(): RunCiteStep {
       const lines = citations.map((location) => {
         if (!fits(location)) return fill(t.refused.malformed, {});
         const outcome = readLocation(location, context);
-        if ('refusal' in outcome) return fill(t.refused[outcome.refusal], outcome.fill);
+        if ('refusal' in outcome) return fill(refusalText(outcome.refusal, outcome.fill), outcome.fill);
         read += 1;
         const key = JSON.stringify([outcome.cell.call, outcome.cell.row, outcome.cell.column]);
         let n = byCell.get(key);

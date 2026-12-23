@@ -78,6 +78,9 @@ const NOT_A_CALL_PHRASE: Record<string, string> = {
   'src/lib/evidence/lifecycle.ts':
     "a withdrawal's or reinstatement's stated reason: words the signer wrote for readers, which the record page " +
     "renders on purpose (as `withdrawnReason` / `reinstatedReason`); not a tool call's phrase, and no call outcome belongs beside it",
+  'src/lib/evidence/lifecycle-history.ts':
+    "the same stated reasons, one per withdraw or reinstate node of the signed chain, which the record page's Status " +
+    "History renders on purpose (as `statedReason`, #870); not a tool call's phrase, and no call outcome belongs beside it",
 };
 
 // --- The universe ---------------------------------------------------------------
