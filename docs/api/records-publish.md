@@ -673,7 +673,7 @@ A consuming partner verifying a received publication record therefore checks: (1
 
 ### Host self-attestation field (specified shape — Q22 / proposed-issue 008)
 
-Hosts express the eval requirement in their self-attestation — a `content/host/v1` node (a registered sub-type: spec §8.15, hub ADR-0040, which builds the sub-type ADR-0009 §7 reserved; `@typedstandards/verify-core` 0.16.x resolves it at check #12; the host asserts about itself, so it is `content/*`, not `attestation/*`). The agreed v1 field contract, a valid payload under ADR-0040 §A, where only `hostIdentifier` is required:
+Hosts express the eval requirement in their self-attestation — a `content/host/v1` node (a registered sub-type: spec §8.15, hub ADR-0040, which builds the sub-type ADR-0009 §7 reserved; `@typedstandards/verify-core` resolves it at check #12 from 0.16.0; the host asserts about itself, so it is `content/*`, not `attestation/*`). The agreed v1 field contract, a valid payload under ADR-0040 §A, where only `hostIdentifier` is required:
 
 ```jsonc
 {

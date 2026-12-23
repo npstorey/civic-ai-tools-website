@@ -10,8 +10,8 @@
 // row and writes none of its own, so the link follows the installed package.
 // `record-page-producer-profile.test.ts` asserts that the page links to the
 // row's url, whatever it is, and that the url is revision 6's; this file
-// asserts WHICH row is installed: the one verify-core 0.16.1 pins, revision 6's
-// url and its sha256.
+// asserts WHICH row is installed: the one verify-core 0.16.1 pins and 0.17.0
+// keeps, revision 6's url and its sha256.
 //
 // WHAT MAKES IT ABLE TO FAIL. At verify-core 0.16.0 and 0.15.4 the row names
 // revision 5 (the v0.1.17-typed-standards-spec url, sha256 9946c58f…23d5), at

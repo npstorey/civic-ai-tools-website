@@ -614,6 +614,15 @@ test('harness pin: exactly one copy of each core — no nested @typedstandards/p
   // manifest block, nested no copy, and moved no other entry (`@noble/*` and
   // `undici` included). The assertions below measure that rather than trusting
   // the ranges.
+  //
+  // RE-READ AT 0.18.0 (Sprint S6 B2-5, npstorey/civic-ai-tools#346). 0.18.0
+  // still declares produce-core `^0.9.0 || ^0.10.0` and nothing else. The v2
+  // row is verify-core 0.17.0's, and produce-core 0.10.0 declares verify-core
+  // `^0.16.0`, so produce-core moves to 0.10.1, which declares `^0.17.0`. One
+  // `npm install` naming the three specs moved exactly the three entries and
+  // the root manifest block, nested no copy, and moved no other entry (0.17.0
+  // and 0.10.1 raise their own `@noble/curves` range to `^2.5.0`, which the
+  // copy already in the lockfile satisfies).
   const nested = path.join(HARNESS_DIR, 'node_modules', '@typedstandards', 'produce-core');
   assert.equal(
     fs.existsSync(nested),
