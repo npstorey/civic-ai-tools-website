@@ -1,11 +1,13 @@
-// S6 B2 (npstorey/civic-ai-tools#346; website contract r1 §4, the seat's S4): the selection's span is named
-// `source_selection`, the published profile's name for it, and it enters neither the record page's model row
-// (`whereItWentFromSpans`, `where-it-went.ts`) nor the signed harness graph (`buildProvenanceGraph`).
+// S6 B2 (npstorey/civic-ai-tools#346; website contract r1 §4, the seat's S4 as restated): the selection's span is named
+// `source_selection`, the published profile's name for it. The signed harness graph (`buildProvenanceGraph`) holds it as
+// an activity of the model that made the selection. It is neither the record page's model row (`whereItWentFromSpans`,
+// `where-it-went.ts`) nor an activity of the model that answered.
 //
 // THE SHAPES THAT CAN FAIL. The selecting model and the answering model differ (Haiku 5.5 selects, Sonnet 5.5
-// answers), so a reading that took the selection's model is seen. The control is the same trace with the span named
-// `llm_inference`: it fails both readings. For the model row the control is a run with the selection's span and no
-// answer span, since a row that reads the answer's span past the selection's would pass the control on the full trace.
+// answers), so a reading that took one for the other is seen, and the control reads the same trace with the two
+// swapped. A second control is the same trace with the span named `llm_inference`, which reads as an inference of the
+// answering model. For the model row that control is a run with the selection's span and no answer span, since a row
+// that reads the answer's span past the selection's would pass it on the full trace.
 //
 // The span is built by the real `listedSetFor` with a stubbed selector (named below), so its name and attributes are
 // the module's own.
@@ -56,36 +58,59 @@ function modelRow(trace: Json): string | null {
   return reading.reached.find((r) => r.kind === 'model')?.model ?? null;
 }
 
-function inferenceActivities(trace: Json): Json[] {
+/** The signed graph's nodes for the trace. The run's own model, the one that answered, is Sonnet 5.5. */
+function graphOf(trace: Json): Json[] {
   const input = { packageId: 'selection-span-test', promptHash: 'b'.repeat(64), outputText: 'x', model: SONNET };
   const graph = buildProvenanceGraph(trace as never, input, CIVICAITOOLS_PROVENANCE_CONFIG) as unknown as { '@graph'?: Json[] };
-  const nodes = graph['@graph'] ?? (graph as unknown as Json[]);
-  return nodes.filter((n) => String(n['@id'] ?? '').includes(':inference:'));
+  return graph['@graph'] ?? (graph as unknown as Json[]);
+}
+const typesOf = (node: Json): string[] => ([] as string[]).concat(node['@type'] as string | string[]);
+const activitiesOf = (nodes: Json[]) => nodes.filter((n) => typesOf(n).includes('prov:Activity'));
+const isInference = (node: Json) => String(node['@id'] ?? '').includes(':inference:');
+const inferenceActivities = (trace: Json): Json[] => activitiesOf(graphOf(trace)).filter(isInference);
+/** The model a node's activity is associated with, by the title of the agent it points at. */
+function associatedModel(nodes: Json[], activity: Json): unknown {
+  const agent = (activity['prov:wasAssociatedWith'] as { '@id'?: string } | undefined)?.['@id'];
+  return nodes.find((n) => n['@id'] === agent && typesOf(n).includes('prov:Agent'))?.['dcterms:title'];
 }
 
-/** The property: the selection's span is in neither reading. */
-async function enteredNeither(name: string): Promise<void> {
-  assert.equal(modelRow(await traceWith(name, false)), null, `${name}: the model row read the selection's span on a run with no answer span`);
+/**
+ * The property: the graph's activities are one by `selecting`, which is no inference, and the answer's one inference, by
+ * `answering`; and the model row names `answering`, or no model where the answer has no span.
+ */
+async function anActivityOfItsOwn(name: string, selecting: string, answering: string): Promise<void> {
   const full = await traceWith(name);
-  assert.equal(modelRow(full), SONNET, `${name}: the model row does not name the answering model`);
-  const activities = inferenceActivities(full);
-  assert.equal(activities.length, 1, `${name}: the signed graph holds ${activities.length} inference activities, not the answer's one`);
-  assert.ok(!JSON.stringify(activities).includes(HAIKU.declared), `${name}: an inference activity names the selecting model`);
+  const nodes = graphOf(full);
+  const activities = activitiesOf(nodes);
+  assert.deepEqual(
+    activities.filter((a) => !isInference(a)).map((a) => associatedModel(nodes, a)), [selecting],
+    `${name}: the graph does not hold the selection as one activity of ${selecting}`,
+  );
+  assert.deepEqual(
+    activities.filter(isInference).map((a) => associatedModel(nodes, a)), [answering],
+    `${name}: the graph's inferences are not ${answering}'s one`,
+  );
+  assert.equal(modelRow(full), answering, `${name}: the model row does not name the answering model`);
+  assert.equal(modelRow(await traceWith(name, false)), null, `${name}: the model row read the selection's span on a run with no answer span`);
 }
 
 test('S4: the selection\'s span is named source_selection', () => {
   assert.equal(SELECTION_SPAN_NAME, 'source_selection');
 });
 
-test('S4: the selection\'s span enters neither the record page\'s model row nor the signed harness graph', async () => {
-  await enteredNeither(SELECTION_SPAN_NAME);
+test('S4: the signed graph holds the selection as an activity of the selecting model, and it is neither the model row nor the answering model\'s activity', async () => {
+  await anActivityOfItsOwn(SELECTION_SPAN_NAME, HAIKU.declared, SONNET);
 });
 
-test('S4, the control: the same span named llm_inference enters both', async () => {
+test('S4, the control: with the two models swapped, the same reading fails', async () => {
+  await assert.rejects(anActivityOfItsOwn(SELECTION_SPAN_NAME, SONNET, HAIKU.declared), /does not hold the selection as one activity of anthropic\/claude-sonnet-5\.5/);
+});
+
+test('S4, the control: the same span named llm_inference is read as the answer\'s in both places', async () => {
   const control = await traceWith('llm_inference', false);
   assert.equal(modelRow(control), HAIKU.declared, 'the control: the model row names the selecting model');
   assert.equal(inferenceActivities(await traceWith('llm_inference')).length, 2, 'the control: the signed graph holds the selection as an inference activity');
-  await assert.rejects(enteredNeither('llm_inference'));
+  await assert.rejects(anActivityOfItsOwn('llm_inference', HAIKU.declared, SONNET), /does not hold the selection/);
 });
 
 // S5, the first premise's fix (contract r1 §3.2 and §4): the model row names the answering model, not the selector, even
