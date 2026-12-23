@@ -531,12 +531,15 @@ test('criterion 5, compare-stream: the root span states routing, the definition 
   // As composed (C4): the directory set's reasons, not recomputed after loads.
   // R6 W3 (#632, contract item 10): with the gate on and every source On, the
   // record states the router's `selected` where it stated `configured` before
-  // W3 — the signed-byte move the gate record names.
-  assert.deepEqual(JSON.parse(root['analysis.sources_offered'] ?? 'null').map((s: { reason: string }) => s.reason), ['selected', 'selected', 'selected', 'not-configured', 'not-configured', 'selected', 'not-configured', 'not-configured']);
-  // Router 0.6.0 (R8 W3): the three new hosted sources, switches unset, are not configured; since router 0.8.0
-  // (S2-B) NYC City Record, sixth in the manifest, is a pack over Socrata, configured and On, so `selected`. Router
-  // 0.11.0 (CKAN-1 P3): the CKAN server and its Boston pack, last, `CKAN_MCP_URL` unset. Router 0.12.0 (CKAN-2-WEB
-  // P1): the pack is retired, so its row is gone and the CKAN server is last.
+  // W3 — the signed-byte move the gate record names. Since S6 B2-5 (hub ADR-0041) the record states the sources shown
+  // alone, each with what listed it: the four hosted ones, not set up here, are in no row. NYC City Record is a pack over
+  // Socrata (router 0.8.0, S2-B), configured and On.
+  assert.deepEqual(JSON.parse(root['analysis.sources_offered'] ?? 'null'), [
+    { sourceId: 'socrata', alias: 'socrata', reason: 'selected', listedBy: 'shortlist' },
+    { sourceId: 'data-commons', alias: 'data_commons', reason: 'selected', listedBy: 'shortlist' },
+    { sourceId: 'boston-opencontext', alias: 'boston_opencontext', reason: 'selected', listedBy: 'shortlist' },
+    { sourceId: 'nyc-record', alias: 'nyc_record', reason: 'selected', listedBy: 'shortlist' },
+  ]);
   // skill.text_hash is the final prompt's.
   const skill = spans(traceOf(IN_LOOP)).find((s) => s.name === 'skill_fetch');
   assert.equal(Object.fromEntries(attrPairs(skill!))['skill.text_hash'], sha(systemText(last)));

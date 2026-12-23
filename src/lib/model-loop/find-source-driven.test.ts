@@ -178,7 +178,7 @@ try {
   builder.endRoot(runRecordAttributes({
     assertedDate: session.assertedDate,
     mcpServers: [],
-    sourcesOffered: session.sourcesOffered,
+    sourcesOffered: routingMode.sourcesShown(session.sourcesOffered, session),
     // The tools and the components are the run's last state, from the record, as a route writes them.
     ...session.record(),
   }));

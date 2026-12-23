@@ -46,7 +46,9 @@ export const RUN_RECORD_ATTRIBUTE = {
   mcpServers: 'analysis.mcp_servers',
   /** JSON: the tools array the run offered the model, in order, verbatim. */
   toolDefinitions: 'analysis.tool_definitions',
-  /** JSON `[{ sourceId, alias, reason }]`, one per manifest source. */
+  /** JSON `[{ sourceId, alias, reason, listedBy }]`, one per source the run
+   *  showed the model, in directory order (S6 B2-5; `sourcesShown`). A run
+   *  made before that states one per manifest source, with no `listedBy`. */
   sourcesOffered: 'analysis.sources_offered',
   /** JSON `[{ id, version?, guidanceHash?, guidanceOrigin? }]`. */
   components: 'analysis.components',
@@ -120,7 +122,7 @@ export interface RunRecordInput {
   assertedDate: string;
   mcpServers: ReadonlyArray<{ url: string; name?: string }>;
   toolDefinitions: ReadonlyArray<unknown>;
-  sourcesOffered: ReadonlyArray<{ sourceId: string; alias: string; reason: string }>;
+  sourcesOffered: ReadonlyArray<{ sourceId: string; alias: string; reason: string; listedBy?: string }>;
   components: ReadonlyArray<{ id: string; version?: string; guidanceHash?: string; guidanceOrigin?: string }>;
   /** The flows statement in force (`flowsStatementReference`); omitted when there is none. */
   flowsStatement?: { url: string; hash: string; date: string };
