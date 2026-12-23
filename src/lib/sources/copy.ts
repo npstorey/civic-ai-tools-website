@@ -790,7 +790,8 @@ export const NYC_RECORD_EXAMPLES_SENTENCE = {
  * owner's approval of the eight, word for word). In order of precedence: the
  * source's last load first (the first four, then "On, not used" for any
  * other `loaded` load), then its stated reason. Read by
- * `src/lib/flows/where-it-went.ts`.
+ * `src/lib/flows/where-it-went.ts`, and, for the stated reasons only, by
+ * `src/lib/flows/source-chooser.ts` (`statedReasonWords`).
  *
  * S3-B W1 (npstorey/civic-ai-tools#318; the owner's W0 rulings, OA-870): `notSetUp` takes D7 = B's words, since the
  * reason is read on a record, possibly on another site, and now also names a pack a portal lock removes (G0-6 = A);
@@ -812,7 +813,9 @@ export const WHERE_IT_WENT_REASONS = {
   /**
    * Drafted for GR1-B part 2 (DECLINED-BY-GROUP = A, npstorey/civic-ai-tools#335): a source refused with its group
    * ("Don't enable any of the {n}") and loaded later in the run, read from the run's `loadByGroup`. Rendered by no
-   * surface, as the rest of this list; it keeps the site free of a false copy.
+   * surface: `WhereItWent.tsx` does not show the sources a run did not reach. It keeps the site free of a false copy.
+   * Of this list, only `onNotUsed`, `off`, `notSetUp` and `notPicked` can be shown: on a `civicaitools-v2` record's page
+   * and in a run's own view, for a source shown to the AI and never loaded (`../flows/source-chooser.ts`).
    */
   declinedByGroup: 'Not used for this question, because of your answer about another source in its group.',
   noAnswer: 'Not enabled: it could not be asked about, or no answer arrived in time.',
@@ -823,6 +826,15 @@ export const WHERE_IT_WENT_REASONS = {
   notSetUp: 'Not set up on the site that ran this question.',
   notPicked: 'Not picked for this question.',
 } as const;
+
+/**
+ * Why a source shown to the AI and never loaded was not used, where its stated reason is `not-consented` (S6 B2-5, fix
+ * round 1): on a `civicaitools-v2` record's page and in a run's own view. The reason is the source's state when the run
+ * began. An answer about another source may since have enabled it, refused it or asked about it, which the record does
+ * not state, so the sentence speaks of the start only. `WHERE_IT_WENT_REASONS.notAsked` is not read there. The words are
+ * a draft, for a ruling.
+ */
+export const SHOWN_NOT_ENABLED_AT_START = 'Not enabled when this question was sent.';
 
 /**
  * What chose a run's sources (R10 P1, #682; the anchor's D7 = A, read

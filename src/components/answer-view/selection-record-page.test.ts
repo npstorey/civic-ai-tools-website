@@ -150,10 +150,10 @@ function notLoaded(name: string, reason: string, phrase?: string): string {
   assert.ok(BUNDLE_SENTENCES.get('composition.sourcesOffered')!.includes("Listed by {listedBy as the host's phrase for it}."));
   return phrase === undefined ? `${name} — ${reason}` : `${name} — ${reason} Listed by ${phrase}.`;
 }
-/** The site's existing sentences for a reason (`WHERE_IT_WENT_REASONS`, `CHOOSER_REASONS`), spelled out. */
+/** The site's sentences for a reason (`WHERE_IT_WENT_REASONS`, `SHOWN_NOT_ENABLED_AT_START`, `CHOOSER_REASONS`), spelled out. */
 const REASON = {
   on: 'Enabled, not used for this question.',
-  askFirst: 'Not enabled: not asked for this question.',
+  askFirst: 'Not enabled when this question was sent.',
   declined: 'Not allowed, so it was not used for this question.',
   noAnswer: 'Not used, because the site that ran this question could not ask, or no answer arrived in time.',
   unavailable: 'Unavailable. The site that ran this question could not load it.',

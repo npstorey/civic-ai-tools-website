@@ -27,8 +27,8 @@
  *     reader: `declined` is also the outcome when no pause could be held
  *     (`routing-mode.ts:301`), and `no-answer` when the reader could not be
  *     asked (`decision.ts`, `notHeld`), so the no-answer reason states both.
- *     `WHERE_IT_WENT_REASONS` (owner-approved, rendered by no surface) is not
- *     read here;
+ *     `WHERE_IT_WENT_REASONS` (owner-approved) is not read for these: only a
+ *     v2 record's second group reads it (below), for a source with no load;
  *   - not requested: a source of the directory set with no load. The
  *     directory set is the configured sources On or Ask first, which the
  *     recorded reasons mark `configured` (dormant gate), `selected` (On) or
@@ -73,14 +73,17 @@
  * loaded, each with what listed it (`listedBy`), and gets the v2 bundle's
  * words (`SOURCE_CHOOSER_V2`): "Loaded"; "Shown to the AI, not loaded", each
  * with a reason and what listed it; "Not shown to the AI", a count read from
- * `considered`. The record's own `producerProfile` decides. A run has none
- * yet, so its list decides, by the rule its record will be declared by
- * (`producerProfileOfRun`, `../evidence/trace.ts`): `listedBy` on every entry.
+ * `considered`. A reason there is the last load's, in `CHOOSER_REASONS`'
+ * words, or with no load the stated one: `SHOWN_NOT_ENABLED_AT_START` for
+ * `not-consented`, else `WHERE_IT_WENT_REASONS`' words. The record's own
+ * `producerProfile` decides which words. A run has none yet, so its list
+ * decides, by the rule its record will be declared by (`producerProfileOfRun`,
+ * `../evidence/trace.ts`): `listedBy` on every entry.
  */
 import { CIVIC_MANIFEST, RETIRED_PACKS, retiredPack } from '@typedstandards/civic-typed-router';
 import routerPackage from '@typedstandards/civic-typed-router/package.json' with { type: 'json' };
 import { readerSourceName } from '../sources/source-name.ts';
-import { CHOOSER_REASONS, ECHO_LIMIT, SOURCE_CHOOSER_CARD, SOURCE_CHOOSER_CONSIDERED, SOURCE_CHOOSER_PACK, SOURCE_CHOOSER_TEXT, SOURCE_CHOOSER_V2, WHERE_IT_WENT_REASONS } from '../sources/copy.ts';
+import { CHOOSER_REASONS, ECHO_LIMIT, SHOWN_NOT_ENABLED_AT_START, SOURCE_CHOOSER_CARD, SOURCE_CHOOSER_CONSIDERED, SOURCE_CHOOSER_PACK, SOURCE_CHOOSER_TEXT, SOURCE_CHOOSER_V2, WHERE_IT_WENT_REASONS } from '../sources/copy.ts';
 import { formatModelName } from '../models.ts';
 import { offeredASearch, searchesOfSpans, searchRecordSentences, type SearchReading } from './search-words.ts';
 
@@ -189,9 +192,9 @@ const LOAD_END_REASON: Readonly<Record<string, string>> = {
 /**
  * The site's sentence for a source's stated reason, with no load to read (`WHERE_IT_WENT_REASONS`, §2), or `null` for a
  * reason with no words. "Where this question went" (`./where-it-went.ts`) reads it for the sources not reached, and a v2
- * record's second group for the sources shown and not loaded. `picked`: the run's sources were the reader's picks, the
- * one case where `not-selected` has words (S3-B W1, S11). The reason is compared, never passed on: it is the
- * offered-reason, not a call's phrase (`reason-phrase-readers.test.ts`).
+ * record's second group for the sources shown and not loaded, `not-consented` excepted (`shownReasonWords`, below).
+ * `picked`: the run's sources were the reader's picks, the one case where `not-selected` has words (S3-B W1, S11). The
+ * reason is compared, never passed on: it is the offered-reason, not a call's phrase (`reason-phrase-readers.test.ts`).
  */
 export function statedReasonWords(source: { readonly reason: string }, picked: boolean): string | null {
   const R = WHERE_IT_WENT_REASONS;
@@ -445,6 +448,14 @@ export function chooserGroups(loads: readonly ChooserLoad[], offered: readonly C
 }
 
 /**
+ * A v2 record's words for a source shown and never loaded, by its stated reason. `not-consented` is the source's state
+ * when the run began: an answer about another source can have enabled, refused or asked about this one since, with no
+ * load for the record to show it by. So the words say the start only, never "not asked" (S6 B2-5, fix round 1).
+ */
+const shownReasonWords = (source: ChooserOffered, picked: boolean): string | null =>
+  source.reason === 'not-consented' ? SHOWN_NOT_ENABLED_AT_START : statedReasonWords(source, picked);
+
+/**
  * A v2 record's named groups (S6 B2-5): the loaded sources, as v1's, and every other source of its list, which holds
  * only what the AI was shown or loaded, each with its last load's reason or, with no load, its stated one.
  */
@@ -455,7 +466,7 @@ function v2Groups(loads: readonly ChooserLoad[], offered: readonly ChooserOffere
     const outcome = lastLoad.get(source.sourceId);
     // Loaded, or a load that recorded no known outcome: whether it loaded is not stated.
     if (outcome !== undefined && !Object.hasOwn(LOAD_END_REASON, outcome)) return [];
-    const why = outcome !== undefined ? LOAD_END_REASON[outcome] : statedReasonWords(source, picked);
+    const why = outcome !== undefined ? LOAD_END_REASON[outcome] : shownReasonWords(source, picked);
     return [{
       name: sourceReaderName(source.sourceId, source.alias),
       ...(why !== null ? { why } : {}),
