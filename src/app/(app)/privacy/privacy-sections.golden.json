@@ -174,8 +174,8 @@
       "statements": [
         {
           "id": "recipient-model",
-          "trace": "env:MODEL_API_BASE_URL const:src/lib/model-client.ts#DEFAULT_BASE_URL",
-          "text": "Your question, and the data the sources return for it, are sent to the AI provider at openrouter.ai ."
+          "trace": "env:MODEL_API_BASE_URL const:src/lib/model-client.ts#DEFAULT_BASE_URL const:src/lib/privacy-facts.ts#DEFAULT_MODEL_PROVIDER_NAME",
+          "text": "Your question, and the data the sources return for it, are sent to the AI provider OpenRouter, at openrouter.ai ."
         },
         {
           "id": "recipient-source-data-commons",
@@ -538,8 +538,8 @@
       "statements": [
         {
           "id": "recipient-model",
-          "trace": "env:MODEL_API_BASE_URL const:src/lib/model-client.ts#DEFAULT_BASE_URL",
-          "text": "Your question, and the data the sources return for it, are sent to the AI provider at openrouter.ai ."
+          "trace": "env:MODEL_API_BASE_URL const:src/lib/model-client.ts#DEFAULT_BASE_URL const:src/lib/privacy-facts.ts#DEFAULT_MODEL_PROVIDER_NAME",
+          "text": "Your question, and the data the sources return for it, are sent to the AI provider OpenRouter, at openrouter.ai ."
         },
         {
           "id": "recipient-source-socrata",

@@ -81,10 +81,14 @@ import {
   PRIVACY_FIRST_ALLOW,
   PRIVACY_SOURCE_TABLE,
   possessive,
+  selectionPrivacyWords,
   SETTINGS_ANALYTICS_HREF,
   WITHDRAW_WITH_ACCOUNTS,
   WITHDRAW_WITHOUT_ACCOUNTS,
 } from './sources/copy.ts';
+import { SELECTION_CAP, selectionRuleModels } from './mcp/selection-switch.ts';
+import { getModelCatalog } from './model-resolver.ts';
+import type { CatalogEntry } from './model-catalog.ts';
 import { FIRST_ALLOW_ENABLES } from './sources/first-allow.ts';
 import { readerBlocks } from './sources/reader-groups.ts';
 import { ANALYTICS_NOTICE_KEY, type AnalyticsNoticeForm } from './analytics-notice.ts';
@@ -98,7 +102,7 @@ import { RATE_LIMIT_SECRET_VARIABLE, resolveLimit, selectLimit } from './rate-li
 import { getBrandAttribution, getBrandRepoUrl } from './brand-config.ts';
 import { getDirectorySource, getRoadmapSource, isSealOnly } from './site-config.ts';
 import { resolveExecutorDriverName, type ExecutorDriverSetting } from './sandbox/execute.ts';
-import { getModelApiBaseUrl } from './model-client.ts';
+import { DEFAULT_BASE_URL, getModelApiBaseUrl } from './model-client.ts';
 import { timestampAuthorityUrl, transparencyLogUrl } from './evidence/signing.ts';
 import { isSigningConfigured } from './evidence/unsigned-tier.ts';
 import { ORPHAN_GRACE_MS } from './evidence/blob-gc.ts';
@@ -721,22 +725,61 @@ function keptMapsTraces(): Trace[] {
 // --- The recipients: one key per outbound-kinds row ---------------------------
 
 /**
+ * The company behind the built-in model endpoint (`DEFAULT_BASE_URL`), named beside its host (S6 B2, contract r1 §3.7).
+ * The research check read these words, and what it changed is in them. A configured endpoint's company is not known to
+ * the site, so its statement names the host alone.
+ */
+export const DEFAULT_MODEL_PROVIDER_NAME = 'OpenRouter';
+
+/** The model statement's opening words: the company where the site knows it, then the host follows. */
+function modelRecipientWords(): { words: string; traces: Trace[] } {
+  return getModelApiBaseUrl() === DEFAULT_BASE_URL
+    ? { words: `Your question, and the data the sources return for it, are sent to the AI provider ${DEFAULT_MODEL_PROVIDER_NAME}, at `, traces: [c('DEFAULT_MODEL_PROVIDER_NAME')] }
+    : { words: 'Your question, and the data the sources return for it, are sent to the AI provider at ', traces: [] };
+}
+
+/**
+ * The first step's sentence (S6 B2, W509), after the AI provider's: only where the site routes in-loop (`inLoop`, read in
+ * the model endpoint's entry), the one mode whose runs a first step can narrow, and only where the per-model switch is
+ * on for a model this site offers. A catalog this server cannot read offers no model, so it states no step.
+ */
+function selectionStatements(inLoop: boolean): Statement[] {
+  if (!inLoop) return [];
+  let catalog: readonly CatalogEntry[];
+  try {
+    catalog = getModelCatalog();
+  } catch {
+    return [];
+  }
+  const words = selectionPrivacyWords(selectionRuleModels(catalog), SELECTION_CAP);
+  if (words === null) return [];
+  return [
+    statement('recipient-model-selection', [words], [
+      'env:SOURCE_ROUTING',
+      'env:MODEL_CATALOG',
+      'const:src/lib/mcp/selection-switch.ts#SELECTOR_BY_MODEL',
+      'const:src/lib/mcp/selection-switch.ts#SELECTION_CAP',
+    ]),
+  ];
+}
+
+/**
  * One entry per row of docs/deploy.md's outbound-kinds table, keyed by the
  * row's first cell exactly. Each returns the statements for this instance,
  * or none when the instance sends nothing of that kind.
  */
 export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Statement[]>> = {
-  'Model endpoint': () => [
-    statement(
-      'recipient-model',
-      [
-        'Your question, and the data the sources return for it, are sent to the AI provider at ',
-        { code: hostOf(getModelApiBaseUrl()) },
-        '.',
-      ],
-      ['env:MODEL_API_BASE_URL', 'const:src/lib/model-client.ts#DEFAULT_BASE_URL'],
-    ),
-  ],
+  'Model endpoint': () => {
+    const { words, traces } = modelRecipientWords();
+    return [
+      statement(
+        'recipient-model',
+        [words, { code: hostOf(getModelApiBaseUrl()) }, '.'],
+        ['env:MODEL_API_BASE_URL', 'const:src/lib/model-client.ts#DEFAULT_BASE_URL', ...traces],
+      ),
+      ...selectionStatements(sourceRoutingMode() === 'in-loop'),
+    ];
+  },
 
   'MCP servers': ({ mcp }) =>
     Object.keys(buildMcpRegistry(mcp).servers).flatMap((sourceId) => {

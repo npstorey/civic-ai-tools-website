@@ -469,8 +469,10 @@ function autoBytes(): string {
  *  `considered.total` is the inventory file's 100 entries; with it set back to 8, `534796b8…` returns.
  *  DC-FIX P3 (router 0.13.1 to 0.13.2, hub #255), each moved fact measured alone: moved by the router's version, Data
  *  Commons' three tools with the inventory that states them, the preamble's Data Commons line and the Data Commons
- *  guidance; 0.13.2 with those facts set back reproduces `d08501c6…`. */
-const AUTO_BYTES_SHA256 = '98959ccd01f87bde3d6a1f84a69f4902d8557c8bc75f9ca2672d6522175d799a';
+ *  guidance; 0.13.2 with those facts set back reproduces `d08501c6…`. S6 B2-5 (hub ADR-0041) moved them by the
+ *  `sourcesOffered` rows alone, now the sources shown, each with `listedBy`, written at the root's end (`98959ccd…`
+ *  before). */
+const AUTO_BYTES_SHA256 = '01381ed19f7842620db6883d866a07499f2278a60b05b39bc05e11860c9673c2';
 
 test('W1-1 pin (decoy): an Auto run\'s request and record bytes do not move', () => {
   assert.equal(sha(autoBytes()), AUTO_BYTES_SHA256);
@@ -499,22 +501,14 @@ for (const d of [PICKED_STREAM, PICKED_NOTEBOOK, PICKED_COMPARE]) {
   });
 }
 
-test('W1-2: the record states not-selected for the allowed source not picked, reader-off and not-consented as today', () => {
+// Restated at S6 B2-5 (hub ADR-0041): the record states the picks shown and no other source. The allowed source not
+// picked, the Off one and the ones not set up are in no row; the run's own view still names them with their reasons.
+test('W1-2: the record states the surviving picks alone, each with its reason and what listed it', () => {
   for (const d of [PICKED_STREAM, PICKED_NOTEBOOK]) {
-    const offered = JSON.parse(rootAttributes(traceOf(d))['analysis.sources_offered']) as Array<{ sourceId: string; reason: string }>;
-    const reason = Object.fromEntries(offered.map((o) => [o.sourceId, o.reason]));
-    assert.deepEqual(reason, {
-      socrata: 'selected',
-      'data-commons': 'not-selected',
-      'boston-opencontext': 'reader-off',
-      'nyc-charter': 'not-configured',
-      'nyc-checkbook': 'not-configured',
-      'nyc-record': 'not-consented',
-      'nys-legislation': 'not-configured',
-      // Router 0.11.0 (CKAN-1 P3): `CKAN_MCP_URL` unset. Router 0.12.0 (CKAN-2-WEB P1) retired the Boston pack, and its
-      // `boston-ckan` row with it.
-      'ckan-server': 'not-configured',
-    }, d.name);
+    assert.deepEqual(JSON.parse(rootAttributes(traceOf(d))['analysis.sources_offered']), [
+      { sourceId: 'socrata', alias: 'socrata', reason: 'selected', listedBy: 'shortlist' },
+      { sourceId: 'nyc-record', alias: 'nyc_record', reason: 'not-consented', listedBy: 'shortlist' },
+    ], d.name);
   }
 });
 
@@ -526,15 +520,14 @@ test('W1-2: the chooser line leaves the unpicked source out, and names the reade
   assert.ok(text.includes('The person who asked this question picked those sources.'), text);
 });
 
-test('W1-2 (A7): an all-sources instance narrows to the surviving picks that are On, records no considered, and leaves Data Commons not-selected', () => {
+test('W1-2 (A7): an all-sources instance narrows to the surviving picks that are On, records no considered, and states no row for Data Commons', () => {
   const d = PICKED_ALL_SOURCES;
   const names = toolNames(toolRequests(d)[0]);
   assert.ok(names.length > 0 && names.every((n) => n.startsWith('socrata__')), `the tools: ${names.join(', ')}`);
   assert.deepEqual(contacted(d), ['socrata']);
   const root = rootAttributes(traceOf(d));
   assert.ok(!('analysis.considered' in root), 'an all-sources picked run states considered');
-  const reason = Object.fromEntries((JSON.parse(root['analysis.sources_offered']) as Array<{ sourceId: string; reason: string }>).map((o) => [o.sourceId, o.reason]));
-  assert.equal(reason['data-commons'], 'not-selected');
+  assert.deepEqual(JSON.parse(root['analysis.sources_offered']), [{ sourceId: 'socrata', alias: 'socrata', reason: 'selected', listedBy: 'shortlist' }]);
   // Decoy: the Auto all-sources run offers and calls Data Commons.
   assert.ok(toolNames(toolRequests(AUTO_ALL_SOURCES)[0]).some((n) => n.startsWith('data_commons__')), 'premise: Auto all-sources offers Data Commons');
   assert.ok(contacted(AUTO_ALL_SOURCES).includes('dc'), 'premise: Auto all-sources calls Data Commons');
@@ -598,8 +591,8 @@ function packaged(): { pkg: Json; hash: string } {
   return { pkg: built.pkg as unknown as Json, hash: built.hash };
 }
 
-test('W1-7: the packaged record of the driven picked run verifies at verify-core 0.16.1', async () => {
-  assert.equal(verifyCoreVersion, '0.16.1');
+test('W1-7: the packaged record of the driven picked run verifies at verify-core 0.17.0', async () => {
+  assert.equal(verifyCoreVersion, '0.17.0');
   const { pkg, hash: packageHash } = packaged();
   const seed = Uint8Array.from(Array.from({ length: 32 }, (_unused, i) => (i * 17 + 3) & 0xff));
   const raw = (await import('@noble/curves/ed25519.js')).ed25519.getPublicKey(seed);

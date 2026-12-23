@@ -52,12 +52,16 @@ import {
   FIND_SOURCE_LIMIT,
   FIND_SOURCE_RESULT_TEXT,
   FIND_SOURCE_TOOL_NAME,
+  isOfferedReason,
   LOAD_SOURCE_TOOL_NAME,
   routingConfiguration,
   SEARCH_METHOD,
+  type OfferedReason,
   type SourceOffered,
   type SourceSelection,
 } from '@typedstandards/civic-typed-router';
+import type { SourceListedBy } from '@typedstandards/civic-typed-harness';
+import { SELECTION_RULE_ID } from '../flows/source-chooser.ts';
 import type { McpRegistryEnv } from './registry.ts';
 import { loadedInventory } from './inventory.ts';
 import { dispatchTargetOf, routedSourceId, SourceNotOfferedError } from './registry.ts';
@@ -204,7 +208,17 @@ export type InLoopToolTransport = (name: string, args: Record<string, unknown>, 
  * source as `allow` and `off` do, and the run answers a later load of another
  * member of the class (`PauseResult.members`) the same way, with no pause.
  */
-export type PauseDecision = 'allow' | 'off' | 'allow-all' | 'not-now' | 'no-answer' | 'allow-class' | 'off-class';
+export type PauseDecision = 'allow' | 'off' | 'allow-all' | 'not-now' | 'no-answer' | 'allow-class' | 'off-class' | 'allow-these' | 'off-these';
+
+/**
+ * One card for several sources (S6 B2, B2-3; the seat's S3): under a selection, the first load of an Ask-first source
+ * asks about every listed Ask-first source not yet answered, `members`, on one card, in one hold. `listed` is how many
+ * sources the run lists. `allow-these` and `off-these` answer for every member.
+ */
+export interface PauseTogether {
+  members: readonly string[];
+  listed: number;
+}
 
 /**
  * How a pause ended, and whether it held (S2-B, G0-B1 A): `held` is true when
@@ -229,7 +243,7 @@ export interface PauseResult {
  * none, so their Ask-first loads are declined with no hold.
  */
 export interface ConsentPause {
-  ask(sourceId: string, report: (payload: ConsentPausePayload) => void): Promise<PauseResult>;
+  ask(sourceId: string, report: (payload: ConsentPausePayload) => void, together?: PauseTogether): Promise<PauseResult>;
 }
 
 /** The rule that chose the sources a run lists first, and its version
@@ -276,6 +290,11 @@ export interface InLoopRoutingInput {
   searchable: readonly DirectoryEntry[];
   /** The rule that chose `directory`, the listed set (S3-B W2): `considered.rule` and the routing configuration's. */
   rule: RoutingRule;
+  /**
+   * The cap the routing configuration states (S6 B2): `'25'` under a selection (`./source-selection.ts`); absent,
+   * `'none'`, where no rule shortens the list. A listed set larger than a numeric cap is refused at creation.
+   */
+  cap?: string;
   /** For tests: the router's search. Defaults to the loaded inventory's router's `searchSources` (S6 B1). */
   search?: RoutingSearch;
   /** The run's Socrata portal, if any. */
@@ -354,8 +373,13 @@ export interface InLoopRouting {
   readonly assertedDate: string;
   /** Every manifest source's offered-reason over the run's selection, as an
    *  all-sources composition states it: computed once, at composition, and
-   *  not recomputed after a load (C4). */
+   *  not recomputed after a load (C4). The usage count reads it whole; a
+   *  record states only the ones shown (`sourcesShown`). */
   readonly sourcesOffered: SourceOffered[];
+  /** What put a source in the list the run showed the model, by the directory as it stands (hub ADR-0041; S6 B2-5):
+   *  `builder` for the first list where a first step narrowed it, `shortlist` for the first list under any other rule,
+   *  `search` for a source a search added; `undefined` for a source the run did not show. */
+  listedBy(sourceId: string): SourceListedBy | undefined;
   /** The components of the prompt as it stands: the loaded sources', then
    *  the router's. */
   components(): CompositionComponent[];
@@ -456,6 +480,13 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
       'createInLoopRouting: rule directory-set lists every source the run can search, and the listed set is smaller than the searchable set',
     );
   }
+  // The cap (S6 B2): `none` where no rule shortens the list, else a count the listed set does not exceed.
+  const cap = input.cap ?? 'none';
+  if (cap !== 'none' && !(/^[1-9][0-9]*$/.test(cap) && firstIds.length <= Number(cap))) {
+    throw new RoutingSetsError(`createInLoopRouting: the listed set (${firstIds.length}) does not keep to the cap ${JSON.stringify(cap)}`);
+  }
+  // A rule shortened the list (a numeric cap): its Ask-first sources are asked about on one card (B2-3).
+  const shortened = cap !== 'none';
   // The directory the run lists: the listed set, then grown by a search's hits, in manifest order (S3-B W2, O8).
   // Everything below reads it as it stands: the lock section, `load_source`, a load, the loaded set, the
   // composition, the dispatch's refusal.
@@ -465,12 +496,16 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   // every request, over the directory set (the router's flag).
   // A map format's guidance follows it (OF3a); "Auto" adds nothing.
   // The citing step's guidance follows that (CV2a); with the setting off, nothing.
+  // S6 B2 (the S2 move): the lock section, `load_source` and the tools a load adds are the loaded inventory's
+  // router's, as the directory and the in-loop prompts are, so a listed source reaches the model whole. The dispatch
+  // (`calledSourceId`, `dispatchTargetOf`) stays on the static router until B3 (B1's flag 5).
   const withLock = (prompt: string) =>
-    withCitedValuesGuidance(withOutputFormatGuidance(withPortalLockGuidance(prompt, lockedPortal, configured, directoryIds), outputFormat), input.citeStep);
+    withCitedValuesGuidance(withOutputFormatGuidance(withPortalLockGuidance(prompt, lockedPortal, configured, directoryIds, loaded.router), outputFormat), input.citeStep);
   // A map format's step follows every other tool (OF3a), and the citing step follows it (CV2a); "Auto" with the setting
   // off returns the same array.
   const withStep = (tools: ChatCompletionTool[]) => withCiteTool(withPresentTool(tools, outputFormat), input.citeStep);
-  let loadTool = loadSourceTool(configured, directoryIds);
+  const loadedSourceTools = (ids: readonly string[]) => offeredMcpTools(mcpToolsFor(lockedPortal, loaded.router), configured, [...ids], loaded.router);
+  let loadTool = loadSourceTool(configured, directoryIds, loaded.router);
   // `find_source` beside `load_source`, only where the searchable set is larger (S3-B W2, B1).
   const findTool = searchOffered ? findSourceTool() : undefined;
   const stepTools = (): ChatCompletionTool[] => (findTool ? [loadTool, findTool] : [loadTool]);
@@ -551,8 +586,17 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
           let answer = prior;
           if (answer === undefined) {
             let members: readonly string[] = [];
+            // B2-3 (S6 B2; the seat's S3): under a list a rule shortened, one card asks about every listed Ask-first
+            // source not yet answered, this one first, in one hold; each member's answer is the card's.
+            const together = shortened
+              ? [entry, ...directory.filter((candidate) => candidate !== entry && candidate.state !== 'on' && !loadedIds.includes(candidate.sourceId) && asked.get(candidate.sourceId) === undefined && classAnswerFor(candidate) === undefined)]
+              : [];
             try {
-              const result = await pause.ask(entry.sourceId, (payload) => context.reportPause?.(payload));
+              const result = await pause.ask(
+                entry.sourceId,
+                (payload) => context.reportPause?.(payload),
+                ...(together.length > 0 ? [{ members: together.map((member) => member.sourceId), listed: directory.length }] : []),
+              );
               answer = { decision: result.decision, asked: result.held };
               members = result.members ?? [];
             } catch {
@@ -560,7 +604,15 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
               // answer, and whether it asked is not known.
               answer = { decision: 'no-answer', asked: undefined };
             }
-            asked.set(entry.sourceId, answer);
+            if (together.length > 0) {
+              // "Enable these" and "Don't enable these" answer as Enable and Don't enable do, for each member; any other
+              // outcome of the card (no answer in its minute, a hold that could not be put) is each member's too.
+              const each: PauseDecision = answer.decision === 'allow-these' ? 'allow' : answer.decision === 'off-these' ? 'off' : answer.decision;
+              for (const member of together) asked.set(member.sourceId, { decision: each, asked: answer.asked });
+              answer = asked.get(entry.sourceId)!;
+            } else {
+              asked.set(entry.sourceId, answer);
+            }
             if (answer.decision === 'allow-class' || answer.decision === 'off-class') {
               const by = answer.decision === 'allow-class' ? 'allow' : 'off';
               for (const id of members) if (id !== entry.sourceId && !classAnswers.has(id)) classAnswers.set(id, by);
@@ -585,7 +637,7 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
       loadedIds.push(entry.sourceId);
       current = {
         systemPrompt: withLock(composed.prompt),
-        tools: withStep([...stepTools(), ...offeredMcpTools(mcpToolsFor(lockedPortal), configured, loadedNow())]),
+        tools: withStep([...stepTools(), ...loadedSourceTools(loadedNow())]),
         components: composed.components,
       };
       return { outcome: 'loaded', text: LOAD_RESULT_TEXT.loaded(entry.alias), systemPrompt: current.systemPrompt, tools: current.tools, ...askedPart };
@@ -616,15 +668,15 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
           const grown = new Set([...directoryIds, ...added]);
           directory = searchable.filter((entry) => grown.has(entry.sourceId));
           directoryIds = directory.map((entry) => entry.sourceId);
-          loadTool = loadSourceTool(configured, directoryIds);
-          const loaded = loadedNow();
-          if (loaded.length === 0) {
+          loadTool = loadSourceTool(configured, directoryIds, loaded.router);
+          const loadedIdsNow = loadedNow();
+          if (loadedIdsNow.length === 0) {
             current = { systemPrompt: withLock(composeDirectoryPrompt({ configured, directory: directoryIds, now })), tools: withStep(stepTools()), components: [routerComponent()] };
           } else {
-            const composed = await composeInLoopSystemPrompt({ portal, configured, directory: directoryIds, loaded, now });
+            const composed = await composeInLoopSystemPrompt({ portal, configured, directory: directoryIds, loaded: loadedIdsNow, now });
             current = {
               systemPrompt: withLock(composed.prompt),
-              tools: withStep([...stepTools(), ...offeredMcpTools(mcpToolsFor(lockedPortal), configured, loaded)]),
+              tools: withStep([...stepTools(), ...loadedSourceTools(loadedIdsNow)]),
               components: composed.components,
             };
           }
@@ -645,11 +697,12 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
     ruleVersion: rule.version,
   };
   // The routing configuration (ADR-0033 amendment 5; S3-B W2, O4): the router's object, key for key, then its hash.
-  // No rule shortens a list, so `cap` is `none`; `search` names the router's method only where a search is offered.
+  // `cap` is the input's (S6 B2): `'25'` under a selection, `none` where no rule shortens the list; `search` names the
+  // router's method only where a search is offered.
   // The inventory is named as `considered` names it, `<version>+<hash12>`, as the hub's search golden writes it.
   const configuration = routingConfiguration({
     rule: { id: rule.id, version: rule.version },
-    cap: 'none',
+    cap,
     search: searchOffered ? { method: SEARCH_METHOD.method, version: SEARCH_METHOD.version } : 'none',
     inventory: civicInventoryReference(),
   });
@@ -703,6 +756,10 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
     sourcesOffered: loaded.router
       .sourcesOffered(configured, selection)
       .map(({ sourceId, alias, reason }) => ({ sourceId, alias, reason })),
+    listedBy: (sourceId) => {
+      if (firstIds.includes(sourceId)) return rule.id === SELECTION_RULE_ID ? 'builder' : 'shortlist';
+      return directoryIds.includes(sourceId) ? 'search' : undefined;
+    },
     components: () => current.components,
     record: () => ({
       toolDefinitions: current.tools,
@@ -725,8 +782,33 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   };
 }
 
-/** The root-span attributes an in-loop run writes after its loop, by name. */
+/** A source a run showed the model, as its record states it: its offered-reason, and what listed it (hub ADR-0041). */
+export interface SourceShown {
+  sourceId: string;
+  alias: string;
+  reason: string;
+  listedBy: SourceListedBy;
+}
+
+/**
+ * What a run states of the sources it showed the model (S6 B2-5, W4; the published profile `civicaitools-v2`,
+ * `composition.sourcesOffered`): of `offered`, every manifest source with the reason the record gives it, the ones
+ * shown, in the same order, each with what listed it. In loop, the directory as it stands, so this is read after the
+ * loop. An all-sources run (no `inLoop`) showed the sources whose guidance and tools it was given, each `shortlist`.
+ */
+export function sourcesShown(
+  offered: ReadonlyArray<{ sourceId: string; alias: string; reason: string }>,
+  inLoop?: Pick<InLoopRouting, 'listedBy'>,
+): SourceShown[] {
+  return offered.flatMap(({ sourceId, alias, reason }) => {
+    const listedBy = inLoop ? inLoop.listedBy(sourceId) : isOfferedReason(reason as OfferedReason) ? 'shortlist' : undefined;
+    return listedBy === undefined ? [] : [{ sourceId, alias, reason, listedBy }];
+  });
+}
+
+/** The root-span attributes an in-loop run writes after its loop, by name: a search grows the sources shown. */
 export const AFTER_LOOP_RUN_ATTRIBUTES: readonly string[] = [
+  RUN_RECORD_ATTRIBUTE.sourcesOffered,
   RUN_RECORD_ATTRIBUTE.toolDefinitions,
   RUN_RECORD_ATTRIBUTE.components,
   IN_LOOP_RUN_RECORD_ATTRIBUTE.routing,

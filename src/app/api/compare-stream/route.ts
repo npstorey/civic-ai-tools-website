@@ -8,10 +8,11 @@ import { composeSystemPrompt, withPortalLockGuidance } from '@/lib/mcp/socrata-s
 import { canAsk, consentInForce, picksRefusalPayload, type ConsentRefusalPayload } from '@/lib/sources/consent-gate';
 import { pickedRunOf, picksFromBody } from '@/lib/sources/picks';
 import { decisionStoreFromEnv, readerGone, streamingRoutePause } from '@/lib/sources/decision';
-import { createInLoopRouting, DIRECTORY_SET_RULE, directorySet, entersInLoop, READER_PICKED_RULE, sourceRoutingMode } from '@/lib/mcp/routing-mode';
+import { createInLoopRouting, directorySet, entersInLoop, sourceRoutingMode, sourcesShown } from '@/lib/mcp/routing-mode';
+import { inLoopListing } from '@/lib/mcp/source-selection';
 import { consumeRateLimit, getMissingRateLimitSecretError, isRateLimited } from '@/lib/rate-limit';
 import { headers } from 'next/headers';
-import { encodeSSE, errorLogFacts, friendlyStreamError, panelsForRun, startSseKeepAlive, streamErrorPayload, type StreamErrorCode, type PanelType, type StreamEvent } from '@/lib/streaming';
+import { encodeSSE, errorLogFacts, friendlyStreamError, panelsForRun, selectionProgressEvent, startSseKeepAlive, streamErrorPayload, type StreamErrorCode, type PanelType, type StreamEvent } from '@/lib/streaming';
 import { getGenAiSystem, getMissingModelCredentialError, ModelConfigurationError } from '@/lib/model-client';
 import { packOfDispatchTarget, whereItWentFromCalls } from '@/lib/flows/where-it-went';
 import { resolveModelIdentity, ModelNotOfferedError } from '@/lib/model-resolver';
@@ -344,8 +345,19 @@ export async function POST(request: NextRequest) {
     // a stream, so it hands the run a pause; the JSON route and replay do not.
     // A hold ends when its reader is gone (R9 P1, #668): the request's signal, or a cancelled stream.
     const presence = readerGone(request);
-    const inLoop = entersInLoop(routingMode, directory)
-      ? await createInLoopRouting({ portal, lockedPortal, configured, directory, searchable: directory, rule: picked ? READER_PICKED_RULE : DIRECTORY_SET_RULE, selection, pause: streamingRoutePause(consent, session, configured, presence.signal), outputFormat, presentStep, citeStep })
+    // An Auto run over more than 25 sources on a model with a selector lists what that model selects (S6 B2,
+    // `./source-selection`); its call is a span of this trace.
+    // What the selection reports for the answer's first step row (W507), written once the stream opens below.
+    const listing = entersInLoop(routingMode, directory)
+      ? await inLoopListing({ picked: Boolean(picked), model, question: query, directory, trace: { builder: trace, parentSpanId: trace.rootSpanId } })
+      : undefined;
+    const narrowed = listing?.narrowed;
+    const inLoop = listing
+      ? await createInLoopRouting({
+        portal, lockedPortal, configured,
+        directory: listing.directory, searchable: listing.searchable, rule: listing.rule, cap: listing.cap,
+        selection, pause: streamingRoutePause(consent, session, configured, presence.signal), outputFormat, presentStep, citeStep,
+      })
       : undefined;
     const composition = inLoop
       ? { prompt: inLoop.firstSystemPrompt, assertedDate: inLoop.assertedDate, sourcesOffered: inLoop.sourcesOffered, components: inLoop.components() }
@@ -412,8 +424,9 @@ export async function POST(request: NextRequest) {
         // The router's `not-selected` is recorded as the reader's own state:
         // `reader-off` or `not-consented` (D2 = A), except on a picked run,
         // where an allowed source the reader did not pick stays `not-selected`
-        // (`picked.recordReasons`; S3-B W1, B8).
-        sourcesOffered: recordReasons(composition.sourcesOffered),
+        // (`picked.recordReasons`; S3-B W1, B8). Only the sources shown to the
+        // model, each with what listed it (S6 B2-5, `sourcesShown`).
+        sourcesOffered: sourcesShown(recordReasons(composition.sourcesOffered), inLoop),
         components: composition.components,
         // The flows statement in force: its url, hash and date (D2 = A).
         flowsStatement: consent.reference,
@@ -449,6 +462,8 @@ Be honest if you don't have access to current or real-time data.`;
     // 45 s; a comment line every interval keeps a load balancer from closing
     // the connection as idle (see SSE_KEEPALIVE_INTERVAL_MS). Stopped before close.
     const stopKeepAlive = startSseKeepAlive(writer);
+    // S6 B2: a run whose list a first step narrowed says so first, closed: the step ended before the stream opened.
+    if (narrowed) writeEvent(selectionProgressEvent(narrowed));
 
     // What the usage count reads when the run ends (R6 W5, D9): the withMcp
     // panel's last callback, `error` until one says `complete`; and each call

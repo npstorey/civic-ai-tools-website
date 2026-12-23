@@ -1,0 +1,220 @@
+/**
+ * The selection step (S6 B2, npstorey/civic-ai-tools#346): above `SELECTION_CAP` listed sources, an Auto run on a
+ * model the rule is on for takes a fast model's selection as its list, capped at 25, with `find_source` behind it.
+ *
+ * WHICH MODEL SELECTS (B0a = C, as GA3 rules): the answering model, for its own questions. Haiku 5.5 selects for
+ * Haiku 5.5, MiMo-V2.6-Flash for MiMo-V2.6-Flash. WHERE THE RULE IS OFF (GA3 D5 = B): Sonnet 5.5 and Opus 5.5, whose
+ * Auto list is the directory set whole, as before; and any model this map does not name.
+ *
+ * At 25 or fewer listed sources nothing changes: rule `directory-set`, no selection, no search (B2-2).
+ */
+
+import { modelRequestParameters, type ModelIdentity } from '../model-catalog.ts';
+import { getGenAiSystem, getModelClient } from '../model-client.ts';
+import type { TraceBuilder } from '../evidence/trace.ts';
+import { loadedInventory } from './inventory.ts';
+import { SELECTION_RULE_ID, SELECTION_SPAN_NAME } from '../flows/source-chooser.ts';
+import { DIRECTORY_SET_RULE, READER_PICKED_RULE, type DirectoryEntry, type RoutingRule } from './routing-mode.ts';
+import { SELECTION_CAP, SELECTOR_BY_MODEL } from './selection-switch.ts';
+
+/** The cap, the per-model switch and the models it is on for: defined in a leaf module the pages read too. */
+export { SELECTION_CAP, SELECTOR_BY_MODEL, selectionRuleModels } from './selection-switch.ts';
+
+/**
+ * The rule a selection lists by: `fast-model-selection`, version `1`, as the published profile (`civicaitools-v2`) names
+ * it. The pinned router and harness accept a rule other than `directory-set` (B2-0).
+ */
+export const SELECTION_RULE: Readonly<RoutingRule> = Object.freeze({ id: SELECTION_RULE_ID, version: '1' });
+
+/** The selection call's span name (the seat's S4), defined beside the trace readers that read it back. */
+export { SELECTION_SPAN_NAME };
+
+/**
+ * The selection call's instructions, the first text of its system message; one line per source follows, `- <alias>:
+ * <description>`, from the manifest's own text. Nothing else is sent but the question.
+ */
+export const SELECTION_INSTRUCTIONS =
+  'You choose the data sources a question needs. Below is a list of data sources, one per line, each as its alias, a colon and what it holds. ' +
+  'Reply with the aliases of the sources most likely to hold data that answers the question, most likely first, one alias per line, ' +
+  'exactly as listed, and nothing else.';
+
+/** What a selector is asked: the question, the directory set it chooses from, and the cap. */
+export interface SelectorInput {
+  model: ModelIdentity;
+  question: string;
+  directory: readonly DirectoryEntry[];
+  cap: number;
+}
+
+/** What a selector answers: the aliases it chose, and the tokens its call used where the endpoint reported them. */
+export interface SelectorAnswer {
+  aliases: readonly string[];
+  usage?: { prompt_tokens?: number; completion_tokens?: number };
+}
+
+export type SourceSelector = (input: SelectorInput) => Promise<SelectorAnswer>;
+
+/**
+ * What a selection that listed reports for a running answer's first step row (S6 B2, W507): the model that made it, by
+ * its declared id, the list's length, the inventory's total (the run's `considered.total`), and how long it took.
+ */
+export interface NarrowedReport {
+  selector: string;
+  listed: number;
+  total: number;
+  durationMs: number;
+}
+
+/** The list a run starts from, the rule that chose it, and the cap the routing configuration states. */
+export interface ListedSet {
+  listed: readonly DirectoryEntry[];
+  rule: Readonly<RoutingRule>;
+  cap: string;
+  /** Under the selection's rule only: what the step row reports. */
+  narrowed?: NarrowedReport;
+}
+
+export interface ListedSetInput {
+  /** The answering model. */
+  model: ModelIdentity;
+  /** The reader's question, as the run sends it. */
+  question: string;
+  /** The directory set (`directorySet`): the searchable set, and the list when no rule shortens it. */
+  directory: readonly DirectoryEntry[];
+  /** The run's trace, and the span the selection's span is a child of. */
+  trace?: { builder: TraceBuilder; parentSpanId: string };
+  /** For tests: the selector. Defaults to the model call (`modelSelector`). */
+  selector?: SourceSelector;
+}
+
+/** The directory set whole, under `directory-set`: today's list, and every run's the rule does not shorten. */
+const wholeDirectory = (directory: readonly DirectoryEntry[]): ListedSet => ({ listed: directory, rule: DIRECTORY_SET_RULE, cap: 'none' });
+
+/**
+ * The model that selects for `model`, or `undefined` where the rule is off for it (GA3 D5 = B) or the map does not
+ * name it. Under B0a = C the selector is the answering model itself, so its identity is the run's own: wire name,
+ * request settings and all.
+ */
+export function selectorModelFor(model: ModelIdentity): ModelIdentity | undefined {
+  const selector = Object.hasOwn(SELECTOR_BY_MODEL, model.declared) ? SELECTOR_BY_MODEL[model.declared] : null;
+  return selector === model.declared ? model : undefined;
+}
+
+/**
+ * The list an Auto in-loop run starts from (S6 B2, B2-1 and B2-2):
+ *   - 25 or fewer sources in the directory set, or a model the rule is off for: the directory set whole, under
+ *     `directory-set`, with no selection call and no span, as before;
+ *   - otherwise one selection call by the answering model (`SELECTION_SPAN_NAME` on the trace), whose answer is kept to
+ *     the directory's own aliases, cut to the first 25 it ranked, and listed in manifest order under `SELECTION_RULE`
+ *     with cap `'25'`. The directory set stays the run's searchable set, so `find_source` is offered behind it.
+ * A selection that fails, or names no source of the directory, lists the directory set whole under `directory-set`:
+ * the run is then stated as what it was, and its span says the selection failed.
+ */
+export async function listedSetFor(input: ListedSetInput): Promise<ListedSet> {
+  const { directory } = input;
+  const selector = selectorModelFor(input.model);
+  if (directory.length <= SELECTION_CAP || selector === undefined) return wholeDirectory(directory);
+  const select = input.selector ?? modelSelector;
+  const startedAt = Date.now();
+  const spanId = input.trace?.builder.startSpan(SELECTION_SPAN_NAME, input.trace.parentSpanId, {
+    'gen_ai.system': getGenAiSystem(),
+    'gen_ai.request.model': selector.declared,
+    'selection.from': directory.length,
+    'selection.cap': SELECTION_CAP,
+  });
+  let answer: SelectorAnswer | undefined;
+  try {
+    answer = await select({ model: selector, question: input.question, directory, cap: SELECTION_CAP });
+  } catch {
+    answer = undefined;
+  }
+  const chosen = answer === undefined ? [] : chosenAliases(answer.aliases, directory, SELECTION_CAP);
+  const listed = directory.filter((entry) => chosen.includes(entry.alias));
+  if (spanId !== undefined) {
+    input.trace!.builder.endSpan(spanId, {
+      ...tokenAttributes(answer?.usage),
+      'selection.outcome': listed.length > 0 ? 'selected' : 'failed',
+      'selection.listed': listed.length,
+    });
+  }
+  if (listed.length === 0) return wholeDirectory(directory);
+  const narrowed: NarrowedReport = { selector: selector.declared, listed: listed.length, total: loadedInventory().total, durationMs: Date.now() - startedAt };
+  return { listed, rule: SELECTION_RULE, cap: String(SELECTION_CAP), narrowed };
+}
+
+/**
+ * What `createInLoopRouting` is given, for the three run routes alike: a picked run lists its surviving picks whole
+ * under `reader-picked`, as before (S3-B W1, B9); an Auto run lists what `listedSetFor` lists. The directory set stays
+ * the searchable set either way.
+ */
+export async function inLoopListing(input: ListedSetInput & { picked: boolean }): Promise<{
+  directory: readonly DirectoryEntry[];
+  searchable: readonly DirectoryEntry[];
+  rule: RoutingRule;
+  cap: string;
+  narrowed?: NarrowedReport;
+}> {
+  const listing: ListedSet = input.picked
+    ? { listed: input.directory, rule: READER_PICKED_RULE, cap: 'none' }
+    : await listedSetFor(input);
+  return {
+    directory: listing.listed, searchable: input.directory, rule: listing.rule, cap: listing.cap,
+    ...(listing.narrowed ? { narrowed: listing.narrowed } : {}),
+  };
+}
+
+/** The aliases a selector named that the directory lists, each once, in the order it ranked them, cut to `cap`. */
+export function chosenAliases(named: readonly string[], directory: readonly DirectoryEntry[], cap: number): string[] {
+  const known = new Set(directory.map((entry) => entry.alias));
+  const chosen: string[] = [];
+  for (const alias of named) {
+    if (chosen.length >= cap) break;
+    if (known.has(alias) && !chosen.includes(alias)) chosen.push(alias);
+  }
+  return chosen;
+}
+
+/** The token counts the endpoint reported, as the loop's spans state them; nothing for a count not reported (#312). */
+function tokenAttributes(usage: SelectorAnswer['usage']): Record<string, number> {
+  const count = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
+  const prompt = count(usage?.prompt_tokens);
+  const completion = count(usage?.completion_tokens);
+  return {
+    ...(prompt !== undefined ? { 'gen_ai.response.prompt_tokens': prompt } : {}),
+    ...(completion !== undefined ? { 'gen_ai.response.completion_tokens': completion } : {}),
+  };
+}
+
+/** The selection call's system message: the instructions, the cap, then one line per source of the directory. */
+export function selectionPrompt(directory: readonly DirectoryEntry[], cap: number): string {
+  const manifest = loadedInventory().router.manifest;
+  const lines = directory.map((entry) => {
+    const description = manifest.find((candidate) => candidate.sourceId === entry.sourceId)?.description ?? '';
+    return `- ${entry.alias}: ${description.replace(/\s+/g, ' ').trim()}`;
+  });
+  return `${SELECTION_INSTRUCTIONS} Name at most ${cap}.\n\n${lines.join('\n')}`;
+}
+
+/** The token limit of the selection call: room for 25 aliases, and for a reasoning model's reasoning (#548). */
+const SELECTION_TOKEN_LIMIT = 2000;
+
+/**
+ * The selection call: one completion, no `tools`, no loop, so it is not loop-class; it is on
+ * `model-call-registry.test.ts`'s `ALLOWED_MODEL_CALLERS` for that reason. It sends the instructions, the directory's
+ * aliases and descriptions, and the question, to the answering model's own endpoint, with that model's settings.
+ */
+export const modelSelector: SourceSelector = async ({ model, question, directory, cap }) => {
+  const response = await getModelClient().chat.completions.create({
+    model: model.endpointModel,
+    messages: [
+      { role: 'system', content: selectionPrompt(directory, cap) },
+      { role: 'user', content: question },
+    ],
+    ...modelRequestParameters(model.requestSettings, SELECTION_TOKEN_LIMIT),
+  });
+  const content = response.choices[0]?.message?.content ?? '';
+  return {
+    aliases: content.match(/[A-Za-z0-9_]+/g) ?? [],
+    ...(response.usage ? { usage: { prompt_tokens: response.usage.prompt_tokens, completion_tokens: response.usage.completion_tokens } } : {}),
+  };
+};

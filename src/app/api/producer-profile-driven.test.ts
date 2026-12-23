@@ -3,6 +3,11 @@
 // runs publish, full-text (`datHere`) and hash-only (`default`) alike, and its
 // publish route reads the §8.1.1 invariant from verify-core's subtype table.
 //
+// SINCE S6 B2-5 (hub ADR-0041) a run made from that release on declares
+// `civicaitools-v2`, and the run's own trace decides
+// (`the-run-decides-the-profile-driven.test.ts`). The traces here state no list
+// of sources, as a run of an earlier release's may, so criterion 2 reads v1.
+//
 // WHAT IS DRIVEN. The REAL publish handler (`/api/records`, which re-exports
 // `/api/evidence`) with the real packager, the real harness derivation and
 // produce-core's envelope assembly. Criterion 1 posts the body a programmatic
@@ -219,7 +224,7 @@ const contentProfileOf = (pkg: Json | null) => (pkg?.metadata as Json | undefine
 
 /** The rule the 400 states (fix round 1, W5), as `docs/api/records-publish.md` and
  *  verify-core 0.15.0's `isContentProfileConsistent` (`dist/profiles.js`) state it. */
-const RULE = 'producerProfile and contentProfile are inconsistent (spec §8.1.1). contentProfile (absent is "default") must be one the producerProfile subtype admits: "ai-assisted-analysis/datHere" admits "datHere"; "ai-assisted-analysis/civicaitools-v1" admits "datHere" and "default"; any other subtype admits "datHere" if it begins with "ai-assisted-analysis/datHere", and "default" if it does not.';
+const RULE = 'producerProfile and contentProfile are inconsistent (spec §8.1.1). contentProfile (absent is "default") must be one the producerProfile subtype admits: "ai-assisted-analysis/datHere" admits "datHere"; "ai-assisted-analysis/civicaitools-v1" and "ai-assisted-analysis/civicaitools-v2" each admit "datHere" and "default"; any other subtype admits "datHere" if it begins with "ai-assisted-analysis/datHere", and "default" if it does not.';
 
 test('1: a datHere record declaring ai-assisted-analysis/civicaitools-v1 is published (200), and check #16 reads it ok', async () => {
   const result = await post({ contentProfile: 'datHere', producerProfile: SUBTYPE });
@@ -227,6 +232,15 @@ test('1: a datHere record declaring ai-assisted-analysis/civicaitools-v1 is publ
   assert.equal(result.pkg?.producerProfile, SUBTYPE, 'the package does not declare the subtype as posted');
   assert.equal(contentProfileOf(result.pkg), 'datHere');
   assert.equal(checkContentProfile(result.pkg as Json).status, 'ok', 'verify-core check #16 does not read the stored package ok');
+});
+
+test('1: a datHere record and a default one declaring ai-assisted-analysis/civicaitools-v2 are published (200), and check #16 reads each ok', async () => {
+  for (const [contentProfile, promptVisibility] of [['datHere', 'full_text'], ['default', 'hash_only']]) {
+    const result = await post({ contentProfile, promptVisibility, producerProfile: 'ai-assisted-analysis/civicaitools-v2' });
+    assert.equal(result.status, 200, `the route refused it: ${JSON.stringify(result.body)}`);
+    assert.equal(result.pkg?.producerProfile, 'ai-assisted-analysis/civicaitools-v2');
+    assert.equal(checkContentProfile(result.pkg as Json).status, 'ok');
+  }
 });
 
 test('1: a datHere record declaring ai-assisted-analysis/datHere is still published (200), its value as posted', async () => {

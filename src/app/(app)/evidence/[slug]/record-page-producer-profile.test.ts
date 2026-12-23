@@ -15,8 +15,9 @@
 //
 // REVISION 6 (Sprint CV-1, website #837, the core move). One test below names
 // revision 6's address as a literal, on purpose: the rendered label links to
-// it once the branch holds verify-core 0.16.1, and to revision 5's at 0.16.0
-// and 0.15.4, where that test fails. The other tests read the row, as above.
+// it once the branch holds verify-core 0.16.1 (0.17.0 keeps the row), and to
+// revision 5's at 0.16.0 and 0.15.4, where that test fails. The other tests
+// read the row, as above.
 //
 // HOW IT IS DRIVEN. The page's default export rendered to static markup under
 // `node --test`, with the module hooks `record-page-data-sources.test.ts`

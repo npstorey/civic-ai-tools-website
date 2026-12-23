@@ -24,7 +24,8 @@
 //   - `analysis.tool_definitions` is, byte for byte, the `tools` the model
 //     received;
 //   - `analysis.mcp_servers` is the configuration the run had;
-//   - `analysis.sources_offered` states `configured` for all three;
+//   - `analysis.sources_offered` states the sources shown, each with its
+//     reason and what listed it (S6 B2-5);
 //   - `analysis.components` names the three manifest entries and the router
 //     package, and each block's hash is the hash of the block the router's own
 //     per-source function composes from the same answers — a block the system
@@ -394,25 +395,15 @@ for (const d of [COMPARE_STREAM, NOTEBOOK]) {
     ]);
     // R6 W3 (#632): the gate is on, so a run with every source On records the
     // router's `selected` where it recorded `configured` before W3 (the
-    // signed-byte move the gate record names).
+    // signed-byte move the gate record names). Since S6 B2-5 (hub ADR-0041) a
+    // record states the sources shown and no other: the four hosted ones,
+    // their switches and `CKAN_MCP_URL` unset, are in no row. NYC City Record
+    // is a pack over Socrata (router 0.8.0, S2-B), configured and On.
     assert.deepEqual(JSON.parse(root['analysis.sources_offered'] ?? 'null'), [
-      { sourceId: 'socrata', alias: 'socrata', reason: 'selected' },
-      { sourceId: 'data-commons', alias: 'data_commons', reason: 'selected' },
-      { sourceId: 'boston-opencontext', alias: 'boston_opencontext', reason: 'selected' },
-      // Router 0.3.0's hosted source, with NYC_CHARTER_HOSTING unset: the row
-      // the anchor names for the pin (#617 P3). No component and no server
-      // entry come with it.
-      { sourceId: 'nyc-charter', alias: 'nyc_charter', reason: 'not-configured' },
-      // Router 0.6.0's three hosted sources, their switches unset: the three
-      // rows the R8 W3 G0 record names for the pin (6299541942 §3). Since
-      // router 0.8.0 (S2-B) NYC City Record is a pack over Socrata, configured
-      // and On, so `selected`.
-      { sourceId: 'nyc-checkbook', alias: 'nyc_checkbook', reason: 'not-configured' },
-      { sourceId: 'nyc-record', alias: 'nyc_record', reason: 'selected' },
-      { sourceId: 'nys-legislation', alias: 'nys_legislation', reason: 'not-configured' },
-      // Router 0.11.0 (CKAN-1 P3): the CKAN server and its Boston pack, `CKAN_MCP_URL` unset. No component and no
-      // server entry come with them. Router 0.12.0 (CKAN-2-WEB P1) retired the pack, and its row with it.
-      { sourceId: 'ckan-server', alias: 'ckan', reason: 'not-configured' },
+      { sourceId: 'socrata', alias: 'socrata', reason: 'selected', listedBy: 'shortlist' },
+      { sourceId: 'data-commons', alias: 'data_commons', reason: 'selected', listedBy: 'shortlist' },
+      { sourceId: 'boston-opencontext', alias: 'boston_opencontext', reason: 'selected', listedBy: 'shortlist' },
+      { sourceId: 'nyc-record', alias: 'nyc_record', reason: 'selected', listedBy: 'shortlist' },
     ]);
   });
 

@@ -43,7 +43,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { WhereItWentModel, WhereReachedRow, WhereRecipientRow } from '../../lib/flows/where-it-went.ts';
 import { KeptByLines } from '@/components/sources/KeptByLine';
-import { ENDPOINT_NO_TRAINING } from '@/lib/sources/copy';
+import { ENDPOINT_NO_TRAINING, SELECTION_PROVIDER_LINE } from '@/lib/sources/copy';
 import { formatModelName } from '@/lib/models';
 import { chooserLines, type SourceChooser } from '@/lib/flows/source-chooser';
 
@@ -155,7 +155,12 @@ function Facts({ recipient, logs }: { recipient: WhereRecipientRow; logs: ReactN
 
 const logsOf = (recipient: WhereRecipientRow) => <><KeptByLines keptBy={recipient.keptBy ?? []} retention />.</>;
 
-function ReachedRow({ row }: { row: WhereReachedRow }) {
+/**
+ * `selector`, on the model row (S6 B2, W508): the model that narrowed the list, which the chooser names only on a
+ * `civicaitools-v2` record, or a run that will be one, whose rule is the selection's and whose selection span says it
+ * selected. Its line follows "The model:".
+ */
+function ReachedRow({ row, selector }: { row: WhereReachedRow; selector?: string }) {
   if (row.kind === 'model') {
     const [recipient] = row.recipients;
     return (
@@ -164,6 +169,7 @@ function ReachedRow({ row }: { row: WhereReachedRow }) {
         <ul style={RECIPIENTS}>
           <li>
             {row.model !== null && <div>{`The model: ${formatModelName(row.model)}`}</div>}
+            {selector !== undefined && <div>{SELECTION_PROVIDER_LINE(formatModelName(selector))}</div>}
             {recipient && <Facts recipient={recipient} logs={<ModelLogs recipient={recipient} />} />}
           </li>
         </ul>
@@ -214,7 +220,7 @@ export default function WhereItWent({ model }: { model: WhereItWentModel }) {
       </summary>
       {model.chooser !== undefined && <ChooserLine chooser={model.chooser} />}
       <ul style={ROWS}>
-        {model.reached.map((row, i) => <ReachedRow key={i} row={row} />)}
+        {model.reached.map((row, i) => <ReachedRow key={i} row={row} selector={model.chooser?.method === 'in-loop' ? model.chooser.v2?.selector?.model ?? undefined : undefined} />)}
       </ul>
       {model.statement.kind !== 'in-force' && <p style={{ margin: '6px 0' }}>{CANNOT_SHOW_KEEPS}</p>}
       {model.statement.kind === 'reference' && (

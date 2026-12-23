@@ -8,10 +8,9 @@ import { eq } from 'drizzle-orm';
 import { putPackage, putCommittedPackage } from '@/lib/storage';
 import { buildEvidencePackage, type PackageInput, type CaptureMethod, type ContentProfile, type ToolCallInput, DEFAULT_CONTENT_TYPE } from '@/lib/evidence/packager';
 import { modelIdentityForValue } from '@/lib/model-resolver';
-import { hash } from '@/lib/evidence/trace';
+import { hash, producerProfileOfRun } from '@/lib/evidence/trace';
 import { signPackage, getRfc3161Timestamp, publishToRekor, getActiveSigner, type SignerIdentity } from '@/lib/evidence/signing';
 import { captureVocabForProfile, isContentProfileConsistent } from '@/lib/evidence/profiles';
-import { CIVICAITOOLS_V1_PRODUCER_PROFILE } from '@typedstandards/civic-typed-harness';
 import { type BlobRef } from '@/lib/evidence/blob-ref';
 import { resolveRequestUser, hasPublishScope } from '@/lib/api-auth';
 import { MISSING_PUBLISH_SCOPE_ERROR } from '@/lib/publish-scope';
@@ -137,7 +136,7 @@ async function resolveSlug(title: string, packageHash: string): Promise<string> 
  * it. The two values received follow it.
  */
 const INCONSISTENT_PROFILES_ERROR =
-  'producerProfile and contentProfile are inconsistent (spec §8.1.1). contentProfile (absent is "default") must be one the producerProfile subtype admits: "ai-assisted-analysis/datHere" admits "datHere"; "ai-assisted-analysis/civicaitools-v1" admits "datHere" and "default"; any other subtype admits "datHere" if it begins with "ai-assisted-analysis/datHere", and "default" if it does not.';
+  'producerProfile and contentProfile are inconsistent (spec §8.1.1). contentProfile (absent is "default") must be one the producerProfile subtype admits: "ai-assisted-analysis/datHere" admits "datHere"; "ai-assisted-analysis/civicaitools-v1" and "ai-assisted-analysis/civicaitools-v2" each admit "datHere" and "default"; any other subtype admits "datHere" if it begins with "ai-assisted-analysis/datHere", and "default" if it does not.';
 
 /** The longest received value an error quotes, after control characters are removed. */
 const RECEIVED_VALUE_MAX = 120;
@@ -158,6 +157,10 @@ const OUTPUT_FORMAT_MAP_INVALID_ERROR = 'The map in this analysis does not match
 const CITED_VALUES_INVALID_ERROR = 'The cited values in this analysis do not match its answer text or its calls, so it was not published.';
 /** The reader text of the `output_format_result_invalid` refusal. */
 const OUTPUT_FORMAT_RESULT_INVALID_ERROR = 'The output format in this analysis, or its result, is not well formed, so it was not published.';
+
+/** The code and the reader text of the refusal for a list of sources no release of this site writes (`producerProfileOfRun`). */
+const SOURCES_OFFERED_INVALID_CODE = 'sources_offered_invalid';
+const SOURCES_OFFERED_INVALID_ERROR = 'The list of sources in this analysis is not well formed, so it was not published.';
 
 /**
  * The 400 for a record whose output-format attributes the record's reader
@@ -224,7 +227,8 @@ interface PublishRequest {
   contentProfile?: ContentProfile;
   /** Producer Profile label per ADR-0006 (spec §8.1.1). Optional; when
    *  omitted on a `chat-flow-stream` publish the route sets
-   *  `ai-assisted-analysis/civicaitools-v1` (hub ADR-0038), and otherwise the
+   *  `ai-assisted-analysis/civicaitools-v2` or `-v1` by the run's own trace
+   *  (hub ADR-0041; `producerProfileOfRun`), and otherwise the
    *  packager auto-derives it for the datHere content profile. Must stay
    *  consistent with contentProfile (validated below). */
   producerProfile?: string;
@@ -304,22 +308,29 @@ export async function POST(request: NextRequest) {
 
     // R10 P5 (hub ADR-0038 §1): every record this site's own runs publish
     // (`chat-flow-stream`, which this site's publish dialog sends on both its
-    // paths) declares the Producer Profile subtype
-    // `ai-assisted-analysis/civicaitools-v1`, full-text (`datHere`) and
-    // hash-only (`default`) alike. Set here, server-side, in the one place
-    // P1b's system prompt is, so the dialog sends none. A posted
-    // producerProfile (the documented programmatic path) passes through
-    // unchanged and is checked below, and another capture method
-    // gets what it got before: the packager's auto-derivation for datHere,
-    // none otherwise. Records already published keep their bytes.
-    const producerProfile = body.producerProfile
-      ?? (body.captureMethod === 'chat-flow-stream' ? CIVICAITOOLS_V1_PRODUCER_PROFILE : undefined);
+    // paths) declares a Producer Profile subtype of this site's, full-text
+    // (`datHere`) and hash-only (`default`) alike:
+    // `ai-assisted-analysis/civicaitools-v2` for a run made from S6 B2-5 on
+    // and `ai-assisted-analysis/civicaitools-v1` for one made before it,
+    // whenever it is published (hub ADR-0041; `producerProfileOfRun`). Set
+    // here, server-side, in the one place P1b's system prompt is, so the
+    // dialog sends none. A posted producerProfile (the documented
+    // programmatic path) passes through unchanged, whatever the run's trace
+    // states, and is checked below, and another capture method gets what it
+    // got before: the packager's auto-derivation for datHere, none otherwise.
+    // Records already published keep their bytes.
+    const ofRun = body.captureMethod === 'chat-flow-stream' ? producerProfileOfRun(body.trace) : undefined;
+    const producerProfile = body.producerProfile ?? ofRun;
+    // A list of sources no release writes is labelled neither way and refused, before anything is stored or signed.
+    if (producerProfile === null) {
+      return NextResponse.json({ error: SOURCES_OFFERED_INVALID_ERROR, code: SOURCES_OFFERED_INVALID_CODE }, { status: 400 });
+    }
 
     // Validate producerProfile consistency (ADR-0006 §2 as amended by hub
     // ADR-0038 §3, spec §8.1.1). When a producerProfile is supplied, the
     // content profile (absent is 'default') MUST be one its subtype's row in
     // verify-core's table admits: `ai-assisted-analysis/datHere` admits
-    // 'datHere', and `ai-assisted-analysis/civicaitools-v1` admits both. A
+    // 'datHere', and `ai-assisted-analysis/civicaitools-v1` and `-v2` admit both. A
     // subtype with no row reads as before: 'datHere' iff it begins with
     // 'ai-assisted-analysis/datHere'. The same predicate is verify check #16,
     // so the route refuses exactly what a verifier would report inconsistent.

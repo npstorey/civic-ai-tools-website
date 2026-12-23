@@ -790,7 +790,8 @@ export const NYC_RECORD_EXAMPLES_SENTENCE = {
  * owner's approval of the eight, word for word). In order of precedence: the
  * source's last load first (the first four, then "On, not used" for any
  * other `loaded` load), then its stated reason. Read by
- * `src/lib/flows/where-it-went.ts`.
+ * `src/lib/flows/where-it-went.ts`, and, for the stated reasons only, by
+ * `src/lib/flows/source-chooser.ts` (`statedReasonWords`).
  *
  * S3-B W1 (npstorey/civic-ai-tools#318; the owner's W0 rulings, OA-870): `notSetUp` takes D7 = B's words, since the
  * reason is read on a record, possibly on another site, and now also names a pack a portal lock removes (G0-6 = A);
@@ -812,7 +813,9 @@ export const WHERE_IT_WENT_REASONS = {
   /**
    * Drafted for GR1-B part 2 (DECLINED-BY-GROUP = A, npstorey/civic-ai-tools#335): a source refused with its group
    * ("Don't enable any of the {n}") and loaded later in the run, read from the run's `loadByGroup`. Rendered by no
-   * surface, as the rest of this list; it keeps the site free of a false copy.
+   * surface: `WhereItWent.tsx` does not show the sources a run did not reach. It keeps the site free of a false copy.
+   * Of this list, only `onNotUsed`, `off`, `notSetUp` and `notPicked` can be shown: on a `civicaitools-v2` record's page
+   * and in a run's own view, for a source shown to the AI and never loaded (`../flows/source-chooser.ts`).
    */
   declinedByGroup: 'Not used for this question, because of your answer about another source in its group.',
   noAnswer: 'Not enabled: it could not be asked about, or no answer arrived in time.',
@@ -823,6 +826,15 @@ export const WHERE_IT_WENT_REASONS = {
   notSetUp: 'Not set up on the site that ran this question.',
   notPicked: 'Not picked for this question.',
 } as const;
+
+/**
+ * Why a source shown to the AI and never loaded was not used, where its stated reason is `not-consented` (S6 B2-5, fix
+ * round 1): on a `civicaitools-v2` record's page and in a run's own view. The reason is the source's state when the run
+ * began. An answer about another source may since have enabled it, refused it or asked about it, which the record does
+ * not state, so the sentence speaks of the start only. `WHERE_IT_WENT_REASONS.notAsked` is not read there. The words are
+ * a draft, for a ruling.
+ */
+export const SHOWN_NOT_ENABLED_AT_START = 'Not enabled when this question was sent.';
 
 /**
  * What chose a run's sources (R10 P1, #682; the anchor's D7 = A, read
@@ -900,6 +912,151 @@ export const SOURCE_CHOOSER_CONSIDERED = {
   firstShown: (listed: number, total: number, inventory: string, version: string) =>
     `The model was first shown ${listed} of the ${total} sources in the source inventory ${inventory} (version ${version}).`,
 } as const;
+
+/**
+ * What a `civicaitools-v2` record says where v1's words differ (S6 B2-5, hub ADR-0041), and what a run says before it is
+ * published: the v2 bundle's sentences, verbatim, from `composition.sourcesOffered`, `composition.routing`,
+ * `composition.considered` and `trace.selectionSpan`. The v2 bundle keeps v1's other words (`SOURCE_CHOOSER_TEXT`'s
+ * in-loop sentence, `SOURCE_CHOOSER_CONSIDERED`'s counts and its two rules' words, `CHOOSER_REASONS`), which both read.
+ * `../flows/source-chooser.ts` decides which a page gets, from the record's own `producerProfile`. Held to the installed
+ * bundle's digest by `src/components/answer-view/selection-record-page.test.ts`.
+ */
+export const SOURCE_CHOOSER_V2 = {
+  /** The second group: each source shown and not loaded, on its own line, with its reason and what listed it. */
+  shownNotLoaded: 'Shown to the AI, not loaded: ',
+  listedBy: (phrase: string) => `Listed by ${phrase}.`,
+  listedByPhrases: {
+    shortlist: 'what chose the first list, with no first step narrowing it',
+    builder: 'a first step that narrowed the list',
+    search: 'a search for sources that the AI asked for',
+  } as Readonly<Record<string, string>>,
+  unknownListedBy: (value: string) => `something recorded as ${value}, which this site cannot describe`,
+  /** The third group: a count, never a list, then what chose the first list. */
+  notShown: (notShown: number, total: number, inventory: string, version: string) =>
+    `Not shown to the AI: ${notShown} of ${total} sources in the source inventory ${inventory} (version ${version}).`,
+  /** After a search that returned a source, which may have shown the AI sources the first list did not hold. */
+  notShownAtFirst: (notShown: number, total: number, inventory: string, version: string) =>
+    `Not shown to the AI at first: ${notShown} of ${total} sources in the source inventory ${inventory} (version ${version}).`,
+  notShownNone: 'Not shown to the AI: none.',
+  notShownUnrecorded: 'Not shown to the AI: not recorded',
+  firstListBy: (phrase: string) => `The first list of sources was chosen by ${phrase}.`,
+  /** `fast-model-selection` version `1`, after the count; the second sentence only where the run offered a search. */
+  narrowed: 'A first step narrowed the list before the AI began.',
+  narrowedSearch: 'The AI could search for the other sources set up on the site that ran this question, less any turned off for it.',
+  unknownRule: (rule: string, ruleVersion: string) =>
+    `They were chosen by a rule recorded as ${rule}, version ${ruleVersion}, which this site cannot describe.`,
+  /** Each rule's phrase after "The first list of sources was chosen by", by rule and rule version. */
+  rulePhrases: {
+    'fast-model-selection': {
+      '1': (cap: string | null) =>
+        cap === null
+          ? 'a first step that narrowed the list before the AI began'
+          : `a first step that narrowed the list to ${cap} ${cap === '1' ? 'source' : 'sources'} at most, before the AI began`,
+    },
+    'directory-set': { '1': () => 'a rule that lists every source set up on the site that ran this question, less any turned off for it' },
+    'reader-picked': { '1': () => 'the person who asked this question, who picked those sources' },
+  } as Readonly<Record<string, Readonly<Record<string, (cap: string | null) => string>>>>,
+  unknownRulePhrase: (rule: string, ruleVersion: string) => `a rule recorded as ${rule}, version ${ruleVersion}, which this site cannot describe`,
+} as const;
+
+/**
+ * The model that narrowed the list, named under the AI provider's row (S6 B2, W508 as the v2 bundle's
+ * `trace.selectionSpan` words it), by this site's name for it, or its id as written.
+ */
+export const SELECTION_PROVIDER_LINE = (model: string) => `Narrowed the list of sources shown to the AI: ${model}`;
+
+/**
+ * A running answer's first step row, where a first step narrowed the list (S6 B2, B0b card 4 = B and card 5 = B): W405
+ * while it is open; once closed, W507, naming the model that made the step by its catalog name, or W406 where the event
+ * names none. The counts are the run's: `listed` the list's length, `total` its `considered.total`.
+ */
+export const SELECTION_STEP_ROW = {
+  open: 'Narrowing the list of sources for this question',
+  closed: (listed: number, total: number) =>
+    `Narrowed the list to ${listed} of the ${total} sources this question could use. The AI can search for the others.`,
+  closedBy: (model: string, listed: number, total: number) =>
+    `${model} narrowed the list to ${listed} of the ${total} sources this question could use, in a step before the AI answers. The AI can search for the others.`,
+} as const;
+
+/** One model the first step's rule is on for, in the catalog's order: its name, the name of the model that makes its step, and whether it is a Claude model. */
+export interface SelectionRuleModel {
+  name: string;
+  selector: string;
+  claude: boolean;
+}
+
+/** Names joined as a list ends: "A", "A or B", "A, B or C". */
+function orList(names: readonly string[]): string {
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+}
+
+/**
+ * The second sentence and the Claude models' "for a question asked of …" (B0b's words file, its building rule): sentence 2
+ * lists every model the rule is on for; sentence 3 names the Claude models sentence 2 names, and drops them when sentence 2
+ * names one Claude model alone, as the ruled example does. `eachOwn` is the switch's shape the research check's fold (the
+ * seat's read of it) words on its own: two or more models, each making its own step, as today's switch does.
+ */
+function selectionRuleParts(models: readonly SelectionRuleModel[]) {
+  const claude = models.filter((m) => m.claude);
+  return {
+    runsFor: `That step runs only for a question asked of ${orList(models.map((m) => m.name))}.`,
+    claude,
+    claudeSelectors: orList([...new Set(claude.map((m) => m.selector))]),
+    qualified: !(models.length === 1 && claude.length === 1),
+    eachOwn: models.length > 1 && models.every((m) => m.selector === m.name),
+  };
+}
+
+/**
+ * The privacy page's sentence on the first step, after the AI provider's (S6 B2, W509; B0b card 5 = B), or `null` where
+ * the rule is on for no model. Sentence 3 by the switch's shape (the research check's fold): with one Claude model alone,
+ * the ruled words; where each model makes its own step, one sentence sends the question to "the model you asked"; under
+ * any other switch, one sentence per model names the model that makes its step.
+ */
+export function selectionPrivacyWords(models: readonly SelectionRuleModel[], cap: number): string | null {
+  if (models.length === 0) return null;
+  const { runsFor, claudeSelectors, qualified, eachOwn } = selectionRuleParts(models);
+  const sentences = [`When there are more than ${cap} sources to choose from, a first step narrows the list to the sources the AI is shown.`, runsFor];
+  if (!qualified) {
+    sentences.push(`That step sends your question to ${claudeSelectors} at the same AI provider.`);
+  } else if (eachOwn) {
+    sentences.push(`That step sends your question to the model you asked, ${orList(models.map((m) => m.name))}, at the same AI provider.`);
+  } else {
+    for (const m of models) sentences.push(`For a question asked of ${m.name}, that step sends your question to ${m.selector} at the same AI provider.`);
+  }
+  return sentences.join(' ');
+}
+
+/** Names joined as a list of things that each act: "A", "A and B", "A, B and C". */
+function andList(names: readonly string[]): string {
+  return names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/**
+ * The Learn page's sentence on the first step, in its section on the four models (S6 B2, W510; B0b card 5 = B), or `null`
+ * where the rule is on for no model. Where each model makes its own step (the research check's fold), one sentence says
+ * so for all of them. Otherwise a model other than Claude's that makes its own step gets a sentence of its own.
+ */
+export function selectionLearnWords(models: readonly SelectionRuleModel[], cap: number): string | null {
+  if (models.length === 0) return null;
+  const { runsFor, claude, claudeSelectors, qualified, eachOwn } = selectionRuleParts(models);
+  const sentences = [`When there are more than ${cap} sources to choose from, a first step narrows the list to ${cap} at most.`, runsFor];
+  if (eachOwn) {
+    sentences.push(`${andList(models.map((m) => m.name))} each make that step for their own questions.`);
+    return sentences.join(' ');
+  }
+  if (claude.length > 0) {
+    sentences.push(
+      qualified
+        ? `For a question asked of ${orList(claude.map((m) => m.name))}, ${claudeSelectors} makes that step.`
+        : `${claudeSelectors} makes that step.`,
+    );
+  }
+  for (const m of models.filter((candidate) => !candidate.claude)) {
+    sentences.push(m.selector === m.name ? `${m.name} makes that step for its own questions.` : `For a question asked of ${m.name}, ${m.selector} makes that step.`);
+  }
+  return sentences.join(' ');
+}
 
 /**
  * A search's words (S3-B W2, npstorey/civic-ai-tools#318): bundle revision 5's sentences, verbatim, one
@@ -1009,6 +1166,18 @@ export const SOURCE_CHOOSER_CARD = {
       : router !== null
         ? `the AI, from a source list given by ${router} ${version}`
         : `the AI, from a source list given by router version ${version}`,
+  /**
+   * In-loop, on a `civicaitools-v2` record whose list a first step narrowed (S6 B2; the v2 bundle's `trace.selectionSpan`
+   * words, W513): the model that made the step, then the router as `inLoop` names it. `null`: the record does not name
+   * that model.
+   */
+  narrowed: (selector: string | null, router: string | null, version: string | null) => {
+    if (version === null) return 'the AI';
+    const given = `given by ${router !== null ? router : 'router version'} ${version}`;
+    return selector !== null
+      ? `the AI, from a source list that ${selector} narrowed, ${given}`
+      : `the AI, from a source list ${given} that a first step narrowed; the record does not name the model that made that step`;
+  },
   notRecorded: 'not recorded',
   allSources: 'no choice made: every source this question could use was given to the AI from the start',
   unrecognized: (method: string) => `recorded as “${method}”`,
@@ -1098,6 +1267,8 @@ export const SYSTEM_PROMPT_TEXT = {
 export const PRODUCER_PROFILE_LABEL = {
   /** `ai-assisted-analysis/civicaitools-v1`: the link's text (D2's display name). */
   civicaitoolsV1: 'Civic AI Tools profile, v1',
+  /** `ai-assisted-analysis/civicaitools-v2` (hub ADR-0041): the display name its bundle gives. */
+  civicaitoolsV2: 'Civic AI Tools profile, v2',
   /** The link's `title`: what the bundle is. */
   bundleTitle: "The published description of this profile's fields (JSON file)",
 } as const;

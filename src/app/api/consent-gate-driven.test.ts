@@ -441,9 +441,8 @@ for (const [route, d] of SERVED_DC_OFF) {
     assert.ok(tools.some((name) => name.startsWith('socrata__')), 'premise: Socrata, On, is offered');
     assert.ok(!tools.some((name) => name.startsWith('data_commons__')), `${route} offered Data Commons, which the reader turned Off`);
     assert.ok(!systemOf(d.modelRequests[0]).includes(DC_GUIDANCE), `${route}'s prompt carries Data Commons' guidance`);
-    const reasons = Object.fromEntries(statedOffered(d).map((s) => [s.sourceId, s.reason]));
-    assert.equal(reasons.socrata, 'selected');
-    assert.equal(reasons['data-commons'], 'reader-off', `${route} recorded Data Commons as ${reasons['data-commons']}`);
+    // S6 B2-5 (hub ADR-0041): the record states the sources shown alone, so Data Commons, Off, is in no row.
+    assert.deepEqual(statedOffered(d), [{ sourceId: 'socrata', alias: 'socrata', reason: 'selected', listedBy: 'shortlist' }], `${route}'s offered rows`);
     assert.equal(d.received.filter((r) => r.path === '/dc/mcp').length, 0, `${route} sent a request to Data Commons`);
   });
 
@@ -483,10 +482,9 @@ test('criterion 4: a stale cookie naming a removed source is ignored, and the re
   assert.ok(STALE.modelRequests.length > 0, `the stale cookie was refused: ${JSON.stringify(STALE.events.slice(0, 2))}`);
   const offered = statedOffered(STALE);
   assert.ok(!offered.some((s) => s.sourceId === 'retired-source'), 'the record names a source the instance does not have');
-  assert.equal(offered.find((s) => s.sourceId === 'data-commons')?.reason, 'not-consented', 'Ask first is recorded not-consented');
-  // Every manifest source, router 0.6.0's three hosted entries included (R8 W3), and router 0.11.0's CKAN server and
-  // Boston pack (CKAN-1 P3); router 0.12.0 retired the pack (CKAN-2-WEB P1), so the CKAN server is last.
-  assert.deepEqual(offered.map((s) => s.sourceId), ['socrata', 'data-commons', 'boston-opencontext', 'nyc-charter', 'nyc-checkbook', 'nyc-record', 'nys-legislation', 'ckan-server']);
+  // S6 B2-5 (hub ADR-0041): the sources shown alone. This all-sources run was given Socrata; Data Commons, Ask first, and
+  // the sources not set up are in no row.
+  assert.deepEqual(offered.map((s) => s.sourceId), ['socrata']);
 });
 
 test('criterion 4 (D12): a session carrying a dbId, with no row, is refused consent_required even with an anonymous cookie present', () => {
@@ -498,7 +496,7 @@ test('criterion 4 (D12): a session carrying a dbId, with no row, is refused cons
 test('criterion 4 (D12): a signed-in session without a dbId is served on its cookie', () => {
   assert.ok(SIGNED_IN_ON_COOKIE.modelRequests.length > 0, `refused: ${JSON.stringify(SIGNED_IN_ON_COOKIE.events.slice(0, 2))}`);
   assert.ok(!toolNames(SIGNED_IN_ON_COOKIE.modelRequests[0]).some((name) => name.startsWith('data_commons__')), 'the cookie\'s Off did not reach the tools');
-  assert.equal(Object.fromEntries(statedOffered(SIGNED_IN_ON_COOKIE).map((s) => [s.sourceId, s.reason]))['data-commons'], 'reader-off');
+  assert.deepEqual(statedOffered(SIGNED_IN_ON_COOKIE).map((s) => [s.sourceId, s.reason]), [['socrata', 'selected']]);
 });
 
 // --- Criterion 4: the record packaged from a consented run (D2 = A) -----------------------------------
@@ -522,6 +520,6 @@ test('criterion 4: a record packaged from a consented run carries composition.fl
   const composition = (pkg.extensions as Record<string, Record<string, unknown>> | undefined)?.['org.civicaitools.composition'];
   assert.ok(composition, 'premise: the package carries a composition block');
   assert.deepEqual(composition!.flowsStatement, { url: 'http://localhost/api/flows', hash: d.flowsHash, date: d.flowsDate });
-  const reasons = Object.fromEntries((composition!.sourcesOffered as Array<{ sourceId: string; reason: string }>).map((s) => [s.sourceId, s.reason]));
-  assert.equal(reasons['data-commons'], 'reader-off', 'the signed reasons are the reader\'s');
+  // The signed rows are the sources shown (S6 B2-5): Data Commons, Off, is in none.
+  assert.deepEqual(composition!.sourcesOffered, [{ sourceId: 'socrata', alias: 'socrata', reason: 'selected', listedBy: 'shortlist' }]);
 });

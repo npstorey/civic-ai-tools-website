@@ -9,7 +9,8 @@ import { BaseChangedError, BaseReadFailedError } from './mcp/base-check.ts';
 import type { ToolFailureKind } from './notebook-author/tool-to-cell.ts';
 import type { FlowsLinks, FlowsSource } from './flows/statement.ts';
 import { readerSourceName } from './sources/source-name.ts';
-import { FIND_SOURCE_WORDS } from './sources/copy.ts';
+import { FIND_SOURCE_WORDS, SELECTION_STEP_ROW } from './sources/copy.ts';
+import { formatModelName } from './models.ts';
 import { MAP_COMPARE_REASON, MAP_STEP_RUNNING, mapSummaryClause } from './output-format/map-words.ts';
 import { searchProgressLine, searchResultLine } from './flows/search-words.ts';
 import type { WhereItWentModel } from './flows/where-it-went.ts';
@@ -29,7 +30,39 @@ export interface StreamEvent {
   keptMap?: string;
 }
 
-export type ProgressPhase = 'analyze' | 'tool_start' | 'tool_complete' | 'tool_result' | 'thinking' | 'synthesize' | 'consent_pause';
+export type ProgressPhase = 'analyze' | 'tool_start' | 'tool_complete' | 'tool_result' | 'thinking' | 'synthesize' | 'consent_pause' | 'source_selection';
+
+/**
+ * The first step's phase (S6 B2): a run whose list a first step narrowed sends one progress event of this phase, closed,
+ * before the loop's first, carrying the step's facts and its closed row as the message (`formatSelectionStep`).
+ */
+export const SELECTION_STEP_PHASE = 'source_selection' as const;
+
+/** The first step's facts, as its progress event carries them: the model that made it, by id, and the run's counts. */
+export interface SelectionStepFacts {
+  selector?: string;
+  listed: number;
+  total: number;
+}
+
+/** The first step's closed row (W507, or W406 where the facts name no model), the model by its catalog name. */
+export function formatSelectionStep(facts: SelectionStepFacts): string {
+  return facts.selector === undefined
+    ? SELECTION_STEP_ROW.closed(facts.listed, facts.total)
+    : SELECTION_STEP_ROW.closedBy(formatModelName(facts.selector), facts.listed, facts.total);
+}
+
+/**
+ * The first step's progress event, closed, as the streaming routes write it once their stream opens: the selection is
+ * made before it does, so no open event is ever sent.
+ */
+export function selectionProgressEvent(facts: SelectionStepFacts & { durationMs?: number }): ProgressEvent {
+  const { durationMs, ...rest } = facts;
+  return {
+    type: 'progress', panel: 'withMcp', phase: SELECTION_STEP_PHASE, message: formatSelectionStep(rest), selection: rest,
+    ...(durationMs !== undefined ? { duration_ms: durationMs } : {}),
+  };
+}
 
 /**
  * A just-in-time pause (#644 W2): a load of a source the reader set to Ask
@@ -63,6 +96,11 @@ export interface ConsentPausePayload {
   expiresAt: string;
   entryExpiresAt?: string;
   holds: boolean;
+  /**
+   * One card for several sources (S6 B2, B2-3): the listed Ask-first sources not yet answered, `source` first, each
+   * by its reader name, and how many sources the run lists. Absent on a card about one source.
+   */
+  together?: { members: Array<{ sourceId: string; name: string }>; listed: number };
 }
 
 /**
@@ -106,6 +144,8 @@ export interface ProgressEvent extends StreamEvent {
   failureKind?: ToolFailureKind;
   /** The pause, on a `consent_pause` event only (#644 W2). */
   pause?: ConsentPausePayload;
+  /** The first step's facts, on a `source_selection` event only (S6 B2). A stream field; no record carries it. */
+  selection?: SelectionStepFacts;
   /**
    * CV3c (W25 = B, Q-A = A2): on the held line's event only (the cited-values setting on): whether the run's citing step
    * read at least one value before the answering turn. A stream field; no record carries it.
