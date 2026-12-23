@@ -34,7 +34,7 @@
     "@typedstandards/civic-typed-router": "^0.13.2",
     "@typedstandards/produce-core": "^0.10.1",
     "@typedstandards/verify-core": "^0.17.0",
-    "@vercel/blob": "^2.9.0",
+    "@vercel/blob": "^3.0.0",
     "@vercel/kv": "^3.0.0",
     "@vercel/sandbox": "^3.9.1",
     "bpmn-js": "^18.33.1",
