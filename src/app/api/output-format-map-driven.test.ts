@@ -782,8 +782,8 @@ function packaged(d: Drive): { pkg: Json; hash: string } {
   return { pkg: built.pkg as unknown as Json, hash: built.hash };
 }
 
-test('criterion 4 (red): a map record carries its map, and verifies at verify-core 0.16.1', async () => {
-  assert.equal(verifyCoreVersion, '0.16.1');
+test('criterion 4 (red): a map record carries its map, and verifies at verify-core 0.17.0', async () => {
+  assert.equal(verifyCoreVersion, '0.17.0');
   for (const d of [MAP_POINTS, MAP_CAP]) {
     const { pkg, hash: packageHash } = packaged(d);
     assert.ok(((pkg.extensions as Json)[KEY] as Json | undefined)?.map, `${d.name}: premise: the record carries its map`);
