@@ -358,6 +358,13 @@ function profileLink(html: string): { text: string; href: string } | null {
   const found = /<a\b[^>]*\shref="([^"]*bundle\.json)"[^>]*>([\s\S]*?)<\/a>/.exec(section);
   return found ? { href: found[1], text: found[2].replace(/<[^>]*>|<!-- -->/g, '') } : null;
 }
+/** What the page's "Where this question went" says of what chose the sources: its first sentence, then each line under it. */
+function chooserOf(html: string): string[] {
+  const from = html.indexOf('data-part="where-it-went-chooser"');
+  assert.ok(from >= 0, 'premise: the page says what chose the sources');
+  const part = html.slice(html.indexOf('>', from) + 1, html.indexOf('</div>', from));
+  return part.replace(/<!-- -->/g, '').split(/<[^>]*>/).map((s) => s.trim()).filter(Boolean);
+}
 const bundleOf = (profile: string) => (verifyCore.PRODUCER_PROFILE_SUBTYPES as Record<string, { bundle?: { url: string } }>)[profile]?.bundle?.url;
 
 // --- The premises ------------------------------------------------------------------------------------------
@@ -386,14 +393,30 @@ for (const contentProfile of ['datHere', 'default'] as const) {
 
 // --- An older trace, published now ----------------------------------------------------------------------------
 
+/**
+ * v1's three groups over the older list: the loaded source; none requested and not loaded; and the rest of the sources
+ * that were On or Ask first. The Off and the unconfigured ones are in none. Read as v2 the same record has "Shown to the
+ * AI, not loaded", with a line for every source but the loaded one, and no "Not requested".
+ */
+const V1_GROUPS = [
+  'Loaded: Socrata.',
+  'Requested, not loaded: none.',
+  'Not requested: NYC Charter, Laws and Rules; NYC Checkbook; NYC City Record; NYS Open Legislation; CKAN.',
+];
+
+// The notebook is not in the name: nothing that writes or shows one reads the record's list of sources or its profile
+// (`src/lib/notebook-author`, `src/lib/notebook.ts`, `src/components/notebook`), so it has no v1 reading to assert. The
+// test holds only that the record keeps the notebook its run made, as a v2 record does.
 for (const contentProfile of ['datHere', 'default'] as const) {
-  test(`an older trace (${contentProfile}): its record declares v1 and verifies; page, notebook and replay read it as v1's`, async () => {
+  test(`an older trace (${contentProfile}): its record declares v1 and verifies; page and replay read it as v1's`, async () => {
     const published = await publish(OLDER_TRACE, contentProfile);
     assert.equal(published.status, 200, JSON.stringify(published.body));
     const pkg = published.pkg!;
     assert.equal(pkg.producerProfile, V1);
     assert.deepEqual(await verified(published), VERIFIES);
-    assert.deepEqual(profileLink(await pageOf(pkg, contentProfile)), { text: 'Civic AI Tools profile, v1', href: bundleOf(V1) });
+    const html = await pageOf(pkg, contentProfile);
+    assert.deepEqual(profileLink(html), { text: 'Civic AI Tools profile, v1', href: bundleOf(V1) });
+    assert.deepEqual(chooserOf(html).slice(1), V1_GROUPS, 'the page\'s words for the sources are v1\'s');
     const extensions = pkg.extensions as Record<string, Json>;
     assert.deepEqual(extensions['org.civicaitools.composition'].sourcesOffered, OLDER_LIST, 'the record keeps the list as its run wrote it');
     assert.deepEqual(extensions['org.civicaitools.notebook'], NOTEBOOK, 'its notebook is the one the run made');
