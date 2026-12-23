@@ -23,6 +23,7 @@ export {
   type OTelTrace,
   type TraceBuilderConfig,
 } from '@typedstandards/civic-typed-harness';
+import { CIVICAITOOLS_V1_PRODUCER_PROFILE, CIVICAITOOLS_V2_PRODUCER_PROFILE, extractRunAttributes } from '@typedstandards/civic-typed-harness';
 // The two format attributes' names live in a module with no import, so a client component can read them (OF3b).
 import { OUTPUT_FORMAT_ATTRIBUTE, OUTPUT_FORMAT_RESULT_ATTRIBUTE } from '../output-format/attribute-names.ts';
 
@@ -115,6 +116,29 @@ export function outputFormatResultAttributes(presentation: { outcome: unknown; c
   if (!presentation) return {};
   const { outcome, counts, map } = presentation;
   return { [OUTPUT_FORMAT_RESULT_ATTRIBUTE]: JSON.stringify({ outcome, ...(counts !== undefined ? { counts } : {}), ...(map !== undefined ? { map } : {}) }) };
+}
+
+/**
+ * Which Producer Profile the record of a run declares (S6 B2-5; hub ADR-0041): the run decides, not the publish date. A
+ * run made from that release on puts `listedBy` on every source it states (`sourcesShown`); one made before it, on none.
+ * The trace carries no other mark of the release that made it: its version fields are the harness's constant.
+ *
+ * `null` for a list no release writes: marked on some entries only, or empty (a question with no source to show the
+ * model is refused before the run). A trace that states no list is no run of that release, every one of which states
+ * it, so it declares v1; so does a trace sent as a BlobRef, whose attributes this site has not read. An attribute that
+ * does not parse is left to the packager, which refuses it.
+ */
+export function producerProfileOfRun(trace: unknown): string | null {
+  let listed: ReadonlyArray<{ listedBy?: string }> | undefined;
+  try {
+    listed = extractRunAttributes(trace as Record<string, unknown>).sourcesOffered;
+  } catch {
+    listed = undefined;
+  }
+  if (listed === undefined) return CIVICAITOOLS_V1_PRODUCER_PROFILE;
+  const marked = listed.filter((source) => source.listedBy !== undefined).length;
+  if (listed.length === 0 || (marked > 0 && marked < listed.length)) return null;
+  return marked > 0 ? CIVICAITOOLS_V2_PRODUCER_PROFILE : CIVICAITOOLS_V1_PRODUCER_PROFILE;
 }
 
 /** What a run states about itself, before encoding. */

@@ -1228,6 +1228,8 @@ export const SYSTEM_PROMPT_TEXT = {
 export const PRODUCER_PROFILE_LABEL = {
   /** `ai-assisted-analysis/civicaitools-v1`: the link's text (D2's display name). */
   civicaitoolsV1: 'Civic AI Tools profile, v1',
+  /** `ai-assisted-analysis/civicaitools-v2` (hub ADR-0041): the display name its bundle gives. */
+  civicaitoolsV2: 'Civic AI Tools profile, v2',
   /** The link's `title`: what the bundle is. */
   bundleTitle: "The published description of this profile's fields (JSON file)",
 } as const;
