@@ -1,5 +1,5 @@
 // S6 B2 (npstorey/civic-ai-tools#346; website contract r1 §4, the seat's S4): the selection's span is named
-// `source_selection` until A4-1 names its kind, and it enters neither the record page's model row
+// `source_selection`, the published profile's name for it, and it enters neither the record page's model row
 // (`whereItWentFromSpans`, `where-it-went.ts`) nor the signed harness graph (`buildProvenanceGraph`).
 //
 // THE SHAPES THAT CAN FAIL. The selecting model and the answering model differ (Haiku 5.5 selects, Sonnet 5.5

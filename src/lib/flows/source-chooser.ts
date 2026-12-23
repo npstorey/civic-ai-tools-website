@@ -212,13 +212,14 @@ const text = (value: unknown): string | undefined => (typeof value === 'string' 
  * The selection call's span name (S6 B2, the seat's S4), kept here with the trace readers so a pure reader of a record
  * needs no model client to name it; `src/lib/mcp/source-selection.ts` writes it. Not `llm_inference`: a span of that
  * name is the record page's model row and an inference activity of the signed graph, tied to the run's model, prompt
- * and skill. INTERIM until A4-1 names the span's kind.
+ * and skill. The name is the published profile's (`civicaitools-v2`, `trace.selectionSpan`).
  */
 export const SELECTION_SPAN_NAME = 'source_selection';
 
 /**
  * The selection's rule id (S6 B2), kept here beside the span's name for the same reason; `source-selection.ts` writes it
- * into the record's `considered` and routing configuration. INTERIM until A4-1 names the rule in the hub's bundle.
+ * into the record's `considered` and routing configuration. The published profile (`civicaitools-v2`) gives the rule its
+ * words, at version `1`.
  */
 export const SELECTION_RULE_ID = 'fast-model-selection';
 

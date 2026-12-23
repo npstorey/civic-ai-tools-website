@@ -892,8 +892,8 @@ export const SOURCE_CHOOSER_CONSIDERED = {
     // Bundle revision 5 `:106` (S3-B W1, B9): a run whose sources the reader picked. Pinned to the installed bundle's
     // digest by `chooser-reader-picked-revision-5.test.ts`.
     'reader-picked': { '1': 'The person who asked this question picked those sources. A picked source was left out if it was turned off, or not set up on the site that ran this question.' },
-    // S6 B2 (W407; B0b card 4 = B): a run whose list a first step narrowed (`fast-model-selection`, this site's id until
-    // the hub's bundle names the rule).
+    // S6 B2 (W407; B0b card 4 = B): a run whose list a first step narrowed (`fast-model-selection`, version `1`, as the
+    // published profile `civicaitools-v2` names the rule).
     'fast-model-selection': { '1': 'A first step narrowed the list to those sources before the AI began. The AI could search for the others.' },
   } as Readonly<Record<string, Readonly<Record<string, string>>>>,
   unknownRule: (rule: string, ruleVersion: string) =>
@@ -906,8 +906,8 @@ export const SOURCE_CHOOSER_CONSIDERED = {
 
 /**
  * The "Not shown" line (S6 B2, B0b card 4 = B): after the groups on a page whose record states what it considered, the
- * sources of the inventory the AI was not shown, and what chose the ones it was. The head is the published profile's
- * DRAFT words ("Not shown: 88 of 100 sources in", the inventory's id and version, "chosen by"); the phrase is the rule's,
+ * sources of the inventory the AI was not shown, and what chose the ones it was. The head is this branch's first build of
+ * the line ("Not shown: 88 of 100 sources in", the inventory's id and version, "chosen by"); the phrase is the rule's,
  * by rule and rule version: W408 (the cap the record states), W416 and W417. A phrase that ends its own sentence (W416)
  * takes no closing stop. A rule with no phrase here has no line.
  */
