@@ -1,28 +1,27 @@
-// S6 B2, contract r2 §4a (npstorey/civic-ai-tools#346; the seat's 7847049135, Q2 = A: the words are built): a published
-// analysis whose list a first step narrowed says so, in B0b's ruled words (card 4 = B, card 5 = B).
+// S6 B2-5, W6 (npstorey/civic-ai-tools#346; hub ADR-0041): what a `civicaitools-v2` record's page says about which
+// sources the AI was shown, and what a run says before it is published, in the v2 bundle's words, verbatim.
 //
-//   - W407, the rule's words in the sources line of "Where this question went", after the considered sentence;
-//   - W408, the rule's phrase after the "Not shown" count, a line after the groups, with the cap the record states;
-//   - W513 (the record names the model that made the step) or W414 (it does not), the value of "Sources chosen by" in
-//     "Model + environment", before the router's name and version;
-//   - W508, under the AI provider's row, naming the model that made the step;
-//   - W416 and W417, the phrases after the "Not shown" count for the two rules a page states today (the rule that lists
-//     every source set up, and a reader's picks): driven on a directory-set record's page, and pinned at the builder.
+// THE WORDS are read from the bundle itself: `src/lib/flows/fixtures/civicaitools-v2.bundle.json`, byte for byte the file
+// at the hub tag `v0.1.20-typed-standards-spec`, held to the digest the installed verify-core names for
+// `ai-assisted-analysis/civicaitools-v2`. Each sentence below is a template asserted to stand in its entry
+// (`said`), with its `{…}` places filled by the record's facts.
 //
-// WHAT IS DRIVEN. `whereItWentFromPackage` rendered through `WhereItWent.tsx` to markup, and `adaptRecord`'s environment,
-// over a record whose composition states the selection's rule and the routing configuration's cap, and whose trace holds
-// the selection's span as `listedSetFor` writes it, then the answer's inference.
+// WHAT IS DRIVEN. `whereItWentFromPackage` rendered through `WhereItWent.tsx` to markup, and `adaptRecord`'s environment
+// card, over a v2 record whose composition, trace and routing configuration are written as this site's runs write them.
+// The run's own view is the same component over `chooserFromTrace`.
 //
-// THE SHAPES THAT CAN FAIL. Two records, one whose step Claude Haiku 5.5 made and one whose step MiMo-V2.6-Flash made,
-// each answered by itself (B0a = C), so a line that named a fixed model fails one of them. The shown count (12) is not
-// the offered count (7) and the total (100) is neither, so a "Not shown" count read from the wrong number fails. The
-// decoys: the same record under `directory-set` (no selection) shows none of the selection's words and its "Not shown"
-// line reads W416, and a record that states the rule but holds no selection span names no model (W414, no W508 row).
+// THE SHAPES THAT CAN FAIL. Two records, one whose step Claude Haiku 5.5 made and one whose step MiMo-V2.6-Flash made, so
+// a line that named a fixed model fails one of them. The listed count (12), the entries (4) and the total (100) differ,
+// so a count read from the wrong number fails. The entries carry three different `listedBy` values and five different
+// reasons. The decoy is the same record declaring v1: it shows none of these words.
+//
+// The v1 and pre-v1 pages are pinned by `src/lib/flows/source-chooser-v1-at-main.test.ts`.
 //
 // Run with: npm test
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as nodeModule from 'node:module';
@@ -30,6 +29,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { createElement, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { PRODUCER_PROFILE_SUBTYPES } from '@typedstandards/verify-core';
 
 interface ResolveResult { url: string; format?: string | null; shortCircuit?: boolean }
 interface LoadResult { format: string; source?: string; shortCircuit?: boolean }
@@ -90,168 +90,334 @@ type Json = Record<string, unknown>;
 const { default: WhereItWent } = (await import('@/components/answer-view/WhereItWent')) as unknown as { default: ComponentType<{ model: unknown }> };
 const { adaptRecord } = (await import('@/components/answer-view/adapt-record')) as unknown as { adaptRecord: (input: Json) => Model };
 const { whereItWentFromPackage } = (await import('@/lib/flows/where-it-went')) as unknown as { whereItWentFromPackage: (pkg: unknown, served: unknown) => Model | null };
-const copy = (await import('@/lib/sources/copy')) as unknown as Model;
-const chooserModule = (await import('@/lib/flows/source-chooser')) as unknown as Model;
+const { chooserFromTrace, chooserCardItems } = (await import('@/lib/flows/source-chooser')) as unknown as { chooserFromTrace: (trace: unknown) => Model | null; chooserCardItems: (chooser: unknown) => Array<{ label: string; value: string }> };
 
-// --- The ruled words, byte for byte (B0b `words/words.md`, card 4 = B, card 5 = B) -----------------------------------------
+const V1 = 'ai-assisted-analysis/civicaitools-v1';
+const V2 = 'ai-assisted-analysis/civicaitools-v2';
 
-const W = {
-  W407: 'A first step narrowed the list to those sources before the AI began. The AI could search for the others.',
-  W408: 'a first step that narrowed the list to 25 sources at most',
-  W414: 'the AI, from a source list that a first step narrowed, given by',
-  W416: 'a rule. The rule lists every source set up on the site that ran this question, less any turned off for it.',
-  W417: 'the person who asked this question, who picked the sources shown',
-  W508: (name: string) => `Narrowed the list to the sources shown to the AI: ${name}`,
-  W513: (name: string) => `the AI, from a source list that ${name} narrowed, given by`,
+// --- The bundle's sentences ------------------------------------------------------------------------------------------------
+
+const BUNDLE_BYTES = fs.readFileSync(path.join(SRC, 'lib/flows/fixtures/civicaitools-v2.bundle.json'));
+/** Each entry's words by its id: what a host says of a value, and of the value's absence. */
+const BUNDLE_SENTENCES = new Map((JSON.parse(BUNDLE_BYTES.toString('utf8')) as { fields: Array<{ id: string; sentence: string; absent: string }> }).fields.map((f) => [f.id, `${f.sentence}\n${f.absent}`]));
+
+test('the fixture is the v2 bundle the installed verify-core names, byte for byte', () => {
+  const row = (PRODUCER_PROFILE_SUBTYPES as Record<string, { bundle?: { url: string; sha256: string } }>)[V2]?.bundle;
+  assert.ok(row, `premise: the installed verify-core names a bundle for ${V2}`);
+  assert.equal(createHash('sha256').update(BUNDLE_BYTES).digest('hex'), row!.sha256, `the installed bundle moved (${row!.url}): read its sentences again`);
+});
+
+/** A template of the bundle's, asserted to stand in `entry`'s words,its `{…}` places filled in order. */
+function said(entry: string, template: string, ...values: Array<string | number>): string {
+  assert.ok(BUNDLE_SENTENCES.get(entry)?.includes(template), `the bundle's ${entry} does not say: ${template}`);
+  let i = 0;
+  const text = template.replace(/\{[^}]*\}/g, () => String(values[i++]));
+  assert.equal(i, values.length, `the template has ${i} places: ${template}`);
+  return text;
+}
+
+const INVENTORY = 'civic';
+const INVENTORY_VERSION = '1.0.0+0123456789ab';
+const TOTAL = 100;
+const LISTED = 12;
+
+const IN_LOOP = 'The model chose which sources to load, from those this question could use.';
+const HOST_INVENTORY = "{the host's name for the inventory, or its id as written}";
+const shown = (listed: number) => said('composition.considered', `The model was shown {listed} of the {total} sources in the source inventory ${HOST_INVENTORY} (version {version}).`, listed, TOTAL, INVENTORY, INVENTORY_VERSION);
+const FIRST_STEP = said('composition.considered', 'A first step narrowed the list before the AI began.');
+const COULD_SEARCH = said('composition.considered', 'The AI could search for the other sources set up on the site that ran this question, less any turned off for it.');
+/** The third group: its count, then what chose the first list, `opens` as the bundle opens it. */
+function notShown(count: number, phrase: string, opens: 'Not shown to the AI:' | 'Not shown to the AI at first:' = 'Not shown to the AI:'): string {
+  const whole = said('composition.routing', `Not shown to the AI: {considered.total − considered.listed} of {considered.total} sources in the source inventory ${HOST_INVENTORY} (version {version}). The first list of sources was chosen by {the rule's phrase, see composition.considered}.`, count, TOTAL, INVENTORY, INVENTORY_VERSION, phrase);
+  if (opens !== 'Not shown to the AI:') assert.ok(BUNDLE_SENTENCES.get('composition.routing')!.includes(`opens '${opens}' in place of 'Not shown to the AI:'`));
+  return whole.replace('Not shown to the AI:', opens);
+}
+const PHRASE = {
+  capped: (cap: string) => said('composition.considered', 'a first step that narrowed the list to {cap} sources at most, before the AI began', cap),
+  uncapped: said('composition.considered', 'a first step that narrowed the list before the AI began'),
+  directorySet: said('composition.considered', 'a rule that lists every source set up on the site that ran this question, less any turned off for it'),
+  readerPicked: said('composition.considered', 'the person who asked this question, who picked those sources'),
+  unknown: (rule: string, version: string) => said('composition.considered', 'a rule recorded as {rule}, version {ruleVersion}, which this site cannot describe', rule, version),
 };
-/** The published profile's draft head of the "Not shown" line: the count, the inventory's id and version, "chosen by". */
-const notShownHead = (n: number, total: number, inventory: string, version: string) => `Not shown: ${n} of ${total} sources in ${inventory} ${version} chosen by `;
+const LISTED_BY = {
+  shortlist: said('composition.sourcesOffered', 'what chose the first list, with no first step narrowing it'),
+  builder: said('composition.sourcesOffered', 'a first step that narrowed the list'),
+  search: said('composition.sourcesOffered', 'a search for sources that the AI asked for'),
+  unknown: (value: string) => said('composition.sourcesOffered', 'something recorded as {listedBy}, which this site cannot describe', value),
+};
+/** One line of the second group: the source, its reason, and, where the record says, what listed it. */
+function notLoaded(name: string, reason: string, phrase?: string): string {
+  assert.ok(BUNDLE_SENTENCES.get('composition.sourcesOffered')!.includes("Listed by {listedBy as the host's phrase for it}."));
+  return phrase === undefined ? `${name} — ${reason}` : `${name} — ${reason} Listed by ${phrase}.`;
+}
+/** The site's existing sentences for a reason (`WHERE_IT_WENT_REASONS`, `CHOOSER_REASONS`), spelled out. */
+const REASON = {
+  on: 'Enabled, not used for this question.',
+  askFirst: 'Not enabled: not asked for this question.',
+  declined: 'Not allowed, so it was not used for this question.',
+  noAnswer: 'Not used, because the site that ran this question could not ask, or no answer arrived in time.',
+  unavailable: 'Unavailable. The site that ran this question could not load it.',
+};
 
 // --- The record ----------------------------------------------------------------------------------------------------------
 
 const ROUTER_ID = '@typedstandards/civic-typed-router';
-const ROUTER_VERSION = '0.13.1';
-const INVENTORY = 'civic-inventory';
-const INVENTORY_VERSION = '1.0.0+0123456789ab';
-const TOTAL = 100;
-const LISTED = 12;
-const SELECTION_RULE = { id: 'fast-model-selection', version: '1' };
-const DIRECTORY_SET = { id: 'directory-set', version: '1' };
+const ROUTER_VERSION = '0.13.2';
 const HAIKU = 'anthropic/claude-haiku-5.5';
 const MIMO = 'xiaomi/mimo-v2.6-flash';
 
-const OFFERED = [
-  { sourceId: 'socrata', alias: 'socrata', reason: 'selected' },
-  { sourceId: 'data-commons', alias: 'data_commons', reason: 'not-consented' },
-  { sourceId: 'boston-opencontext', alias: 'boston', reason: 'not-consented' },
-  { sourceId: 'nyc-charter', alias: 'nyc_charter', reason: 'selected' },
-  { sourceId: 'nyc-checkbook', alias: 'nyc_checkbook', reason: 'selected' },
-  { sourceId: 'nyc-record', alias: 'nyc_record', reason: 'selected' },
-  { sourceId: 'nys-legislation', alias: 'nys_legislation', reason: 'selected' },
-];
-/** The twelve aliases the run showed the AI: three of the offered and nine more of the hundred. */
-const SHOWN = ['socrata', 'data_commons', 'nyc_charter', ...Array.from({ length: LISTED - 3 }, (_, i) => `listed_${i}`)];
+interface Entry { sourceId: string; alias: string; reason: string; listedBy?: string }
+const entry = (sourceId: string, alias: string, reason: string, listedBy?: string): Entry => ({ sourceId, alias, reason, ...(listedBy ? { listedBy } : {}) });
+const attr = (key: string, value: string | number) => ({ key, value: typeof value === 'string' ? { stringValue: value } : { intValue: String(value) } });
 
-function attr(key: string, value: string | number) {
-  return { key, value: typeof value === 'string' ? { stringValue: value } : { intValue: String(value) } };
+interface Shape {
+  profile?: string;
+  rule?: string;
+  ruleVersion?: string;
+  /** `null`: the record states nothing about what it considered. */
+  listed?: number | null;
+  total?: number;
+  /** `null`: the record carries no routing configuration. */
+  cap?: string | null;
+  offersSearch?: boolean;
+  /** The selection span: the model it names (`null` for none named) and its outcome; absent, no span. */
+  selection?: { model: string | null; outcome: 'selected' | 'failed' };
+  offered: Entry[];
+  loads?: Array<[alias: string, outcome: string]>;
+  hits?: string[];
 }
 
-interface Shape { rule: { id: string; version: string }; selector?: string | null; answering: string }
-
-function packageOf(shape: Shape): Json {
-  const selection = shape.rule.id === SELECTION_RULE.id;
-  const child = (spanId: string, name: string, attributes: ReturnType<typeof attr>[]) => ({ name, spanId, parentSpanId: 'r0', attributes });
-  const spans = [
-    { name: 'analysis', spanId: 'r0', attributes: [attr('analysis.sources_offered', JSON.stringify(OFFERED))] },
-    ...(shape.selector ? [child('s0', 'source_selection', [
-      attr('gen_ai.system', 'openrouter'), attr('gen_ai.request.model', shape.selector), attr('selection.from', TOTAL), attr('selection.cap', 25),
-      attr('gen_ai.response.prompt_tokens', 15000), attr('gen_ai.response.completion_tokens', 200), attr('selection.outcome', 'selected'), attr('selection.listed', LISTED),
-    ])] : []),
-    child('s1', 'llm_inference', [attr('gen_ai.request.model', shape.answering), attr('gen_ai.system', 'openrouter')]),
-    child('s2', 'mcp_tool_call', [attr('tool.name', 'load_source'), attr('tool.operation_type', 'load_source'), attr('tool.arguments', '{"alias":"socrata"}'), attr('tool.load_outcome', 'loaded')]),
-    child('s3', 'mcp_tool_call', [attr('tool.name', 'socrata__get_data'), attr('tool.operation_type', 'query'), attr('mcp.source', 'socrata')]),
-  ];
-  return {
-    version: '0.1', prompt: { text: 'How many?', hash: 'h'.repeat(64) }, output: 'An answer.', queries: [], dataSources: [],
-    cost: { model: shape.answering, promptTokens: 4000, completionTokens: 600, totalTokens: 4600, durationMs: 1000 },
-    metadata: { captureMethod: 'chat-flow-stream' },
-    trace: { resourceSpans: [{ scopeSpans: [{ spans }] }] },
-    extensions: {
-      'org.civicaitools.composition': {
-        assertedDate: '2026-12-18',
-        sourcesOffered: OFFERED,
-        components: [{ id: ROUTER_ID, version: ROUTER_VERSION }],
-        routing: { method: 'in-loop', version: ROUTER_VERSION },
-        definitionHash: 'd'.repeat(64),
-        considered: { inventory: { id: INVENTORY, version: INVENTORY_VERSION, hash: 'e'.repeat(64) }, total: TOTAL, listed: selection ? LISTED : OFFERED.length, rule: shape.rule.id, ruleVersion: shape.rule.version },
-        routingConfiguration: { rule: shape.rule, cap: selection ? '25' : 'none', search: { method: 'bm25', version: '1' }, inventory: { id: INVENTORY, version: INVENTORY_VERSION, hash: 'e'.repeat(64) }, hash: 'f'.repeat(64) },
-      },
-      'org.civicaitools.environment': {
-        toolDefinitions: [{ type: 'function', function: { name: 'load_source', parameters: { type: 'object', properties: { alias: { type: 'string', enum: selection ? SHOWN : OFFERED.map((o) => o.alias) } } } } }],
-      },
-    },
+function runOf(shape: Shape) {
+  const inventory = { id: INVENTORY, version: INVENTORY_VERSION, hash: 'e'.repeat(64) };
+  const rule = shape.rule ?? 'fast-model-selection';
+  const considered = shape.listed === null ? undefined : { inventory, total: shape.total ?? TOTAL, listed: shape.listed ?? LISTED, rule, ruleVersion: shape.ruleVersion ?? '1' };
+  const routingConfiguration = shape.cap === null ? undefined : {
+    rule: { id: rule, version: '1' }, cap: shape.cap ?? '25', search: shape.offersSearch === false ? 'none' : { method: 'bm25', version: '1' }, inventory, hash: 'f'.repeat(64),
   };
+  const routing = { method: 'in-loop', version: ROUTER_VERSION };
+  const components = [{ id: ROUTER_ID, version: ROUTER_VERSION }];
+  const child = (name: string, attributes: ReturnType<typeof attr>[], i: number) => ({ name, spanId: `s${i}`, parentSpanId: 'r0', attributes });
+  const spans: Array<[string, ReturnType<typeof attr>[]]> = [
+    ...(shape.selection ? [['source_selection', [
+      attr('gen_ai.system', 'openrouter'), ...(shape.selection.model === null ? [] : [attr('gen_ai.request.model', shape.selection.model)]),
+      attr('selection.from', TOTAL), attr('selection.cap', 25), attr('selection.outcome', shape.selection.outcome),
+    ]] as [string, ReturnType<typeof attr>[]]] : []),
+    ['llm_inference', [attr('gen_ai.request.model', HAIKU), attr('gen_ai.system', 'openrouter')]],
+    ...(shape.hits ? [['mcp_tool_call', [attr('tool.name', 'find_source'), attr('tool.operation_type', 'find_source'), attr('tool.search_outcome', 'searched'), attr('tool.search_query', 'contracts'), attr('tool.search_hits', JSON.stringify(shape.hits))]] as [string, ReturnType<typeof attr>[]]] : []),
+    ...(shape.loads ?? [['socrata', 'loaded']]).map(([alias, outcome]): [string, ReturnType<typeof attr>[]] => ['mcp_tool_call', [attr('tool.name', 'load_source'), attr('tool.operation_type', 'load_source'), attr('tool.arguments', JSON.stringify({ alias })), attr('tool.load_outcome', outcome)]]),
+    ['mcp_tool_call', [attr('tool.name', 'socrata__get_data'), attr('tool.operation_type', 'query'), attr('mcp.source', 'socrata')]],
+  ];
+  const root = { name: 'analysis', spanId: 'r0', attributes: [
+    attr('analysis.routing', JSON.stringify(routing)), attr('analysis.sources_offered', JSON.stringify(shape.offered)), attr('analysis.components', JSON.stringify(components)),
+    ...(considered ? [attr('analysis.considered', JSON.stringify(considered))] : []),
+    ...(routingConfiguration ? [attr('analysis.routing_configuration', JSON.stringify(routingConfiguration))] : []),
+  ] };
+  const trace = { resourceSpans: [{ scopeSpans: [{ spans: [root, ...spans.map(([name, attributes], i) => child(name, attributes, i))] }] }] };
+  const pkg: Json = {
+    version: '0.1', producerProfile: shape.profile ?? V2, prompt: { text: 'How many?', hash: 'h'.repeat(64) }, output: 'An answer.', queries: [], dataSources: [],
+    cost: { model: HAIKU, promptTokens: 4000, completionTokens: 600, totalTokens: 4600, durationMs: 1000 },
+    metadata: { captureMethod: 'chat-flow-stream' }, trace,
+    extensions: { 'org.civicaitools.composition': {
+      assertedDate: '2026-12-23', sourcesOffered: shape.offered, components, routing, definitionHash: 'd'.repeat(64),
+      ...(considered ? { considered } : {}), ...(routingConfiguration ? { routingConfiguration } : {}),
+    } },
+  };
+  return { pkg, trace };
 }
+
+/** A narrowed run's list: three kept by the step, one of them loaded, and one a search returned. */
+const NARROWED: Entry[] = [
+  entry('socrata', 'socrata', 'selected', 'builder'),
+  entry('data-commons', 'data_commons', 'not-consented', 'builder'),
+  entry('nyc-charter', 'nyc_charter', 'selected', 'builder'),
+  entry('nyc-checkbook', 'nyc_checkbook', 'not-consented', 'search'),
+];
+const WHOLE: Entry[] = NARROWED.map((e) => ({ ...e, listedBy: 'shortlist' }));
 
 // --- Reading the page ------------------------------------------------------------------------------------------------------
 
 const unescape = (text: string) =>
   text.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const flat = (html: string) => unescape(html.replace(/<!-- -->/g, '').replace(/<[^>]*>/g, '\n')).split('\n').map((s) => s.trim()).filter(Boolean);
+const lines = (model: Model) => flat(renderToStaticMarkup(createElement(WhereItWent, { model })));
 
-/** The section's lines of text, one per element, as a reader meets them. */
-function sectionLines(pkg: Json): string[] {
-  const model = whereItWentFromPackage(pkg, null);
+/** The section's lines of text, one per element, as a reader of the record meets them. */
+function page(shape: Shape): string[] {
+  const model = whereItWentFromPackage(runOf(shape).pkg, null);
   assert.ok(model, 'premise: the record has a "Where this question went"');
-  return flat(renderToStaticMarkup(createElement(WhereItWent, { model })));
+  return lines(model);
+}
+/** The same section on the run's own page, before it is published: the chooser read from the trace. */
+function runPage(shape: Shape): string[] {
+  const { pkg, trace } = runOf(shape);
+  return lines({ ...whereItWentFromPackage(pkg, null)!, chooser: chooserFromTrace(trace) });
 }
 const RECORD_ROW = { slug: 's6-b2-selection', summary: 'A summary.', contentProfile: null, captureMethod: 'chat-flow-stream' };
-function card(pkg: Json): string | undefined {
-  const model = adaptRecord({ stored: pkg, resolution: null, row: RECORD_ROW, instance: null, servedStatement: null });
-  return (model.disclosure?.environment ?? []).find((i: { label: string }) => i.label === 'Sources chosen by')?.value;
+const CARD = 'Sources chosen by';
+function card(shape: Shape): string | undefined {
+  const model = adaptRecord({ stored: runOf(shape).pkg, resolution: null, row: RECORD_ROW, instance: null, servedStatement: null });
+  return (model.disclosure?.environment ?? []).find((i: { label: string }) => i.label === CARD)?.value;
 }
-const CONSIDERED = `The model was shown ${LISTED} of the ${TOTAL} sources in the source inventory ${INVENTORY} (version ${INVENTORY_VERSION}).`;
-const NOT_SHOWN = `${notShownHead(TOTAL - LISTED, TOTAL, INVENTORY, INVENTORY_VERSION)}${W.W408}.`;
+/** The lines after `head`, `n` of them. */
+function after(all: string[], head: string, n: number): string[] {
+  const at = all.indexOf(head);
+  assert.ok(at >= 0, `no line reads "${head}": ${JSON.stringify(all.slice(0, 12))}`);
+  return all.slice(at + 1, at + 1 + n);
+}
+const has = (all: string[], line: string) => assert.ok(all.includes(line), `no line reads "${line}": ${JSON.stringify(all.slice(0, 12))}`);
+const SECOND = 'Shown to the AI, not loaded:';
+test('the second group\'s head is the bundle\'s', () => {
+  said('composition.routing', "Shown to the AI, not loaded: {source} — {its last load's reason, or with no load its reason from composition.sourcesOffered}", 'a', 'b');
+});
 
-// --- The records the ruling is for: each selector names itself ---------------------------------------------------------------
+// --- A list a first step narrowed --------------------------------------------------------------------------------------------
 
-for (const [selector, name] of [[HAIKU, 'Claude Haiku 5.5'], [MIMO, 'MiMo-V2.6-Flash']] as const) {
-  const pkg = packageOf({ rule: SELECTION_RULE, selector, answering: selector });
+for (const [model, name] of [[HAIKU, 'Claude Haiku 5.5'], [MIMO, 'MiMo-V2.6-Flash']] as const) {
+  const shape: Shape = { offered: NARROWED, selection: { model, outcome: 'selected' } };
 
-  test(`§4a, the record page, ${name} made the step (red): the sources line says W407 after the considered sentence`, () => {
-    const lines = sectionLines(pkg);
-    assert.ok(lines.some((line) => line.endsWith(`${CONSIDERED} ${W.W407}`)), `no line ends with the considered sentence and W407: ${JSON.stringify(lines.slice(0, 4))}`);
+  test(`a list ${name} narrowed: the first line states the count, the step, and the search the AI was offered`, () => {
+    has(page(shape), `${IN_LOOP} ${shown(LISTED)} ${FIRST_STEP} ${COULD_SEARCH}`);
   });
 
-  test(`§4a, the record page, ${name} made the step (red): a "Not shown" line after the groups, with W408 and the record's cap`, () => {
-    const lines = sectionLines(pkg);
-    const at = lines.indexOf(NOT_SHOWN);
-    assert.ok(at > 0, `no "Not shown" line: ${JSON.stringify(lines.slice(0, 8))}`);
-    assert.ok(at > lines.findIndex((line) => line.startsWith('Not requested: ')), 'the "Not shown" line comes after the groups');
-  });
-
-  test(`§4a, the record page, ${name} made the step (red): "Sources chosen by" reads W513 naming it, then the router and its version`, () => {
-    assert.equal(card(pkg), `${W.W513(name)} ${ROUTER_ID} ${ROUTER_VERSION}`);
-  });
-
-  test(`§4a, the record page, ${name} made the step (red): W508 under the AI provider's row names it`, () => {
-    const lines = sectionLines(pkg);
-    const model = lines.indexOf(`The model: ${name}`);
-    assert.ok(model > 0, `premise: the provider row names the answering model: ${JSON.stringify(lines)}`);
-    assert.equal(lines[model + 1], W.W508(name));
+  test(`a list ${name} narrowed: "Sources chosen by" and the AI provider's row name it`, () => {
+    assert.equal(card(shape), `the AI, ${said('trace.selectionSpan.requestModel', 'from a source list that {model} narrowed, given by {router component id} {version}', name, ROUTER_ID, ROUTER_VERSION)}`);
+    has(page(shape), said('trace.selectionSpan.requestModel', 'Narrowed the list of sources shown to the AI: {model}', name));
   });
 }
 
-// --- The decoys ----------------------------------------------------------------------------------------------------------------
-
-test('§4a, the decoy: the same record under directory-set shows none of the selection\'s words, and the card as before', () => {
-  const pkg = packageOf({ rule: DIRECTORY_SET, selector: null, answering: HAIKU });
-  const text = sectionLines(pkg).join('\n');
-  for (const words of [W.W407, W.W408, W.W508('Claude Haiku 5.5'), 'Narrowed', 'narrowed']) assert.ok(!text.includes(words), `a directory-set record says "${words}"`);
-  assert.equal(card(pkg), copy.SOURCE_CHOOSER_CARD.inLoop(ROUTER_ID, ROUTER_VERSION));
+test('a model this site has no name for is given by its id as written', () => {
+  const shape: Shape = { offered: NARROWED, selection: { model: 'example/unlisted-model', outcome: 'selected' } };
+  assert.ok(card(shape)?.startsWith('the AI, from a source list that example/unlisted-model narrowed, given by '), card(shape));
+  has(page(shape), 'Narrowed the list of sources shown to the AI: example/unlisted-model');
 });
 
-test('§4a (red): a directory-set record\'s "Not shown" line reads W416, after the groups', () => {
-  const lines = sectionLines(packageOf({ rule: DIRECTORY_SET, selector: null, answering: HAIKU }));
-  const at = lines.indexOf(`${notShownHead(TOTAL - OFFERED.length, TOTAL, INVENTORY, INVENTORY_VERSION)}${W.W416}`);
-  assert.ok(at > lines.findIndex((line) => line.startsWith('Not requested: ')), `no W416 line after the groups: ${JSON.stringify(lines.slice(0, 8))}`);
+test('the third group: the count from considered, then what chose the first list, the cap in it', () => {
+  has(page({ offered: NARROWED, selection: { model: HAIKU, outcome: 'selected' } }), notShown(TOTAL - LISTED, PHRASE.capped('25')));
 });
 
-test('§4a (red): a record that states the rule and holds no selection span reads W414, and no W508 row', () => {
-  const pkg = packageOf({ rule: SELECTION_RULE, selector: null, answering: HAIKU });
-  assert.equal(card(pkg), `${W.W414} ${ROUTER_ID} ${ROUTER_VERSION}`);
-  assert.ok(!sectionLines(pkg).some((line) => line.startsWith('Narrowed the list')), 'a W508 row with no model to name');
+test('a cap of 1 reads "1 source at most"; no cap, and no routing configuration, leave the cap out', () => {
+  assert.ok(BUNDLE_SENTENCES.get('composition.considered')!.includes("('1 source at most' for a cap of 1)"));
+  has(page({ offered: NARROWED, cap: '1' }), notShown(TOTAL - LISTED, PHRASE.capped('1').replace('1 sources', '1 source')));
+  has(page({ offered: NARROWED, cap: 'none' }), notShown(TOTAL - LISTED, PHRASE.uncapped));
+  has(page({ offered: NARROWED, cap: null }), notShown(TOTAL - LISTED, PHRASE.uncapped));
 });
 
-// --- W416 and W417, at the line's builder ----------------------------------------------------------------------------------------
+test('the sentence on searching is given only where the routing configuration states a search', () => {
+  for (const shape of [{ offered: NARROWED, offersSearch: false }, { offered: NARROWED, cap: null }]) {
+    has(page(shape), `${IN_LOOP} ${shown(LISTED)} ${FIRST_STEP}`);
+  }
+});
 
-test('§4a (red): the "Not shown" line\'s builder says W416 for directory-set and W417 for reader-picked, with one stop', () => {
-  const line = chooserModule.notShownLine as (c: Json, shown: number, cap?: string | null) => string | null;
-  assert.equal(typeof line, 'function', 'the builder is exported');
-  const considered = (rule: string) => ({ inventory: INVENTORY, version: INVENTORY_VERSION, total: TOTAL, listed: 7, rule, ruleVersion: '1' });
-  assert.equal(line(considered('directory-set'), 7), `${notShownHead(93, TOTAL, INVENTORY, INVENTORY_VERSION)}${W.W416}`);
-  assert.equal(line(considered('reader-picked'), 7), `${notShownHead(93, TOTAL, INVENTORY, INVENTORY_VERSION)}${W.W417}.`);
-  assert.equal(line(considered('fast-model-selection'), 12, '25'), `${notShownHead(88, TOTAL, INVENTORY, INVENTORY_VERSION)}${W.W408}.`);
-  assert.equal(line(considered('fast-model-selection'), 12, null), null, 'the selection\'s phrase states a cap: with none recorded, no line');
-  assert.equal(line(considered('a-rule-with-no-words'), 7), null, 'a rule this site has no phrase for has no line');
+test('a record that names no model for the step says so, and its provider row has no line for one', () => {
+  const words = `the AI, ${said('trace.selectionSpan.requestModel', "from a source list given by {router component id} {version} that a first step narrowed; the record does not name the model that made that step", ROUTER_ID, ROUTER_VERSION)}`;
+  for (const shape of [{ offered: NARROWED }, { offered: NARROWED, selection: { model: null, outcome: 'selected' } }] as Shape[]) {
+    assert.equal(card(shape), words);
+    assert.ok(!page(shape).some((line) => line.startsWith('Narrowed the list')), 'a provider line with no model to name');
+  }
+});
+
+test('a step that failed narrowed nothing: neither sentence is given', () => {
+  const shape: Shape = { rule: 'directory-set', cap: 'none', offered: WHOLE, selection: { model: HAIKU, outcome: 'failed' } };
+  assert.equal(card(shape), `the AI, ${said('composition.routing', 'from a source list given by {router component id} {version}', ROUTER_ID, ROUTER_VERSION)}`);
+  assert.ok(!page(shape).some((line) => /[Nn]arrowed the list|Tried to narrow/.test(line.replace(LISTED_BY.shortlist, ''))));
+});
+
+// --- The second group ------------------------------------------------------------------------------------------------------
+
+test('each source shown and not loaded has its reason and what listed it, one line each; the loaded one is not among them', () => {
+  const all = page({ offered: NARROWED, selection: { model: HAIKU, outcome: 'selected' }, hits: ['nyc-checkbook'] });
+  has(all, 'Loaded: Socrata.');
+  assert.deepEqual(after(all, SECOND, 4), [
+    notLoaded('Data Commons', REASON.askFirst, LISTED_BY.builder),
+    notLoaded('NYC Charter, Laws and Rules',REASON.on, LISTED_BY.builder),
+    notLoaded('NYC Checkbook', REASON.askFirst, LISTED_BY.search),
+    notShown(TOTAL - LISTED, PHRASE.capped('25'), 'Not shown to the AI at first:'),
+  ]);
+});
+
+test('a source with a load reads that load\'s reason, not its stated one', () => {
+  const loads: Shape['loads'] = [['socrata', 'loaded'], ['data_commons', 'declined'], ['nyc_charter', 'unavailable'], ['nyc_checkbook', 'no-answer']];
+  assert.deepEqual(after(page({ rule: 'directory-set', cap: 'none', offered: WHOLE, loads }), SECOND, 3), [
+    notLoaded('Data Commons', REASON.declined, LISTED_BY.shortlist),
+    notLoaded('NYC Charter, Laws and Rules',REASON.unavailable, LISTED_BY.shortlist),
+    notLoaded('NYC Checkbook', REASON.noAnswer, LISTED_BY.shortlist),
+  ]);
+});
+
+test('a listedBy this site has no phrase for is given as written; an entry with none gives its reason alone', () => {
+  const offered = [NARROWED[0], entry('nyc-charter', 'nyc_charter', 'selected', 'a-later-step'), entry('nyc-checkbook', 'nyc_checkbook', 'selected')];
+  assert.deepEqual(after(page({ offered }), SECOND, 2), [
+    notLoaded('NYC Charter, Laws and Rules',REASON.on, LISTED_BY.unknown('a-later-step')),
+    notLoaded('NYC Checkbook', REASON.on),
+  ]);
+});
+
+test('an empty group says none', () => {
+  assert.ok(BUNDLE_SENTENCES.get('composition.routing')!.includes("An empty first or second group says 'none'."));
+  const all = page({ offered: [NARROWED[0]] });
+  has(all, `${SECOND} none.`);
+  has(page({ offered: NARROWED, loads: [] }), 'Loaded: none.');
+});
+
+// --- The third group, and the other rules ------------------------------------------------------------------------------------
+
+test('directory-set, reader-picked, and a rule or version this site cannot describe: the rule\'s words and its phrase', () => {
+  const rows: Array<[Shape, string, string]> = [
+    [{ rule: 'directory-set', offered: WHOLE }, said('composition.considered', 'Those were the sources set up on the site that ran this question, less any turned off for it.'), PHRASE.directorySet],
+    [{ rule: 'reader-picked', offered: WHOLE }, said('composition.considered', 'The person who asked this question picked those sources. A picked source was left out if it was turned off, or not set up on the site that ran this question.'), PHRASE.readerPicked],
+    ...([['nearest-sources', '3'], ['directory-set', '2'], ['fast-model-selection', '2']] as const).map(([rule, version]): [Shape, string, string] => [
+      { rule, ruleVersion: version, offered: WHOLE },
+      said('composition.considered', 'They were chosen by a rule recorded as {rule}, version {ruleVersion}, which this site cannot describe.', rule, version),
+      PHRASE.unknown(rule, version),
+    ]),
+  ];
+  for (const [shape, words, phrase] of rows) {
+    const all = page({ cap: 'none', ...shape });
+    has(all, `${IN_LOOP} ${shown(LISTED)} ${words}`);
+    has(all, notShown(TOTAL - LISTED, phrase));
+  }
+});
+
+test('after a search that returned a source, the counts are of the first list, and say so', () => {
+  const all = page({ offered: NARROWED, hits: ['nyc-checkbook'] });
+  assert.ok(BUNDLE_SENTENCES.get('composition.considered')!.includes("the first sentence says 'was first shown' in place of 'was shown'"));
+  has(all, `${IN_LOOP} ${shown(LISTED).replace('was shown', 'was first shown')} ${FIRST_STEP} ${COULD_SEARCH}`);
+  has(all, notShown(TOTAL - LISTED, PHRASE.capped('25'), 'Not shown to the AI at first:'));
+  has(page({ offered: NARROWED, hits: [] }), notShown(TOTAL - LISTED, PHRASE.capped('25')));
+});
+
+test('a count of 0 says none, and still says what chose the first list', () => {
+  const none = said('composition.routing', 'Not shown to the AI: none.');
+  has(page({ rule: 'directory-set', cap: 'none', offered: WHOLE, listed: TOTAL }), `${none} The first list of sources was chosen by ${PHRASE.directorySet}.`);
+});
+
+test('a record that states nothing it considered says the count is not recorded, with no second sentence', () => {
+  const all = page({ offered: WHOLE, listed: null });
+  has(all, IN_LOOP);
+  has(all, said('composition.routing', 'Not shown to the AI: not recorded'));
+  assert.ok(!all.some((line) => line.includes('The first list of sources')));
+});
+
+// --- The run's own view, and the decoy ------------------------------------------------------------------------------------------
+
+test('a run reads the same words before it is published as its record does after', () => {
+  const shapes: Shape[] = [
+    { offered: NARROWED, selection: { model: MIMO, outcome: 'selected' }, hits: ['nyc-checkbook'], loads: [['socrata', 'loaded'], ['data_commons', 'declined']] },
+    { rule: 'directory-set', cap: 'none', offered: WHOLE },
+    { rule: 'reader-picked', cap: 'none', offered: WHOLE },
+  ];
+  for (const shape of shapes) {
+    assert.ok(runPage(shape).some((line) => line.startsWith('Not shown to the AI')), JSON.stringify(runPage(shape).slice(0, 8)));
+    assert.deepEqual(runPage(shape), page(shape));
+    assert.equal(chooserCardItems(chooserFromTrace(runOf(shape).trace)!).find((item) => item.label === CARD)?.value, card(shape));
+  }
+});
+
+test('the decoy: the same records declaring v1 say none of it', () => {
+  for (const shape of [{ offered: NARROWED, selection: { model: HAIKU, outcome: 'selected' } }, { rule: 'directory-set', cap: 'none', offered: WHOLE }] as Shape[]) {
+    const all = page({ ...shape, profile: V1 }).join('\n');
+    for (const words of ['Shown to the AI', 'Not shown', 'Listed by', 'arrowed the list', 'cannot describe', 'The first list']) assert.ok(!all.includes(words), `a v1 record says "${words}"`);
+    assert.ok(all.includes('Not requested: '), 'a v1 record keeps its third group');
+    assert.equal(card({ ...shape, profile: V1 }), `the AI, from a source list given by ${ROUTER_ID} ${ROUTER_VERSION}`);
+  }
 });
