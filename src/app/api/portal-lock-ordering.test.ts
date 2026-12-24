@@ -2,9 +2,13 @@
 // under the one-portal switch, what they refuse with, and what they hand the
 // loop; and how the form and the root layout follow the switch.
 //
-// WHY SOURCE. The routes import `next/server`, `next-auth` and `next/headers`,
-// none of which loads under `node --test`; `QueryForm.tsx` and `layout.tsx`
-// are JSX, which `--experimental-strip-types` cannot parse. The precedent is
+// WHY SOURCE. The routes import `next/server`, `next-auth` and `next/headers`.
+// Those do load under `node --test` when stubbed through `module.registerHooks()`
+// (`src/lib/errors-out-of-logs-driven.test.ts`, `*-driven.test.ts` under
+// `src/app/api/`), but ORDER in a straight-line handler is a property of its
+// source, and reading the source asserts it without a stub for every import;
+// `QueryForm.tsx` and `layout.tsx` are JSX, which `--experimental-strip-types`
+// cannot parse. The precedent is
 // `model-refusal-ordering.test.ts`: ORDER is asserted as the relative position
 // of calls in a straight-line handler. The BEHAVIOUR each ordering protects —
 // what the resolver returns, what the loop refuses, what the model is told,
@@ -143,7 +147,7 @@ test('#436: the replay route takes no part in the lock', () => {
 test('#436 C4: the form reads the lock and offers the examples the lock allows; UX-2 P3b-2 (Q7 = A) removed the portal picker the lock used to drop', () => {
   const form = read('../../components/QueryForm.tsx');
   assert.ok(form.includes('const portalLocked = usePortalLocked();'), 'the form does not read the lock');
-  assert.ok(form.includes('offeredExampleQueries(portalLocked)'), 'the form does not filter its examples by the lock');
+  assert.ok(form.includes('offeredExampleQueries(portalLocked, defaultPortal)'), 'the form does not filter its examples by the lock and its configured portal (#868 D2)');
   assert.ok(form.includes('exampleQueries.map('), 'the form renders some other list of examples');
   assert.ok(!/const EXAMPLE_QUERIES\b/.test(form), 'the form keeps its own copy of the examples');
   // The picker the lock dropped (#436) went with the Advanced-options region (UX-2 P3b-2, Q7 = A): on no instance,

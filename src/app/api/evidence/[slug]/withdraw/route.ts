@@ -13,6 +13,7 @@ import {
 } from '@/lib/evidence/signing';
 import { buildAttestationNode, ATTESTATION_WITHDRAWS } from '@/lib/evidence/attestation';
 import { evaluateSealCommitGate } from '@/lib/evidence/unsigned-tier';
+import { resolveLifecycle } from '@/lib/evidence/lifecycle';
 
 /**
  * POST /api/evidence/[slug]/withdraw
@@ -84,11 +85,29 @@ export async function POST(
     return NextResponse.json({ error: 'Only the creator can withdraw an analysis' }, { status: 403 });
   }
 
-  // Single-cycle parity: reject if already withdrawn. The current status is read
-  // from the legacy column mirror, which the dual-write keeps in sync with the
-  // attestation chain.
-  if (record.withdrawnAt) {
+  // Refuse only a record that is withdrawn NOW. A record may be withdrawn,
+  // reinstated and withdrawn again any number of times (spec §8.10.1: "no
+  // spec-level cycle limit"; #870). The current status is read from the newest
+  // signer-matched withdraw or reinstate node in the chain (the legacy columns
+  // for a pre-chain record), the same read as the record page, verify check
+  // #10 and the publish gate, never from whether `withdrawnAt` was ever set.
+  const lifecycle = await resolveLifecycle(record);
+  if (lifecycle.status === 'withdrawn') {
     return NextResponse.json({ error: 'Analysis is already withdrawn' }, { status: 400 });
+  }
+  // A pre-chain record that was withdrawn and reinstated holds that cycle in
+  // the legacy columns only (§8.10.4). A new withdrawal would overwrite them and
+  // the chain it starts would not show the earlier cycle, so its history would
+  // be lost. Refused rather than rewritten.
+  if (lifecycle.source === 'legacy-columns') {
+    return NextResponse.json(
+      {
+        error:
+          'This analysis was withdrawn and reinstated before withdrawals were signed nodes; ' +
+          'withdrawing it again would overwrite that history.',
+      },
+      { status: 409 },
+    );
   }
 
   // An attestation MUST reference a content node by nodeId (§8.12.3). Published
@@ -153,6 +172,11 @@ export async function POST(
   });
 
   // Dual-write the legacy column mirror (keeps list/dashboard/index working).
+  // The mirror holds the CURRENT cycle: this, the newest withdrawal, and no
+  // reinstatement. Clearing a reinstatement left by an earlier cycle keeps every
+  // column reader's rule (withdrawn iff `withdrawnAt` is set and `reinstatedAt`
+  // is not) true after a second withdrawal; the earlier cycle stays in the
+  // signed chain.
   const now = new Date();
   await db
     .update(evidenceRecords)
@@ -161,6 +185,10 @@ export async function POST(
       withdrawnReason: reason.trim(),
       withdrawalSignature: signatureJson,
       withdrawalTimestamp: rfc3161Token,
+      reinstatedAt: null,
+      reinstatedReason: null,
+      reinstatementSignature: null,
+      reinstatementTimestamp: null,
       updatedAt: now,
     })
     .where(eq(evidenceRecords.id, record.id));

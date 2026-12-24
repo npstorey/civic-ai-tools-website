@@ -18,7 +18,9 @@
  * In any other run the offer and the arguments are the base's; a call whose model passed `json` itself is still read
  * at `records` (G0-5), so its record states its rows and columns.
  * `records.length` is the count every reader takes. `total` is the size of the matching set (`0` on every SQL result),
- * `_original_count` the count before the server's own cut, and `resource_id` is `null` on a SQL result; none is read.
+ * `_original_count` the count before the server's own cut, and `resource_id` is `null` on a SQL result; no row reader
+ * reads any of them. `_truncated` and `_original_count` are declared as the server's cut (`cut`, CV-S S2F): the loop
+ * reads them into the call's `serverCut` (`serverCutOf`), for the notebook's step text only.
  *
  * LEFT OUT, by `sourceId` (`LEFT_OUT` below states each reason in short):
  *   - `socrata`: its rows are at `data`, which today's rule reads; nothing to declare.
@@ -42,6 +44,7 @@ import type { RowsDeclaration } from './rows.ts';
 const AT_RECORDS: RowsDeclaration = Object.freeze({
   rows: Object.freeze(['records']),
   json: Object.freeze({ argument: 'response_format', value: 'json' }),
+  cut: Object.freeze({ truncated: '_truncated', originalCount: '_original_count' }),
 });
 
 /** The declared tools, by `sourceId`, then by upstream name. */

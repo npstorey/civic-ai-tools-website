@@ -730,8 +730,8 @@ function keptMapsTraces(): Trace[] {
 
 /**
  * The company behind the built-in model endpoint (`DEFAULT_BASE_URL`), named beside its host (S6 B2, contract r1 §3.7).
- * DRAFT until the research check the seat routes. A configured endpoint's company is not known to the site, so its
- * statement names the host alone.
+ * The research check read these words, and what it changed is in them. A configured endpoint's company is not known to
+ * the site, so its statement names the host alone.
  */
 export const DEFAULT_MODEL_PROVIDER_NAME = 'OpenRouter';
 

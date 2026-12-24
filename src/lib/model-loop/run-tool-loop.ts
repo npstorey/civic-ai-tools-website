@@ -59,7 +59,7 @@ import { PortalLockedCallError, portalOutsideLock } from '../portal-lock.ts';
 import { injectPackFilter, packCallRefusal, packFilterOf, serverCallRefusal } from '../mcp/pack-filter.ts';
 import { stripWithheldArguments } from '../mcp/withheld-arguments.ts';
 import { BaseChangedError, createBaseCheck, type BaseCheck, type BaseReader } from '../mcp/base-check.ts';
-import { findRows, withRowsAt, type RowsDeclaration } from '../result-rows/rows.ts';
+import { findRows, serverCutOf, withRowsAt, type RowsDeclaration } from '../result-rows/rows.ts';
 import { rowsDeclarationForTool } from '../result-rows/declarations.ts';
 
 /** The base check's read: the client's `tools/list` read, loaded when a pack call first needs it. */
@@ -89,6 +89,13 @@ export interface ToolCallRecord {
   name: string;
   args: Record<string, unknown>;
   resultSummary?: { rows: number; columns: number };
+  /**
+   * The source's own cut of this call's result (CV-S S2F, F2): the rows it kept and the count it was sent, read from the
+   * members the call's declaration names (`serverCutOf`, `result-rows/rows.ts`) and set only when the result carries
+   * them. The notebook's step text reads it (`notebook-author/tool-to-cell.ts`). Never written to the span; the
+   * packager maps a call's fields one by one and does not read it, so no record key carries it.
+   */
+  serverCut?: { kept: number; of: number };
   /**
    * How long the attempt took, in milliseconds — the elapsed from the one
    * clock this loop starts before the `try` (#384 P8), so a rejection's
@@ -1096,6 +1103,17 @@ export function summarizeToolResult(result: string, declaration?: RowsDeclaratio
   }
 }
 
+/** The source's own cut of a tool result, by its declaration (`serverCutOf`); `undefined` for a result that is not
+ *  JSON, as `summarizeToolResult` reads none. */
+function serverCutOfResult(result: string, declaration?: RowsDeclaration): { kept: number; of: number } | undefined {
+  if (!declaration?.cut) return undefined;
+  try {
+    return serverCutOf(JSON.parse(result) as unknown, declaration);
+  } catch {
+    return undefined;
+  }
+}
+
 export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopResult> {
   const {
     client,
@@ -1634,6 +1652,8 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
         const toolDuration = Date.now() - toolStartTime;
         toolEntry.duration_ms = toolDuration;
         toolEntry.resultSummary = summarizeToolResult(result, declared);
+        const serverCut = serverCutOfResult(result, declared);
+        if (serverCut) toolEntry.serverCut = serverCut;
         // Kept whole for the present and citing steps only (OF3a, CV2a); with neither, nothing of the result outlives
         // this call.
         if (presentStep || citeStep) {

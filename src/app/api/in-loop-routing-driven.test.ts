@@ -311,6 +311,7 @@ const router = await import('@typedstandards/civic-typed-router');
 const { readMcpEnvFromProcess } = await import('../../lib/mcp/registry.ts');
 const { DATA_COMMONS_PUBLICATION_HOST } = await import('../../lib/mcp/data-commons-skill.ts');
 const { buildEvidencePackage } = await import('../../lib/evidence/packager.ts');
+const { producerProfileOfRun } = await import('../../lib/evidence/trace.ts');
 const verify = await import('@typedstandards/verify-core');
 
 // --- The drives -------------------------------------------------------------------
@@ -480,6 +481,8 @@ function packageOf(d: Drive) {
     summary: 'Potholes.',
     type: 'content/analysis/v1',
     captureMethod: 'chat-flow-stream',
+    // As the publish route declares it, from the run's own list (S6 B2-5).
+    producerProfile: producerProfileOfRun(traceOf(d)) ?? undefined,
     contentProfile: 'datHere',
     extensions: { 'org.civicaitools.notebook': { nbformat: 4, nbformat_minor: 5, cells: [], metadata: {} } },
   });
@@ -533,12 +536,15 @@ test('criterion 5, compare-stream: the root span states routing, the definition 
   // As composed (C4): the directory set's reasons, not recomputed after loads.
   // R6 W3 (#632, contract item 10): with the gate on and every source On, the
   // record states the router's `selected` where it stated `configured` before
-  // W3 — the signed-byte move the gate record names.
-  assert.deepEqual(JSON.parse(root['analysis.sources_offered'] ?? 'null').map((s: { reason: string }) => s.reason), ['selected', 'selected', 'selected', 'not-configured', 'not-configured', 'selected', 'not-configured', 'not-configured']);
-  // Router 0.6.0 (R8 W3): the three new hosted sources, switches unset, are not configured; since router 0.8.0
-  // (S2-B) NYC City Record, sixth in the manifest, is a pack over Socrata, configured and On, so `selected`. Router
-  // 0.11.0 (CKAN-1 P3): the CKAN server and its Boston pack, last, `CKAN_MCP_URL` unset. Router 0.12.0 (CKAN-2-WEB
-  // P1): the pack is retired, so its row is gone and the CKAN server is last.
+  // W3 — the signed-byte move the gate record names. Since S6 B2-5 (hub ADR-0041) the record states the sources shown
+  // alone, each with what listed it: the four hosted ones, not set up here, are in no row. NYC City Record is a pack over
+  // Socrata (router 0.8.0, S2-B), configured and On.
+  assert.deepEqual(JSON.parse(root['analysis.sources_offered'] ?? 'null'), [
+    { sourceId: 'socrata', alias: 'socrata', reason: 'selected', listedBy: 'shortlist' },
+    { sourceId: 'data-commons', alias: 'data_commons', reason: 'selected', listedBy: 'shortlist' },
+    { sourceId: 'boston-opencontext', alias: 'boston_opencontext', reason: 'selected', listedBy: 'shortlist' },
+    { sourceId: 'nyc-record', alias: 'nyc_record', reason: 'selected', listedBy: 'shortlist' },
+  ]);
   // skill.text_hash is the final prompt's.
   const skill = spans(traceOf(IN_LOOP)).find((s) => s.name === 'skill_fetch');
   assert.equal(Object.fromEntries(attrPairs(skill!))['skill.text_hash'], sha(systemText(last)));
@@ -639,6 +645,11 @@ test('R10 P1 P-d: the packaged in-loop record\'s routing.version and its router 
   assert.equal(router?.version, ROUTER_VERSION);
 });
 
+/** Each source the in-loop drive showed the AI and it did not load, all On in that drive: its site sentence, then the first list's phrase. */
+const SHOWN_NOT_LOADED = ['Data Commons', 'Boston OpenContext', 'NYC City Record'].map(
+  (name) => `${name} — Enabled, not used for this question. Listed by what chose the first list, with no first step narrowing it.`,
+);
+
 test('R10 P1 criterion 4: adaptRecord over the packaged in-loop record shows the chooser line and the card', async () => {
   const { SOURCE_CHOOSER_TEXT: T, SOURCE_CHOOSER_CARD: CARD } = (await import(COPY)) as Loose;
   const { chooserLines } = (await import(SOURCE_CHOOSER)) as Loose;
@@ -656,12 +667,10 @@ test('R10 P1 criterion 4: adaptRecord over the packaged in-loop record shows the
     // moved `total` to the admitted eight, then to the four given; leg D (the seat's 7870298121) restored the file's count.
     { text: `${T.inLoop} The model was shown 4 of the ${INVENTORY_FILE_TOTAL} sources in the source inventory civic (version ${INVENTORY_REFERENCE.version}). Those were the sources set up on the site that ran this question, less any turned off for it.` },
     { text: `${T.loaded}Socrata.` },
-    { text: `${T.askedNotLoaded}${T.none}.` },
-    // S2-B: NYC City Record, in the directory set since router 0.8.0, is never asked about either.
-    { text: `${T.neverAsked}Data Commons${T.separator}Boston OpenContext${T.separator}NYC City Record.` },
-    // S6 B2 (W416): after the groups, the inventory's sources the AI was not shown, and the rule's phrase. (The second fix
-    // leg removed this line, `total` then equal to the four shown; leg D's file count brings it back.)
-    { text: `Not shown: ${INVENTORY_FILE_TOTAL - 4} of ${INVENTORY_FILE_TOTAL} sources in civic ${INVENTORY_REFERENCE.version} chosen by a rule. The rule lists every source set up on the site that ran this question, less any turned off for it.` },
+    // S6 B2-5: the run lists what it showed the AI, so its record declares `civicaitools-v2` and reads the v2 bundle's
+    // groups. S2-B: NYC City Record, in the directory set since router 0.8.0, was not asked about either.
+    { text: 'Shown to the AI, not loaded:', items: SHOWN_NOT_LOADED },
+    { text: `Not shown to the AI: ${INVENTORY_FILE_TOTAL - 4} of ${INVENTORY_FILE_TOTAL} sources in the source inventory civic (version ${INVENTORY_REFERENCE.version}). The first list of sources was chosen by a rule that lists every source set up on the site that ran this question, less any turned off for it.` },
   ]);
 });
 
@@ -731,6 +740,7 @@ function packageFrom(trace: Json, toolCalls: unknown) {
     summary: 'City Record notices.',
     type: 'content/analysis/v1',
     captureMethod: 'chat-flow-stream',
+    producerProfile: producerProfileOfRun(trace) ?? undefined,
     contentProfile: 'datHere',
     extensions: { 'org.civicaitools.notebook': { nbformat: 4, nbformat_minor: 5, cells: [], metadata: {} } },
   });
@@ -849,7 +859,7 @@ for (const [label, which] of [[`portal ${OTHER_PORTAL}`, 3], [`dataset_id ${OTHE
 const harness = await import('@typedstandards/civic-typed-harness');
 // S6 B1, rider 2 (R1 = (i), the seat's 7825563527): the reference names the file the app loads, and `total` counts its
 // entries, read here from the file itself, never from the router's code list of eight.
-const INVENTORY_FILE_ENTRIES = (JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/lib/mcp/inventory/civic-inventory.2026-12-10.2.json'), 'utf8')) as { entries: Array<{ sourceId: string }> }).entries;
+const INVENTORY_FILE_ENTRIES = (JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/lib/mcp/inventory/civic-inventory.2026-12-20.1.json'), 'utf8')) as { entries: Array<{ sourceId: string }> }).entries;
 const INVENTORY_FILE_TOTAL = INVENTORY_FILE_ENTRIES.length;
 // S6 B3's fix leg (the seat's 7868946812) made `total` the entries admitted, eight under this file's `admitTheEight()`;
 // its second fix leg (7869439142) made it the length of the list the run was given, the four of `DIRECTORY_IDS`. Leg D
@@ -870,9 +880,11 @@ const EXPECTED_CONSIDERED = {
 // CKAN-1 P3 (router 0.11.0): inventory version 4, `2026-11-13.1`, nine entries (the CKAN server and its Boston pack).
 // CKAN-2-WEB P1 (router 0.12.0): inventory version 5, `2026-11-18.1`, eight entries (the pack retired).
 // S6 B1 (router 0.13.1): the code list is held to version 8, `2026-12-10.2`, by its eight ids; the file holds a hundred.
-test('S2-B W4 premise: the installed router\'s inventory is civic 2026-12-10.2, its code list eight entries, the file a hundred with one held, this file admits eight, and the drives\' directory set lists four', () => {
+// DC-FIX P3 (router 0.13.2, hub #255): version 9, `2026-12-20.1`: version 8's entries with the Data Commons server's
+// tools moved to the hosted server's v2 list.
+test('S2-B W4 premise: the installed router\'s inventory is civic 2026-12-20.1, its code list eight entries, the file a hundred with one held, this file admits eight, and the drives\' directory set lists four', () => {
   assert.equal(CIVIC_INVENTORY.id, 'civic');
-  assert.equal(CIVIC_INVENTORY.version, '2026-12-10.2');
+  assert.equal(CIVIC_INVENTORY.version, '2026-12-20.1');
   assert.equal(router.civicRouter.manifest.length, 8);
   assert.equal(INVENTORY_FILE_TOTAL, 100);
   for (const id of HELD_IN_FILE) assert.ok(INVENTORY_FILE_ENTRIES.some((entry) => entry.sourceId === id), `premise: the file carries ${id}`);
@@ -917,7 +929,7 @@ function seamOfferedProblems(offered: ReadonlyArray<{ sourceId: string; reason?:
 test('S6 B1 rider 2: one record built under the seam with the real file: the reference names the file, total is 100 (S6 B3 leg D: not the eight admitted nor the four given), listed the four, sourcesOffered the seam\'s sources only', () => {
   const composition = packageOf(IN_LOOP).pkg.extensions?.['org.civicaitools.composition'] as Json;
   const considered = composition.considered as typeof EXPECTED_CONSIDERED;
-  assert.deepEqual(considered.inventory, { id: 'civic', version: '2026-12-10.2+46c80c9a71c5', hash: '46c80c9a71c58559b4f390b5894f20f259155614bcb8d0f3e71345db30017934' });
+  assert.deepEqual(considered.inventory, { id: 'civic', version: '2026-12-20.1+78457cdb578e', hash: '78457cdb578e8217352d587d8cf3391e547014c91335c0cdca95bf4296bb67c1' });
   assert.equal(considered.total, 100);
   assert.equal(considered.listed, DIRECTORY_IDS.length);
   const offered = composition.sourcesOffered as Array<{ sourceId: string; alias: string; reason: string }>;

@@ -14,6 +14,7 @@ import { eq } from 'drizzle-orm';
 import { getPackage } from '@/lib/storage';
 import type { EvidencePackage } from '@/lib/evidence/packager';
 import { resolveRecordAttestations } from '@/lib/evidence/lifecycle';
+import { lifecycleHistory } from '@/lib/evidence/lifecycle-history';
 // The layout the record was published under (LAYOUT-WEB W4 P2), looked up
 // among the layout nodes this site holds, for the view's foot line.
 import { publishedLayoutFor } from '@/lib/answer-layout/held';
@@ -606,24 +607,20 @@ export default async function EvidencePage({ params }: PageProps) {
                         axes"). "Sealed on" is ruled out separately by principle 9:
                         the seal/publish split is implementation language. The
                         record's date is still visible, unlabelled, in the byline. */}
-                    <div>
-                      <strong style={{ color: 'var(--text-primary)' }}>Withdrawn</strong>
-                      {' on '}
-                      {fmtDate(lifecycle.withdrawnAt)}
-                      {lifecycle.withdrawnReason && (
-                        <span> — <em>{lifecycle.withdrawnReason}</em></span>
-                      )}
-                    </div>
-                    {lifecycle.reinstatedAt && (
-                      <div>
-                        <strong style={{ color: 'var(--text-primary)' }}>Reinstated</strong>
+                    {/* #870: one row per withdrawal and reinstatement, in chain
+                        order; a record can go through more than one cycle. */}
+                    {lifecycleHistory(lifecycle).map((row, i) => (
+                      <div key={i}>
+                        <strong style={{ color: 'var(--text-primary)' }}>
+                          {row.kind === 'withdrawn' ? 'Withdrawn' : 'Reinstated'}
+                        </strong>
                         {' on '}
-                        {fmtDate(lifecycle.reinstatedAt)}
-                        {lifecycle.reinstatedReason && (
-                          <span> — <em>{lifecycle.reinstatedReason}</em></span>
+                        {fmtDate(row.at)}
+                        {row.statedReason && (
+                          <span> — <em>{row.statedReason}</em></span>
                         )}
                       </div>
-                    )}
+                    ))}
                     {lifecycle.source === 'attestation-chain' && (
                       <div style={{ marginTop: '8px', fontSize: '12px', color: 'var(--text-muted)' }}>
                         Lifecycle events above are separately-signed attestation nodes

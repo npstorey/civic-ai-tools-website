@@ -588,10 +588,10 @@ test('criterion 6 (red): a packaged record carries the key exactly when the list
   assert.equal(result.contentHash?.status, 'ok');
 });
 
-test('the core move, criterion 4 (red): a record with cited values, declaring this site\'s producer profile, verifies at verify-core 0.16.1, whose row for that profile pins revision 6', async () => {
+test('the core move, criterion 4 (red): a record with cited values, declaring this site\'s v1 producer profile, verifies at verify-core 0.17.0, whose row for that profile pins revision 6', async () => {
   const PROFILE = 'ai-assisted-analysis/civicaitools-v1';
   const installed = (await import('@typedstandards/verify-core/package.json', { with: { type: 'json' } })).default.version;
-  assert.equal(installed, '0.16.1', 'the branch does not hold verify-core 0.16.1');
+  assert.equal(installed, '0.17.0', 'the branch does not hold verify-core 0.17.0');
   const row = (verifyCore.PRODUCER_PROFILE_SUBTYPES as Record<string, { bundle?: { sha256: string } }>)[PROFILE];
   assert.equal(row?.bundle?.sha256, 'e1f6ddf5255f7cc9b172ac9077457df93624f37c2224b7a0a61d82fc0f128a19', 'the installed row does not pin revision 6');
   const { pkg, hash: packageHash } = packaged(MAIN, { producerProfile: PROFILE });

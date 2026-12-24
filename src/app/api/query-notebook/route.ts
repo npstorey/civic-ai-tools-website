@@ -36,7 +36,7 @@ import type { SourceSelection } from '@typedstandards/civic-typed-router';
 import { canAsk, consentInForce, picksRefusalPayload } from '@/lib/sources/consent-gate';
 import { pickedRunOf, picksFromBody } from '@/lib/sources/picks';
 import { decisionStoreFromEnv, readerGone, streamingRoutePause } from '@/lib/sources/decision';
-import { afterLoopAttributes, createInLoopRouting, directorySet, entersInLoop, sourceRoutingMode, type InLoopRouting } from '@/lib/mcp/routing-mode';
+import { afterLoopAttributes, createInLoopRouting, directorySet, entersInLoop, sourceRoutingMode, sourcesShown, type InLoopRouting } from '@/lib/mcp/routing-mode';
 import { inLoopListing } from '@/lib/mcp/source-selection';
 import {
   queryWithMcpStreaming,
@@ -430,8 +430,9 @@ export async function POST(request: NextRequest) {
       toolDefinitions: offeredTools,
       // The router's `not-selected` as the reader's state (D2 = A), except on a
       // picked run, where an allowed source the reader did not pick stays
-      // `not-selected` (`picked.recordReasons`; S3-B W1, B8).
-      sourcesOffered: recordReasons(composition.sourcesOffered),
+      // `not-selected` (`picked.recordReasons`; S3-B W1, B8). Only the sources
+      // shown to the model, each with what listed it (S6 B2-5, `sourcesShown`).
+      sourcesOffered: sourcesShown(recordReasons(composition.sourcesOffered), inLoop),
       components: composition.components,
       // The flows statement in force (D2 = A).
       flowsStatement: consent.reference,

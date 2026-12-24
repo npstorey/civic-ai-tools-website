@@ -1,0 +1,6120 @@
+{
+ "readAt": "315f0ae6ff6becb910b95b95bc23ccb118f71d5a",
+ "cases": [
+  {
+   "name": "record-2f32d9",
+   "file": "record-2f32d9.package.json",
+   "main": {
+    "chooser": {
+     "method": "not-recorded"
+    },
+    "lines": [
+     {
+      "text": "What chose these sources is not recorded."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "not recorded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "record-397939",
+   "file": "record-397939.package.json",
+   "main": {
+    "chooser": {
+     "method": "not-recorded"
+    },
+    "lines": [
+     {
+      "text": "What chose these sources is not recorded."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "not recorded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "record-b8cc28",
+   "file": "record-b8cc28.package.json",
+   "main": {
+    "chooser": {
+     "method": "not-recorded"
+    },
+    "lines": [
+     {
+      "text": "What chose these sources is not recorded."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "not recorded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "record-cbd1c7",
+   "file": "record-cbd1c7.package.json",
+   "main": {
+    "chooser": {
+     "method": "in-loop",
+     "router": "@typedstandards/civic-typed-router",
+     "version": "0.10.0",
+     "definitionHash": "28b320a1c5f98d55fa4cc4d6e2d04195c82b3f4a31ff4bf67b7359ea76534f0e",
+     "groups": {
+      "loaded": [
+       "NYC City Record"
+      ],
+      "askedNotLoaded": [],
+      "neverAsked": [
+       "Socrata"
+      ],
+      "packs": {
+       "NYC City Record": {
+        "packId": "nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx",
+        "base": "Socrata"
+       }
+      }
+     },
+     "considered": {
+      "inventory": "civic",
+      "version": "2026-11-12.1+0654b2c29331",
+      "total": 7,
+      "listed": 2,
+      "rule": "reader-picked",
+      "ruleVersion": "1"
+     }
+    },
+    "lines": [
+     {
+      "text": "The model chose which sources to load, from those this question could use. The model was shown 2 of the 7 sources in the source inventory civic (version 2026-11-12.1+0654b2c29331). The person who asked this question picked those sources. A picked source was left out if it was turned off, or not set up on the site that ran this question."
+     },
+     {
+      "text": "Loaded: NYC City Record (a pack recorded as nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx, using Socrata).",
+      "parts": [
+       {
+        "text": "Loaded: NYC City Record (a pack recorded as "
+       },
+       {
+        "text": "nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx",
+        "code": true
+       },
+       {
+        "text": ", using Socrata)."
+       }
+      ]
+     },
+     {
+      "text": "Requested, not loaded: none."
+     },
+     {
+      "text": "Not requested: Socrata."
+     },
+     {
+      "text": "A pack is a source with no server of its own. Its requests go through the server of the source named after “using”, limited to what the pack fixes in advance, such as one dataset.",
+      "kind": "definition"
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "the AI, from a source list given by @typedstandards/civic-typed-router 0.10.0"
+     },
+     {
+      "label": "Sources and instructions hash",
+      "value": "28b320a1c5f9",
+      "mono": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "record-d887c1",
+   "file": "record-d887c1.package.json",
+   "main": {
+    "chooser": {
+     "method": "not-recorded"
+    },
+    "lines": [
+     {
+      "text": "What chose these sources is not recorded."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "not recorded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "v1, directory-set, a load declined and one with no answer",
+   "pkg": {
+    "producerProfile": "ai-assisted-analysis/civicaitools-v1",
+    "trace": {
+     "resourceSpans": [
+      {
+       "scopeSpans": [
+        {
+         "spans": [
+          {
+           "name": "analysis",
+           "spanId": "r0",
+           "attributes": [
+            {
+             "key": "analysis.routing",
+             "value": {
+              "stringValue": "{\"method\":\"in-loop\",\"version\":\"0.13.2\"}"
+             }
+            },
+            {
+             "key": "analysis.sources_offered",
+             "value": {
+              "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"selected\"}]"
+             }
+            },
+            {
+             "key": "analysis.components",
+             "value": {
+              "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+             }
+            },
+            {
+             "key": "analysis.considered",
+             "value": {
+              "stringValue": "{\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"total\":8,\"listed\":6,\"rule\":\"directory-set\",\"ruleVersion\":\"1\"}"
+             }
+            },
+            {
+             "key": "analysis.routing_configuration",
+             "value": {
+              "stringValue": "{\"rule\":{\"id\":\"directory-set\",\"version\":\"1\"},\"cap\":\"none\",\"search\":\"none\",\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"hash\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}"
+             }
+            },
+            {
+             "key": "analysis.tool_definitions",
+             "value": {
+              "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\",\"nyc_checkbook\",\"nyc_record\",\"nys_legislation\",\"ckan\"]}}}}}]"
+             }
+            },
+            {
+             "key": "analysis.definition_hash",
+             "value": {
+              "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s0",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"socrata\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "loaded"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s1",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"data_commons\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "declined"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s2",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"nyc_checkbook\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "no-answer"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s3",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "socrata__get_data"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "query"
+             }
+            },
+            {
+             "key": "mcp.source",
+             "value": {
+              "stringValue": "socrata"
+             }
+            },
+            {
+             "key": "mcp.alias",
+             "value": {
+              "stringValue": "socrata"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "extensions": {
+     "org.civicaitools.composition": {
+      "sourcesOffered": [
+       {
+        "sourceId": "socrata",
+        "alias": "socrata",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "data-commons",
+        "alias": "data_commons",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "boston-opencontext",
+        "alias": "boston_opencontext",
+        "reason": "not-configured"
+       },
+       {
+        "sourceId": "nyc-charter",
+        "alias": "nyc_charter",
+        "reason": "reader-off"
+       },
+       {
+        "sourceId": "nyc-checkbook",
+        "alias": "nyc_checkbook",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "nyc-record",
+        "alias": "nyc_record",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "nys-legislation",
+        "alias": "nys_legislation",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "ckan-server",
+        "alias": "ckan",
+        "reason": "selected"
+       }
+      ],
+      "components": [
+       {
+        "id": "@typedstandards/civic-typed-router",
+        "version": "0.13.2"
+       }
+      ],
+      "routing": {
+       "method": "in-loop",
+       "version": "0.13.2"
+      },
+      "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "considered": {
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "total": 8,
+       "listed": 6,
+       "rule": "directory-set",
+       "ruleVersion": "1"
+      },
+      "routingConfiguration": {
+       "rule": {
+        "id": "directory-set",
+        "version": "1"
+       },
+       "cap": "none",
+       "search": "none",
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+     },
+     "org.civicaitools.environment": {
+      "toolDefinitions": [
+       {
+        "type": "function",
+        "function": {
+         "name": "load_source",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "alias": {
+            "type": "string",
+            "enum": [
+             "socrata",
+             "data_commons",
+             "nyc_checkbook",
+             "nyc_record",
+             "nys_legislation",
+             "ckan"
+            ]
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "main": {
+    "chooser": {
+     "method": "in-loop",
+     "router": "@typedstandards/civic-typed-router",
+     "version": "0.13.2",
+     "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "groups": {
+      "loaded": [
+       "Socrata"
+      ],
+      "askedNotLoaded": [
+       {
+        "name": "Data Commons",
+        "whyNotSent": "Not allowed, so it was not used for this question."
+       },
+       {
+        "name": "NYC Checkbook",
+        "whyNotSent": "Not used, because the site that ran this question could not ask, or no answer arrived in time."
+       }
+      ],
+      "neverAsked": [
+       "NYC City Record",
+       "NYS Open Legislation",
+       "CKAN"
+      ]
+     },
+     "considered": {
+      "inventory": "civic",
+      "version": "2026-12-20.1+0123456789ab",
+      "total": 8,
+      "listed": 6,
+      "rule": "directory-set",
+      "ruleVersion": "1"
+     }
+    },
+    "lines": [
+     {
+      "text": "The model chose which sources to load, from those this question could use. The model was shown 6 of the 8 sources in the source inventory civic (version 2026-12-20.1+0123456789ab). Those were the sources set up on the site that ran this question, less any turned off for it."
+     },
+     {
+      "text": "Loaded: Socrata."
+     },
+     {
+      "text": "Requested, not loaded:",
+      "items": [
+       "Data Commons — Not allowed, so it was not used for this question.",
+       "NYC Checkbook — Not used, because the site that ran this question could not ask, or no answer arrived in time."
+      ]
+     },
+     {
+      "text": "Not requested: NYC City Record; NYS Open Legislation; CKAN."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "the AI, from a source list given by @typedstandards/civic-typed-router 0.13.2"
+     },
+     {
+      "label": "Sources and instructions hash",
+      "value": "dddddddddddd",
+      "mono": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "no profile, directory-set",
+   "pkg": {
+    "trace": {
+     "resourceSpans": [
+      {
+       "scopeSpans": [
+        {
+         "spans": [
+          {
+           "name": "analysis",
+           "spanId": "r0",
+           "attributes": [
+            {
+             "key": "analysis.routing",
+             "value": {
+              "stringValue": "{\"method\":\"in-loop\",\"version\":\"0.13.2\"}"
+             }
+            },
+            {
+             "key": "analysis.sources_offered",
+             "value": {
+              "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"selected\"}]"
+             }
+            },
+            {
+             "key": "analysis.components",
+             "value": {
+              "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+             }
+            },
+            {
+             "key": "analysis.considered",
+             "value": {
+              "stringValue": "{\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"total\":8,\"listed\":6,\"rule\":\"directory-set\",\"ruleVersion\":\"1\"}"
+             }
+            },
+            {
+             "key": "analysis.routing_configuration",
+             "value": {
+              "stringValue": "{\"rule\":{\"id\":\"directory-set\",\"version\":\"1\"},\"cap\":\"none\",\"search\":\"none\",\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"hash\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}"
+             }
+            },
+            {
+             "key": "analysis.tool_definitions",
+             "value": {
+              "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\",\"nyc_checkbook\",\"nyc_record\",\"nys_legislation\",\"ckan\"]}}}}}]"
+             }
+            },
+            {
+             "key": "analysis.definition_hash",
+             "value": {
+              "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s0",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"socrata\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "loaded"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s1",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"data_commons\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "declined"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s2",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"nyc_checkbook\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "no-answer"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s3",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "socrata__get_data"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "query"
+             }
+            },
+            {
+             "key": "mcp.source",
+             "value": {
+              "stringValue": "socrata"
+             }
+            },
+            {
+             "key": "mcp.alias",
+             "value": {
+              "stringValue": "socrata"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "extensions": {
+     "org.civicaitools.composition": {
+      "sourcesOffered": [
+       {
+        "sourceId": "socrata",
+        "alias": "socrata",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "data-commons",
+        "alias": "data_commons",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "boston-opencontext",
+        "alias": "boston_opencontext",
+        "reason": "not-configured"
+       },
+       {
+        "sourceId": "nyc-charter",
+        "alias": "nyc_charter",
+        "reason": "reader-off"
+       },
+       {
+        "sourceId": "nyc-checkbook",
+        "alias": "nyc_checkbook",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "nyc-record",
+        "alias": "nyc_record",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "nys-legislation",
+        "alias": "nys_legislation",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "ckan-server",
+        "alias": "ckan",
+        "reason": "selected"
+       }
+      ],
+      "components": [
+       {
+        "id": "@typedstandards/civic-typed-router",
+        "version": "0.13.2"
+       }
+      ],
+      "routing": {
+       "method": "in-loop",
+       "version": "0.13.2"
+      },
+      "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "considered": {
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "total": 8,
+       "listed": 6,
+       "rule": "directory-set",
+       "ruleVersion": "1"
+      },
+      "routingConfiguration": {
+       "rule": {
+        "id": "directory-set",
+        "version": "1"
+       },
+       "cap": "none",
+       "search": "none",
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+     },
+     "org.civicaitools.environment": {
+      "toolDefinitions": [
+       {
+        "type": "function",
+        "function": {
+         "name": "load_source",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "alias": {
+            "type": "string",
+            "enum": [
+             "socrata",
+             "data_commons",
+             "nyc_checkbook",
+             "nyc_record",
+             "nys_legislation",
+             "ckan"
+            ]
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "main": {
+    "chooser": {
+     "method": "in-loop",
+     "router": "@typedstandards/civic-typed-router",
+     "version": "0.13.2",
+     "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "groups": {
+      "loaded": [
+       "Socrata"
+      ],
+      "askedNotLoaded": [
+       {
+        "name": "Data Commons",
+        "whyNotSent": "Not allowed, so it was not used for this question."
+       },
+       {
+        "name": "NYC Checkbook",
+        "whyNotSent": "Not used, because the site that ran this question could not ask, or no answer arrived in time."
+       }
+      ],
+      "neverAsked": [
+       "NYC City Record",
+       "NYS Open Legislation",
+       "CKAN"
+      ]
+     },
+     "considered": {
+      "inventory": "civic",
+      "version": "2026-12-20.1+0123456789ab",
+      "total": 8,
+      "listed": 6,
+      "rule": "directory-set",
+      "ruleVersion": "1"
+     }
+    },
+    "lines": [
+     {
+      "text": "The model chose which sources to load, from those this question could use. The model was shown 6 of the 8 sources in the source inventory civic (version 2026-12-20.1+0123456789ab). Those were the sources set up on the site that ran this question, less any turned off for it."
+     },
+     {
+      "text": "Loaded: Socrata."
+     },
+     {
+      "text": "Requested, not loaded:",
+      "items": [
+       "Data Commons — Not allowed, so it was not used for this question.",
+       "NYC Checkbook — Not used, because the site that ran this question could not ask, or no answer arrived in time."
+      ]
+     },
+     {
+      "text": "Not requested: NYC City Record; NYS Open Legislation; CKAN."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "the AI, from a source list given by @typedstandards/civic-typed-router 0.13.2"
+     },
+     {
+      "label": "Sources and instructions hash",
+      "value": "dddddddddddd",
+      "mono": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "v1, no considered",
+   "pkg": {
+    "producerProfile": "ai-assisted-analysis/civicaitools-v1",
+    "trace": {
+     "resourceSpans": [
+      {
+       "scopeSpans": [
+        {
+         "spans": [
+          {
+           "name": "analysis",
+           "spanId": "r0",
+           "attributes": [
+            {
+             "key": "analysis.routing",
+             "value": {
+              "stringValue": "{\"method\":\"in-loop\",\"version\":\"0.13.2\"}"
+             }
+            },
+            {
+             "key": "analysis.sources_offered",
+             "value": {
+              "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"selected\"}]"
+             }
+            },
+            {
+             "key": "analysis.components",
+             "value": {
+              "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+             }
+            },
+            {
+             "key": "analysis.tool_definitions",
+             "value": {
+              "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\",\"nyc_checkbook\",\"nyc_record\",\"nys_legislation\",\"ckan\"]}}}}}]"
+             }
+            },
+            {
+             "key": "analysis.definition_hash",
+             "value": {
+              "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s0",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"socrata\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "loaded"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s1",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"data_commons\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "declined"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s2",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"nyc_checkbook\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "no-answer"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s3",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "socrata__get_data"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "query"
+             }
+            },
+            {
+             "key": "mcp.source",
+             "value": {
+              "stringValue": "socrata"
+             }
+            },
+            {
+             "key": "mcp.alias",
+             "value": {
+              "stringValue": "socrata"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "extensions": {
+     "org.civicaitools.composition": {
+      "sourcesOffered": [
+       {
+        "sourceId": "socrata",
+        "alias": "socrata",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "data-commons",
+        "alias": "data_commons",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "boston-opencontext",
+        "alias": "boston_opencontext",
+        "reason": "not-configured"
+       },
+       {
+        "sourceId": "nyc-charter",
+        "alias": "nyc_charter",
+        "reason": "reader-off"
+       },
+       {
+        "sourceId": "nyc-checkbook",
+        "alias": "nyc_checkbook",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "nyc-record",
+        "alias": "nyc_record",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "nys-legislation",
+        "alias": "nys_legislation",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "ckan-server",
+        "alias": "ckan",
+        "reason": "selected"
+       }
+      ],
+      "components": [
+       {
+        "id": "@typedstandards/civic-typed-router",
+        "version": "0.13.2"
+       }
+      ],
+      "routing": {
+       "method": "in-loop",
+       "version": "0.13.2"
+      },
+      "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+     },
+     "org.civicaitools.environment": {
+      "toolDefinitions": [
+       {
+        "type": "function",
+        "function": {
+         "name": "load_source",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "alias": {
+            "type": "string",
+            "enum": [
+             "socrata",
+             "data_commons",
+             "nyc_checkbook",
+             "nyc_record",
+             "nys_legislation",
+             "ckan"
+            ]
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "main": {
+    "chooser": {
+     "method": "in-loop",
+     "router": "@typedstandards/civic-typed-router",
+     "version": "0.13.2",
+     "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "groups": {
+      "loaded": [
+       "Socrata"
+      ],
+      "askedNotLoaded": [
+       {
+        "name": "Data Commons",
+        "whyNotSent": "Not allowed, so it was not used for this question."
+       },
+       {
+        "name": "NYC Checkbook",
+        "whyNotSent": "Not used, because the site that ran this question could not ask, or no answer arrived in time."
+       }
+      ],
+      "neverAsked": [
+       "NYC City Record",
+       "NYS Open Legislation",
+       "CKAN"
+      ]
+     }
+    },
+    "lines": [
+     {
+      "text": "The model chose which sources to load, from those this question could use."
+     },
+     {
+      "text": "Loaded: Socrata."
+     },
+     {
+      "text": "Requested, not loaded:",
+      "items": [
+       "Data Commons — Not allowed, so it was not used for this question.",
+       "NYC Checkbook — Not used, because the site that ran this question could not ask, or no answer arrived in time."
+      ]
+     },
+     {
+      "text": "Not requested: NYC City Record; NYS Open Legislation; CKAN."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "the AI, from a source list given by @typedstandards/civic-typed-router 0.13.2"
+     },
+     {
+      "label": "Sources and instructions hash",
+      "value": "dddddddddddd",
+      "mono": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "no profile, no considered, no router component",
+   "pkg": {
+    "trace": {
+     "resourceSpans": [
+      {
+       "scopeSpans": [
+        {
+         "spans": [
+          {
+           "name": "analysis",
+           "spanId": "r0",
+           "attributes": [
+            {
+             "key": "analysis.routing",
+             "value": {
+              "stringValue": "{\"method\":\"in-loop\",\"version\":\"0.13.2\"}"
+             }
+            },
+            {
+             "key": "analysis.sources_offered",
+             "value": {
+              "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"selected\"}]"
+             }
+            },
+            {
+             "key": "analysis.tool_definitions",
+             "value": {
+              "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\",\"nyc_checkbook\",\"nyc_record\",\"nys_legislation\",\"ckan\"]}}}}}]"
+             }
+            },
+            {
+             "key": "analysis.definition_hash",
+             "value": {
+              "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s0",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"socrata\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "loaded"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s1",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"data_commons\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "declined"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s2",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"nyc_checkbook\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "no-answer"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s3",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "socrata__get_data"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "query"
+             }
+            },
+            {
+             "key": "mcp.source",
+             "value": {
+              "stringValue": "socrata"
+             }
+            },
+            {
+             "key": "mcp.alias",
+             "value": {
+              "stringValue": "socrata"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "extensions": {
+     "org.civicaitools.composition": {
+      "sourcesOffered": [
+       {
+        "sourceId": "socrata",
+        "alias": "socrata",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "data-commons",
+        "alias": "data_commons",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "boston-opencontext",
+        "alias": "boston_opencontext",
+        "reason": "not-configured"
+       },
+       {
+        "sourceId": "nyc-charter",
+        "alias": "nyc_charter",
+        "reason": "reader-off"
+       },
+       {
+        "sourceId": "nyc-checkbook",
+        "alias": "nyc_checkbook",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "nyc-record",
+        "alias": "nyc_record",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "nys-legislation",
+        "alias": "nys_legislation",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "ckan-server",
+        "alias": "ckan",
+        "reason": "selected"
+       }
+      ],
+      "routing": {
+       "method": "in-loop",
+       "version": "0.13.2"
+      },
+      "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+     },
+     "org.civicaitools.environment": {
+      "toolDefinitions": [
+       {
+        "type": "function",
+        "function": {
+         "name": "load_source",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "alias": {
+            "type": "string",
+            "enum": [
+             "socrata",
+             "data_commons",
+             "nyc_checkbook",
+             "nyc_record",
+             "nys_legislation",
+             "ckan"
+            ]
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "main": {
+    "chooser": {
+     "method": "in-loop",
+     "router": null,
+     "version": "0.13.2",
+     "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "groups": {
+      "loaded": [
+       "Socrata"
+      ],
+      "askedNotLoaded": [
+       {
+        "name": "Data Commons",
+        "whyNotSent": "Not allowed, so it was not used for this question."
+       },
+       {
+        "name": "NYC Checkbook",
+        "whyNotSent": "Not used, because the site that ran this question could not ask, or no answer arrived in time."
+       }
+      ],
+      "neverAsked": [
+       "NYC City Record",
+       "NYS Open Legislation",
+       "CKAN"
+      ]
+     }
+    },
+    "lines": [
+     {
+      "text": "The model chose which sources to load, from those this question could use."
+     },
+     {
+      "text": "Loaded: Socrata."
+     },
+     {
+      "text": "Requested, not loaded:",
+      "items": [
+       "Data Commons — Not allowed, so it was not used for this question.",
+       "NYC Checkbook — Not used, because the site that ran this question could not ask, or no answer arrived in time."
+      ]
+     },
+     {
+      "text": "Not requested: NYC City Record; NYS Open Legislation; CKAN."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "the AI, from a source list given by router version 0.13.2"
+     },
+     {
+      "label": "Sources and instructions hash",
+      "value": "dddddddddddd",
+      "mono": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "v1, reader-picked",
+   "pkg": {
+    "producerProfile": "ai-assisted-analysis/civicaitools-v1",
+    "trace": {
+     "resourceSpans": [
+      {
+       "scopeSpans": [
+        {
+         "spans": [
+          {
+           "name": "analysis",
+           "spanId": "r0",
+           "attributes": [
+            {
+             "key": "analysis.routing",
+             "value": {
+              "stringValue": "{\"method\":\"in-loop\",\"version\":\"0.13.2\"}"
+             }
+            },
+            {
+             "key": "analysis.sources_offered",
+             "value": {
+              "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"not-selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"not-selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"not-selected\"}]"
+             }
+            },
+            {
+             "key": "analysis.components",
+             "value": {
+              "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+             }
+            },
+            {
+             "key": "analysis.considered",
+             "value": {
+              "stringValue": "{\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"total\":8,\"listed\":2,\"rule\":\"reader-picked\",\"ruleVersion\":\"1\"}"
+             }
+            },
+            {
+             "key": "analysis.routing_configuration",
+             "value": {
+              "stringValue": "{\"rule\":{\"id\":\"reader-picked\",\"version\":\"1\"},\"cap\":\"none\",\"search\":\"none\",\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"hash\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}"
+             }
+            },
+            {
+             "key": "analysis.tool_definitions",
+             "value": {
+              "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\"]}}}}}]"
+             }
+            },
+            {
+             "key": "analysis.definition_hash",
+             "value": {
+              "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s0",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"socrata\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "loaded"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s1",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"data_commons\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "declined"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s2",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"nyc_checkbook\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "no-answer"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s3",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "socrata__get_data"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "query"
+             }
+            },
+            {
+             "key": "mcp.source",
+             "value": {
+              "stringValue": "socrata"
+             }
+            },
+            {
+             "key": "mcp.alias",
+             "value": {
+              "stringValue": "socrata"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "extensions": {
+     "org.civicaitools.composition": {
+      "sourcesOffered": [
+       {
+        "sourceId": "socrata",
+        "alias": "socrata",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "data-commons",
+        "alias": "data_commons",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "boston-opencontext",
+        "alias": "boston_opencontext",
+        "reason": "not-configured"
+       },
+       {
+        "sourceId": "nyc-charter",
+        "alias": "nyc_charter",
+        "reason": "reader-off"
+       },
+       {
+        "sourceId": "nyc-checkbook",
+        "alias": "nyc_checkbook",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "nyc-record",
+        "alias": "nyc_record",
+        "reason": "not-selected"
+       },
+       {
+        "sourceId": "nys-legislation",
+        "alias": "nys_legislation",
+        "reason": "not-selected"
+       },
+       {
+        "sourceId": "ckan-server",
+        "alias": "ckan",
+        "reason": "not-selected"
+       }
+      ],
+      "components": [
+       {
+        "id": "@typedstandards/civic-typed-router",
+        "version": "0.13.2"
+       }
+      ],
+      "routing": {
+       "method": "in-loop",
+       "version": "0.13.2"
+      },
+      "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "considered": {
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "total": 8,
+       "listed": 2,
+       "rule": "reader-picked",
+       "ruleVersion": "1"
+      },
+      "routingConfiguration": {
+       "rule": {
+        "id": "reader-picked",
+        "version": "1"
+       },
+       "cap": "none",
+       "search": "none",
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+     },
+     "org.civicaitools.environment": {
+      "toolDefinitions": [
+       {
+        "type": "function",
+        "function": {
+         "name": "load_source",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "alias": {
+            "type": "string",
+            "enum": [
+             "socrata",
+             "data_commons"
+            ]
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "main": {
+    "chooser": {
+     "method": "in-loop",
+     "router": "@typedstandards/civic-typed-router",
+     "version": "0.13.2",
+     "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "groups": {
+      "loaded": [
+       "Socrata"
+      ],
+      "askedNotLoaded": [
+       {
+        "name": "Data Commons",
+        "whyNotSent": "Not allowed, so it was not used for this question."
+       },
+       {
+        "name": "NYC Checkbook",
+        "whyNotSent": "Not used, because the site that ran this question could not ask, or no answer arrived in time."
+       }
+      ],
+      "neverAsked": []
+     },
+     "considered": {
+      "inventory": "civic",
+      "version": "2026-12-20.1+0123456789ab",
+      "total": 8,
+      "listed": 2,
+      "rule": "reader-picked",
+      "ruleVersion": "1"
+     }
+    },
+    "lines": [
+     {
+      "text": "The model chose which sources to load, from those this question could use. The model was shown 2 of the 8 sources in the source inventory civic (version 2026-12-20.1+0123456789ab). The person who asked this question picked those sources. A picked source was left out if it was turned off, or not set up on the site that ran this question."
+     },
+     {
+      "text": "Loaded: Socrata."
+     },
+     {
+      "text": "Requested, not loaded:",
+      "items": [
+       "Data Commons — Not allowed, so it was not used for this question.",
+       "NYC Checkbook — Not used, because the site that ran this question could not ask, or no answer arrived in time."
+      ]
+     },
+     {
+      "text": "Not requested: none."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "the AI, from a source list given by @typedstandards/civic-typed-router 0.13.2"
+     },
+     {
+      "label": "Sources and instructions hash",
+      "value": "dddddddddddd",
+      "mono": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "v1, a rule with no words here",
+   "pkg": {
+    "producerProfile": "ai-assisted-analysis/civicaitools-v1",
+    "trace": {
+     "resourceSpans": [
+      {
+       "scopeSpans": [
+        {
+         "spans": [
+          {
+           "name": "analysis",
+           "spanId": "r0",
+           "attributes": [
+            {
+             "key": "analysis.routing",
+             "value": {
+              "stringValue": "{\"method\":\"in-loop\",\"version\":\"0.13.2\"}"
+             }
+            },
+            {
+             "key": "analysis.sources_offered",
+             "value": {
+              "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"selected\"}]"
+             }
+            },
+            {
+             "key": "analysis.components",
+             "value": {
+              "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+             }
+            },
+            {
+             "key": "analysis.considered",
+             "value": {
+              "stringValue": "{\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"total\":8,\"listed\":3,\"rule\":\"nearest-sources\",\"ruleVersion\":\"1\"}"
+             }
+            },
+            {
+             "key": "analysis.tool_definitions",
+             "value": {
+              "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\",\"ckan\"]}}}}}]"
+             }
+            },
+            {
+             "key": "analysis.definition_hash",
+             "value": {
+              "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s0",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"socrata\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "loaded"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s1",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"data_commons\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "declined"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s2",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"nyc_checkbook\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "no-answer"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s3",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "socrata__get_data"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "query"
+             }
+            },
+            {
+             "key": "mcp.source",
+             "value": {
+              "stringValue": "socrata"
+             }
+            },
+            {
+             "key": "mcp.alias",
+             "value": {
+              "stringValue": "socrata"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "extensions": {
+     "org.civicaitools.composition": {
+      "sourcesOffered": [
+       {
+        "sourceId": "socrata",
+        "alias": "socrata",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "data-commons",
+        "alias": "data_commons",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "boston-opencontext",
+        "alias": "boston_opencontext",
+        "reason": "not-configured"
+       },
+       {
+        "sourceId": "nyc-charter",
+        "alias": "nyc_charter",
+        "reason": "reader-off"
+       },
+       {
+        "sourceId": "nyc-checkbook",
+        "alias": "nyc_checkbook",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "nyc-record",
+        "alias": "nyc_record",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "nys-legislation",
+        "alias": "nys_legislation",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "ckan-server",
+        "alias": "ckan",
+        "reason": "selected"
+       }
+      ],
+      "components": [
+       {
+        "id": "@typedstandards/civic-typed-router",
+        "version": "0.13.2"
+       }
+      ],
+      "routing": {
+       "method": "in-loop",
+       "version": "0.13.2"
+      },
+      "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "considered": {
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "total": 8,
+       "listed": 3,
+       "rule": "nearest-sources",
+       "ruleVersion": "1"
+      }
+     },
+     "org.civicaitools.environment": {
+      "toolDefinitions": [
+       {
+        "type": "function",
+        "function": {
+         "name": "load_source",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "alias": {
+            "type": "string",
+            "enum": [
+             "socrata",
+             "data_commons",
+             "ckan"
+            ]
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "main": {
+    "chooser": {
+     "method": "in-loop",
+     "router": "@typedstandards/civic-typed-router",
+     "version": "0.13.2",
+     "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "groups": {
+      "loaded": [
+       "Socrata"
+      ],
+      "askedNotLoaded": [
+       {
+        "name": "Data Commons",
+        "whyNotSent": "Not allowed, so it was not used for this question."
+       },
+       {
+        "name": "NYC Checkbook",
+        "whyNotSent": "Not used, because the site that ran this question could not ask, or no answer arrived in time."
+       }
+      ],
+      "neverAsked": [
+       "NYC City Record",
+       "NYS Open Legislation",
+       "CKAN"
+      ]
+     },
+     "considered": {
+      "inventory": "civic",
+      "version": "2026-12-20.1+0123456789ab",
+      "total": 8,
+      "listed": 3,
+      "rule": "nearest-sources",
+      "ruleVersion": "1"
+     }
+    },
+    "lines": [
+     {
+      "text": "The model chose which sources to load, from those this question could use. The model was shown 3 of the 8 sources in the source inventory civic (version 2026-12-20.1+0123456789ab). They were chosen by a rule recorded as nearest-sources, version 1, which this site has no words for."
+     },
+     {
+      "text": "Loaded: Socrata."
+     },
+     {
+      "text": "Requested, not loaded:",
+      "items": [
+       "Data Commons — Not allowed, so it was not used for this question.",
+       "NYC Checkbook — Not used, because the site that ran this question could not ask, or no answer arrived in time."
+      ]
+     },
+     {
+      "text": "Not requested: NYC City Record; NYS Open Legislation; CKAN."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "the AI, from a source list given by @typedstandards/civic-typed-router 0.13.2"
+     },
+     {
+      "label": "Sources and instructions hash",
+      "value": "dddddddddddd",
+      "mono": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "v1, a later version of a known rule",
+   "pkg": {
+    "producerProfile": "ai-assisted-analysis/civicaitools-v1",
+    "trace": {
+     "resourceSpans": [
+      {
+       "scopeSpans": [
+        {
+         "spans": [
+          {
+           "name": "analysis",
+           "spanId": "r0",
+           "attributes": [
+            {
+             "key": "analysis.routing",
+             "value": {
+              "stringValue": "{\"method\":\"in-loop\",\"version\":\"0.13.2\"}"
+             }
+            },
+            {
+             "key": "analysis.sources_offered",
+             "value": {
+              "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"selected\"}]"
+             }
+            },
+            {
+             "key": "analysis.components",
+             "value": {
+              "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+             }
+            },
+            {
+             "key": "analysis.considered",
+             "value": {
+              "stringValue": "{\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"total\":8,\"listed\":6,\"rule\":\"directory-set\",\"ruleVersion\":\"2\"}"
+             }
+            },
+            {
+             "key": "analysis.tool_definitions",
+             "value": {
+              "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\",\"nyc_checkbook\",\"nyc_record\",\"nys_legislation\",\"ckan\"]}}}}}]"
+             }
+            },
+            {
+             "key": "analysis.definition_hash",
+             "value": {
+              "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s0",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"socrata\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "loaded"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s1",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"data_commons\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "declined"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s2",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"nyc_checkbook\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "no-answer"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s3",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "socrata__get_data"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "query"
+             }
+            },
+            {
+             "key": "mcp.source",
+             "value": {
+              "stringValue": "socrata"
+             }
+            },
+            {
+             "key": "mcp.alias",
+             "value": {
+              "stringValue": "socrata"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "extensions": {
+     "org.civicaitools.composition": {
+      "sourcesOffered": [
+       {
+        "sourceId": "socrata",
+        "alias": "socrata",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "data-commons",
+        "alias": "data_commons",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "boston-opencontext",
+        "alias": "boston_opencontext",
+        "reason": "not-configured"
+       },
+       {
+        "sourceId": "nyc-charter",
+        "alias": "nyc_charter",
+        "reason": "reader-off"
+       },
+       {
+        "sourceId": "nyc-checkbook",
+        "alias": "nyc_checkbook",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "nyc-record",
+        "alias": "nyc_record",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "nys-legislation",
+        "alias": "nys_legislation",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "ckan-server",
+        "alias": "ckan",
+        "reason": "selected"
+       }
+      ],
+      "components": [
+       {
+        "id": "@typedstandards/civic-typed-router",
+        "version": "0.13.2"
+       }
+      ],
+      "routing": {
+       "method": "in-loop",
+       "version": "0.13.2"
+      },
+      "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "considered": {
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "total": 8,
+       "listed": 6,
+       "rule": "directory-set",
+       "ruleVersion": "2"
+      }
+     },
+     "org.civicaitools.environment": {
+      "toolDefinitions": [
+       {
+        "type": "function",
+        "function": {
+         "name": "load_source",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "alias": {
+            "type": "string",
+            "enum": [
+             "socrata",
+             "data_commons",
+             "nyc_checkbook",
+             "nyc_record",
+             "nys_legislation",
+             "ckan"
+            ]
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "main": {
+    "chooser": {
+     "method": "in-loop",
+     "router": "@typedstandards/civic-typed-router",
+     "version": "0.13.2",
+     "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "groups": {
+      "loaded": [
+       "Socrata"
+      ],
+      "askedNotLoaded": [
+       {
+        "name": "Data Commons",
+        "whyNotSent": "Not allowed, so it was not used for this question."
+       },
+       {
+        "name": "NYC Checkbook",
+        "whyNotSent": "Not used, because the site that ran this question could not ask, or no answer arrived in time."
+       }
+      ],
+      "neverAsked": [
+       "NYC City Record",
+       "NYS Open Legislation",
+       "CKAN"
+      ]
+     },
+     "considered": {
+      "inventory": "civic",
+      "version": "2026-12-20.1+0123456789ab",
+      "total": 8,
+      "listed": 6,
+      "rule": "directory-set",
+      "ruleVersion": "2"
+     }
+    },
+    "lines": [
+     {
+      "text": "The model chose which sources to load, from those this question could use. The model was shown 6 of the 8 sources in the source inventory civic (version 2026-12-20.1+0123456789ab). They were chosen by a rule recorded as directory-set, version 2, which this site has no words for."
+     },
+     {
+      "text": "Loaded: Socrata."
+     },
+     {
+      "text": "Requested, not loaded:",
+      "items": [
+       "Data Commons — Not allowed, so it was not used for this question.",
+       "NYC Checkbook — Not used, because the site that ran this question could not ask, or no answer arrived in time."
+      ]
+     },
+     {
+      "text": "Not requested: NYC City Record; NYS Open Legislation; CKAN."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "the AI, from a source list given by @typedstandards/civic-typed-router 0.13.2"
+     },
+     {
+      "label": "Sources and instructions hash",
+      "value": "dddddddddddd",
+      "mono": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "v1, a search that returned sources, and one past the limit",
+   "pkg": {
+    "producerProfile": "ai-assisted-analysis/civicaitools-v1",
+    "trace": {
+     "resourceSpans": [
+      {
+       "scopeSpans": [
+        {
+         "spans": [
+          {
+           "name": "analysis",
+           "spanId": "r0",
+           "attributes": [
+            {
+             "key": "analysis.routing",
+             "value": {
+              "stringValue": "{\"method\":\"in-loop\",\"version\":\"0.13.2\"}"
+             }
+            },
+            {
+             "key": "analysis.sources_offered",
+             "value": {
+              "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"selected\"}]"
+             }
+            },
+            {
+             "key": "analysis.components",
+             "value": {
+              "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+             }
+            },
+            {
+             "key": "analysis.considered",
+             "value": {
+              "stringValue": "{\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"total\":8,\"listed\":2,\"rule\":\"test-listed-subset\",\"ruleVersion\":\"1\"}"
+             }
+            },
+            {
+             "key": "analysis.tool_definitions",
+             "value": {
+              "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\"]}}}}}]"
+             }
+            },
+            {
+             "key": "analysis.definition_hash",
+             "value": {
+              "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s0",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"socrata\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "loaded"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s1",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "find_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "find_source"
+             }
+            },
+            {
+             "key": "tool.search_outcome",
+             "value": {
+              "stringValue": "searched"
+             }
+            },
+            {
+             "key": "tool.search_query",
+             "value": {
+              "stringValue": "contracts"
+             }
+            },
+            {
+             "key": "tool.search_hits",
+             "value": {
+              "stringValue": "[\"nyc-checkbook\",\"ckan-server\"]"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s2",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "find_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "find_source"
+             }
+            },
+            {
+             "key": "tool.search_outcome",
+             "value": {
+              "stringValue": "limit-reached"
+             }
+            },
+            {
+             "key": "tool.search_query",
+             "value": {
+              "stringValue": "more"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "extensions": {
+     "org.civicaitools.composition": {
+      "sourcesOffered": [
+       {
+        "sourceId": "socrata",
+        "alias": "socrata",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "data-commons",
+        "alias": "data_commons",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "boston-opencontext",
+        "alias": "boston_opencontext",
+        "reason": "not-configured"
+       },
+       {
+        "sourceId": "nyc-charter",
+        "alias": "nyc_charter",
+        "reason": "reader-off"
+       },
+       {
+        "sourceId": "nyc-checkbook",
+        "alias": "nyc_checkbook",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "nyc-record",
+        "alias": "nyc_record",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "nys-legislation",
+        "alias": "nys_legislation",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "ckan-server",
+        "alias": "ckan",
+        "reason": "selected"
+       }
+      ],
+      "components": [
+       {
+        "id": "@typedstandards/civic-typed-router",
+        "version": "0.13.2"
+       }
+      ],
+      "routing": {
+       "method": "in-loop",
+       "version": "0.13.2"
+      },
+      "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "considered": {
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "total": 8,
+       "listed": 2,
+       "rule": "test-listed-subset",
+       "ruleVersion": "1"
+      }
+     },
+     "org.civicaitools.environment": {
+      "toolDefinitions": [
+       {
+        "type": "function",
+        "function": {
+         "name": "load_source",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "alias": {
+            "type": "string",
+            "enum": [
+             "socrata",
+             "data_commons"
+            ]
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "main": {
+    "chooser": {
+     "method": "in-loop",
+     "router": "@typedstandards/civic-typed-router",
+     "version": "0.13.2",
+     "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "groups": {
+      "loaded": [
+       "Socrata"
+      ],
+      "askedNotLoaded": [],
+      "neverAsked": [
+       "Data Commons",
+       "NYC Checkbook",
+       "NYC City Record",
+       "NYS Open Legislation",
+       "CKAN"
+      ]
+     },
+     "considered": {
+      "inventory": "civic",
+      "version": "2026-12-20.1+0123456789ab",
+      "total": 8,
+      "listed": 2,
+      "rule": "test-listed-subset",
+      "ruleVersion": "1"
+     },
+     "searches": [
+      {
+       "outcome": "searched",
+       "query": "contracts",
+       "hits": [
+        "nyc-checkbook",
+        "ckan-server"
+       ]
+      },
+      {
+       "outcome": "limit-reached",
+       "query": "more"
+      }
+     ]
+    },
+    "lines": [
+     {
+      "text": "The model chose which sources to load, from those this question could use. The model was first shown 2 of the 8 sources in the source inventory civic (version 2026-12-20.1+0123456789ab). They were chosen by a rule recorded as test-listed-subset, version 1, which this site has no words for."
+     },
+     {
+      "text": "The model searched for sources, using the words: “contracts”. The search returned 2 sources. They are listed in the search's order, its best match first: NYC Checkbook; CKAN. The site that ran this question did the search itself. It did not send the search to any source."
+     },
+     {
+      "text": "The model asked for another search, using the words: “more”. The site that ran this question did not run this search. It had already run two searches for this question, which was its limit."
+     },
+     {
+      "text": "Loaded: Socrata."
+     },
+     {
+      "text": "Requested, not loaded: none."
+     },
+     {
+      "text": "Not requested: Data Commons; NYC Checkbook; NYC City Record; NYS Open Legislation; CKAN."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "the AI, from a source list given by @typedstandards/civic-typed-router 0.13.2"
+     },
+     {
+      "label": "Sources and instructions hash",
+      "value": "dddddddddddd",
+      "mono": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "v1, a loaded pack with a call",
+   "pkg": {
+    "producerProfile": "ai-assisted-analysis/civicaitools-v1",
+    "trace": {
+     "resourceSpans": [
+      {
+       "scopeSpans": [
+        {
+         "spans": [
+          {
+           "name": "analysis",
+           "spanId": "r0",
+           "attributes": [
+            {
+             "key": "analysis.routing",
+             "value": {
+              "stringValue": "{\"method\":\"in-loop\",\"version\":\"0.13.2\"}"
+             }
+            },
+            {
+             "key": "analysis.sources_offered",
+             "value": {
+              "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"selected\"}]"
+             }
+            },
+            {
+             "key": "analysis.components",
+             "value": {
+              "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+             }
+            },
+            {
+             "key": "analysis.considered",
+             "value": {
+              "stringValue": "{\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"total\":8,\"listed\":6,\"rule\":\"directory-set\",\"ruleVersion\":\"1\"}"
+             }
+            },
+            {
+             "key": "analysis.routing_configuration",
+             "value": {
+              "stringValue": "{\"rule\":{\"id\":\"directory-set\",\"version\":\"1\"},\"cap\":\"none\",\"search\":\"none\",\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"hash\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}"
+             }
+            },
+            {
+             "key": "analysis.tool_definitions",
+             "value": {
+              "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\",\"nyc_checkbook\",\"nyc_record\",\"nys_legislation\",\"ckan\"]}}}}}]"
+             }
+            },
+            {
+             "key": "analysis.definition_hash",
+             "value": {
+              "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s0",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"nyc_record\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "loaded"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s1",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "nyc_record__get_data"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "query"
+             }
+            },
+            {
+             "key": "mcp.source",
+             "value": {
+              "stringValue": "socrata"
+             }
+            },
+            {
+             "key": "mcp.alias",
+             "value": {
+              "stringValue": "socrata"
+             }
+            },
+            {
+             "key": "mcp.pack_id",
+             "value": {
+              "stringValue": "nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "extensions": {
+     "org.civicaitools.composition": {
+      "sourcesOffered": [
+       {
+        "sourceId": "socrata",
+        "alias": "socrata",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "data-commons",
+        "alias": "data_commons",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "boston-opencontext",
+        "alias": "boston_opencontext",
+        "reason": "not-configured"
+       },
+       {
+        "sourceId": "nyc-charter",
+        "alias": "nyc_charter",
+        "reason": "reader-off"
+       },
+       {
+        "sourceId": "nyc-checkbook",
+        "alias": "nyc_checkbook",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "nyc-record",
+        "alias": "nyc_record",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "nys-legislation",
+        "alias": "nys_legislation",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "ckan-server",
+        "alias": "ckan",
+        "reason": "selected"
+       }
+      ],
+      "components": [
+       {
+        "id": "@typedstandards/civic-typed-router",
+        "version": "0.13.2"
+       }
+      ],
+      "routing": {
+       "method": "in-loop",
+       "version": "0.13.2"
+      },
+      "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "considered": {
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "total": 8,
+       "listed": 6,
+       "rule": "directory-set",
+       "ruleVersion": "1"
+      },
+      "routingConfiguration": {
+       "rule": {
+        "id": "directory-set",
+        "version": "1"
+       },
+       "cap": "none",
+       "search": "none",
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+     },
+     "org.civicaitools.environment": {
+      "toolDefinitions": [
+       {
+        "type": "function",
+        "function": {
+         "name": "load_source",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "alias": {
+            "type": "string",
+            "enum": [
+             "socrata",
+             "data_commons",
+             "nyc_checkbook",
+             "nyc_record",
+             "nys_legislation",
+             "ckan"
+            ]
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "main": {
+    "chooser": {
+     "method": "in-loop",
+     "router": "@typedstandards/civic-typed-router",
+     "version": "0.13.2",
+     "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "groups": {
+      "loaded": [
+       "NYC City Record"
+      ],
+      "askedNotLoaded": [],
+      "neverAsked": [
+       "Socrata",
+       "Data Commons",
+       "NYC Checkbook",
+       "NYS Open Legislation",
+       "CKAN"
+      ],
+      "packs": {
+       "NYC City Record": {
+        "packId": "nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx",
+        "base": "Socrata"
+       }
+      }
+     },
+     "considered": {
+      "inventory": "civic",
+      "version": "2026-12-20.1+0123456789ab",
+      "total": 8,
+      "listed": 6,
+      "rule": "directory-set",
+      "ruleVersion": "1"
+     }
+    },
+    "lines": [
+     {
+      "text": "The model chose which sources to load, from those this question could use. The model was shown 6 of the 8 sources in the source inventory civic (version 2026-12-20.1+0123456789ab). Those were the sources set up on the site that ran this question, less any turned off for it."
+     },
+     {
+      "text": "Loaded: NYC City Record (a pack recorded as nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx, using Socrata).",
+      "parts": [
+       {
+        "text": "Loaded: NYC City Record (a pack recorded as "
+       },
+       {
+        "text": "nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx",
+        "code": true
+       },
+       {
+        "text": ", using Socrata)."
+       }
+      ]
+     },
+     {
+      "text": "Requested, not loaded: none."
+     },
+     {
+      "text": "Not requested: Socrata; Data Commons; NYC Checkbook; NYS Open Legislation; CKAN."
+     },
+     {
+      "text": "A pack is a source with no server of its own. Its requests go through the server of the source named after “using”, limited to what the pack fixes in advance, such as one dataset.",
+      "kind": "definition"
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "the AI, from a source list given by @typedstandards/civic-typed-router 0.13.2"
+     },
+     {
+      "label": "Sources and instructions hash",
+      "value": "dddddddddddd",
+      "mono": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "v1, nothing loaded",
+   "pkg": {
+    "producerProfile": "ai-assisted-analysis/civicaitools-v1",
+    "trace": {
+     "resourceSpans": [
+      {
+       "scopeSpans": [
+        {
+         "spans": [
+          {
+           "name": "analysis",
+           "spanId": "r0",
+           "attributes": [
+            {
+             "key": "analysis.routing",
+             "value": {
+              "stringValue": "{\"method\":\"in-loop\",\"version\":\"0.13.2\"}"
+             }
+            },
+            {
+             "key": "analysis.sources_offered",
+             "value": {
+              "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"selected\"}]"
+             }
+            },
+            {
+             "key": "analysis.components",
+             "value": {
+              "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+             }
+            },
+            {
+             "key": "analysis.considered",
+             "value": {
+              "stringValue": "{\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"total\":8,\"listed\":6,\"rule\":\"directory-set\",\"ruleVersion\":\"1\"}"
+             }
+            },
+            {
+             "key": "analysis.routing_configuration",
+             "value": {
+              "stringValue": "{\"rule\":{\"id\":\"directory-set\",\"version\":\"1\"},\"cap\":\"none\",\"search\":\"none\",\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"hash\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}"
+             }
+            },
+            {
+             "key": "analysis.tool_definitions",
+             "value": {
+              "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\",\"nyc_checkbook\",\"nyc_record\",\"nys_legislation\",\"ckan\"]}}}}}]"
+             }
+            },
+            {
+             "key": "analysis.definition_hash",
+             "value": {
+              "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "extensions": {
+     "org.civicaitools.composition": {
+      "sourcesOffered": [
+       {
+        "sourceId": "socrata",
+        "alias": "socrata",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "data-commons",
+        "alias": "data_commons",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "boston-opencontext",
+        "alias": "boston_opencontext",
+        "reason": "not-configured"
+       },
+       {
+        "sourceId": "nyc-charter",
+        "alias": "nyc_charter",
+        "reason": "reader-off"
+       },
+       {
+        "sourceId": "nyc-checkbook",
+        "alias": "nyc_checkbook",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "nyc-record",
+        "alias": "nyc_record",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "nys-legislation",
+        "alias": "nys_legislation",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "ckan-server",
+        "alias": "ckan",
+        "reason": "selected"
+       }
+      ],
+      "components": [
+       {
+        "id": "@typedstandards/civic-typed-router",
+        "version": "0.13.2"
+       }
+      ],
+      "routing": {
+       "method": "in-loop",
+       "version": "0.13.2"
+      },
+      "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "considered": {
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "total": 8,
+       "listed": 6,
+       "rule": "directory-set",
+       "ruleVersion": "1"
+      },
+      "routingConfiguration": {
+       "rule": {
+        "id": "directory-set",
+        "version": "1"
+       },
+       "cap": "none",
+       "search": "none",
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+     },
+     "org.civicaitools.environment": {
+      "toolDefinitions": [
+       {
+        "type": "function",
+        "function": {
+         "name": "load_source",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "alias": {
+            "type": "string",
+            "enum": [
+             "socrata",
+             "data_commons",
+             "nyc_checkbook",
+             "nyc_record",
+             "nys_legislation",
+             "ckan"
+            ]
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "main": {
+    "chooser": {
+     "method": "in-loop",
+     "router": "@typedstandards/civic-typed-router",
+     "version": "0.13.2",
+     "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "groups": {
+      "loaded": [],
+      "askedNotLoaded": [],
+      "neverAsked": [
+       "Socrata",
+       "Data Commons",
+       "NYC Checkbook",
+       "NYC City Record",
+       "NYS Open Legislation",
+       "CKAN"
+      ]
+     },
+     "considered": {
+      "inventory": "civic",
+      "version": "2026-12-20.1+0123456789ab",
+      "total": 8,
+      "listed": 6,
+      "rule": "directory-set",
+      "ruleVersion": "1"
+     }
+    },
+    "lines": [
+     {
+      "text": "The model chose which sources to load, from those this question could use. The model was shown 6 of the 8 sources in the source inventory civic (version 2026-12-20.1+0123456789ab). Those were the sources set up on the site that ran this question, less any turned off for it."
+     },
+     {
+      "text": "Loaded: none."
+     },
+     {
+      "text": "Requested, not loaded: none."
+     },
+     {
+      "text": "Not requested: Socrata; Data Commons; NYC Checkbook; NYC City Record; NYS Open Legislation; CKAN."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "the AI, from a source list given by @typedstandards/civic-typed-router 0.13.2"
+     },
+     {
+      "label": "Sources and instructions hash",
+      "value": "dddddddddddd",
+      "mono": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "v1, the rule fast-model-selection and its span",
+   "pkg": {
+    "producerProfile": "ai-assisted-analysis/civicaitools-v1",
+    "trace": {
+     "resourceSpans": [
+      {
+       "scopeSpans": [
+        {
+         "spans": [
+          {
+           "name": "analysis",
+           "spanId": "r0",
+           "attributes": [
+            {
+             "key": "analysis.routing",
+             "value": {
+              "stringValue": "{\"method\":\"in-loop\",\"version\":\"0.13.2\"}"
+             }
+            },
+            {
+             "key": "analysis.sources_offered",
+             "value": {
+              "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"selected\"}]"
+             }
+            },
+            {
+             "key": "analysis.components",
+             "value": {
+              "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+             }
+            },
+            {
+             "key": "analysis.considered",
+             "value": {
+              "stringValue": "{\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"total\":8,\"listed\":2,\"rule\":\"fast-model-selection\",\"ruleVersion\":\"1\"}"
+             }
+            },
+            {
+             "key": "analysis.routing_configuration",
+             "value": {
+              "stringValue": "{\"rule\":{\"id\":\"fast-model-selection\",\"version\":\"1\"},\"cap\":\"25\",\"search\":{\"method\":\"bm25\",\"version\":\"1\"},\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"hash\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}"
+             }
+            },
+            {
+             "key": "analysis.tool_definitions",
+             "value": {
+              "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\"]}}}}}]"
+             }
+            },
+            {
+             "key": "analysis.definition_hash",
+             "value": {
+              "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+             }
+            }
+           ]
+          },
+          {
+           "name": "source_selection",
+           "spanId": "s0",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "gen_ai.system",
+             "value": {
+              "stringValue": "openrouter"
+             }
+            },
+            {
+             "key": "gen_ai.request.model",
+             "value": {
+              "stringValue": "anthropic/claude-haiku-5.5"
+             }
+            },
+            {
+             "key": "selection.outcome",
+             "value": {
+              "stringValue": "selected"
+             }
+            },
+            {
+             "key": "selection.cap",
+             "value": {
+              "intValue": "25"
+             }
+            },
+            {
+             "key": "selection.listed",
+             "value": {
+              "intValue": "2"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s1",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"socrata\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "loaded"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s2",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"data_commons\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "declined"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s3",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"nyc_checkbook\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "no-answer"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s4",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "socrata__get_data"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "query"
+             }
+            },
+            {
+             "key": "mcp.source",
+             "value": {
+              "stringValue": "socrata"
+             }
+            },
+            {
+             "key": "mcp.alias",
+             "value": {
+              "stringValue": "socrata"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "extensions": {
+     "org.civicaitools.composition": {
+      "sourcesOffered": [
+       {
+        "sourceId": "socrata",
+        "alias": "socrata",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "data-commons",
+        "alias": "data_commons",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "boston-opencontext",
+        "alias": "boston_opencontext",
+        "reason": "not-configured"
+       },
+       {
+        "sourceId": "nyc-charter",
+        "alias": "nyc_charter",
+        "reason": "reader-off"
+       },
+       {
+        "sourceId": "nyc-checkbook",
+        "alias": "nyc_checkbook",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "nyc-record",
+        "alias": "nyc_record",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "nys-legislation",
+        "alias": "nys_legislation",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "ckan-server",
+        "alias": "ckan",
+        "reason": "selected"
+       }
+      ],
+      "components": [
+       {
+        "id": "@typedstandards/civic-typed-router",
+        "version": "0.13.2"
+       }
+      ],
+      "routing": {
+       "method": "in-loop",
+       "version": "0.13.2"
+      },
+      "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "considered": {
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "total": 8,
+       "listed": 2,
+       "rule": "fast-model-selection",
+       "ruleVersion": "1"
+      },
+      "routingConfiguration": {
+       "rule": {
+        "id": "fast-model-selection",
+        "version": "1"
+       },
+       "cap": "25",
+       "search": {
+        "method": "bm25",
+        "version": "1"
+       },
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+     },
+     "org.civicaitools.environment": {
+      "toolDefinitions": [
+       {
+        "type": "function",
+        "function": {
+         "name": "load_source",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "alias": {
+            "type": "string",
+            "enum": [
+             "socrata",
+             "data_commons"
+            ]
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "main": {
+    "chooser": {
+     "method": "in-loop",
+     "router": "@typedstandards/civic-typed-router",
+     "version": "0.13.2",
+     "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "groups": {
+      "loaded": [
+       "Socrata"
+      ],
+      "askedNotLoaded": [
+       {
+        "name": "Data Commons",
+        "whyNotSent": "Not allowed, so it was not used for this question."
+       },
+       {
+        "name": "NYC Checkbook",
+        "whyNotSent": "Not used, because the site that ran this question could not ask, or no answer arrived in time."
+       }
+      ],
+      "neverAsked": [
+       "NYC City Record",
+       "NYS Open Legislation",
+       "CKAN"
+      ]
+     },
+     "considered": {
+      "inventory": "civic",
+      "version": "2026-12-20.1+0123456789ab",
+      "total": 8,
+      "listed": 2,
+      "rule": "fast-model-selection",
+      "ruleVersion": "1"
+     }
+    },
+    "lines": [
+     {
+      "text": "The model chose which sources to load, from those this question could use. The model was shown 2 of the 8 sources in the source inventory civic (version 2026-12-20.1+0123456789ab). They were chosen by a rule recorded as fast-model-selection, version 1, which this site has no words for."
+     },
+     {
+      "text": "Loaded: Socrata."
+     },
+     {
+      "text": "Requested, not loaded:",
+      "items": [
+       "Data Commons — Not allowed, so it was not used for this question.",
+       "NYC Checkbook — Not used, because the site that ran this question could not ask, or no answer arrived in time."
+      ]
+     },
+     {
+      "text": "Not requested: NYC City Record; NYS Open Legislation; CKAN."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "the AI, from a source list given by @typedstandards/civic-typed-router 0.13.2"
+     },
+     {
+      "label": "Sources and instructions hash",
+      "value": "dddddddddddd",
+      "mono": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "v1, its list marked listedBy",
+   "pkg": {
+    "producerProfile": "ai-assisted-analysis/civicaitools-v1",
+    "trace": {
+     "resourceSpans": [
+      {
+       "scopeSpans": [
+        {
+         "spans": [
+          {
+           "name": "analysis",
+           "spanId": "r0",
+           "attributes": [
+            {
+             "key": "analysis.routing",
+             "value": {
+              "stringValue": "{\"method\":\"in-loop\",\"version\":\"0.13.2\"}"
+             }
+            },
+            {
+             "key": "analysis.sources_offered",
+             "value": {
+              "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\",\"listedBy\":\"shortlist\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\",\"listedBy\":\"shortlist\"}]"
+             }
+            },
+            {
+             "key": "analysis.components",
+             "value": {
+              "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+             }
+            },
+            {
+             "key": "analysis.considered",
+             "value": {
+              "stringValue": "{\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"total\":8,\"listed\":6,\"rule\":\"directory-set\",\"ruleVersion\":\"1\"}"
+             }
+            },
+            {
+             "key": "analysis.routing_configuration",
+             "value": {
+              "stringValue": "{\"rule\":{\"id\":\"directory-set\",\"version\":\"1\"},\"cap\":\"none\",\"search\":\"none\",\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"hash\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}"
+             }
+            },
+            {
+             "key": "analysis.tool_definitions",
+             "value": {
+              "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\",\"nyc_checkbook\",\"nyc_record\",\"nys_legislation\",\"ckan\"]}}}}}]"
+             }
+            },
+            {
+             "key": "analysis.definition_hash",
+             "value": {
+              "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s0",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"socrata\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "loaded"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s1",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"data_commons\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "declined"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s2",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"nyc_checkbook\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "no-answer"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s3",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "socrata__get_data"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "query"
+             }
+            },
+            {
+             "key": "mcp.source",
+             "value": {
+              "stringValue": "socrata"
+             }
+            },
+            {
+             "key": "mcp.alias",
+             "value": {
+              "stringValue": "socrata"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "extensions": {
+     "org.civicaitools.composition": {
+      "sourcesOffered": [
+       {
+        "sourceId": "socrata",
+        "alias": "socrata",
+        "reason": "selected",
+        "listedBy": "shortlist"
+       },
+       {
+        "sourceId": "data-commons",
+        "alias": "data_commons",
+        "reason": "not-consented",
+        "listedBy": "shortlist"
+       }
+      ],
+      "components": [
+       {
+        "id": "@typedstandards/civic-typed-router",
+        "version": "0.13.2"
+       }
+      ],
+      "routing": {
+       "method": "in-loop",
+       "version": "0.13.2"
+      },
+      "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "considered": {
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "total": 8,
+       "listed": 6,
+       "rule": "directory-set",
+       "ruleVersion": "1"
+      },
+      "routingConfiguration": {
+       "rule": {
+        "id": "directory-set",
+        "version": "1"
+       },
+       "cap": "none",
+       "search": "none",
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+     },
+     "org.civicaitools.environment": {
+      "toolDefinitions": [
+       {
+        "type": "function",
+        "function": {
+         "name": "load_source",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "alias": {
+            "type": "string",
+            "enum": [
+             "socrata",
+             "data_commons",
+             "nyc_checkbook",
+             "nyc_record",
+             "nys_legislation",
+             "ckan"
+            ]
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "main": {
+    "chooser": {
+     "method": "in-loop",
+     "router": "@typedstandards/civic-typed-router",
+     "version": "0.13.2",
+     "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "groups": {
+      "loaded": [
+       "Socrata"
+      ],
+      "askedNotLoaded": [
+       {
+        "name": "Data Commons",
+        "whyNotSent": "Not allowed, so it was not used for this question."
+       }
+      ],
+      "neverAsked": []
+     },
+     "considered": {
+      "inventory": "civic",
+      "version": "2026-12-20.1+0123456789ab",
+      "total": 8,
+      "listed": 6,
+      "rule": "directory-set",
+      "ruleVersion": "1"
+     }
+    },
+    "lines": [
+     {
+      "text": "The model chose which sources to load, from those this question could use. The model was shown 6 of the 8 sources in the source inventory civic (version 2026-12-20.1+0123456789ab). Those were the sources set up on the site that ran this question, less any turned off for it."
+     },
+     {
+      "text": "Loaded: Socrata."
+     },
+     {
+      "text": "Requested, not loaded:",
+      "items": [
+       "Data Commons — Not allowed, so it was not used for this question."
+      ]
+     },
+     {
+      "text": "Not requested: none."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "the AI, from a source list given by @typedstandards/civic-typed-router 0.13.2"
+     },
+     {
+      "label": "Sources and instructions hash",
+      "value": "dddddddddddd",
+      "mono": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "v1, its trace stored by reference",
+   "pkg": {
+    "producerProfile": "ai-assisted-analysis/civicaitools-v1",
+    "trace": {
+     "type": "BlobRef",
+     "url": "https://storage.invalid/t.json",
+     "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "extensions": {
+     "org.civicaitools.composition": {
+      "sourcesOffered": [
+       {
+        "sourceId": "socrata",
+        "alias": "socrata",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "data-commons",
+        "alias": "data_commons",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "boston-opencontext",
+        "alias": "boston_opencontext",
+        "reason": "not-configured"
+       },
+       {
+        "sourceId": "nyc-charter",
+        "alias": "nyc_charter",
+        "reason": "reader-off"
+       },
+       {
+        "sourceId": "nyc-checkbook",
+        "alias": "nyc_checkbook",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "nyc-record",
+        "alias": "nyc_record",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "nys-legislation",
+        "alias": "nys_legislation",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "ckan-server",
+        "alias": "ckan",
+        "reason": "selected"
+       }
+      ],
+      "components": [
+       {
+        "id": "@typedstandards/civic-typed-router",
+        "version": "0.13.2"
+       }
+      ],
+      "routing": {
+       "method": "in-loop",
+       "version": "0.13.2"
+      },
+      "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "considered": {
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "total": 8,
+       "listed": 6,
+       "rule": "directory-set",
+       "ruleVersion": "1"
+      },
+      "routingConfiguration": {
+       "rule": {
+        "id": "directory-set",
+        "version": "1"
+       },
+       "cap": "none",
+       "search": "none",
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+     },
+     "org.civicaitools.environment": {
+      "toolDefinitions": [
+       {
+        "type": "function",
+        "function": {
+         "name": "load_source",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "alias": {
+            "type": "string",
+            "enum": [
+             "socrata",
+             "data_commons",
+             "nyc_checkbook",
+             "nyc_record",
+             "nys_legislation",
+             "ckan"
+            ]
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "main": {
+    "chooser": {
+     "method": "in-loop",
+     "router": "@typedstandards/civic-typed-router",
+     "version": "0.13.2",
+     "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "considered": {
+      "inventory": "civic",
+      "version": "2026-12-20.1+0123456789ab",
+      "total": 8,
+      "listed": 6,
+      "rule": "directory-set",
+      "ruleVersion": "1"
+     }
+    },
+    "lines": [
+     {
+      "text": "The model chose which sources to load, from those this question could use. The model was shown 6 of the 8 sources in the source inventory civic (version 2026-12-20.1+0123456789ab). Those were the sources set up on the site that ran this question, less any turned off for it."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "the AI, from a source list given by @typedstandards/civic-typed-router 0.13.2"
+     },
+     {
+      "label": "Sources and instructions hash",
+      "value": "dddddddddddd",
+      "mono": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "v1, no routing key",
+   "pkg": {
+    "producerProfile": "ai-assisted-analysis/civicaitools-v1",
+    "trace": {
+     "resourceSpans": [
+      {
+       "scopeSpans": [
+        {
+         "spans": [
+          {
+           "name": "analysis",
+           "spanId": "r0",
+           "attributes": [
+            {
+             "key": "analysis.sources_offered",
+             "value": {
+              "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"selected\"}]"
+             }
+            },
+            {
+             "key": "analysis.components",
+             "value": {
+              "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+             }
+            },
+            {
+             "key": "analysis.tool_definitions",
+             "value": {
+              "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\",\"nyc_checkbook\",\"nyc_record\",\"nys_legislation\",\"ckan\"]}}}}}]"
+             }
+            },
+            {
+             "key": "analysis.definition_hash",
+             "value": {
+              "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s0",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"socrata\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "loaded"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s1",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"data_commons\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "declined"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s2",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"nyc_checkbook\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "no-answer"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s3",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "socrata__get_data"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "query"
+             }
+            },
+            {
+             "key": "mcp.source",
+             "value": {
+              "stringValue": "socrata"
+             }
+            },
+            {
+             "key": "mcp.alias",
+             "value": {
+              "stringValue": "socrata"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "extensions": {
+     "org.civicaitools.composition": {
+      "sourcesOffered": [
+       {
+        "sourceId": "socrata",
+        "alias": "socrata",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "data-commons",
+        "alias": "data_commons",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "boston-opencontext",
+        "alias": "boston_opencontext",
+        "reason": "not-configured"
+       },
+       {
+        "sourceId": "nyc-charter",
+        "alias": "nyc_charter",
+        "reason": "reader-off"
+       },
+       {
+        "sourceId": "nyc-checkbook",
+        "alias": "nyc_checkbook",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "nyc-record",
+        "alias": "nyc_record",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "nys-legislation",
+        "alias": "nys_legislation",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "ckan-server",
+        "alias": "ckan",
+        "reason": "selected"
+       }
+      ],
+      "components": [
+       {
+        "id": "@typedstandards/civic-typed-router",
+        "version": "0.13.2"
+       }
+      ],
+      "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+     },
+     "org.civicaitools.environment": {
+      "toolDefinitions": [
+       {
+        "type": "function",
+        "function": {
+         "name": "load_source",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "alias": {
+            "type": "string",
+            "enum": [
+             "socrata",
+             "data_commons",
+             "nyc_checkbook",
+             "nyc_record",
+             "nys_legislation",
+             "ckan"
+            ]
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "main": {
+    "chooser": {
+     "method": "not-recorded"
+    },
+    "lines": [
+     {
+      "text": "What chose these sources is not recorded."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "not recorded"
+     }
+    ]
+   }
+  },
+  {
+   "name": "v1, the method all-sources",
+   "pkg": {
+    "producerProfile": "ai-assisted-analysis/civicaitools-v1",
+    "trace": {
+     "resourceSpans": [
+      {
+       "scopeSpans": [
+        {
+         "spans": [
+          {
+           "name": "analysis",
+           "spanId": "r0",
+           "attributes": [
+            {
+             "key": "analysis.routing",
+             "value": {
+              "stringValue": "{\"method\":\"all-sources\",\"version\":\"0.13.2\"}"
+             }
+            },
+            {
+             "key": "analysis.sources_offered",
+             "value": {
+              "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"selected\"}]"
+             }
+            },
+            {
+             "key": "analysis.components",
+             "value": {
+              "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+             }
+            },
+            {
+             "key": "analysis.tool_definitions",
+             "value": {
+              "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\",\"nyc_checkbook\",\"nyc_record\",\"nys_legislation\",\"ckan\"]}}}}}]"
+             }
+            },
+            {
+             "key": "analysis.definition_hash",
+             "value": {
+              "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s0",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"socrata\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "loaded"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s1",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"data_commons\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "declined"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s2",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"nyc_checkbook\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "no-answer"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s3",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "socrata__get_data"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "query"
+             }
+            },
+            {
+             "key": "mcp.source",
+             "value": {
+              "stringValue": "socrata"
+             }
+            },
+            {
+             "key": "mcp.alias",
+             "value": {
+              "stringValue": "socrata"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "extensions": {
+     "org.civicaitools.composition": {
+      "sourcesOffered": [
+       {
+        "sourceId": "socrata",
+        "alias": "socrata",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "data-commons",
+        "alias": "data_commons",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "boston-opencontext",
+        "alias": "boston_opencontext",
+        "reason": "not-configured"
+       },
+       {
+        "sourceId": "nyc-charter",
+        "alias": "nyc_charter",
+        "reason": "reader-off"
+       },
+       {
+        "sourceId": "nyc-checkbook",
+        "alias": "nyc_checkbook",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "nyc-record",
+        "alias": "nyc_record",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "nys-legislation",
+        "alias": "nys_legislation",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "ckan-server",
+        "alias": "ckan",
+        "reason": "selected"
+       }
+      ],
+      "components": [
+       {
+        "id": "@typedstandards/civic-typed-router",
+        "version": "0.13.2"
+       }
+      ],
+      "routing": {
+       "method": "all-sources",
+       "version": "0.13.2"
+      },
+      "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+     },
+     "org.civicaitools.environment": {
+      "toolDefinitions": [
+       {
+        "type": "function",
+        "function": {
+         "name": "load_source",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "alias": {
+            "type": "string",
+            "enum": [
+             "socrata",
+             "data_commons",
+             "nyc_checkbook",
+             "nyc_record",
+             "nys_legislation",
+             "ckan"
+            ]
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "main": {
+    "chooser": {
+     "method": "all-sources"
+    },
+    "lines": [
+     {
+      "text": "Every source this question could use was given to the model from the start."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "no choice made: every source this question could use was given to the AI from the start"
+     }
+    ]
+   }
+  },
+  {
+   "name": "v1, a method this site does not recognize",
+   "pkg": {
+    "producerProfile": "ai-assisted-analysis/civicaitools-v1",
+    "trace": {
+     "resourceSpans": [
+      {
+       "scopeSpans": [
+        {
+         "spans": [
+          {
+           "name": "analysis",
+           "spanId": "r0",
+           "attributes": [
+            {
+             "key": "analysis.routing",
+             "value": {
+              "stringValue": "{\"method\":\"picker\",\"version\":\"0.13.2\"}"
+             }
+            },
+            {
+             "key": "analysis.sources_offered",
+             "value": {
+              "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"selected\"}]"
+             }
+            },
+            {
+             "key": "analysis.components",
+             "value": {
+              "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+             }
+            },
+            {
+             "key": "analysis.tool_definitions",
+             "value": {
+              "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\",\"nyc_checkbook\",\"nyc_record\",\"nys_legislation\",\"ckan\"]}}}}}]"
+             }
+            },
+            {
+             "key": "analysis.definition_hash",
+             "value": {
+              "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s0",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"socrata\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "loaded"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s1",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"data_commons\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "declined"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s2",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"nyc_checkbook\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "no-answer"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s3",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "socrata__get_data"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "query"
+             }
+            },
+            {
+             "key": "mcp.source",
+             "value": {
+              "stringValue": "socrata"
+             }
+            },
+            {
+             "key": "mcp.alias",
+             "value": {
+              "stringValue": "socrata"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "extensions": {
+     "org.civicaitools.composition": {
+      "sourcesOffered": [
+       {
+        "sourceId": "socrata",
+        "alias": "socrata",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "data-commons",
+        "alias": "data_commons",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "boston-opencontext",
+        "alias": "boston_opencontext",
+        "reason": "not-configured"
+       },
+       {
+        "sourceId": "nyc-charter",
+        "alias": "nyc_charter",
+        "reason": "reader-off"
+       },
+       {
+        "sourceId": "nyc-checkbook",
+        "alias": "nyc_checkbook",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "nyc-record",
+        "alias": "nyc_record",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "nys-legislation",
+        "alias": "nys_legislation",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "ckan-server",
+        "alias": "ckan",
+        "reason": "selected"
+       }
+      ],
+      "components": [
+       {
+        "id": "@typedstandards/civic-typed-router",
+        "version": "0.13.2"
+       }
+      ],
+      "routing": {
+       "method": "picker",
+       "version": "0.13.2"
+      },
+      "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+     },
+     "org.civicaitools.environment": {
+      "toolDefinitions": [
+       {
+        "type": "function",
+        "function": {
+         "name": "load_source",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "alias": {
+            "type": "string",
+            "enum": [
+             "socrata",
+             "data_commons",
+             "nyc_checkbook",
+             "nyc_record",
+             "nys_legislation",
+             "ckan"
+            ]
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "main": {
+    "chooser": {
+     "method": "unrecognized",
+     "value": "picker"
+    },
+    "lines": [
+     {
+      "text": "What chose these sources is recorded as “picker”, a method this site does not recognize."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "recorded as “picker”"
+     }
+    ]
+   }
+  },
+  {
+   "name": "another profile",
+   "pkg": {
+    "producerProfile": "ai-assisted-analysis/another-v1",
+    "trace": {
+     "resourceSpans": [
+      {
+       "scopeSpans": [
+        {
+         "spans": [
+          {
+           "name": "analysis",
+           "spanId": "r0",
+           "attributes": [
+            {
+             "key": "analysis.routing",
+             "value": {
+              "stringValue": "{\"method\":\"in-loop\",\"version\":\"0.13.2\"}"
+             }
+            },
+            {
+             "key": "analysis.sources_offered",
+             "value": {
+              "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"selected\"}]"
+             }
+            },
+            {
+             "key": "analysis.components",
+             "value": {
+              "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+             }
+            },
+            {
+             "key": "analysis.considered",
+             "value": {
+              "stringValue": "{\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"total\":8,\"listed\":6,\"rule\":\"directory-set\",\"ruleVersion\":\"1\"}"
+             }
+            },
+            {
+             "key": "analysis.routing_configuration",
+             "value": {
+              "stringValue": "{\"rule\":{\"id\":\"directory-set\",\"version\":\"1\"},\"cap\":\"none\",\"search\":\"none\",\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"hash\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}"
+             }
+            },
+            {
+             "key": "analysis.tool_definitions",
+             "value": {
+              "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\",\"nyc_checkbook\",\"nyc_record\",\"nys_legislation\",\"ckan\"]}}}}}]"
+             }
+            },
+            {
+             "key": "analysis.definition_hash",
+             "value": {
+              "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s0",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"socrata\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "loaded"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s1",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"data_commons\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "declined"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s2",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "load_source"
+             }
+            },
+            {
+             "key": "tool.arguments",
+             "value": {
+              "stringValue": "{\"alias\":\"nyc_checkbook\"}"
+             }
+            },
+            {
+             "key": "tool.load_outcome",
+             "value": {
+              "stringValue": "no-answer"
+             }
+            }
+           ]
+          },
+          {
+           "name": "mcp_tool_call",
+           "spanId": "s3",
+           "parentSpanId": "r0",
+           "attributes": [
+            {
+             "key": "tool.name",
+             "value": {
+              "stringValue": "socrata__get_data"
+             }
+            },
+            {
+             "key": "tool.operation_type",
+             "value": {
+              "stringValue": "query"
+             }
+            },
+            {
+             "key": "mcp.source",
+             "value": {
+              "stringValue": "socrata"
+             }
+            },
+            {
+             "key": "mcp.alias",
+             "value": {
+              "stringValue": "socrata"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "extensions": {
+     "org.civicaitools.composition": {
+      "sourcesOffered": [
+       {
+        "sourceId": "socrata",
+        "alias": "socrata",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "data-commons",
+        "alias": "data_commons",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "boston-opencontext",
+        "alias": "boston_opencontext",
+        "reason": "not-configured"
+       },
+       {
+        "sourceId": "nyc-charter",
+        "alias": "nyc_charter",
+        "reason": "reader-off"
+       },
+       {
+        "sourceId": "nyc-checkbook",
+        "alias": "nyc_checkbook",
+        "reason": "not-consented"
+       },
+       {
+        "sourceId": "nyc-record",
+        "alias": "nyc_record",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "nys-legislation",
+        "alias": "nys_legislation",
+        "reason": "selected"
+       },
+       {
+        "sourceId": "ckan-server",
+        "alias": "ckan",
+        "reason": "selected"
+       }
+      ],
+      "components": [
+       {
+        "id": "@typedstandards/civic-typed-router",
+        "version": "0.13.2"
+       }
+      ],
+      "routing": {
+       "method": "in-loop",
+       "version": "0.13.2"
+      },
+      "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "considered": {
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "total": 8,
+       "listed": 6,
+       "rule": "directory-set",
+       "ruleVersion": "1"
+      },
+      "routingConfiguration": {
+       "rule": {
+        "id": "directory-set",
+        "version": "1"
+       },
+       "cap": "none",
+       "search": "none",
+       "inventory": {
+        "id": "civic",
+        "version": "2026-12-20.1+0123456789ab",
+        "hash": "0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc"
+       },
+       "hash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+     },
+     "org.civicaitools.environment": {
+      "toolDefinitions": [
+       {
+        "type": "function",
+        "function": {
+         "name": "load_source",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "alias": {
+            "type": "string",
+            "enum": [
+             "socrata",
+             "data_commons",
+             "nyc_checkbook",
+             "nyc_record",
+             "nys_legislation",
+             "ckan"
+            ]
+           }
+          }
+         }
+        }
+       }
+      ]
+     }
+    }
+   },
+   "main": {
+    "chooser": {
+     "method": "in-loop",
+     "router": "@typedstandards/civic-typed-router",
+     "version": "0.13.2",
+     "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "groups": {
+      "loaded": [
+       "Socrata"
+      ],
+      "askedNotLoaded": [
+       {
+        "name": "Data Commons",
+        "whyNotSent": "Not allowed, so it was not used for this question."
+       },
+       {
+        "name": "NYC Checkbook",
+        "whyNotSent": "Not used, because the site that ran this question could not ask, or no answer arrived in time."
+       }
+      ],
+      "neverAsked": [
+       "NYC City Record",
+       "NYS Open Legislation",
+       "CKAN"
+      ]
+     },
+     "considered": {
+      "inventory": "civic",
+      "version": "2026-12-20.1+0123456789ab",
+      "total": 8,
+      "listed": 6,
+      "rule": "directory-set",
+      "ruleVersion": "1"
+     }
+    },
+    "lines": [
+     {
+      "text": "The model chose which sources to load, from those this question could use. The model was shown 6 of the 8 sources in the source inventory civic (version 2026-12-20.1+0123456789ab). Those were the sources set up on the site that ran this question, less any turned off for it."
+     },
+     {
+      "text": "Loaded: Socrata."
+     },
+     {
+      "text": "Requested, not loaded:",
+      "items": [
+       "Data Commons — Not allowed, so it was not used for this question.",
+       "NYC Checkbook — Not used, because the site that ran this question could not ask, or no answer arrived in time."
+      ]
+     },
+     {
+      "text": "Not requested: NYC City Record; NYS Open Legislation; CKAN."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "the AI, from a source list given by @typedstandards/civic-typed-router 0.13.2"
+     },
+     {
+      "label": "Sources and instructions hash",
+      "value": "dddddddddddd",
+      "mono": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "a run's trace with no listedBy: directory-set, a load declined and one with no answer",
+   "trace": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "name": "analysis",
+          "spanId": "r0",
+          "attributes": [
+           {
+            "key": "analysis.routing",
+            "value": {
+             "stringValue": "{\"method\":\"in-loop\",\"version\":\"0.13.2\"}"
+            }
+           },
+           {
+            "key": "analysis.sources_offered",
+            "value": {
+             "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"selected\"}]"
+            }
+           },
+           {
+            "key": "analysis.components",
+            "value": {
+             "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+            }
+           },
+           {
+            "key": "analysis.considered",
+            "value": {
+             "stringValue": "{\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"total\":8,\"listed\":6,\"rule\":\"directory-set\",\"ruleVersion\":\"1\"}"
+            }
+           },
+           {
+            "key": "analysis.routing_configuration",
+            "value": {
+             "stringValue": "{\"rule\":{\"id\":\"directory-set\",\"version\":\"1\"},\"cap\":\"none\",\"search\":\"none\",\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"hash\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}"
+            }
+           },
+           {
+            "key": "analysis.tool_definitions",
+            "value": {
+             "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\",\"nyc_checkbook\",\"nyc_record\",\"nys_legislation\",\"ckan\"]}}}}}]"
+            }
+           },
+           {
+            "key": "analysis.definition_hash",
+            "value": {
+             "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            }
+           }
+          ]
+         },
+         {
+          "name": "mcp_tool_call",
+          "spanId": "s0",
+          "parentSpanId": "r0",
+          "attributes": [
+           {
+            "key": "tool.name",
+            "value": {
+             "stringValue": "load_source"
+            }
+           },
+           {
+            "key": "tool.operation_type",
+            "value": {
+             "stringValue": "load_source"
+            }
+           },
+           {
+            "key": "tool.arguments",
+            "value": {
+             "stringValue": "{\"alias\":\"socrata\"}"
+            }
+           },
+           {
+            "key": "tool.load_outcome",
+            "value": {
+             "stringValue": "loaded"
+            }
+           }
+          ]
+         },
+         {
+          "name": "mcp_tool_call",
+          "spanId": "s1",
+          "parentSpanId": "r0",
+          "attributes": [
+           {
+            "key": "tool.name",
+            "value": {
+             "stringValue": "load_source"
+            }
+           },
+           {
+            "key": "tool.operation_type",
+            "value": {
+             "stringValue": "load_source"
+            }
+           },
+           {
+            "key": "tool.arguments",
+            "value": {
+             "stringValue": "{\"alias\":\"data_commons\"}"
+            }
+           },
+           {
+            "key": "tool.load_outcome",
+            "value": {
+             "stringValue": "declined"
+            }
+           }
+          ]
+         },
+         {
+          "name": "mcp_tool_call",
+          "spanId": "s2",
+          "parentSpanId": "r0",
+          "attributes": [
+           {
+            "key": "tool.name",
+            "value": {
+             "stringValue": "load_source"
+            }
+           },
+           {
+            "key": "tool.operation_type",
+            "value": {
+             "stringValue": "load_source"
+            }
+           },
+           {
+            "key": "tool.arguments",
+            "value": {
+             "stringValue": "{\"alias\":\"nyc_checkbook\"}"
+            }
+           },
+           {
+            "key": "tool.load_outcome",
+            "value": {
+             "stringValue": "no-answer"
+            }
+           }
+          ]
+         },
+         {
+          "name": "mcp_tool_call",
+          "spanId": "s3",
+          "parentSpanId": "r0",
+          "attributes": [
+           {
+            "key": "tool.name",
+            "value": {
+             "stringValue": "socrata__get_data"
+            }
+           },
+           {
+            "key": "tool.operation_type",
+            "value": {
+             "stringValue": "query"
+            }
+           },
+           {
+            "key": "mcp.source",
+            "value": {
+             "stringValue": "socrata"
+            }
+           },
+           {
+            "key": "mcp.alias",
+            "value": {
+             "stringValue": "socrata"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "main": {
+    "chooser": {
+     "method": "in-loop",
+     "router": "@typedstandards/civic-typed-router",
+     "version": "0.13.2",
+     "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "groups": {
+      "loaded": [
+       "Socrata"
+      ],
+      "askedNotLoaded": [
+       {
+        "name": "Data Commons",
+        "whyNotSent": "Not allowed, so it was not used for this question."
+       },
+       {
+        "name": "NYC Checkbook",
+        "whyNotSent": "Not used, because the site that ran this question could not ask, or no answer arrived in time."
+       }
+      ],
+      "neverAsked": [
+       "NYC City Record",
+       "NYS Open Legislation",
+       "CKAN"
+      ]
+     },
+     "considered": {
+      "inventory": "civic",
+      "version": "2026-12-20.1+0123456789ab",
+      "total": 8,
+      "listed": 6,
+      "rule": "directory-set",
+      "ruleVersion": "1"
+     }
+    },
+    "lines": [
+     {
+      "text": "The model chose which sources to load, from those this question could use. The model was shown 6 of the 8 sources in the source inventory civic (version 2026-12-20.1+0123456789ab). Those were the sources set up on the site that ran this question, less any turned off for it."
+     },
+     {
+      "text": "Loaded: Socrata."
+     },
+     {
+      "text": "Requested, not loaded:",
+      "items": [
+       "Data Commons — Not allowed, so it was not used for this question.",
+       "NYC Checkbook — Not used, because the site that ran this question could not ask, or no answer arrived in time."
+      ]
+     },
+     {
+      "text": "Not requested: NYC City Record; NYS Open Legislation; CKAN."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "the AI, from a source list given by @typedstandards/civic-typed-router 0.13.2"
+     },
+     {
+      "label": "Sources and instructions hash",
+      "value": "dddddddddddd",
+      "mono": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "a run's trace with no listedBy: a loaded pack with a call",
+   "trace": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "name": "analysis",
+          "spanId": "r0",
+          "attributes": [
+           {
+            "key": "analysis.routing",
+            "value": {
+             "stringValue": "{\"method\":\"in-loop\",\"version\":\"0.13.2\"}"
+            }
+           },
+           {
+            "key": "analysis.sources_offered",
+            "value": {
+             "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"selected\"}]"
+            }
+           },
+           {
+            "key": "analysis.components",
+            "value": {
+             "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+            }
+           },
+           {
+            "key": "analysis.considered",
+            "value": {
+             "stringValue": "{\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"total\":8,\"listed\":6,\"rule\":\"directory-set\",\"ruleVersion\":\"1\"}"
+            }
+           },
+           {
+            "key": "analysis.routing_configuration",
+            "value": {
+             "stringValue": "{\"rule\":{\"id\":\"directory-set\",\"version\":\"1\"},\"cap\":\"none\",\"search\":\"none\",\"inventory\":{\"id\":\"civic\",\"version\":\"2026-12-20.1+0123456789ab\",\"hash\":\"0123456789abcccccccccccccccccccccccccccccccccccccccccccccccccccc\"},\"hash\":\"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}"
+            }
+           },
+           {
+            "key": "analysis.tool_definitions",
+            "value": {
+             "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\",\"nyc_checkbook\",\"nyc_record\",\"nys_legislation\",\"ckan\"]}}}}}]"
+            }
+           },
+           {
+            "key": "analysis.definition_hash",
+            "value": {
+             "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            }
+           }
+          ]
+         },
+         {
+          "name": "mcp_tool_call",
+          "spanId": "s0",
+          "parentSpanId": "r0",
+          "attributes": [
+           {
+            "key": "tool.name",
+            "value": {
+             "stringValue": "load_source"
+            }
+           },
+           {
+            "key": "tool.operation_type",
+            "value": {
+             "stringValue": "load_source"
+            }
+           },
+           {
+            "key": "tool.arguments",
+            "value": {
+             "stringValue": "{\"alias\":\"nyc_record\"}"
+            }
+           },
+           {
+            "key": "tool.load_outcome",
+            "value": {
+             "stringValue": "loaded"
+            }
+           }
+          ]
+         },
+         {
+          "name": "mcp_tool_call",
+          "spanId": "s1",
+          "parentSpanId": "r0",
+          "attributes": [
+           {
+            "key": "tool.name",
+            "value": {
+             "stringValue": "nyc_record__get_data"
+            }
+           },
+           {
+            "key": "tool.operation_type",
+            "value": {
+             "stringValue": "query"
+            }
+           },
+           {
+            "key": "mcp.source",
+            "value": {
+             "stringValue": "socrata"
+            }
+           },
+           {
+            "key": "mcp.alias",
+            "value": {
+             "stringValue": "socrata"
+            }
+           },
+           {
+            "key": "mcp.pack_id",
+            "value": {
+             "stringValue": "nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "main": {
+    "chooser": {
+     "method": "in-loop",
+     "router": "@typedstandards/civic-typed-router",
+     "version": "0.13.2",
+     "definitionHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "groups": {
+      "loaded": [
+       "NYC City Record"
+      ],
+      "askedNotLoaded": [],
+      "neverAsked": [
+       "Socrata",
+       "Data Commons",
+       "NYC Checkbook",
+       "NYS Open Legislation",
+       "CKAN"
+      ],
+      "packs": {
+       "NYC City Record": {
+        "packId": "nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx",
+        "base": "Socrata"
+       }
+      }
+     },
+     "considered": {
+      "inventory": "civic",
+      "version": "2026-12-20.1+0123456789ab",
+      "total": 8,
+      "listed": 6,
+      "rule": "directory-set",
+      "ruleVersion": "1"
+     }
+    },
+    "lines": [
+     {
+      "text": "The model chose which sources to load, from those this question could use. The model was shown 6 of the 8 sources in the source inventory civic (version 2026-12-20.1+0123456789ab). Those were the sources set up on the site that ran this question, less any turned off for it."
+     },
+     {
+      "text": "Loaded: NYC City Record (a pack recorded as nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx, using Socrata).",
+      "parts": [
+       {
+        "text": "Loaded: NYC City Record (a pack recorded as "
+       },
+       {
+        "text": "nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx",
+        "code": true
+       },
+       {
+        "text": ", using Socrata)."
+       }
+      ]
+     },
+     {
+      "text": "Requested, not loaded: none."
+     },
+     {
+      "text": "Not requested: Socrata; Data Commons; NYC Checkbook; NYS Open Legislation; CKAN."
+     },
+     {
+      "text": "A pack is a source with no server of its own. Its requests go through the server of the source named after “using”, limited to what the pack fixes in advance, such as one dataset.",
+      "kind": "definition"
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "the AI, from a source list given by @typedstandards/civic-typed-router 0.13.2"
+     },
+     {
+      "label": "Sources and instructions hash",
+      "value": "dddddddddddd",
+      "mono": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "a run's trace with no listedBy: no routing key",
+   "trace": {
+    "resourceSpans": [
+     {
+      "scopeSpans": [
+       {
+        "spans": [
+         {
+          "name": "analysis",
+          "spanId": "r0",
+          "attributes": [
+           {
+            "key": "analysis.sources_offered",
+            "value": {
+             "stringValue": "[{\"sourceId\":\"socrata\",\"alias\":\"socrata\",\"reason\":\"selected\"},{\"sourceId\":\"data-commons\",\"alias\":\"data_commons\",\"reason\":\"not-consented\"},{\"sourceId\":\"boston-opencontext\",\"alias\":\"boston_opencontext\",\"reason\":\"not-configured\"},{\"sourceId\":\"nyc-charter\",\"alias\":\"nyc_charter\",\"reason\":\"reader-off\"},{\"sourceId\":\"nyc-checkbook\",\"alias\":\"nyc_checkbook\",\"reason\":\"not-consented\"},{\"sourceId\":\"nyc-record\",\"alias\":\"nyc_record\",\"reason\":\"selected\"},{\"sourceId\":\"nys-legislation\",\"alias\":\"nys_legislation\",\"reason\":\"selected\"},{\"sourceId\":\"ckan-server\",\"alias\":\"ckan\",\"reason\":\"selected\"}]"
+            }
+           },
+           {
+            "key": "analysis.components",
+            "value": {
+             "stringValue": "[{\"id\":\"@typedstandards/civic-typed-router\",\"version\":\"0.13.2\"}]"
+            }
+           },
+           {
+            "key": "analysis.tool_definitions",
+            "value": {
+             "stringValue": "[{\"type\":\"function\",\"function\":{\"name\":\"load_source\",\"parameters\":{\"type\":\"object\",\"properties\":{\"alias\":{\"type\":\"string\",\"enum\":[\"socrata\",\"data_commons\",\"nyc_checkbook\",\"nyc_record\",\"nys_legislation\",\"ckan\"]}}}}}]"
+            }
+           },
+           {
+            "key": "analysis.definition_hash",
+            "value": {
+             "stringValue": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            }
+           }
+          ]
+         },
+         {
+          "name": "mcp_tool_call",
+          "spanId": "s0",
+          "parentSpanId": "r0",
+          "attributes": [
+           {
+            "key": "tool.name",
+            "value": {
+             "stringValue": "load_source"
+            }
+           },
+           {
+            "key": "tool.operation_type",
+            "value": {
+             "stringValue": "load_source"
+            }
+           },
+           {
+            "key": "tool.arguments",
+            "value": {
+             "stringValue": "{\"alias\":\"socrata\"}"
+            }
+           },
+           {
+            "key": "tool.load_outcome",
+            "value": {
+             "stringValue": "loaded"
+            }
+           }
+          ]
+         },
+         {
+          "name": "mcp_tool_call",
+          "spanId": "s1",
+          "parentSpanId": "r0",
+          "attributes": [
+           {
+            "key": "tool.name",
+            "value": {
+             "stringValue": "load_source"
+            }
+           },
+           {
+            "key": "tool.operation_type",
+            "value": {
+             "stringValue": "load_source"
+            }
+           },
+           {
+            "key": "tool.arguments",
+            "value": {
+             "stringValue": "{\"alias\":\"data_commons\"}"
+            }
+           },
+           {
+            "key": "tool.load_outcome",
+            "value": {
+             "stringValue": "declined"
+            }
+           }
+          ]
+         },
+         {
+          "name": "mcp_tool_call",
+          "spanId": "s2",
+          "parentSpanId": "r0",
+          "attributes": [
+           {
+            "key": "tool.name",
+            "value": {
+             "stringValue": "load_source"
+            }
+           },
+           {
+            "key": "tool.operation_type",
+            "value": {
+             "stringValue": "load_source"
+            }
+           },
+           {
+            "key": "tool.arguments",
+            "value": {
+             "stringValue": "{\"alias\":\"nyc_checkbook\"}"
+            }
+           },
+           {
+            "key": "tool.load_outcome",
+            "value": {
+             "stringValue": "no-answer"
+            }
+           }
+          ]
+         },
+         {
+          "name": "mcp_tool_call",
+          "spanId": "s3",
+          "parentSpanId": "r0",
+          "attributes": [
+           {
+            "key": "tool.name",
+            "value": {
+             "stringValue": "socrata__get_data"
+            }
+           },
+           {
+            "key": "tool.operation_type",
+            "value": {
+             "stringValue": "query"
+            }
+           },
+           {
+            "key": "mcp.source",
+            "value": {
+             "stringValue": "socrata"
+            }
+           },
+           {
+            "key": "mcp.alias",
+            "value": {
+             "stringValue": "socrata"
+            }
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "main": {
+    "chooser": {
+     "method": "not-recorded"
+    },
+    "lines": [
+     {
+      "text": "What chose these sources is not recorded."
+     }
+    ],
+    "card": [
+     {
+      "label": "Sources chosen by",
+      "value": "not recorded"
+     }
+    ]
+   }
+  }
+ ]
+}

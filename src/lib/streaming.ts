@@ -1388,6 +1388,8 @@ export function formatToolProgress(
       // The tool is read, and named, by its upstream name: the reader sees
       // `get_data`, never the `socrata__` alias the model was offered (#599 W3).
       if (isTool(name, 'fetch')) return id ? `Looking up ${id}` : 'Looking up one item';
+      // Data Commons' place lookup has no operation type either (#888).
+      if (isTool(name, 'resolve_entities')) return `Looking up ${placesAskedFor(args)}`;
       return `Calling ${upstreamToolName(name)}...`;
   }
 }
@@ -1831,8 +1833,49 @@ export function formatToolResult(
           ? `Retrieved ${resultSummary.rows} row${resultSummary.rows !== 1 ? 's' : ''} for ${what}`
           : `Looked up ${what}`;
       }
+      // A place lookup answers with candidates, or with a row that says it
+      // found none, so the line never says a place was found (#888).
+      if (isTool(name, 'resolve_entities')) {
+        const what = placesAskedFor(args);
+        return resultSummary
+          ? `Retrieved ${resultSummary.rows} row${resultSummary.rows !== 1 ? 's' : ''} for ${what}`
+          : `Looked up ${what}`;
+      }
       return null;
   }
+}
+
+/** The most places one line names; the rest are counted. The server takes up to 20 a call. */
+const PLACES_NAMED = 3;
+/** The longest place name a line prints. */
+const PLACE_NAME_CHARS = 80;
+
+/**
+ * The place names a Data Commons `resolve_entities` call asked for (#888), each
+ * once and in the call's order: `entities` is a list of rows, each with a `name`.
+ * The model writes the arguments, so whatever is not that shape names nothing.
+ * Every caller prints a name inside double quotes, which is what keeps
+ * `reasonWithoutIdentifier` from reading a colon in one as an identifier; so a
+ * name's own double quotes become single ones and its line breaks spaces.
+ */
+function placeNamesAskedFor(args: Record<string, unknown> | undefined): string[] {
+  const rows: unknown[] = Array.isArray(args?.entities) ? args.entities : [];
+  const names = rows
+    .map((row) => (row as { name?: unknown } | null)?.name)
+    .filter((name): name is string => typeof name === 'string')
+    .map((name) => truncate(name.replace(/\s+/g, ' ').trim().replaceAll('"', "'"), PLACE_NAME_CHARS))
+    .filter((name) => name !== '');
+  return [...new Set(names)];
+}
+
+/** What a place lookup looks up, as the object of a verb: the places by name, or `places` where the call names none. */
+export function placesAskedFor(args: Record<string, unknown> | undefined): string {
+  const names = placeNamesAskedFor(args);
+  if (names.length === 0) return 'places';
+  const quoted = names.slice(0, PLACES_NAMED).map((name) => `"${name}"`);
+  if (names.length === 1) return `the place ${quoted[0]}`;
+  const last = names.length > PLACES_NAMED ? `${names.length - PLACES_NAMED} more` : quoted.pop();
+  return `the places ${quoted.join(', ')} and ${last}`;
 }
 
 // Generate a brief "why" reason from tool args for display in progress log and
@@ -1881,6 +1924,7 @@ export function generateToolReason(args: Record<string, unknown>, name?: string)
       return citedWord('S4.b');
     default:
       if (isTool(name, 'fetch')) return id ? `to look up ${id}` : 'to look up one item';
+      if (isTool(name, 'resolve_entities')) return `to look up ${placesAskedFor(args)}`;
       // A tool whose operation neither its name nor its arguments state: the
       // reason repeats the recorded name. `get_data`'s name in user language
       // is "gather data" — the one string P4 reads off a `get_data` record
@@ -2129,6 +2173,11 @@ export function buildBreadcrumbLabel(
         const id = tool.args.id as string | undefined;
         return id ? `Look up ${truncate(id, 20)}` : 'Look up one item';
       }
+      if (isTool(tool.name, 'resolve_entities')) {
+        const [first, ...others] = placeNamesAskedFor(tool.args);
+        if (first === undefined) return 'Look up places';
+        return `Look up "${truncate(first, 15)}"${others.length > 0 ? ` and ${others.length} more` : ''}`;
+      }
       // The recorded name (its upstream name, in either spelling — #599 W3),
       // or a stated absence — never a stand-in that reads like a name.
       return upstreamToolName(tool.name) ?? UNNAMED_STEP_LABEL;
@@ -2253,6 +2302,7 @@ function describeToolNarrative(
         const id = tool.args.id as string | undefined;
         return id ? `looked up ${id}` : 'looked up one item';
       }
+      if (isTool(tool.name, 'resolve_entities')) return `looked up ${placesAskedFor(tool.args)}`;
       return tool.name ? `called ${upstreamToolName(tool.name)}` : 'ran a step the analysis does not name';
     }
   }

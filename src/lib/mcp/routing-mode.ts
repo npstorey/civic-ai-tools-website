@@ -51,12 +51,16 @@ import {
   FIND_SOURCE_LIMIT,
   FIND_SOURCE_RESULT_TEXT,
   FIND_SOURCE_TOOL_NAME,
+  isOfferedReason,
   LOAD_SOURCE_TOOL_NAME,
   routingConfiguration,
   SEARCH_METHOD,
+  type OfferedReason,
   type SourceOffered,
   type SourceSelection,
 } from '@typedstandards/civic-typed-router';
+import type { SourceListedBy } from '@typedstandards/civic-typed-harness';
+import { SELECTION_RULE_ID } from '../flows/source-chooser.ts';
 import type { McpRegistryEnv } from './registry.ts';
 import { loadedInventory } from './inventory.ts';
 import { dispatchTargetOf, routedSourceId, SourceNotOfferedError } from './registry.ts';
@@ -368,8 +372,13 @@ export interface InLoopRouting {
   readonly assertedDate: string;
   /** Every manifest source's offered-reason over the run's selection, as an
    *  all-sources composition states it: computed once, at composition, and
-   *  not recomputed after a load (C4). */
+   *  not recomputed after a load (C4). The usage count reads it whole; a
+   *  record states only the ones shown (`sourcesShown`). */
   readonly sourcesOffered: SourceOffered[];
+  /** What put a source in the list the run showed the model, by the directory as it stands (hub ADR-0041; S6 B2-5):
+   *  `builder` for the first list where a first step narrowed it, `shortlist` for the first list under any other rule,
+   *  `search` for a source a search added; `undefined` for a source the run did not show. */
+  listedBy(sourceId: string): SourceListedBy | undefined;
   /** The components of the prompt as it stands: the loaded sources', then
    *  the router's. */
   components(): CompositionComponent[];
@@ -760,6 +769,10 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
     sourcesOffered: loaded.router
       .sourcesOffered(configured, selection)
       .map(({ sourceId, alias, reason }) => ({ sourceId, alias, reason })),
+    listedBy: (sourceId) => {
+      if (firstIds.includes(sourceId)) return rule.id === SELECTION_RULE_ID ? 'builder' : 'shortlist';
+      return directoryIds.includes(sourceId) ? 'search' : undefined;
+    },
     components: () => current.components,
     record: () => ({
       toolDefinitions: current.tools,
@@ -782,8 +795,33 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   };
 }
 
-/** The root-span attributes an in-loop run writes after its loop, by name. */
+/** A source a run showed the model, as its record states it: its offered-reason, and what listed it (hub ADR-0041). */
+export interface SourceShown {
+  sourceId: string;
+  alias: string;
+  reason: string;
+  listedBy: SourceListedBy;
+}
+
+/**
+ * What a run states of the sources it showed the model (S6 B2-5, W4; the published profile `civicaitools-v2`,
+ * `composition.sourcesOffered`): of `offered`, every manifest source with the reason the record gives it, the ones
+ * shown, in the same order, each with what listed it. In loop, the directory as it stands, so this is read after the
+ * loop. An all-sources run (no `inLoop`) showed the sources whose guidance and tools it was given, each `shortlist`.
+ */
+export function sourcesShown(
+  offered: ReadonlyArray<{ sourceId: string; alias: string; reason: string }>,
+  inLoop?: Pick<InLoopRouting, 'listedBy'>,
+): SourceShown[] {
+  return offered.flatMap(({ sourceId, alias, reason }) => {
+    const listedBy = inLoop ? inLoop.listedBy(sourceId) : isOfferedReason(reason as OfferedReason) ? 'shortlist' : undefined;
+    return listedBy === undefined ? [] : [{ sourceId, alias, reason, listedBy }];
+  });
+}
+
+/** The root-span attributes an in-loop run writes after its loop, by name: a search grows the sources shown. */
 export const AFTER_LOOP_RUN_ATTRIBUTES: readonly string[] = [
+  RUN_RECORD_ATTRIBUTE.sourcesOffered,
   RUN_RECORD_ATTRIBUTE.toolDefinitions,
   RUN_RECORD_ATTRIBUTE.components,
   IN_LOOP_RUN_RECORD_ATTRIBUTE.routing,

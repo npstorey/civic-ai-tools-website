@@ -376,7 +376,13 @@ for (const [label, d, flowsOf, traceOf] of [
     // record reads it from its own `routing`. The two must agree, as every other field does.
     const chooser = chooserFromTrace(trace);
     assert.ok(chooser, `premise: ${label}'s trace is readable`);
-    assert.deepEqual(whereItWentFromPackage(pkg, d.statement), { ...flows, chooser }, 'the record gives the model the completion carried, with its trace\'s chooser');
+    // S6 B2-5 (hub ADR-0041): the record states only the sources shown, so of the sources a run did not reach it can name
+    // only those; the run's own view reads its whole offered list. No surface renders `notReached`.
+    const statedIds = (composition.sourcesOffered as Array<{ sourceId: string }>).map((s) => s.sourceId);
+    const runNotReached = (flows as { notReached: Array<{ sourceId: string }> }).notReached;
+    const notReached = runNotReached.filter((row) => statedIds.includes(row.sourceId));
+    assert.ok(notReached.length < runNotReached.length, 'premise: the run did not reach a source it did not show');
+    assert.deepEqual(whereItWentFromPackage(pkg, d.statement), { ...flows, notReached, chooser }, 'the record gives the model the completion carried, with its trace\'s chooser');
     const other = structuredClone(d.statement);
     other.date = '2026-01-01';
     const unmatched = whereItWentFromPackage(pkg, other);

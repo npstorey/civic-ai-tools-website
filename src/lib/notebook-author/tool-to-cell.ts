@@ -69,6 +69,11 @@ export interface PhaseAToolCall {
   name: string;
   args: Record<string, unknown>;
   resultSummary?: { rows: number; columns: number };
+  /**
+   * The source's own cut of the call's result, as the loop recorded it (`ToolCallRecord.serverCut`, CV-S S2F): on a
+   * CKAN `datastore_search` call the server cut, the step says so. Absent on every other call.
+   */
+  serverCut?: { kept: number; of: number };
   duration_ms?: number;
   operationType?: string;
   reason?: string;
@@ -192,7 +197,85 @@ function unsupportedArgKeys(
 }
 
 const SOCRATA_QUERY_KWARGS = ['select', 'where', 'group', 'order', 'limit', 'offset'] as const;
-const DC_OBS_KWARGS = ['date', 'child_place_type'] as const;
+const DC_OBS_KWARGS = ['date'] as const;
+
+/**
+ * What a Data Commons `get_observations` call requested, read from either
+ * spelling (#880).
+ *
+ * The hosted server takes `variable_dcids` and `entity_dcids` (lists) and
+ * `child_entity_type_dcid`. Calls recorded before that change carry
+ * `variable_dcid`, `place_dcid` and `child_place_type`, and signed records hold
+ * them (`src/lib/flows/fixtures/record-397939.package.json`), so both are read;
+ * the list names win when a call carries both. Each value keeps the shape the
+ * call gave it — a list stays a list, a string a string — so the helper call
+ * passes what the call passed, and a recorded single-value call renders the
+ * same helper call it always has.
+ */
+interface DataCommonsObsRequest {
+  variables: string[];
+  entities: string[];
+  childType: string | null;
+  variableValue: string | string[];
+  entityValue: string | string[];
+}
+
+const DC_OBS_REQUEST_KEYS = [
+  'variable_dcids', 'variable_dcid',
+  'entity_dcids', 'place_dcid',
+  'child_entity_type_dcid', 'child_place_type',
+] as const;
+
+function dcIdValue(value: unknown): string | string[] | null {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return value.filter((v): v is string => typeof v === 'string');
+  return null;
+}
+
+function readDataCommonsObsRequest(args: Record<string, unknown>): DataCommonsObsRequest {
+  const variableValue = dcIdValue(args.variable_dcids) ?? dcIdValue(args.variable_dcid) ?? [];
+  const entityValue = dcIdValue(args.entity_dcids) ?? dcIdValue(args.place_dcid) ?? [];
+  const child = typeof args.child_entity_type_dcid === 'string'
+    ? args.child_entity_type_dcid
+    : typeof args.child_place_type === 'string' ? args.child_place_type : null;
+  const list = (v: string | string[]) => (typeof v === 'string' ? [v] : v).filter(Boolean);
+  return {
+    variables: list(variableValue),
+    entities: list(entityValue),
+    childType: child || null,
+    variableValue,
+    entityValue,
+  };
+}
+
+/** `` `a` ``, `` `a` and `b` ``, `` `a`, `b` and `c` ``. */
+function codeList(items: readonly string[]): string {
+  const quoted = items.map(item => `\`${item}\``);
+  if (quoted.length <= 1) return quoted.join('');
+  return `${quoted.slice(0, -1).join(', ')} and ${quoted[quoted.length - 1]}`;
+}
+
+/** The entities a request covers, in reader words: the list, or every child of a parent. */
+function dcEntityPhrase(request: DataCommonsObsRequest): string {
+  if (request.entities.length === 0) return '';
+  if (request.childType) return `every \`${request.childType}\` in ${codeList(request.entities)}`;
+  return codeList(request.entities);
+}
+
+/**
+ * "fetch `a` and `b` for `x` from Google Data Commons", naming every variable
+ * and entity the call requested. A field the call did not carry is left out of
+ * the sentence, never filled with a placeholder (#342). The step cell and
+ * `describeAttempt` both use it, so a fetch and a failed attempt read alike.
+ */
+function dcFetchPhrase(request: DataCommonsObsRequest): string {
+  const variables = codeList(request.variables);
+  const entities = dcEntityPhrase(request);
+  if (variables && entities) return `fetch ${variables} for ${entities} from Google Data Commons`;
+  if (variables) return `fetch ${variables} from Google Data Commons`;
+  if (entities) return `fetch an indicator for ${entities} from Google Data Commons`;
+  return 'fetch an indicator from Google Data Commons';
+}
 
 /**
  * Parameters of `helpers/fetch_socrata.py` a generated cell may pass, and the
@@ -733,12 +816,11 @@ function renderDataCommonsObsCell(
   ctx: ToolCellContext,
 ): ToolCellOutput {
   const dfVar = `df${ctx.dataFrameIndex}`;
-  const variable = call.args.variable_dcid as string;
-  const place = call.args.place_dcid as string;
+  const request = readDataCommonsObsRequest(call.args);
   const md = [
     `### Step ${ctx.dataFrameIndex}: Fetch Data Commons observations`,
     '',
-    `We fetch \`${variable}\` for \`${place}\` from Google Data Commons.`,
+    `We ${dcFetchPhrase(request)}.`,
     call.resultSummary
       ? `Original execution returned ${call.resultSummary.rows} observation rows.`
       : '',
@@ -746,7 +828,9 @@ function renderDataCommonsObsCell(
   // Same bound as the Socrata renderer (#340): a key `fetch_data_commons` has
   // no parameter for is disclosed, never emitted — emitting it would raise
   // `TypeError` and the reader would be told live data could not be fetched.
-  const handledKeys = ['variable_dcid', 'place_dcid'];
+  // Both spellings of the variables, the entities and the child type are
+  // written by hand below, under the helper's names.
+  const handledKeys = [...DC_OBS_REQUEST_KEYS];
   const unsupported = unsupportedArgKeys(call.args, FETCH_DATA_COMMONS_PARAMS, handledKeys);
   const commentLines = unsupported.length > 0
     ? [
@@ -758,17 +842,28 @@ function renderDataCommonsObsCell(
     ...commentLines,
     guardedFetch(dfVar, `Step ${ctx.dataFrameIndex}`, [
       `${dfVar} = fetch_data_commons(`,
-      `    variable_dcid=${JSON.stringify(variable)},`,
-      `    place_dcid=${JSON.stringify(place)},`,
+      `    variable_dcid=${JSON.stringify(request.variableValue)},`,
+      `    place_dcid=${JSON.stringify(request.entityValue)},`,
       pyKwargs(call.args, DC_OBS_KWARGS, handledKeys, FETCH_DATA_COMMONS_PARAMS),
+      request.childType ? `    child_place_type=${JSON.stringify(request.childType)},` : '',
       ')',
     ].filter(Boolean).join('\n')),
   ].join('\n');
+  const variableLabel = request.variables.join(', ');
+  const entityLabel = request.entities.join(', ');
   return {
     cells: [markdownCell(md), codeCell(code)],
     producedDataFrame: true,
     dataFrameVariable: dfVar,
-    citation: { id: variable, label: `${variable} @ ${place}`, url: `https://datacommons.org/place/${place}` },
+    citation: {
+      id: variableLabel,
+      label: `${variableLabel} @ ${entityLabel}`,
+      // One place has a page; a link to the first of several would cite one
+      // place for a fetch that covered all of them.
+      url: request.entities.length === 1
+        ? `https://datacommons.org/place/${request.entities[0]}`
+        : 'https://datacommons.org/',
+    },
     reach: { requests: { helperAddress: 'fetch_data_commons' }, credential: 'DC_API_KEY' },
   };
 }
@@ -880,7 +975,9 @@ function renderCkanDatastoreCell(call: PhaseAToolCall, ctx: ToolCellContext): To
     `### Step ${ctx.dataFrameIndex}: Query a CKAN resource on ${host}`,
     '',
     `We fetch rows from CKAN resource \`${resourceId}\`.`,
-    call.resultSummary ? `Original execution returned ${call.resultSummary.rows} rows.` : '',
+    call.serverCut
+      ? ckanServerCutSentence(call.serverCut)
+      : call.resultSummary ? `Original execution returned ${call.resultSummary.rows} rows.` : '',
   ].filter(Boolean).join('\n');
   const codeLines = [`${dfVar} = fetch_ckan(`, `    ${JSON.stringify(serverUrl)},`, `    resource_id=${JSON.stringify(resourceId)},`];
   if (carried('q')) codeLines.push(`    q=${pyRepr(call.args.q, '    ')},`);
@@ -898,6 +995,18 @@ function renderCkanDatastoreCell(call: PhaseAToolCall, ctx: ToolCellContext): To
     citation: { id: resourceId, label: `${host}: ${resourceId}`, url: `${serverUrl.replace(/\/+$/, '')}/api/3/action/datastore_search?resource_id=${encodeURIComponent(resourceId)}` },
     reach: { requests: { address: serverUrl } },
   };
+}
+
+/**
+ * The step's sentence for a `datastore_search` call the CKAN server cut itself (CV-S S2F, F2; the seat's ruling F2 = A,
+ * its words): the original call saw the rows the server kept, and the cell below re-fetches from the portal with the
+ * call's own `limit`, so it can return more. Written only where the live result showed the cut (`serverCut`, set by
+ * the loop); a call without it keeps the sentence above, so a notebook made from anything that does not carry the
+ * field reads as before.
+ */
+function ckanServerCutSentence(cut: { kept: number; of: number }): string {
+  return `Original execution returned ${cut.kept} rows: the CKAN server kept ${cut.kept} of the ${cut.of} rows the portal sent it, to stay under its size limit. ` +
+    'The fetch below asks the portal directly, so it can return more rows than the analysis saw.';
 }
 
 /**
@@ -1030,12 +1139,7 @@ export function describeAttempt(recorded: PhaseAToolCall, ctx: ToolCellContext):
     return portal ? `request data from \`${portal}\`` : 'request data';
   }
   if (call.name === 'get_observations') {
-    const variable = typeof call.args.variable_dcid === 'string' ? call.args.variable_dcid : null;
-    const place = typeof call.args.place_dcid === 'string' ? call.args.place_dcid : null;
-    if (variable && place) return `fetch \`${variable}\` for \`${place}\` from Google Data Commons`;
-    if (variable) return `fetch \`${variable}\` from Google Data Commons`;
-    if (place) return `fetch an indicator for \`${place}\` from Google Data Commons`;
-    return 'fetch an indicator from Google Data Commons';
+    return dcFetchPhrase(readDataCommonsObsRequest(call.args));
   }
   if (call.name === 'ckan__execute_sql') {
     return 'run the analyst-authored SQL statement against the Boston open-data store';

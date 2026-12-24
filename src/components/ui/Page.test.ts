@@ -2,7 +2,8 @@
 //
 // Widths: reading (720 px), record (800 px), wide (1200 px). One h1, one lede
 // style, one section heading. The chip row (ui-chip-row): a horizontally
-// scrolling, non-wrapping row. `PageToc` is P7's, not here.
+// scrolling, non-wrapping row; with `wrap` (#868), a wrapping one. `PageToc`
+// is P7's, not here.
 //
 // Mounted on the surface harness; classes from the rendered opening tags
 // (`./ui-test-helpers.ts`); each width's max-width from globals.css.
@@ -60,4 +61,23 @@ test('ChipRow renders a named group with the chip-row class that scrolls rather 
   const declared = cssRules('.ui-chip-row').join(';');
   assert.match(declared, /overflow-x\s*:\s*auto/, 'globals.css: .ui-chip-row scrolls horizontally');
   assert.match(declared, /flex-wrap\s*:\s*nowrap/, 'globals.css: .ui-chip-row does not wrap');
+});
+
+// #868, requirement 1: a row that must show every chip in full opts into wrapping. `wrap` adds `ui-chip-row--wrap`,
+// which globals.css resolves to a wrapping row that does not scroll, and lets a chip wider than the row put its words
+// on more than one line. Without `wrap` the row is the scrolling one above. WHAT MAKES IT ABLE TO FAIL: at `0ddb9c79`
+// ChipRow takes no `wrap` and globals.css defines no `.ui-chip-row--wrap`.
+test('ChipRow with wrap adds ui-chip-row--wrap, which wraps the row and a chip\'s own words; without wrap it does not', async () => {
+  const chips = [h('button', { key: 'a', type: 'button' }, 'A'), h('button', { key: 'b', type: 'button' }, 'B')];
+  const wrapped = one(byClass(await mount(h(ChipRow, { label: 'Fixture chips', wrap: true, children: chips })), 'ui-chip-row'), 'ui-chip-row (wrap)');
+  assert.ok(hasClass(wrapped, 'ui-chip-row--wrap'), `wrap: ui-chip-row--wrap in [${classesOf(wrapped).join(' ')}]`);
+  const plain = one(byClass(await mount(h(ChipRow, { label: 'Fixture chips', children: chips })), 'ui-chip-row'), 'ui-chip-row (no wrap)');
+  assert.ok(!hasClass(plain, 'ui-chip-row--wrap'), `no wrap: ui-chip-row--wrap in [${classesOf(plain).join(' ')}]`);
+  const row = cssRules('.ui-chip-row--wrap').join(';');
+  assert.match(row, /flex-wrap\s*:\s*wrap\b/, 'globals.css: .ui-chip-row--wrap does not wrap');
+  assert.match(row, /overflow-x\s*:\s*visible/, 'globals.css: .ui-chip-row--wrap still scrolls sideways');
+  const chip = cssRules('.ui-chip-row--wrap > button').join(';');
+  assert.match(chip, /white-space\s*:\s*normal/, 'globals.css: a wrapping row\'s chip keeps its words on one line');
+  assert.match(chip, /max-width\s*:\s*100%/, 'globals.css: a wrapping row\'s chip can be wider than the row');
+  assert.match(chip, /flex-shrink\s*:\s*1/, 'globals.css: a wrapping row\'s chip cannot shrink to the row');
 });

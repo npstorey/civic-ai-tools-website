@@ -248,9 +248,10 @@ for (const [route, run] of DRIVES) {
     assert.ok(!offered.some((name) => name?.startsWith('data_commons__')), 'premise: the selection did not reach the tools array');
     assert.ok(toolSpan, 'the trace carries no span for the Data Commons call');
     const stated = JSON.parse(attr(root, RUN_RECORD_ATTRIBUTE.sourcesOffered)?.stringValue ?? '[]') as Array<{ sourceId: string; reason: string }>;
-    // R6 W3 (#632, D2 = A): the selection is now the reader's consent, so the
-    // router's `not-selected` is recorded as the reader's own state, Off.
-    assert.equal(stated.find((s) => s.sourceId === 'data-commons')?.reason, 'reader-off', 'the record states Data Commons as the reader set it, Off');
+    // S6 B2-5 (hub ADR-0041): the record states the sources shown alone, so
+    // Data Commons, which the reader turned Off, is in no row.
+    assert.ok(stated.some((s) => s.sourceId === 'socrata'), 'premise: the record states the source it offered');
+    assert.ok(!stated.some((s) => s.sourceId === 'data-commons'), 'the record states a row for Data Commons, which the run did not show');
   });
 
   test(`criterion 1 (${route}): the call outside the selection is sent to no source`, () => {

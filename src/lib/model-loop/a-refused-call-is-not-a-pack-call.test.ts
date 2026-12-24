@@ -347,6 +347,9 @@ const REFUSED_ROWS_ARGUMENTS_SHA256 = 'ce8878e6d24d8fd8a44045f4d1dfe44331c59f7b1
  *  still hash to the pin above: the move is the CKAN server's entry and the rename, and nothing else. */
 const REFUSED_ROWS_ARGUMENTS_SHA256_ROUTER_0_12_0 = '9d0b32dacf45dc42fcbacbb4c230ac90331980f73ff855100e7844b9bf64a921';
 const NEW_SOURCE_IDS = ['ckan-server'];
+/** Data Commons' tool that router 0.13.2 adds (DC-FIX P3, hub #255), in both spellings. The two pins above do not move:
+ *  each is read over the table with this one tool's rows taken out, so any other change still fails. */
+const ADDED_AT_ROUTER_0_13_2 = new Set(['data_commons__resolve_entities', 'resolve_entities']);
 const NEW_NAMES = new Set([...civicRouter.dispatchMap.values()].filter((t) => t.sourceId === 'ckan-server').flatMap((t) => [t.exposedName, t.upstreamName]));
 
 test('every name the dispatch refuses, under every selection: the recorded arguments are the called name\'s, as a caller with no decision records them', () => {
@@ -364,10 +367,12 @@ test('every name the dispatch refuses, under every selection: the recorded argum
   assert.ok(refused.some(([, name, args]) => packFilterOf(name) !== undefined && args.portal === PACK.portal), 'the table cannot fail: no refused row carries a pack\'s values');
   assert.deepEqual(parted, []);
   assert.ok(NEW_NAMES.size === 14 && refused.some(([, name]) => NEW_NAMES.has(name)), 'premise: the table holds the CKAN server\'s names');
-  const before = refused.filter(([selection, name]) => !NEW_NAMES.has(name) && !(selection ?? []).some((id) => NEW_SOURCE_IDS.includes(id)));
-  assert.ok(before.length < refused.length, 'premise: the 0.12.0 table has rows the 0.10.0 table did not');
+  assert.deepEqual([...new Set(refused.map(([, name]) => name).filter((name) => ADDED_AT_ROUTER_0_13_2.has(name)))].sort(), [...ADDED_AT_ROUTER_0_13_2].sort(), 'premise: the table holds the added tool, in both spellings');
+  const pinned = refused.filter(([, name]) => !ADDED_AT_ROUTER_0_13_2.has(name));
+  const before = pinned.filter(([selection, name]) => !NEW_NAMES.has(name) && !(selection ?? []).some((id) => NEW_SOURCE_IDS.includes(id)));
+  assert.ok(before.length < pinned.length, 'premise: the 0.12.0 table has rows the 0.10.0 table did not');
   assert.equal(crypto.createHash('sha256').update(JSON.stringify(before).replaceAll('boston_opencontext__', 'boston__')).digest('hex'), REFUSED_ROWS_ARGUMENTS_SHA256);
-  assert.equal(crypto.createHash('sha256').update(JSON.stringify(refused)).digest('hex'), REFUSED_ROWS_ARGUMENTS_SHA256_ROUTER_0_12_0);
+  assert.equal(crypto.createHash('sha256').update(JSON.stringify(pinned)).digest('hex'), REFUSED_ROWS_ARGUMENTS_SHA256_ROUTER_0_12_0);
 });
 
 test('every name the dispatch accepts, under every selection: the injected values are its target\'s pack\'s', () => {

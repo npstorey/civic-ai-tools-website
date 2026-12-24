@@ -451,7 +451,7 @@ test('criterion 9: the prompt composed over an empty selection is never sent', a
 
 // --- Criterion 10: the record's reasons once the gate is on --------------------------------------
 
-test('criterion 10: a record packaged from a consented run states selected, reader-off and not-consented, with composition.flowsStatement', () => {
+test('criterion 10: a record packaged from a consented run states the source it was given as selected and no other, with composition.flowsStatement', () => {
   assert.ok(CONSENTED.modelRequests.length > 0, `the consented run was not served: ${JSON.stringify(CONSENTED.events.slice(0, 2)).slice(0, 300)}`);
   const trace = traceOf(CONSENTED) as Record<string, unknown>;
   assert.ok(trace, 'premise: the run emitted a trace');
@@ -469,13 +469,10 @@ test('criterion 10: a record packaged from a consented run states selected, read
   });
   const composition = (pkg.extensions as Record<string, Record<string, unknown>> | undefined)?.['org.civicaitools.composition'];
   assert.ok(composition, 'premise: the package carries a composition block');
-  const reasons = Object.fromEntries((composition!.sourcesOffered as Array<{ sourceId: string; reason: string }>).map((s) => [s.sourceId, s.reason]));
   const traced = JSON.parse(attr(rootOf(CONSENTED), RUN_RECORD_ATTRIBUTE.sourcesOffered)?.stringValue ?? '[]') as Array<{ sourceId: string; reason: string }>;
-  assert.deepEqual(Object.fromEntries(traced.map((s) => [s.sourceId, s.reason])), reasons, 'the package states reasons the run\'s trace did not');
-  assert.deepEqual(
-    { socrata: reasons.socrata, 'data-commons': reasons['data-commons'], 'boston-opencontext': reasons['boston-opencontext'] },
-    { socrata: 'selected', 'data-commons': 'reader-off', 'boston-opencontext': 'not-consented' },
-    'the signed reasons are not the reader\'s states',
-  );
+  assert.deepEqual(composition!.sourcesOffered, traced, 'the package states rows the run\'s trace did not');
+  // S6 B2-5 (hub ADR-0041): the sources this all-sources run was given. Data Commons, Off, and Boston, Ask first, were
+  // not given, so neither is in a row; an in-loop run states an Ask-first source it showed (`listed-by-driven.test.ts`).
+  assert.deepEqual(traced, [{ sourceId: 'socrata', alias: 'socrata', reason: 'selected', listedBy: 'shortlist' }], 'the signed rows are not the sources shown');
   assert.deepEqual(composition!.flowsStatement, { url: 'http://localhost/api/flows', hash: CONSENTED.flowsHash, date: CONSENTED.flowsDate });
 });

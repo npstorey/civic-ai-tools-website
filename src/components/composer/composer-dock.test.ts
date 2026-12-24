@@ -115,6 +115,7 @@ const { cancelConsentPauses } = await load('components/sources/useSourceConsent.
 const flowsRoute = await load('app/api/flows/route.ts');
 const consentRoute = await load('app/api/sources/consent/route.ts');
 const { consentInForce } = await load('lib/sources/consent-gate.ts');
+const { offeredExampleQueries } = await load('lib/query-presentation.ts');
 const { buildFlowsStatement, statementHash } = await load('lib/flows/statement.ts');
 
 // --- The words, ruled (literal here: a test that read them from the module would pass on any words) ----------------
@@ -791,7 +792,10 @@ test('leg H criterion 1, the home page: a chip\'s send puts the chip\'s question
   assert.equal(chipRow.length, 1, 'premise: the chip row is shown before a question');
   const chip = within(chipRow[0]).find((el) => el.type === 'button');
   assert.ok(chip, 'premise: a chip');
-  const q = textOf(chip!);
+  // #868: the chip shows a short label and sends its full question, the first offered suggestion's `text`.
+  const [example] = offeredExampleQueries(false, '') as Array<{ label: string; text: string }>;
+  assert.equal(textOf(chip!), example.label, 'premise: the first chip shows the first suggestion\'s label');
+  const q = example.text;
   await page.click(chip!);
   await settle(page);
   const forms = page.elements().filter((el) => el.type === 'form' && within(el).includes(boxOf(page)));

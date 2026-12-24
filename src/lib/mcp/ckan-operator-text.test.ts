@@ -81,13 +81,13 @@ test('6967153721: no tracked text under src/ or docs/ says the server reaches on
     return `${file}: ${rest.join(':').trim().slice(0, 80)}`;
   });
   // Each hit that stays, and why: each is about the portals a run's calls named, not about which portals the server
-  // can reach; except the inventory file (S6 B1), which is the hub's `civic-inventory/2026-12-10.2` byte for byte and
+  // can reach; except the inventory file (S6 B1), which is the hub's `civic-inventory/2026-12-20.1` byte for byte and
   // carries the CKAN server's description as the router's code list does (the blind spot above: the hub's to change).
   // No surface renders that description: the CKAN row's words are `SOURCE_DESCRIPTIONS`'.
   assert.deepEqual(hits, [
     'docs/deploy.md: | `SITE_DEFAULT_PORTAL` | The default portal a query runs against when the reade',
     'src/app/api/query-notebook/route.ts: // only the portals its tool calls actually named.',
-    'src/lib/mcp/inventory/civic-inventory.2026-12-10.2.json: "description": "A server for CKAN open data portals, run from a pinned copy of t',
+    'src/lib/mcp/inventory/civic-inventory.2026-12-20.1.json: "description": "A server for CKAN open data portals, run from a pinned copy of t',
     'src/lib/streaming.ts: // stays: it names only the portals the calls named.',
   ]);
   const siteDefault = out.split('\n').find((l) => l.startsWith('docs/deploy.md:'))!;

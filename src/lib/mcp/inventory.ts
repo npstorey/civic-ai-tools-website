@@ -1,9 +1,9 @@
 /**
  * The inventory file the app loads (S6 B1, npstorey/civic-ai-tools#346; G0-6 = A): the hub's `civic` inventory at its
- * tag `civic-inventory/2026-12-10.2`, kept in the website byte for byte, checked by its hash, and loaded through the
+ * tag `civic-inventory/2026-12-20.1`, kept in the website byte for byte, checked by its hash, and loaded through the
  * router's own loader (`manifestFromInventory`). The router reads no file; this module is the one reader.
  *
- * SERVER ONLY. The file is 324,955 bytes and a bundled JSON import, so a client module that reached this one would ship
+ * SERVER ONLY. The file is 325,424 bytes and a bundled JSON import, so a client module that reached this one would ship
  * it to the browser. No `'use client'` module reaches it, by any chain of imports: `inventory-server-only.test.ts`
  * walks every client module's import closure and fails if one does. Client modules keep `CIVIC_MANIFEST` from code;
  * what the browser needs of the loaded manifest it reads from a server route (`/api/sources/picker`).
@@ -29,7 +29,7 @@
  * could be offered is stated by `sourcesOffered`, built over the admitted entries, so a held entry has no entry.
  */
 
-import inventoryFile from './inventory/civic-inventory.2026-12-10.2.json' with { type: 'json' };
+import inventoryFile from './inventory/civic-inventory.2026-12-20.1.json' with { type: 'json' };
 import {
   canonicalJson,
   CIVIC_KINDS,
@@ -48,13 +48,13 @@ import { serveLoadedRouter } from './served-sources.ts';
 /** The file this build carries, as the hub's tag states it. */
 export const INVENTORY_FILE = Object.freeze({
   /** Where the file is kept, from the repository's root. */
-  path: 'src/lib/mcp/inventory/civic-inventory.2026-12-10.2.json',
+  path: 'src/lib/mcp/inventory/civic-inventory.2026-12-20.1.json',
   id: 'civic',
-  version: '2026-12-10.2',
+  version: '2026-12-20.1',
   /** The SHA-256 of the file's bytes: the tag's blob. Checked by a test over the bytes. */
-  rawSha256: 'd1087346c2223b632c52bbaf12d3e842540740b7d3830ec9c58339e4dc59ffb7',
+  rawSha256: 'e6b10e2372b85ab70701279534334e9fb1ed0efee016f9c6a87f9753aeaa57bb',
   /** The tag's `.sha256`: the SHA-256 of the router's `canonicalJson` of the document. Checked at module load. */
-  canonicalSha256: '46c80c9a71c58559b4f390b5894f20f259155614bcb8d0f3e71345db30017934',
+  canonicalSha256: '78457cdb578e8217352d587d8cf3391e547014c91335c0cdca95bf4296bb67c1',
 });
 
 /**

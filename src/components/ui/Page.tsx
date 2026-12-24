@@ -43,6 +43,11 @@ export interface ChipRowProps {
   label: string;
   /** The chips: 13 px outlined buttons, supplied by the caller. */
   children: ReactNode;
+  /**
+   * Wrap instead of scrolling sideways (#868): every chip shows in full at any width, and a chip wider than the row
+   * puts its words on more than one line. Without it the row scrolls and never wraps.
+   */
+  wrap?: boolean;
 }
 
 // Full class names, never built from a template: the class guard
@@ -85,9 +90,9 @@ export function PageSection({ heading, children, id }: PageSectionProps) {
   );
 }
 
-export function ChipRow({ label, children }: ChipRowProps) {
+export function ChipRow({ label, children, wrap = false }: ChipRowProps) {
   return (
-    <div className="ui-chip-row" role="group" aria-label={label}>
+    <div className={wrap ? 'ui-chip-row ui-chip-row--wrap' : 'ui-chip-row'} role="group" aria-label={label}>
       {children}
     </div>
   );

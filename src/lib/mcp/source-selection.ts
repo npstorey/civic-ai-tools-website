@@ -24,8 +24,8 @@ import { SELECTION_CAP, SELECTOR_BY_MODEL } from './selection-switch.ts';
 export { SELECTION_CAP, SELECTOR_BY_MODEL, selectionRuleModels } from './selection-switch.ts';
 
 /**
- * The rule a selection lists by. INTERIM: its id is this site's until A4-1 names it in the hub's bundle; the pinned
- * router and harness accept a rule other than `directory-set` (B2-0).
+ * The rule a selection lists by: `fast-model-selection`, version `1`, as the published profile (`civicaitools-v2`) names
+ * it. The pinned router and harness accept a rule other than `directory-set` (B2-0).
  */
 export const SELECTION_RULE: Readonly<RoutingRule> = Object.freeze({ id: SELECTION_RULE_ID, version: '1' });
 

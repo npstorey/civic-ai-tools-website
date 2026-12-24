@@ -25,8 +25,9 @@ def fetch_data_commons(
     Args:
         variable_dcid: One or more variable DCIDs (e.g. `Median_Income_Household`).
         place_dcid: Either (a) one or more place DCIDs (e.g. `geoId/36061`),
-            or (b) a single parent place DCID when `child_place_type` is set
-            (e.g. `geoId/36061` + `child_place_type="CensusTract"`).
+            or (b) a single parent place DCID, alone or in a one-element list,
+            when `child_place_type` is set (e.g. `geoId/36061` +
+            `child_place_type="CensusTract"`).
         date: ISO date (`2023`, `2023-06`, etc.) or the literal `"LATEST"`.
         child_place_type: When set, fetch observations for every child of
             `place_dcid` at this geography level (`State`, `County`,
@@ -42,9 +43,10 @@ def fetch_data_commons(
     url = "https://api.datacommons.org/v2/observation"
     variables = [variable_dcid] if isinstance(variable_dcid, str) else list(variable_dcid)
     if child_place_type:
-        if not isinstance(place_dcid, str):
+        parents = [place_dcid] if isinstance(place_dcid, str) else list(place_dcid)
+        if len(parents) != 1:
             raise ValueError("place_dcid must be a single DCID when child_place_type is set")
-        entity = {"expression": f"{place_dcid}<-containedInPlace+{{typeOf:{child_place_type}}}"}
+        entity = {"expression": f"{parents[0]}<-containedInPlace+{{typeOf:{child_place_type}}}"}
     else:
         places = [place_dcid] if isinstance(place_dcid, str) else list(place_dcid)
         entity = {"dcids": places}

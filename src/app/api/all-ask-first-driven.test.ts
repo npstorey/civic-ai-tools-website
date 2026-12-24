@@ -584,27 +584,28 @@ test('R9 P1a criterion 4: the all-Ask-first run\'s record states not-consented f
   const oneOn = statedOffered(REASONS_ONE_ON);
   const allAskFirst = statedOffered(SERVED_ROW);
   const byId = (list: typeof oneOn) => Object.fromEntries(list.map((s) => [s.sourceId, s]));
-  // The reference, served at the base: Socrata On, Data Commons Off, Boston Ask first.
+  // The reference, served at the base: Socrata On, Data Commons Off, Boston Ask first. Since S6 B2-5 (hub ADR-0041) a
+  // record states the sources shown alone, so the Off source and the ones not set up are in no row.
   assert.deepEqual(
-    oneOn.slice(0, 3).map((s) => [s.sourceId, s.reason]),
-    [['socrata', 'selected'], ['data-commons', 'reader-off'], ['boston-opencontext', 'not-consented']],
+    oneOn.map((s) => [s.sourceId, s.reason]),
+    [['socrata', 'selected'], ['boston-opencontext', 'not-consented'], ['nyc-record', 'not-consented']],
   );
   // Boston is Ask first in both runs: its entry, byte for byte.
   assert.equal(JSON.stringify(byId(allAskFirst)['boston-opencontext']), JSON.stringify(byId(oneOn)['boston-opencontext']));
   for (const id of ['socrata', 'data-commons', 'boston-opencontext']) {
     assert.equal(byId(allAskFirst)[id].reason, 'not-consented', `${id}, Ask first, is recorded ${byId(allAskFirst)[id].reason}`);
   }
-  // The sources this instance does not configure: unchanged by the states.
-  assert.equal(JSON.stringify(allAskFirst.slice(3)), JSON.stringify(oneOn.slice(3)));
+  // The sources this instance does not configure are in no row, whatever the states.
+  assert.deepEqual(allAskFirst.map((s) => s.sourceId), ['socrata', 'data-commons', 'boston-opencontext', 'nyc-record']);
 });
 
-test('R9 P1a criterion 4: with no source On, the Off source is recorded reader-off and the Ask-first ones not-consented, each entry byte-identical to the base\'s', () => {
+test('R9 P1a criterion 4: with no source On, the Off source is in no row and the Ask-first ones are recorded not-consented, each entry byte-identical to the base\'s', () => {
   const oneOn = statedOffered(REASONS_ONE_ON);
   const noneOn = statedOffered(REASONS_NONE_ON);
   assert.equal(refusalOf(REASONS_NONE_ON), null, 'premise: the run with no source On was refused');
   const byId = (list: typeof oneOn) => Object.fromEntries(list.map((s) => [s.sourceId, JSON.stringify(s)]));
-  // Data Commons Off and Boston Ask first in both runs: their entries, byte for byte.
-  assert.equal(byId(noneOn)['data-commons'], byId(oneOn)['data-commons']);
+  // Data Commons Off in both runs, so not shown and in no row (S6 B2-5); Boston Ask first in both: its entry, byte for byte.
+  assert.deepEqual(noneOn.map((s) => s.sourceId), ['socrata', 'boston-opencontext', 'nyc-record']);
   assert.equal(byId(noneOn)['boston-opencontext'], byId(oneOn)['boston-opencontext']);
   assert.equal(JSON.parse(byId(noneOn).socrata).reason, 'not-consented');
   assert.deepEqual(noneOn.map((s) => s.sourceId), oneOn.map((s) => s.sourceId));

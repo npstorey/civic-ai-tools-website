@@ -39,7 +39,8 @@ import { parseRaw, rawRowsOf, RawNumber, stringifyRaw, type RawJson } from '../c
 import { rowsOfResult } from '../output-format/plain-map.ts';
 import { createPresentStep } from '../output-format/present-step.ts';
 import { TraceBuilder, CIVICAITOOLS_TRACE_CONFIG } from '../evidence/trace.ts';
-import type { RowsDeclaration } from './rows.ts';
+import { serverCutOf, type RowsDeclaration } from './rows.ts';
+import { rowsDeclarationFor } from './declarations.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const CAPTURES = path.join(ROOT, 'scripts/fixtures/cv-sources');
@@ -271,4 +272,22 @@ test('S1-5: numbered rows are written back at the declared path; every other mem
   const deep = numberRowsForModel('{"result":{"records":[{"row":"a","v":2.50}],"total":1},"ok":true}', { rows: ['result', 'records'] });
   assert.equal(deep.text, '{"result":{"records":[{"_row":1,"row":"a","v":2.50}],"total":1},"ok":true}');
   assert.match(deep.note, /_row/);
+});
+
+// --- CV-S S2F (F2): the server's own cut, read by its declaration --------------------------------------------------------
+
+test('S2F-2 (pin): serverCutOf reads the cut from the members the declaration names, and only there', () => {
+  const declared = rowsDeclarationFor('ckan-server', 'ckan_datastore_search');
+  const cut = JSON.parse(captured('ckan/f40d0f55/server-cut.json')) as Record<string, unknown>;
+  assert.deepEqual(serverCutOf(cut, declared), { kept: 154, of: 3000 }, 'server-cut.json');
+  // The wide table: 58 records kept, `_original_count` 100, `total` 120. The count sent is `_original_count`, never `total`.
+  const wide = JSON.parse(captured('ckan/f40d0f55/wide-json.json')) as { records: unknown[]; total: number; _original_count: number };
+  assert.deepEqual([wide.records.length, wide._original_count, wide.total], [58, 100, 120], 'premise: the wide capture');
+  assert.deepEqual(serverCutOf(wide, declared), { kept: 58, of: 100 }, 'wide-json.json');
+  assert.equal(serverCutOf(JSON.parse(captured('ckan/f40d0f55/search-json.json')), declared), undefined, 'uncut');
+  assert.equal(serverCutOf(cut, RECORDS), undefined, 'a declaration with no cut members');
+  assert.equal(serverCutOf(cut, undefined), undefined, 'no declaration');
+  assert.equal(serverCutOf({ ...cut, _truncated: 'true' }, declared), undefined, 'a flag that is not true');
+  assert.equal(serverCutOf({ ...cut, _original_count: 154 }, declared), undefined, 'a count not above the rows kept');
+  assert.equal(serverCutOf({ ...cut, _original_count: 3000.5 }, declared), undefined, 'a count that is not whole');
 });

@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { evidenceRecords, attestationNodes, users } from '@/lib/db/schema';
-import { eq, and, desc } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { putPackage } from '@/lib/storage';
 import {
   signPackage,
@@ -17,6 +17,7 @@ import {
   ATTESTATION_WITHDRAWS,
 } from '@/lib/evidence/attestation';
 import { evaluateSealCommitGate } from '@/lib/evidence/unsigned-tier';
+import { resolveLifecycle } from '@/lib/evidence/lifecycle';
 
 /**
  * POST /api/evidence/[slug]/reinstate
@@ -84,12 +85,13 @@ export async function POST(
     return NextResponse.json({ error: 'Only the creator can reinstate an analysis' }, { status: 403 });
   }
 
-  // Single-cycle parity: must be currently withdrawn and not already reinstated.
-  if (!record.withdrawnAt) {
+  // Must be withdrawn NOW, read from the newest signer-matched withdraw or
+  // reinstate node in the chain (the legacy columns for a pre-chain record): the
+  // same read as the withdraw route, the record page and verify check #10. Any
+  // number of cycles is allowed (spec §8.10.1; #870).
+  const lifecycle = await resolveLifecycle(record);
+  if (lifecycle.status !== 'withdrawn') {
     return NextResponse.json({ error: 'Analysis is not withdrawn' }, { status: 400 });
-  }
-  if (record.reinstatedAt) {
-    return NextResponse.json({ error: 'Analysis has already been reinstated' }, { status: 400 });
   }
 
   const body = await request.json();
@@ -99,23 +101,17 @@ export async function POST(
   }
   const now = new Date();
 
-  // Find the prior withdrawal ATTESTATION node, if the withdrawal went through
-  // the post-PR3 path. Its presence decides whether this reinstatement is an
-  // attestation node or a legacy column-only update.
-  const priorWithdrawals = record.basePackageHash
-    ? await db
-        .select({ nodeId: attestationNodes.nodeId })
-        .from(attestationNodes)
-        .where(
-          and(
-            eq(attestationNodes.targetNodeId, record.basePackageHash),
-            eq(attestationNodes.type, ATTESTATION_WITHDRAWS),
-          ),
-        )
-        .orderBy(desc(attestationNodes.createdAt))
-        .limit(1)
-    : [];
-  const priorWithdrawalNodeId = priorWithdrawals[0]?.nodeId;
+  // The immediately-prior withdrawal (§8.10.1: each reinstatement points back
+  // to it by `priorWithdrawalNodeId`): the newest signer-matched withdraws node
+  // in the chain that was just read as withdrawn. When the withdrawal is a
+  // pre-PR3 legacy column there is none, and this reinstatement stays
+  // column-only.
+  const priorWithdrawalNodeId =
+    lifecycle.source === 'attestation-chain'
+      ? [...lifecycle.chain]
+          .reverse()
+          .find((v) => v.type === ATTESTATION_WITHDRAWS && v.signerMatchesTarget)?.nodeId
+      : undefined;
 
   let attestationNodeId: string | null = null;
 

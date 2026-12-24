@@ -8,7 +8,7 @@ import { composeSystemPrompt, withPortalLockGuidance } from '@/lib/mcp/socrata-s
 import { canAsk, consentInForce, picksRefusalPayload, type ConsentRefusalPayload } from '@/lib/sources/consent-gate';
 import { pickedRunOf, picksFromBody } from '@/lib/sources/picks';
 import { decisionStoreFromEnv, readerGone, streamingRoutePause } from '@/lib/sources/decision';
-import { createInLoopRouting, directorySet, entersInLoop, sourceRoutingMode } from '@/lib/mcp/routing-mode';
+import { createInLoopRouting, directorySet, entersInLoop, sourceRoutingMode, sourcesShown } from '@/lib/mcp/routing-mode';
 import { inLoopListing } from '@/lib/mcp/source-selection';
 import { consumeRateLimit, getMissingRateLimitSecretError, isRateLimited } from '@/lib/rate-limit';
 import { headers } from 'next/headers';
@@ -429,8 +429,9 @@ export async function POST(request: NextRequest) {
         // The router's `not-selected` is recorded as the reader's own state:
         // `reader-off` or `not-consented` (D2 = A), except on a picked run,
         // where an allowed source the reader did not pick stays `not-selected`
-        // (`picked.recordReasons`; S3-B W1, B8).
-        sourcesOffered: recordReasons(composition.sourcesOffered),
+        // (`picked.recordReasons`; S3-B W1, B8). Only the sources shown to the
+        // model, each with what listed it (S6 B2-5, `sourcesShown`).
+        sourcesOffered: sourcesShown(recordReasons(composition.sourcesOffered), inLoop),
         components: composition.components,
         // The flows statement in force: its url, hash and date (D2 = A).
         flowsStatement: consent.reference,
