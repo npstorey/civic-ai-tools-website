@@ -40,7 +40,7 @@ Object.assign(process.env, { RATE_LIMIT_SECRET: 'fixture', SOCRATA_MCP_URL: 'htt
 const inventory = await load('lib/mcp/inventory.ts');
 const route = await load('app/api/sources/consent/route.ts');
 
-const FILE = path.join(SRC, 'lib', 'mcp', 'inventory', 'civic-inventory.2026-12-10.2.json');
+const FILE = path.join(SRC, 'lib', 'mcp', 'inventory', 'civic-inventory.2026-12-20.1.json');
 const RAW = fs.readFileSync(FILE, 'utf8');
 assert.ok(RAW.includes('Chicago Open Data'), 'premise: the file names "Chicago Open Data"');
 const CHANGED = JSON.parse(RAW.replace('Chicago Open Data', 'Chicagp Open Data'));

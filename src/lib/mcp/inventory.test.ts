@@ -142,7 +142,7 @@ test('the seam\'s removal: the app admits the file\'s 99 entries the loader did 
   assert.equal(loaded.admitted.some((entry) => entry.sourceId === 'nyc-record-server'), false, 'the app admits a held entry');
   assert.equal(admittedSources(loaded.manifest, [...ids, 'nyc-record-server']).some((entry) => entry.sourceId === 'nyc-record-server'), false, 'a test\'s narrowing admits a held entry');
   // The file is unchanged: the same bytes, the same reference.
-  assert.deepEqual(loaded.reference, { id: 'civic', version: '2026-12-10.2+46c80c9a71c5', hash: INVENTORY_FILE.canonicalSha256 });
+  assert.deepEqual(loaded.reference, { id: 'civic', version: '2026-12-20.1+78457cdb578e', hash: INVENTORY_FILE.canonicalSha256 });
 });
 
 test('with the real file: every source configured offers all 99; production\'s set offers 98, every one but Boston OpenContext', () => {

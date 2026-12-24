@@ -320,7 +320,7 @@ test('B3-1: at the eight there is no place control, in Settings or in the picker
 // in a local change that was reverted, not committed.
 
 const inventory = await load('lib/mcp/inventory.ts');
-const inventoryFile = ((await import(pathToFileURL(path.join(SRC, 'lib', 'mcp', 'inventory', 'civic-inventory.2026-12-10.2.json')).href, { with: { type: 'json' } })) as { default: unknown }).default;
+const inventoryFile = ((await import(pathToFileURL(path.join(SRC, 'lib', 'mcp', 'inventory', 'civic-inventory.2026-12-20.1.json')).href, { with: { type: 'json' } })) as { default: unknown }).default;
 
 function admitExactly(n: number): void {
   const fileIds = statement().sources.map((source) => source.sourceId as string);

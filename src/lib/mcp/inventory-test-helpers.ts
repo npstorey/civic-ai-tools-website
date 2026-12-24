@@ -11,7 +11,7 @@
  * count restates its expectation at the hundred instead, and does not call this.
  */
 import { CIVIC_MANIFEST, type InventoryDocument } from '@typedstandards/civic-typed-router';
-import inventoryFile from './inventory/civic-inventory.2026-12-10.2.json' with { type: 'json' };
+import inventoryFile from './inventory/civic-inventory.2026-12-20.1.json' with { type: 'json' };
 import { setInventoryForTests } from './inventory.ts';
 
 /** The eight ids the app admitted until S6 B3. */

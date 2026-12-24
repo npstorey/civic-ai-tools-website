@@ -103,7 +103,7 @@ const L27_REST = "because this site's list of data sources did not pass its chec
 const L27_PAGE = `This page cannot be shown, ${L27_REST}`;
 const L27_SECTION = `This section cannot be shown, ${L27_REST}`;
 
-const FILE = path.join(SRC, 'lib', 'mcp', 'inventory', 'civic-inventory.2026-12-10.2.json');
+const FILE = path.join(SRC, 'lib', 'mcp', 'inventory', 'civic-inventory.2026-12-20.1.json');
 const RAW = fs.readFileSync(FILE, 'utf8');
 assert.ok(RAW.includes('Chicago Open Data'), 'premise: the file names "Chicago Open Data"');
 const CHANGED = JSON.parse(RAW.replace('Chicago Open Data', 'Chicagp Open Data'));
