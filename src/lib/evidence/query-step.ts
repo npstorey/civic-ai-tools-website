@@ -37,6 +37,7 @@
  */
 import {
   FAILURE_REASON,
+  SHOWN_ALONE,
   TOOL_FAILURE_KINDS,
   type ToolFailureKind,
 } from '../notebook-author/tool-to-cell.ts';
@@ -108,8 +109,8 @@ export function describeQueryOutcome(
     // request that did not complete: its reason alone, by the G5 string
     // review. Still `failed`, so the refused-request count includes it. A
     // `base_changed` call was not sent either, and shows alone too (S2-B P3R,
-    // the owner's D1).
-    if (kind === 'not_offered' || kind === 'base_changed') return { kind: 'failed', text: `${FAILURE_REASON[kind]}${elapsed}` };
+    // the owner's D1), as does a `refused_before_send` one (website #756).
+    if (SHOWN_ALONE.has(kind)) return { kind: 'failed', text: `${FAILURE_REASON[kind]}${elapsed}` };
     return { kind: 'failed', text: `This request did not complete. ${FAILURE_REASON[kind]}${elapsed}` };
   }
   if (entry.resultRows !== undefined) {

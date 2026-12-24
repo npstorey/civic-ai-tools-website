@@ -1065,6 +1065,16 @@ export const FAILURE_REASON: Record<ToolFailureKind, string> = {
 };
 
 /**
+ * The kinds whose sentence stands alone, because it already says nothing was
+ * sent: no "This request did not complete." before it on the step list
+ * (`../evidence/query-step.ts`), and the "was not sent" closing line in the
+ * notebook cell below. `not_configured` is not one: its sentence says the
+ * request returned no data, and it keeps the reading it has. So this is not
+ * `NOT_RECEIVED` (`../flows/source-chooser.ts`), which holds that kind too.
+ */
+export const SHOWN_ALONE: ReadonlySet<ToolFailureKind> = new Set<ToolFailureKind>(['not_offered', 'base_changed', 'refused_before_send']);
+
+/**
  * The failure vocabulary above, for the other notebook generator
  * (`../notebook.ts`). Exported rather than copied: two surfaces explaining one
  * behaviour differently is how they drift, and this table is the reason no raw
@@ -1207,10 +1217,10 @@ function renderFailedToolCell(
     `The original analysis tried to ${describeAttempt(call, ctx)}. ` +
       `${describeToolFailure(call.failureKind)}`,
     '',
-    // A `not_offered` or `base_changed` call was never sent, so it did not
-    // "return no data" (R6 W1, the G5 string review; the owner's D1); every
-    // other kind keeps the sentence it had.
-    call.failureKind === 'not_offered' || call.failureKind === 'base_changed'
+    // A `not_offered`, `base_changed` or `refused_before_send` call was never
+    // sent, so it did not "return no data" (R6 W1, the G5 string review; the
+    // owner's D1; website #756); every other kind keeps the sentence it had.
+    call.failureKind !== undefined && SHOWN_ALONE.has(call.failureKind)
       ? 'No code cell is generated for it — a request that was not sent cannot be ' +
         'reproduced. The steps below rest only on the requests that did return data.'
       : 'No code cell is generated for it — a request that returned no data cannot be ' +

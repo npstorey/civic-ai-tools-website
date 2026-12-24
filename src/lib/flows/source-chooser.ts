@@ -324,12 +324,13 @@ export function attributesOf(span: unknown): Map<string, unknown> {
 
 /**
  * A call that failed with one of these was never received (`base_changed`: a
- * pack's call the base check did not send, S2-B P3R). The one set: "Where this
+ * pack's call the base check did not send, S2-B P3R; `refused_before_send`: a
+ * request this site checked and did not send, website #756). The one set: "Where this
  * question went" (`./where-it-went.ts`) reads it for the sources a run
  * reached, and the pack credit below for the calls that were sent. It lives
  * here because this module reaches the browser and that one does not.
  */
-export const NOT_RECEIVED: ReadonlySet<string> = new Set(['not_configured', 'not_offered', 'base_changed']);
+export const NOT_RECEIVED: ReadonlySet<string> = new Set(['not_configured', 'not_offered', 'base_changed', 'refused_before_send']);
 
 /** The alias a load's `tool.arguments` JSON names, or nothing. */
 export function aliasOf(argumentsJson: string | undefined): string | undefined {

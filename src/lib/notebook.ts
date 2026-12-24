@@ -236,8 +236,8 @@ function notReproducedNote(toolName: string | undefined): string {
 function rejectedNote(tool: ToolCall, defaultPortal: string): string {
   // Every kind's sentence ends at the attempt (S2-B P3R, the owner's D2,
   // OA-790): the reason after it says what happened, and none of the reasons
-  // says a source refused the call (bundle revision 4). A `not_offered` or
-  // `base_changed` call was never sent at all.
+  // says a source refused the call (bundle revision 4). A `not_offered`,
+  // `base_changed` or `refused_before_send` call was never sent at all.
   const attempt = tool.name === undefined
     ? 'The original analysis tried to make a request whose tool name it does not carry.'
     : `The original analysis tried to ${describeAttempt(
