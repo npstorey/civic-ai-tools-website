@@ -403,8 +403,16 @@ export interface ReplayOfferedSetSource {
  * inside `offeredSet`, and no signed run carries it. It changes nothing a
  * replay offers. Absent when there is no such source, so every offered set
  * that names none reads as it did before.
+ *
+ * And `statesNoSource` (S6 B3): the set `statedOfferedSet` took from the
+ * record's `sourcesOffered` is empty. With `from` it carries that reader's
+ * answer to the dialog, which holds no package, so the dialog's sentence on
+ * listed sources (`FIND_SOURCE_WORDS.replayOnlyListed`) and the replay read
+ * one decision. `sources` and `lacking` cannot say it: both are also empty for
+ * a replayer with none of the listed sources On. Unsigned and changing
+ * nothing a replay offers, as above; absent for every other set.
  */
-export type ReplayOfferedSetWithLoads = ReplayOfferedSet & { loadedUnstated?: string[] };
+export type ReplayOfferedSetWithLoads = ReplayOfferedSet & { loadedUnstated?: string[]; statesNoSource?: true };
 
 /**
  * The sources the record's inline trace shows loaded (a load span whose outcome is `loaded`), in manifest order.
@@ -563,6 +571,7 @@ export function replayOfferedSet(
       ...stated.ids.filter((id) => !servedIds.includes(id)),
     ],
     ...(loadedUnstated.length > 0 ? { loadedUnstated } : {}),
+    ...(stated.ids.length === 0 ? { statesNoSource: true as const } : {}),
   };
 }
 

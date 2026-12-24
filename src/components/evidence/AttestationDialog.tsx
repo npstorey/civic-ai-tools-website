@@ -680,8 +680,11 @@ function ConsistencyTab({ apiKey, numRuns, setNumRuns, status, progress, complet
   // The routing configuration the record states (S3-B W2, B6), shown and not applied again: only for a record whose
   // run offered the model a search, the one case where a replay, which lists its whole set and offers no search, is
   // routed differently from the run. Empty for any other record, so the dialog is unchanged for it. Displayed only.
+  // The same run's offered set says whether the replays were narrowed to a list the record states (S6 B3).
+  const configuredRun = completedRuns.find((r) => (r as { routingConfiguration?: unknown }).routingConfiguration !== undefined);
   const routingLines = replayRoutingLines(
-    completedRuns.map((r) => (r as { routingConfiguration?: unknown }).routingConfiguration).find((value) => value !== undefined),
+    (configuredRun as { routingConfiguration?: unknown } | undefined)?.routingConfiguration,
+    configuredRun?.offeredSet,
   );
   return (
     <>

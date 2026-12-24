@@ -1179,13 +1179,21 @@ export const FIND_SOURCE_WORDS = {
   notebookIntro:
     'The AI asked the site that ran this question to search for data sources. The site answered each request itself and sent none to any source, so nothing is re-run for them here.',
   /**
-   * S22: the replay dialog, before the recorded configuration. The second sentence is S6 B3's (npstorey/civic-ai-tools#346)
-   * and AWAITS THE OWNER'S RULING: S6 B3 does not merge until it is ruled. The first and the third are ruled. It is true
-   * of the set a replay is given (`replayOfferedSet`): the record's listed sources that were enabled, less any this site
-   * or the replayer does not offer. A `civicaitools-v2` record lists only what the AI was shown.
+   * S22: the replay dialog, before the recorded configuration (`replayRoutingLines`): these two sentences, both ruled,
+   * for every record whose run offered a search, with `replayOnlyListed` between them where it is true.
    */
-  replayIntro:
-    'Each of these replays shows the AI all the sources it can use, and none offers it a search. They can use only sources this analysis lists, not others that a search could have found. The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.',
+  replayNoSearch: 'Each of these replays shows the AI all the sources it can use, and none offers it a search.',
+  replayNotApplied:
+    'The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.',
+  /**
+   * S6 B3's sentence (npstorey/civic-ai-tools#346), between the two above. It AWAITS THE OWNER'S RULING: S6 B3 does not
+   * merge until it is ruled. It shows only where the replay is narrowed to a list the record states: the set the replay
+   * took (`statedOfferedSet`, `../model-loop/replay-loop.ts`) is from the record's `sourcesOffered` and names a source.
+   * The replay is then given the record's listed sources that were enabled, less any this site or the replayer does not
+   * offer. A record posted from elsewhere can state a search and no list; its replay is offered every source the
+   * replayer has On, or the servers the record names, and the sentence would be false.
+   */
+  replayOnlyListed: 'They can use only sources this analysis lists, not others that a search could have found.',
 } as const;
 
 /** The longest recorded method value the chooser line and the card echo; a longer one is cut, with "…". */
