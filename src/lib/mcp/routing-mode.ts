@@ -511,8 +511,8 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   // S6 B2 (the S2 move): the lock section, `load_source` and the tools a load adds are the loaded inventory's
   // router's, as the directory and the in-loop prompts are, so a listed source reaches the model whole. The dispatch
   // (`calledSourceId`, `dispatchTargetOf`) stays on the static router until B3 (B1's flag 5).
-  const withLock = (prompt: string) =>
-    withCitedValuesGuidance(withOutputFormatGuidance(withPortalLockGuidance(prompt, lockedPortal, configured, directoryIds, loaded.router), outputFormat), input.citeStep);
+  const withLock = (prompt: string, ids: readonly string[] = directoryIds) =>
+    withCitedValuesGuidance(withOutputFormatGuidance(withPortalLockGuidance(prompt, lockedPortal, configured, ids, loaded.router), outputFormat), input.citeStep);
   // A map format's step follows every other tool (OF3a), and the citing step follows it (CV2a); "Auto" with the setting
   // off returns the same array.
   const withStep = (tools: ChatCompletionTool[]) => withCiteTool(withPresentTool(tools, outputFormat), input.citeStep);
@@ -520,7 +520,7 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   let loadTool = loadSourceTool(configured, directoryIds, loaded.router);
   // `find_source` beside `load_source`, only where the searchable set is larger (S3-B W2, B1).
   const findTool = searchOffered ? findSourceTool() : undefined;
-  const stepTools = (): ChatCompletionTool[] => (findTool ? [loadTool, findTool] : [loadTool]);
+  const stepTools = (load: ChatCompletionTool = loadTool): ChatCompletionTool[] => (findTool ? [load, findTool] : [load]);
   const loadedIds: string[] = [];
   // How each Ask-first source's pause ended, so a second load asks nothing,
   // and whether a question was put (G0-B1 A): `undefined` when `ask` threw,
@@ -662,7 +662,8 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
    * later call is `limit-reached` and runs no search. A hit the directory does not list joins it at its manifest
    * position, with its stored state (an Ask-first hit loads through the pause), and the next request's directory,
    * `load_source` enum, system prompt, tools and components are rebuilt through the router's calls over the grown
-   * set. Hits that add nothing change nothing, so the next request is the one before it. No source is contacted:
+   * set. The directory grows only once that rebuild has succeeded (S6 B3, W3). Hits that add nothing change nothing, so
+   * the next request is the one before it. No source is contacted:
    * the search reads the router's manifest, and a composition over a loaded source is the load's, as before.
    */
   let searches = 0;
@@ -677,21 +678,33 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
           const hitIds = hits.map((hit) => hit.sourceId);
           const added = hitIds.filter((id) => !directoryIds.includes(id));
           if (added.length === 0) return { outcome: 'searched', text, hits: hitIds };
+          // Rebuilt over the grown set first, committed only once rebuilt (S6 B3, W3), as a load is: when the rebuild
+          // throws the run ends, and its trace lists the directory as it stands (`listedBy`), so a set grown before the
+          // rebuild would list sources the model was never shown.
           const grown = new Set([...directoryIds, ...added]);
-          directory = searchable.filter((entry) => grown.has(entry.sourceId));
-          directoryIds = directory.map((entry) => entry.sourceId);
-          loadTool = loadSourceTool(configured, directoryIds, loaded.router);
-          const loadedIdsNow = loadedNow();
+          const grownDirectory = searchable.filter((entry) => grown.has(entry.sourceId));
+          const grownIds = grownDirectory.map((entry) => entry.sourceId);
+          const grownLoadTool = loadSourceTool(configured, grownIds, loaded.router);
+          const loadedIdsNow = grownIds.filter((id) => loadedIds.includes(id));
+          let rebuilt: typeof current;
           if (loadedIdsNow.length === 0) {
-            current = { systemPrompt: withLock(composeDirectoryPrompt({ configured, directory: directoryIds, now })), tools: withStep(stepTools()), components: [routerComponent()] };
+            rebuilt = {
+              systemPrompt: withLock(composeDirectoryPrompt({ configured, directory: grownIds, now }), grownIds),
+              tools: withStep(stepTools(grownLoadTool)),
+              components: [routerComponent()],
+            };
           } else {
-            const composed = await composeInLoopSystemPrompt({ portal, configured, directory: directoryIds, loaded: loadedIdsNow, now });
-            current = {
-              systemPrompt: withLock(composed.prompt),
-              tools: withStep([...stepTools(), ...loadedSourceTools(loadedIdsNow)]),
+            const composed = await composeInLoopSystemPrompt({ portal, configured, directory: grownIds, loaded: loadedIdsNow, now });
+            rebuilt = {
+              systemPrompt: withLock(composed.prompt, grownIds),
+              tools: withStep([...stepTools(grownLoadTool), ...loadedSourceTools(loadedIdsNow)]),
               components: composed.components,
             };
           }
+          directory = grownDirectory;
+          directoryIds = grownIds;
+          loadTool = grownLoadTool;
+          current = rebuilt;
           return { outcome: 'searched', text, hits: hitIds, systemPrompt: current.systemPrompt, tools: current.tools };
         },
       }
