@@ -76,7 +76,10 @@
  * `considered`. A reason there is the last load's, in `CHOOSER_REASONS`'
  * words, or with no load the stated one: `SHOWN_NOT_ENABLED_AT_START` for
  * `not-consented`, `SHOWN_ENABLED_AT_START` for `configured` and `selected`,
- * else `WHERE_IT_WENT_REASONS`' words. The record's own
+ * else `WHERE_IT_WENT_REASONS`' words. A source enabled at the start and never
+ * loaded can still have been the base a loaded pack's calls went through
+ * (website #894): `SHOWN_ENABLED_AT_START_AS_BASE` then says so, read from
+ * those calls' own spans (`enabledAtStartWords`). The record's own
  * `producerProfile` decides which words. A run has none yet, so its list
  * decides, by the rule its record will be declared by (`producerProfileOfRun`,
  * `../evidence/trace.ts`): `listedBy` on every entry.
@@ -85,7 +88,7 @@ import { CIVIC_MANIFEST, RETIRED_PACKS, retiredPack } from '@typedstandards/civi
 import routerPackage from '@typedstandards/civic-typed-router/package.json' with { type: 'json' };
 import { sourceMap } from '../mcp/served-sources.ts';
 import { readerSourceName } from '../sources/source-name.ts';
-import { CHOOSER_REASONS, ECHO_LIMIT, SHOWN_ENABLED_AT_START, SHOWN_NOT_ENABLED_AT_START, SOURCE_CHOOSER_CARD, SOURCE_CHOOSER_CONSIDERED, SOURCE_CHOOSER_PACK, SOURCE_CHOOSER_TEXT, SOURCE_CHOOSER_V2, WHERE_IT_WENT_REASONS } from '../sources/copy.ts';
+import { CHOOSER_REASONS, ECHO_LIMIT, SHOWN_ENABLED_AT_START, SHOWN_ENABLED_AT_START_AS_BASE, SHOWN_NOT_ENABLED_AT_START, SOURCE_CHOOSER_CARD, SOURCE_CHOOSER_CONSIDERED, SOURCE_CHOOSER_PACK, SOURCE_CHOOSER_TEXT, SOURCE_CHOOSER_V2, WHERE_IT_WENT_REASONS } from '../sources/copy.ts';
 import { formatModelName } from '../models.ts';
 import { offeredASearch, searchesOfSpans, searchRecordSentences, type SearchReading } from './search-words.ts';
 
@@ -174,12 +177,16 @@ export interface ChooserLoad {
   outcome: string;
 }
 
-/** A call span that states a pack id: the name the model called, the pack id, and the source and alias it went to. */
+/**
+ * A call span that states a pack id: the name the model called, the pack id, the source and alias it went to, and
+ * whether it returned data (its span states no failure).
+ */
 export interface ChooserPackCall {
   toolName: string;
   packId: string;
   source: string | undefined;
   alias: string | undefined;
+  returnedData: boolean;
 }
 
 // --- Shared readers ----------------------------------------------------------------------
@@ -372,7 +379,10 @@ function packCallsOfSpans(spans: readonly unknown[]): ChooserPackCall[] {
     if (asRecord(span)?.name !== 'mcp_tool_call') continue;
     const attrs = attributesOf(span);
     if (!isSentPackCall(attrs)) continue;
-    calls.push({ toolName: attrs.get('tool.name') as string, packId: attrs.get('mcp.pack_id') as string, source: text(attrs.get('mcp.source')), alias: text(attrs.get('mcp.alias')) });
+    calls.push({
+      toolName: attrs.get('tool.name') as string, packId: attrs.get('mcp.pack_id') as string, source: text(attrs.get('mcp.source')), alias: text(attrs.get('mcp.alias')),
+      returnedData: attrs.get('error') !== true && attrs.get('error.kind') === undefined,
+    });
   }
   return calls;
 }
@@ -427,6 +437,14 @@ function lastLoads(loads: readonly ChooserLoad[], offered: readonly ChooserOffer
   return lastLoad;
 }
 
+/**
+ * The pack calls that credit one offered source. S6 B1-4 (website #755): a call credits the source its pack id names
+ * (`packSourceOfId`), so a pack's tool called by its bare upstream name, which the dispatch accepts, credits the pack as
+ * an aliased call does. A call by the source's alias still credits it. A call that was not sent is not among `packCalls`.
+ */
+const creditedCalls = (source: ChooserOffered, packCalls: readonly ChooserPackCall[]): ChooserPackCall[] =>
+  packCalls.filter((call) => call.toolName.startsWith(`${source.alias}__`) || packSourceOfId(call.packId) === source.sourceId);
+
 /** The three groups, from the loads and the offered set; with the pack calls, the loaded sources the record names as packs. */
 export function chooserGroups(loads: readonly ChooserLoad[], offered: readonly ChooserOffered[], packCalls: readonly ChooserPackCall[] = []): ChooserGroups {
   const lastLoad = lastLoads(loads, offered);
@@ -436,10 +454,7 @@ export function chooserGroups(loads: readonly ChooserLoad[], offered: readonly C
     const outcome = lastLoad.get(source.sourceId);
     if (outcome === 'loaded') {
       groups.loaded.push(name);
-      // S6 B1-4 (website #755): a call credits the loaded source its pack id names (`packSourceOfId`), so a pack's tool
-      // called by its bare upstream name, which the dispatch accepts, credits the pack as an aliased call does. A call
-      // by the source's alias still credits it. A call the dispatch did not send is not among `packCalls`.
-      const pack = packOf(packCalls.filter((call) => call.toolName.startsWith(`${source.alias}__`) || packSourceOfId(call.packId) === source.sourceId));
+      const pack = packOf(creditedCalls(source, packCalls));
       if (pack) groups.packs = { ...groups.packs, [name]: pack };
     }
     else if (outcome !== undefined && Object.hasOwn(LOAD_END_REASON, outcome)) groups.askedNotLoaded.push({ name, whyNotSent: LOAD_END_REASON[outcome] });
@@ -457,13 +472,34 @@ export function chooserGroups(loads: readonly ChooserLoad[], offered: readonly C
  * A v2 record's words for a source shown and never loaded, by its stated reason. The reason is the source's state when
  * the run began: an answer about another source can have enabled, refused or asked about this one since, with no load
  * for the record to show it by. So the words say the start only, never "not asked" (S6 B2-5, fix round 1), and for a
- * source that was enabled, never that it still is (S6 B3, W4).
+ * source that was enabled, never that it still is (S6 B3, W4). `through`: the loaded packs' calls that went through it.
  */
-const shownReasonWords = (source: ChooserOffered, picked: boolean): string | null => {
+const shownReasonWords = (source: ChooserOffered, picked: boolean, through: readonly LoadedPackCall[]): string | null => {
   if (source.reason === 'not-consented') return SHOWN_NOT_ENABLED_AT_START;
-  if (source.reason === 'configured' || source.reason === 'selected') return SHOWN_ENABLED_AT_START;
+  if (source.reason === 'configured' || source.reason === 'selected') return enabledAtStartWords(through);
   return statedReasonWords(source, picked);
 };
+
+/** A sent call of a pack the run loaded, with the loaded source it credits. */
+interface LoadedPackCall {
+  loaded: string;
+  call: ChooserPackCall;
+}
+
+/**
+ * The words for a source enabled at the start and never loaded, by the loaded packs' calls that went through its server
+ * (website #894). Only a call that returned data proves the server was used, so only those are counted. A call that failed
+ * may or may not have been sent, `timeout` included: the client can shake hands again inside a pack's call, and a stall
+ * there ends as a timeout with no request made (`a-stalled-handshake-in-a-pack-call.test.ts`). A call this site did not
+ * send is not among them.
+ */
+function enabledAtStartWords(through: readonly LoadedPackCall[]): string {
+  if (through.length === 0) return SHOWN_ENABLED_AT_START;
+  const W = SHOWN_ENABLED_AT_START_AS_BASE;
+  const answered = new Set(through.filter(({ call }) => call.returnedData).map(({ loaded }) => loaded));
+  if (answered.size === 0) return W.notLoaded;
+  return answered.size === 1 ? W.usedByOne : W.usedBySeveral;
+}
 
 /**
  * A v2 record's named groups (S6 B2-5): the loaded sources, as v1's, and every other source of its list, which holds
@@ -472,11 +508,14 @@ const shownReasonWords = (source: ChooserOffered, picked: boolean): string | nul
 function v2Groups(loads: readonly ChooserLoad[], offered: readonly ChooserOffered[], packCalls: readonly ChooserPackCall[], picked: boolean): NonNullable<ChooserV2['groups']> {
   const { loaded, packs } = chooserGroups(loads, offered, packCalls);
   const lastLoad = lastLoads(loads, offered);
+  const loadedPackCalls = offered
+    .filter((source) => lastLoad.get(source.sourceId) === 'loaded')
+    .flatMap((source) => creditedCalls(source, packCalls).map((call): LoadedPackCall => ({ loaded: source.sourceId, call })));
   const shownNotLoaded = offered.flatMap((source): ChooserShown[] => {
     const outcome = lastLoad.get(source.sourceId);
     // Loaded, or a load that recorded no known outcome: whether it loaded is not stated.
     if (outcome !== undefined && !Object.hasOwn(LOAD_END_REASON, outcome)) return [];
-    const why = outcome !== undefined ? LOAD_END_REASON[outcome] : shownReasonWords(source, picked);
+    const why = outcome !== undefined ? LOAD_END_REASON[outcome] : shownReasonWords(source, picked, loadedPackCalls.filter(({ call }) => call.source === source.sourceId));
     return [{
       name: sourceReaderName(source.sourceId, source.alias),
       ...(why !== null ? { why } : {}),
