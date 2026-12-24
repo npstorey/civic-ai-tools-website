@@ -750,8 +750,10 @@ const UNRUN_TOOL_CALL_NOTE =
  * words. The five refusals made before a request are `refused_before_send`
  * (website #756): arguments that do not parse, a portal outside the lock, a
  * pack's fixed values, the CKAN server's one-statement rule, and a bare name
- * two sources share. `unknown` is what is left: a call a source answered with
- * an error, or a failure this app cannot place.
+ * two sources share. A tool name no source has is a sixth refusal made before a
+ * request (`../mcp/registry.ts`), and it stays `unavailable`, the kind the
+ * published guidance documents for it. `unknown` is what is left: a call a
+ * source answered with an error, or a failure this app cannot place.
  */
 function toolFailureKindOf(error: unknown): ToolFailureKind {
   // S2-B P3R: a pack call whose base did not match its pins, recognised by
