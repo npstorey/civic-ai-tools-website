@@ -180,15 +180,18 @@ for (const [label, configured] of [['the two always-on sources', TWO], ['every s
 // Before B3 this pin compared two static reads (`tools.ts:36` and `:61`), so it could not fail. It now reads the path the
 // three run routes take to build an all-sources run's tools (`offeredMcpTools(mcpToolsFor(lock), configured, selection)`,
 // compare-stream/route.ts, query-notebook/route.ts and compare/route.ts) and its prompt (`composeSystemPrompt`), and
-// compares them with FROZEN values: the eight's 59 tool names, and the sha256 of the prompt the eight compose with every
-// source configured, no portal, on 2026-12-18, every fetch refused (47,922 characters). Fetch is refused in this file
+// compares them with FROZEN values: the eight's 60 tool names, and the sha256 of the prompt the eight compose with every
+// source configured, no portal, on 2026-12-18, every fetch refused (49,647 characters). Fetch is refused in this file
 // for every host, so the composition takes each source's fallback and is the same on every machine.
 //
-// RED: the same path given the loaded router (which holds the hundred) offers 241 names, and the pin fails on it.
+// The values are router 0.13.2's. At 0.13.1 they were 59 names and 47,922 characters (sha256 b15c63db…): 0.13.2 adds
+// `data_commons__resolve_entities` and rewrites the Data Commons guidance for it, and no other line of the prompt moves.
+//
+// RED: the same path given the loaded router (which holds the hundred) offers 242 names, and the pin fails on it.
 
 const FROZEN_ALL_SOURCES_TOOL_NAMES: readonly string[] = Object.freeze([
   'socrata__get_data', 'socrata__search', 'socrata__fetch',
-  'data_commons__search_indicators', 'data_commons__get_observations',
+  'data_commons__resolve_entities', 'data_commons__search_indicators', 'data_commons__get_observations',
   'boston_opencontext__ckan__search_datasets', 'boston_opencontext__ckan__get_dataset', 'boston_opencontext__ckan__get_schema',
   'boston_opencontext__ckan__query_data', 'boston_opencontext__ckan__aggregate_data', 'boston_opencontext__ckan__execute_sql',
   'nyc_charter__search', 'nyc_charter__get_section', 'nyc_charter__list_titles', 'nyc_charter__get_title', 'nyc_charter__get_version',
@@ -205,7 +208,7 @@ const FROZEN_ALL_SOURCES_TOOL_NAMES: readonly string[] = Object.freeze([
   'ckan__ckan_package_search', 'ckan__ckan_find_relevant_datasets', 'ckan__ckan_package_show', 'ckan__ckan_list_resources',
   'ckan__ckan_datastore_search', 'ckan__ckan_datastore_search_sql', 'ckan__ckan_status_show',
 ]);
-const FROZEN_ALL_SOURCES_PROMPT = { length: 47_922, sha256: 'b15c63db73fc374150a6a698561a05cf21c6feb5e103f82af0a9779e9bc006ad' };
+const FROZEN_ALL_SOURCES_PROMPT = { length: 49_647, sha256: 'a240d96a07f2b1e07aad02149e8d71c23de83e19d7a2d235ad8a31faf1bea95a' };
 
 /** The all-sources pin: the tool names the path offers, and the prompt it composes, against the frozen values. */
 function assertAllSourcesPin(toolNames: readonly string[], prompt: string | undefined, label: string): void {
@@ -215,8 +218,8 @@ function assertAllSourcesPin(toolNames: readonly string[], prompt: string | unde
   }
 }
 
-test('B2-4 (pin): the all-sources path the routes take offers the eight\'s 59 tool names and composes the frozen prompt, locked and not', async () => {
-  assert.equal(FROZEN_ALL_SOURCES_TOOL_NAMES.length, 59, 'premise: the frozen list holds 59 names');
+test('B2-4 (pin): the all-sources path the routes take offers the eight\'s 60 tool names and composes the frozen prompt, locked and not', async () => {
+  assert.equal(FROZEN_ALL_SOURCES_TOOL_NAMES.length, 60, 'premise: the frozen list holds 60 names');
   const composed = await skill.composeSystemPrompt({ configured: EVERY, now: NOW });
   for (const lock of [undefined, 'data.cityofnewyork.us']) {
     assertAllSourcesPin(namesOf(tools.offeredMcpTools(tools.mcpToolsFor(lock), EVERY, undefined)), composed.prompt, `lock ${lock}`);
@@ -224,10 +227,10 @@ test('B2-4 (pin): the all-sources path the routes take offers the eight\'s 59 to
 });
 
 // The red, kept as the pin's proof that it can fail: committed first as a direct call (red at its commit), then wrapped.
-test('B2-4 (able to fail): the same path given the loaded router offers 241 names, and the pin fails on it', () => {
+test('B2-4 (able to fail): the same path given the loaded router offers 242 names, and the pin fails on it', () => {
   const loadedRouter = inventory.loadedInventory().router;
   const planted = namesOf(tools.offeredMcpTools(tools.mcpToolsFor(undefined, loadedRouter), EVERY, undefined, loadedRouter));
-  assert.equal(planted.length, 241, 'premise: the loaded router\'s all-sources tools');
+  assert.equal(planted.length, 242, 'premise: the loaded router\'s all-sources tools');
   assert.throws(() => assertAllSourcesPin(planted, undefined, 'the path given the loaded router'), /the all-sources tool names/);
   assert.throws(() => assertAllSourcesPin(FROZEN_ALL_SOURCES_TOOL_NAMES, 'a prompt the eight did not compose', 'a changed prompt'), /the all-sources prompt/);
 });
