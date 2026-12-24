@@ -150,9 +150,9 @@ function notLoaded(name: string, reason: string, phrase?: string): string {
   assert.ok(BUNDLE_SENTENCES.get('composition.sourcesOffered')!.includes("Listed by {listedBy as the host's phrase for it}."));
   return phrase === undefined ? `${name} — ${reason}` : `${name} — ${reason} Listed by ${phrase}.`;
 }
-/** The site's sentences for a reason (`WHERE_IT_WENT_REASONS`, `SHOWN_NOT_ENABLED_AT_START`, `CHOOSER_REASONS`), spelled out. */
+/** The site's sentences for a reason (`SHOWN_ENABLED_AT_START`, `SHOWN_NOT_ENABLED_AT_START`, `CHOOSER_REASONS`), spelled out. */
 const REASON = {
-  on: 'Enabled, not used for this question.',
+  on: 'Enabled when this question was sent, but not used.',
   askFirst: 'Not enabled when this question was sent.',
   declined: 'Not allowed, so it was not used for this question.',
   noAnswer: 'Not used, because the site that ran this question could not ask, or no answer arrived in time.',
@@ -410,6 +410,18 @@ test('a run reads the same words before it is published as its record does after
     assert.ok(runPage(shape).some((line) => line.startsWith('Not shown to the AI')), JSON.stringify(runPage(shape).slice(0, 8)));
     assert.deepEqual(runPage(shape), page(shape));
     assert.equal(chooserCardItems(chooserFromTrace(runOf(shape).trace)!).find((item) => item.label === CARD)?.value, card(shape));
+  }
+});
+
+// S6 B3, W4: a source enabled at the start and not used. The words speak of the start, since the record does not say
+// what came after; the sentence they replace is v1's "Where this question went" reason, and stays there.
+test('a source enabled at the start and not used: the start\'s state, on the record\'s page and in the run\'s own view, with either reason that says enabled', () => {
+  for (const reason of ['selected', 'configured']) {
+    const shape: Shape = { rule: 'directory-set', cap: 'none', offered: [WHOLE[0], entry('nyc-charter', 'nyc_charter', reason, 'shortlist')] };
+    for (const all of [page(shape), runPage(shape)]) {
+      assert.deepEqual(after(all, SECOND, 1), ['NYC Charter, Laws and Rules — Enabled when this question was sent, but not used. Listed by what chose the first list, with no first step narrowing it.']);
+      assert.ok(!all.some((line) => line.includes('Enabled, not used for this question.')));
+    }
   }
 });
 

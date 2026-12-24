@@ -647,7 +647,7 @@ test('R10 P1 P-d: the packaged in-loop record\'s routing.version and its router 
 
 /** Each source the in-loop drive showed the AI and it did not load, all On in that drive: its site sentence, then the first list's phrase. */
 const SHOWN_NOT_LOADED = ['Data Commons', 'Boston OpenContext', 'NYC City Record'].map(
-  (name) => `${name} — Enabled, not used for this question. Listed by what chose the first list, with no first step narrowing it.`,
+  (name) => `${name} — Enabled when this question was sent, but not used. Listed by what chose the first list, with no first step narrowing it.`,
 );
 
 test('R10 P1 criterion 4: adaptRecord over the packaged in-loop record shows the chooser line and the card', async () => {
