@@ -45,6 +45,7 @@ so the same code runs on a managed platform or on your own hardware
 
 Node.js ≥ 22 (`.nvmrc` pins 24, the major the hosted production runtime uses).
 
+<!-- guide-check: quick-start -->
 ```bash
 git clone https://github.com/npstorey/civic-ai-tools-website.git
 cd civic-ai-tools-website
@@ -60,6 +61,7 @@ immediately with an error naming the variable to set.
 Configuration goes in `.env.local`, which the dev server loads automatically
 (never commit it). The minimum for working queries is one variable:
 
+<!-- guide-check: quick-start-settings -->
 ```bash
 MODEL_API_KEY=<your model API key>
 ```

@@ -105,6 +105,7 @@ runner, and a scheduler sidecar. Every value baked into the file is a
 neutral local-development placeholder; your own values arrive by
 environment file later.
 
+<!-- guide-check: bring-up -->
 ```bash
 git clone https://github.com/npstorey/civic-ai-tools-website.git
 cd civic-ai-tools-website
@@ -149,6 +150,7 @@ What you will see, and why it is correct:
 
 Verify the bring-up:
 
+<!-- guide-check: verify-bring-up -->
 ```bash
 # Unsigned tier, reported truthfully:
 curl -s http://127.0.0.1:3000/api/records/signing-status
@@ -176,6 +178,7 @@ Both paths are the same handler, so they answer identically; use the
 alternate where a platform fixes its probe at the root and offers no
 setting to move it. Either returns `200` with `{"status":"ok"}`.
 
+<!-- guide-check: health-probe -->
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/api/health
 # → 200
@@ -1109,6 +1112,7 @@ All three are reproducible from the command line against a running stack.
 Use a model id this instance actually offers — `GET /api/models` lists
 them, and on the built-in catalog `anthropic/claude-haiku-5.5` is the first:
 
+<!-- guide-check: query-without-key -->
 ```bash
 curl -s -X POST http://127.0.0.1:3000/api/compare \
   -H 'Content-Type: application/json' \
@@ -2085,6 +2089,7 @@ same files:
   `drizzle-kit` is what executes — with `DATABASE_URL` pointing at your
   database:
 
+  <!-- guide-check: migrate-direct -->
   ```bash
   npx drizzle-kit migrate
   ```
@@ -3000,6 +3005,7 @@ op run --env-file=<your-env-file> -- node scripts/rehearse-storage-s3.mjs
 
 Or with the environment already exported, plainly:
 
+<!-- guide-check: rehearse-store -->
 ```bash
 node scripts/rehearse-storage-s3.mjs
 ```

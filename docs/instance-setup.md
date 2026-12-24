@@ -268,6 +268,7 @@ model this instance calls is one you declared:
 
 An example, with placeholder deployment names — substitute your own:
 
+<!-- guide-check: catalog-example -->
 ```json
 [
   {
@@ -385,6 +386,7 @@ mechanisms — see ["Usable, not just
 built"](deploy.md#usable-not-just-built) in the deploy guide before
 concluding either one is broken.
 
+<!-- guide-check: first-query -->
 ```bash
 # 1. Presence — and one comparison. No value is ever printed; MODEL_API_BASE_URL
 #    is the sole value read, and only to ask whether it is the built-in default,
@@ -439,6 +441,7 @@ span-recording branches), and `/api/compare` builds no trace at all —
 `grep -c trace src/app/api/compare/route.ts` returns `0`. Use the streaming
 route instead, which takes the same body and builds a trace:
 
+<!-- guide-check: first-query-stream -->
 ```bash
 # Same fields as step 3; SSE rather than one JSON body. Watch the server log.
 curl -N -X POST http://127.0.0.1:3000/api/compare-stream \
