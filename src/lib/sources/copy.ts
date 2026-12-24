@@ -1178,9 +1178,14 @@ export const FIND_SOURCE_WORDS = {
   notebookHeading: '### Searches for sources',
   notebookIntro:
     'The AI asked the site that ran this question to search for data sources. The site answered each request itself and sent none to any source, so nothing is re-run for them here.',
-  /** S22: the replay dialog, before the recorded configuration. */
+  /**
+   * S22: the replay dialog, before the recorded configuration. The second sentence is S6 B3's (npstorey/civic-ai-tools#346)
+   * and AWAITS THE OWNER'S RULING: S6 B3 does not merge until it is ruled. The first and the third are ruled. It is true
+   * of the set a replay is given (`replayOfferedSet`): the record's listed sources that were enabled, less any this site
+   * or the replayer does not offer. A `civicaitools-v2` record lists only what the AI was shown.
+   */
   replayIntro:
-    'Each of these replays shows the AI all the sources it can use, and none offers it a search. The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.',
+    'Each of these replays shows the AI all the sources it can use, and none offers it a search. They can use only sources this analysis lists, not others that a search could have found. The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.',
 } as const;
 
 /** The longest recorded method value the chooser line and the card echo; a longer one is cut, with "…". */
