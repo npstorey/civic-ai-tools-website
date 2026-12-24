@@ -22,7 +22,7 @@ import {
   type McpServerConfig,
 } from './registry.ts';
 import { buildMcpRequestHeaders } from './client.ts';
-import { civicRouter } from '@typedstandards/civic-typed-router';
+import { CIVIC_MANIFEST, civicRouter, createCivicRouter } from '@typedstandards/civic-typed-router';
 
 const TEST_ENV = {
   socrataUrl: 'https://socrata-mcp.example.org',
@@ -205,6 +205,101 @@ test('socrata-mcp-server#110: with the key unset, the Socrata server sends no X-
   const socrata = buildMcpRegistry(TEST_ENV).servers.socrata;
   assert.equal(socrata.headers, undefined);
   assert.ok(!('X-Trusted-Client-Key' in buildMcpRequestHeaders(socrata, null)));
+});
+
+// The hosted CKAN server's trusted-client key: the same header, its own
+// variable and its own value. Two obvious fakes, never equal, so a key sent to
+// the wrong server cannot read as the right one.
+const FAKE_CKAN_KEY = 'fake-ckan-trusted-client-key-for-tests';
+const CKAN_ENV = { ...TEST_ENV, ckanUrl: 'https://ckan-mcp.example.org' };
+
+test('readMcpEnvFromProcess: CKAN_TRUSTED_CLIENT_KEY is read when set; unset, empty or whitespace, the configuration keeps its exact shape', () => {
+  const names = ['CKAN_TRUSTED_CLIENT_KEY', 'SOCRATA_TRUSTED_CLIENT_KEY'] as const;
+  const originals = names.map((name) => process.env[name]);
+  try {
+    // Beside the Socrata key unset and set: neither variable moves the other's field.
+    for (const socrata of [undefined, FAKE_TRUSTED_KEY]) {
+      if (socrata === undefined) delete process.env.SOCRATA_TRUSTED_CLIENT_KEY;
+      else process.env.SOCRATA_TRUSTED_CLIENT_KEY = socrata;
+      delete process.env.CKAN_TRUSTED_CLIENT_KEY;
+      const unset = readMcpEnvFromProcess();
+      assert.ok(!('ckanTrustedClientKey' in unset), 'unset: the field is absent');
+      assert.equal(unset.socrataTrustedClientKey, socrata);
+      for (const blank of ['', '   ']) {
+        process.env.CKAN_TRUSTED_CLIENT_KEY = blank;
+        const read = readMcpEnvFromProcess();
+        assert.ok(!('ckanTrustedClientKey' in read), `${JSON.stringify(blank)}: the field is absent`);
+        assert.deepEqual(read, unset, `${JSON.stringify(blank)}: the configuration is the unset one`);
+      }
+      process.env.CKAN_TRUSTED_CLIENT_KEY = FAKE_CKAN_KEY;
+      assert.deepEqual(readMcpEnvFromProcess(), { ...unset, ckanTrustedClientKey: FAKE_CKAN_KEY }, 'set: one field more, and nothing else moves');
+    }
+  } finally {
+    names.forEach((name, i) => {
+      if (originals[i] !== undefined) process.env[name] = originals[i];
+      else delete process.env[name];
+    });
+  }
+});
+
+test('with both keys set, the CKAN server and the Socrata server each send their own key, and no other server sends one', () => {
+  const registry = buildMcpRegistry({ ...CKAN_ENV, socrataTrustedClientKey: FAKE_TRUSTED_KEY, ckanTrustedClientKey: FAKE_CKAN_KEY });
+  assert.deepEqual(registry.servers['ckan-server'].headers, { 'X-Trusted-Client-Key': FAKE_CKAN_KEY });
+  assert.deepEqual(registry.servers.socrata.headers, { 'X-Trusted-Client-Key': FAKE_TRUSTED_KEY });
+  // Every tool of the CKAN server's own, before a session (the handshake, a modern request) and on one.
+  const own = Object.keys(registry.toolIndex).filter((name) => registry.toolIndex[name] === 'ckan-server');
+  assert.equal(own.length, 7, 'premise — the CKAN server routes its seven tools');
+  for (const toolName of own) {
+    const server = resolveServerForTool(registry, toolName) as McpServerConfig;
+    for (const sessionId of [null, 'session-xyz']) {
+      assert.equal(buildMcpRequestHeaders(server, sessionId)['X-Trusted-Client-Key'], FAKE_CKAN_KEY, toolName);
+    }
+  }
+  const others = Object.entries(registry.servers).filter(([sourceId]) => sourceId !== 'ckan-server' && sourceId !== 'socrata');
+  assert.deepEqual(others.map(([sourceId]) => sourceId), ['data-commons', 'boston-opencontext'], 'premise — the other addressed servers are here');
+  for (const [sourceId, server] of others) {
+    assert.ok(!('X-Trusted-Client-Key' in buildMcpRequestHeaders(server, null)), `${sourceId} must receive neither key`);
+  }
+});
+
+test('with one trusted-client key set, or neither, a server whose key is unset sends no X-Trusted-Client-Key header', () => {
+  const ckanOnly = buildMcpRegistry({ ...CKAN_ENV, ckanTrustedClientKey: FAKE_CKAN_KEY }).servers;
+  assert.deepEqual(ckanOnly['ckan-server'].headers, { 'X-Trusted-Client-Key': FAKE_CKAN_KEY });
+  assert.equal(ckanOnly.socrata.headers, undefined);
+  const socrataOnly = buildMcpRegistry({ ...CKAN_ENV, socrataTrustedClientKey: FAKE_TRUSTED_KEY }).servers;
+  assert.deepEqual(socrataOnly.socrata.headers, { 'X-Trusted-Client-Key': FAKE_TRUSTED_KEY });
+  const neither = buildMcpRegistry(CKAN_ENV).servers;
+  for (const server of [socrataOnly['ckan-server'], neither['ckan-server']]) {
+    assert.equal(server.headers, undefined);
+    assert.ok(!('X-Trusted-Client-Key' in buildMcpRequestHeaders(server, null)));
+  }
+});
+
+// The inventory holds no pack over the CKAN server, and `servedSourceMapOf`
+// (`./served-sources.ts`) refuses one, so no run can send such a call today.
+// This is the registry's half: a pack over it, in a router built here, has no
+// server of its own and is sent to the CKAN server's object, key included.
+test('a pack over the CKAN server is sent to that server, with its key', () => {
+  const template = CIVIC_MANIFEST.find((entry) => entry.sourceId === 'nyc-record')!;
+  const base = CIVIC_MANIFEST.find((entry) => entry.sourceId === 'ckan-server')!;
+  const pack = {
+    ...template,
+    id: 'fixture-ckan-pack@https://data.example.org',
+    alias: 'fixture_ckan',
+    sourceId: 'fixture-ckan-pack',
+    displayName: 'Fixture CKAN pack',
+    base: base.sourceId,
+    configuration: base.configuration,
+    toolNames: ['ckan_package_search'],
+    tools: base.tools.filter((tool) => tool.type === 'function' && tool.function.name === 'ckan_package_search'),
+    toolsFor: undefined,
+  } as unknown as (typeof CIVIC_MANIFEST)[number];
+  const router = createCivicRouter([...CIVIC_MANIFEST, pack]);
+  const registry = buildMcpRegistry({ ...CKAN_ENV, socrataTrustedClientKey: FAKE_TRUSTED_KEY, ckanTrustedClientKey: FAKE_CKAN_KEY }, undefined, router);
+  const routed = resolveServerForTool(registry, 'fixture_ckan__ckan_package_search', router.dispatchMap) as McpServerConfig | undefined;
+  assert.ok(routed, 'premise — the pack call resolves to a server');
+  assert.equal(routed, registry.servers['ckan-server']);
+  assert.equal(buildMcpRequestHeaders(routed, null)['X-Trusted-Client-Key'], FAKE_CKAN_KEY);
 });
 
 test('#258 C4: with no socrataUrl the registry omits the Socrata server and names the variable per tool', () => {
