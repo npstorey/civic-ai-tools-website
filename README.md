@@ -58,13 +58,25 @@ serves every page — initialization is lazy throughout — so the first run wor
 before any setup. What it cannot do yet is answer questions — queries fail
 immediately with an error naming the variable to set.
 
+npm 10, which comes with Node 22, rewrites `package-lock.json` on `npm install`
+(it drops the `libc` fields). `npm ci` installs the same packages and leaves the
+file alone.
+
 Configuration goes in `.env.local`, which the dev server loads automatically
-(never commit it). The minimum for working queries is one variable:
+(never commit it). A query needs three variables, and none has a fallback:
 
 <!-- guide-check: quick-start-settings -->
 ```bash
 MODEL_API_KEY=<your model API key>
+RATE_LIMIT_SECRET=<generated: openssl rand -base64 32>
+SOCRATA_MCP_URL=<your Socrata MCP endpoint>
 ```
+
+`SOCRATA_MCP_URL` is the address of a Socrata MCP server, ending in `/mcp`; you
+can [run your own](https://github.com/npstorey/socrata-mcp-server). The first
+question also needs the person asking to agree to where it goes: a browser asks,
+and [the first-query check](docs/instance-setup.md#53-the-first-query-check) does
+it from the command line.
 
 `MODEL_API_BASE_URL` points the app at any endpoint, and `MODEL_API_KIND` says
 which wire dialect it speaks — OpenAI-compatible by default, or deployment-routed.
@@ -79,15 +91,19 @@ the **presence** of every variable the app reads — printing no value, ever —
 and tiers each one against your instance's drivers:
 
 ```bash
-node scripts/preflight-env.mjs
+node --env-file=.env.local scripts/preflight-env.mjs
 ```
 
-A fresh checkout **fails** the preflight by design: the FAIL list is the
+Without `--env-file` it checks the shell's own environment, and does not see that
+file. (The compose stack takes an environment file of its own; see the reference
+below.) A fresh checkout **fails** the preflight by design: the FAIL list is the
 remaining go-to-production to-do list, not a broken install. The tier-by-tier
 reference is
 [`docs/deploy.md`](docs/deploy.md#environment-reference-tier-by-tier).
 
 Other useful scripts: `npm test` (unit tests), `npm run lint`, `npm run build`.
+`npm test` needs Node 24. On Node 22 three tests fail; the code they test runs in
+the reader's browser, not on your Node.
 
 ## Self-hosting
 

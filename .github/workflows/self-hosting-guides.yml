@@ -9,14 +9,18 @@ name: Self-hosting guides
 # and so does an edit that drops, doubles or empties a marked block.
 #
 #   bring-up      the compose bring-up with no key: health, the pages, the
-#                 sign-in panel, and the guide's own read-backs
+#                 sign-in panel, and the guide's own read-backs. Then the same
+#                 stack with the guide's environment file, filled with made-up
+#                 values, and with the Socrata connector the guide builds
 #   object-store  the storage rehearsal against the stack's own store
 #   first-query   the README's quick start and the first-query commands,
 #                 against a STAND-IN model endpoint and a Socrata connector
-#                 built from its public repository at a pinned commit
-#   migrations    the direct migration path on an empty PostgreSQL 17, an empty
-#                 PostgreSQL 16, and a 17 database that stops at 0013; the
-#                 schema is read back from the database each time
+#                 built from its public repository at a pinned commit; last, the
+#                 deploy guide's commands with the stand-in refusing the key
+#   migrations    the direct migration path on an empty PostgreSQL 17, where it
+#                 works; on an empty 16, where the guide says it does not; and
+#                 the guide's steps for a 17 database that stops at 0013 and
+#                 holds made-up records. The database is read back each time
 #
 # WHY IT IS NOT A REQUIRED CHECK. It is paths-filtered, and a required check
 # behind a paths filter never reports on the pull requests it skips, which
@@ -28,7 +32,9 @@ name: Self-hosting guides
 #   - Whether an answer is any good. The stand-in answers every request with one
 #     fixed sentence and asks for no tool, so no data portal is called.
 #   - Signing in, publishing, signing, and running a notebook.
-#   - macOS, Windows, arm64, and any host but the runner's.
+#   - macOS, Windows, arm64, and any host but the runner's. The address the deploy
+#     guide gives for a Socrata connector on macOS has not been run anywhere.
+#   - An object-store volume written by the image the compose file used before.
 #   - The guides' blocks that carry no marker, and all of their prose.
 #   - A change outside the paths below, until the weekly run.
 #
@@ -45,8 +51,10 @@ on:
       - 'Dockerfile'
       - 'docker/executor/Dockerfile'
       - '.env.example'
+      - 'drizzle/**'
       - 'scripts/preflight-env.mjs'
       - 'scripts/self-hosting-guides.mjs'
+      - 'scripts/self-hosting-guides.test.mjs'
       - '.github/workflows/self-hosting-guides.yml'
   schedule:
     # Mondays, 09:23 UTC. An image tag or a package can move with no pull request.
@@ -61,9 +69,9 @@ concurrency:
 
 jobs:
   bring-up:
-    name: 'guide: bring-up, no key'
+    name: 'guide: bring-up, no key, then the guide''s settings and connector'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,8 +81,20 @@ jobs:
         with:
           node-version-file: '.nvmrc'
 
+      # The guide's `git clone` of the connector is answered from this checkout, so
+      # the commit is the pinned one. The guide's own commands build and start it.
+      - name: Check out the Socrata connector
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: npstorey/socrata-mcp-server
+          ref: 25c640bdda5ac87e34b14ef4db3f2c491a54ddaa # main, 0.9.2
+          path: socrata-connector
+          persist-credentials: false
+
       - name: Run the bring-up from the guide
         run: node scripts/self-hosting-guides.mjs bring-up
+        env:
+          SOCRATA_CONNECTOR_DIR: ${{ github.workspace }}/socrata-connector
 
   object-store:
     name: 'guide: object store rehearsal'

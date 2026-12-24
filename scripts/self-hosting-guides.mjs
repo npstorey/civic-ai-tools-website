@@ -1,7 +1,7 @@
 // Runs the self-hosting guides' own commands (#892). The instrument behind
 // `.github/workflows/self-hosting-guides.yml`, which says what it is for.
 //
-//   node scripts/self-hosting-guides.mjs bring-up
+//   node scripts/self-hosting-guides.mjs bring-up       (SOCRATA_CONNECTOR_DIR)
 //   node scripts/self-hosting-guides.mjs object-store
 //   node scripts/self-hosting-guides.mjs first-query    (SOCRATA_CONNECTOR_DIR)
 //   node scripts/self-hosting-guides.mjs migrations empty|0013   (DATABASE_URL)
@@ -19,14 +19,19 @@
 // WHAT THIS SCRIPT ADDS to a guide's own commands, and nothing else:
 //   - `git clone` of the published repository is answered from this checkout
 //     (git's `url.<base>.insteadOf`), so a pull request is tested on its own
-//     tree. A check compares the clone's commit with this checkout's.
+//     tree. A check compares the clone's commit with this checkout's. The clone
+//     of the Socrata connector is answered from SOCRATA_CONNECTOR_DIR, a
+//     checkout at the commit the workflow pins.
 //   - Placeholder values (`<your model API key>`) are filled with values made
 //     up for the run. One with no value here is an error, not a guess.
 //   - The model endpoint is a STAND-IN: a small server in this process that
-//     answers every request with one fixed sentence. A pass says the commands
-//     work. It says nothing about an answer.
-//   - A compose project name of its own, so teardown removes this run's
-//     containers and volumes and no others.
+//     answers every request with one fixed sentence, or refuses the key when a
+//     check needs that. A pass says the commands work. It says nothing about an
+//     answer.
+//   - Teardown removes this run's containers and volumes and no others. The
+//     object-store job has a compose project name of its own. The bring-up job
+//     needs the name the guide's commands use, so it stops at the start if that
+//     project, or a container with the connector's name, is already there.
 //
 // Every check runs, and is reported, even after one has failed. The run exits
 // 1 if any failed, 2 if it was started wrongly.
@@ -35,7 +40,7 @@ import { randomBytes } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -44,10 +49,15 @@ export const GUIDES = ['README.md', 'docs/deploy.md', 'docs/instance-setup.md'];
 
 /** Every block a job runs. The test holds this and the guides' markers equal. */
 export const JOB_BLOCKS = {
-  'bring-up': ['bring-up', 'verify-bring-up', 'health-probe', 'query-without-key'],
+  'bring-up': [
+    'bring-up', 'verify-bring-up', 'health-probe', 'query-without-key',
+    'first-environment-file', 'own-settings', 'connector', 'connector-settings', 'connector-reach',
+  ],
   'object-store': ['rehearse-store'],
-  'first-query': ['quick-start', 'quick-start-settings', 'catalog-example', 'first-query', 'first-query-stream'],
-  migrations: ['migrate-direct'],
+  'first-query': [
+    'quick-start', 'quick-start-settings', 'catalog-example', 'first-query', 'first-query-stream', 'agree-and-ask',
+  ],
+  migrations: ['migrate-direct', 'migrate-from-0013'],
 };
 
 const APP = 'http://127.0.0.1:3000';
@@ -285,15 +295,27 @@ export function visibleText(html) {
 // A clone made by the guide's own `git clone`
 
 const PUBLISHED = 'https://github.com/npstorey/civic-ai-tools-website.git';
+const PUBLISHED_CONNECTOR = 'https://github.com/npstorey/socrata-mcp-server.git';
 
-/** Settings that make git answer the published address from this checkout. */
-export function cloneFromCheckout(env, root = REPO_ROOT) {
-  return {
-    ...env,
-    GIT_CONFIG_COUNT: '1',
-    GIT_CONFIG_KEY_0: `url.${pathToFileURL(root).href.replace(/\/$/, '')}.insteadOf`,
-    GIT_CONFIG_VALUE_0: PUBLISHED,
-  };
+/**
+ * Settings that make git answer the published address from this checkout, and
+ * the connector's from `connectorDirectory` when one is given.
+ */
+export function cloneFromCheckout(env, root = REPO_ROOT, connectorDirectory = undefined) {
+  const answered = [[PUBLISHED, root], ...(connectorDirectory ? [[PUBLISHED_CONNECTOR, connectorDirectory]] : [])];
+  const settings = { ...env, GIT_CONFIG_COUNT: String(answered.length) };
+  answered.forEach(([address, directory], i) => {
+    settings[`GIT_CONFIG_KEY_${i}`] = `url.${pathToFileURL(directory).href.replace(/\/$/, '')}.insteadOf`;
+    settings[`GIT_CONFIG_VALUE_${i}`] = address;
+  });
+  return settings;
+}
+
+/** The directory of the Socrata connector's checkout, which the workflow names. */
+function connectorCheckout() {
+  const directory = process.env.SOCRATA_CONNECTOR_DIR;
+  if (!directory) throw new UsageError('SOCRATA_CONNECTOR_DIR is not set: the Socrata connector\'s checkout');
+  return directory;
 }
 
 /** The directory a block's `cd` leaves the reader in. */
@@ -323,11 +345,46 @@ const workDirectory = () => mkdtempSync(join(process.env.RUNNER_TEMP ?? tmpdir()
 const SIGN_IN_PANEL =
   'This instance has no sign-in provider configured, so there is no way to sign in here yet.';
 
+/** The file the guide's compose commands name, which this script writes. */
+const SETTINGS_FILE = '/path/to/your.env';
+
+/** `command` with the guide's settings-file path replaced; one without it is an error. */
+export function withSettingsFile(command, file) {
+  if (!command.includes(SETTINGS_FILE)) throw new Error(`the guide's command does not name ${SETTINGS_FILE}: ${command}`);
+  return command.replaceAll(SETTINGS_FILE, file);
+}
+
+/** The connector's container, by the host name in the address the guide gives the app. */
+const connectorHost = () => {
+  const settings = settingsFrom(readGuideBlock('connector-settings'), { SITE_DEFAULT_PORTAL: 'unread' });
+  return new URL(settings.SOCRATA_MCP_URL).hostname;
+};
+
+/** What a stack of this name, or a connector, has already left on this machine. */
+function alreadyThere(project, connector) {
+  const list = (...args) => {
+    const listed = spawnSync('docker', args, { encoding: 'utf8' });
+    if (listed.status !== 0) throw new Error(`docker ${args.join(' ')} failed: ${listed.stderr ?? listed.error?.message}`);
+    return listed.stdout.split('\n').filter(Boolean);
+  };
+  const label = `label=com.docker.compose.project=${project}`;
+  return [
+    ...list('ps', '--all', '--filter', label, '--format', '{{.Names}}'),
+    ...list('volume', 'ls', '--filter', label, '--format', '{{.Name}}'),
+    ...list('ps', '--all', '--filter', `name=^/?${connector}$`, '--format', '{{.Names}}'),
+  ];
+}
+
 async function bringUp(report) {
   const work = workDirectory();
-  const env = cloneFromCheckout({ ...process.env, COMPOSE_PROJECT_NAME: `guides-${randomBytes(4).toString('hex')}` });
+  const env = cloneFromCheckout(process.env, REPO_ROOT, connectorCheckout());
+  // The guide's network name is the one compose derives from the directory.
+  delete env.COMPOSE_PROJECT_NAME;
   const block = readGuideBlock('bring-up');
   const clone = directoryAfter(block, work);
+  const connector = connectorHost();
+  const found = alreadyThere(basename(clone), connector);
+  if (!report.check('no stack or connector of these names is there before the bring-up', found.length === 0, found.join(', '))) return;
   if (!report.check('nothing answers on port 3000 before the bring-up', !(await isHealthy()))) return;
 
   show('the guide\'s bring-up', block);
@@ -381,11 +438,87 @@ async function bringUp(report) {
       asked.stdout.includes('"code":"model_not_configured"'),
       oneLine(asked.stdout),
     );
+
+    await bringUpWithSettings(report, { work, clone, env, connector });
   } finally {
-    show('teardown', 'this run\'s compose project only');
+    show('teardown', 'this run\'s compose project and its connector only');
     await stopAndWait(stack);
+    await run(`docker rm --force ${connector}`, { cwd: work, env });
     await run('docker compose down --volumes', { cwd: clone, env });
   }
+}
+
+/** The compose project outlives this command, so its state is what is waited on. */
+const healthyAgain = () => waitFor(isHealthy, { timeoutMs: 5 * 60_000 });
+
+/**
+ * The guide's next steps in the same stack: its own environment file, then its
+ * own Socrata connector. Every value is made up, and no question gets past the
+ * consent check, so nothing is sent to a model or a portal.
+ */
+async function bringUpWithSettings(report, { work, clone, env, connector }) {
+  const portal = 'data.example.invalid';
+  const file = join(work, 'instance-settings.txt');
+  const save = (settings) => writeFileSync(file, Object.entries(settings).map(([name, value]) => `${name}=${value}\n`).join(''));
+  const first = settingsFrom(readGuideBlock('first-environment-file'), {
+    MODEL_API_KEY: throwaway(),
+    SOCRATA_MCP_URL: 'http://unused.example.invalid/mcp',
+    RATE_LIMIT_SECRET: throwaway(),
+    POSTGRES_PASSWORD: throwaway(),
+    S3_ACCESS_KEY_ID: throwaway(),
+    S3_SECRET_ACCESS_KEY: throwaway(),
+    NEXTAUTH_SECRET: throwaway(),
+    GITHUB_CLIENT_ID: throwaway(),
+    GITHUB_CLIENT_SECRET: throwaway(),
+  });
+  save(first);
+
+  const own = readGuideBlock('own-settings');
+  show('the guide\'s first environment file, filled with made-up values, and its commands', own);
+  const started = await run(withSettingsFile(own, file), { cwd: clone, env });
+  if (!report.check(
+    'the stack comes back up with the guide\'s environment file',
+    started.code === 0 && await healthyAgain(),
+    `exit ${started.code}`,
+  )) {
+    await run('docker compose ps --all', { cwd: clone, env });
+    await run('docker compose logs --tail 60', { cwd: clone, env });
+    return;
+  }
+
+  const providers = await get(`${APP}/api/auth/providers`);
+  report.check('the sign-in provider in the file is offered', providers.status === 200 && providers.body.includes('"github"'), oneLine(`${providers.status} ${providers.body}`));
+  const ask = visibleText((await get(`${APP}/ask`)).body);
+  report.check('/ask no longer says there is no way to sign in', ask !== '' && !ask.includes(SIGN_IN_PANEL), oneLine(ask));
+  // The three settings a query needs are read before the reader's agreement is.
+  const query = readGuideBlock('query-without-key');
+  show('the guide\'s query again, sent with no agreement', query);
+  const asked = await run(query, { cwd: clone, env });
+  report.check('with the file\'s settings, the query stops at the reader\'s agreement', asked.stdout.includes('"code":"consent_required"'), oneLine(asked.stdout));
+
+  const connectorBlock = readGuideBlock('connector');
+  show('the guide\'s own connector', connectorBlock);
+  const built = await run(`set -e\n${fillPlaceholders(connectorBlock, { 'your portal host': portal })}`, { cwd: clone, env });
+  if (!report.check('the connector\'s commands exit 0', built.code === 0, oneLine(built.stderr))) return;
+
+  const [reach, apply, ...rest] = splitCommands(readGuideBlock('connector-reach'));
+  if (rest.length > 0 || !apply) throw new Error('the guide\'s connector-reach block is not the two commands this script expects');
+  show('the guide\'s check that the app\'s container reaches the connector', reach);
+  let reached = '';
+  // The container has only just started; a reader's own typing takes longer.
+  await waitFor(async () => {
+    reached = (await run(reach, { cwd: clone, env })).stdout.trim();
+    return reached === '200';
+  }, { timeoutMs: 60_000 });
+  report.check('the app\'s container reaches the connector at the guide\'s address', reached === '200', oneLine(reached));
+
+  save({ ...first, ...settingsFrom(readGuideBlock('connector-settings'), { SITE_DEFAULT_PORTAL: portal }) });
+  show('the guide\'s restart with the connector\'s settings', apply);
+  const applied = await run(withSettingsFile(apply, file), { cwd: clone, env, timeoutMs: 20 * 60_000 });
+  report.check('the stack comes back up with the connector\'s settings', applied.code === 0 && await healthyAgain(), `exit ${applied.code}`);
+  // Not a guide command: the address in the running container's own environment.
+  const address = await run('docker compose exec app printenv SOCRATA_MCP_URL', { cwd: clone, env });
+  report.check('the running app holds the connector\'s address', address.stdout.includes(`//${connector}:`), oneLine(address.stdout));
 }
 
 // ---------------------------------------------------------------------------
@@ -435,10 +568,12 @@ export const STAND_IN_ANSWER = 'This sentence comes from a stand-in endpoint. No
 /**
  * The stand-in model endpoint: OpenAI-compatible chat completions, streamed or
  * not, that answer every request with `STAND_IN_ANSWER` and never ask for a
- * tool. So no run it answers calls a data portal.
+ * tool. So no run it answers calls a data portal. After `refuseTheKey()` it
+ * answers 401 instead, as an endpoint does to a key it does not know.
  */
 export async function startStandInEndpoint() {
   const requests = [];
+  let refusing = false;
   const server = createServer((request, response) => {
     let text = '';
     request.on('data', (chunk) => { text += chunk; });
@@ -449,6 +584,11 @@ export async function startStandInEndpoint() {
       }
       const body = JSON.parse(text);
       requests.push(body);
+      if (refusing) {
+        response.writeHead(401, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify({ error: { message: 'User not found.' } }));
+        return;
+      }
       const usage = { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 };
       const about = { id: 'stand-in', created: 0, model: body.model };
       if (!body.stream) {
@@ -475,6 +615,7 @@ export async function startStandInEndpoint() {
   return {
     requests,
     baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    refuseTheKey: () => { refusing = true; },
     close: () => { server.closeAllConnections(); server.close(); },
   };
 }
@@ -486,21 +627,26 @@ export const QUERY_VARIABLES = ['MODEL_API_KEY', 'RATE_LIMIT_SECRET', 'SOCRATA_M
 const isConnectorTool = (tool) => /(^|__)get_data$/.test(tool?.function?.name ?? '');
 
 /**
- * The guide's first-query blocks against a running app. Commands share one shell
- * directory, so a cookie jar one command writes is there for the next.
+ * The guides' first-query blocks against a running app. Commands share one shell
+ * directory, so a cookie jar one command writes is there for the next. The last
+ * block runs with the stand-in refusing the key, which the guide describes.
  */
 export async function askFirstQueries(report, { cwd, env, standIn, app = APP, settings }) {
   const models = await get(`${app}/api/models`);
   let modelId = '';
   try { modelId = JSON.parse(models.body).models[0].id; } catch { /* reported by the check below */ }
   report.check('/api/models offers a model', modelId !== '', oneLine(`${models.status} ${models.body}`));
-  const placeholders = { 'an id from step 2': modelId };
+  const placeholders = { 'an id from step 2': modelId, 'an id from /api/models': modelId };
 
-  for (const name of ['first-query', 'first-query-stream']) {
+  for (const name of ['first-query', 'first-query-stream', 'agree-and-ask']) {
+    const refused = name === 'agree-and-ask';
+    if (refused) standIn.refuseTheKey();
     for (const written of splitCommands(readGuideBlock(name))) {
       const before = standIn.requests.length;
+      // Read below with its placeholders filled: one of them names /api/models.
+      const command = fillPlaceholders(written, placeholders);
       show(`the guide's ${name}`, written);
-      const ran = await run(fillPlaceholders(written, placeholders).replaceAll(APP, app), { cwd, env, timeoutMs: 5 * 60_000 });
+      const ran = await run(command.replaceAll(APP, app), { cwd, env, timeoutMs: 5 * 60_000 });
       const sent = standIn.requests.slice(before);
 
       if (written.includes('preflight-env.mjs')) {
@@ -510,10 +656,22 @@ export async function askFirstQueries(report, { cwd, env, standIn, app = APP, se
           ran.stdout.includes('RESULT:') && missing.length === 0,
           missing.length > 0 ? `reported missing: ${missing.join(', ')}` : oneLine(ran.stdout + ran.stderr),
         );
-      } else if (/\/api\/models\b/.test(written)) {
+      } else if (/\/api\/models\b/.test(command)) {
         report.check('the catalog command lists the same id', ran.stdout.includes(`"id":"${modelId}"`), oneLine(ran.stdout));
-      } else if (/\/api\/compare(-stream)?\b/.test(written)) {
-        const route = /\/api\/compare-stream\b/.test(written) ? '/api/compare-stream' : '/api/compare';
+      } else if (/\/api\/flows\b/.test(command)) {
+        let statement;
+        try { statement = JSON.parse(ran.stdout); } catch { /* reported by the check below */ }
+        report.check(`${name}: the statement is shown`, statement !== undefined && ran.stdout.includes('"socrata"'), oneLine(ran.stdout));
+      } else if (/\/api\/sources\/consent\b/.test(command)) {
+        report.check(`${name}: the agreement is stored`, ran.stdout.includes('"inForce":true'), oneLine(ran.stdout));
+      } else if (refused && /\/api\/compare\b/.test(command)) {
+        report.check(
+          'with a key the endpoint refuses, the query answers model_auth_rejected',
+          ran.stdout.includes('"code":"model_auth_rejected"') && !ran.stdout.includes('User not found') && sent.length > 0,
+          oneLine(ran.stdout),
+        );
+      } else if (/\/api\/compare(-stream)?\b/.test(command)) {
+        const route = /\/api\/compare-stream\b/.test(command) ? '/api/compare-stream' : '/api/compare';
         report.check(`${route} returns the stand-in's sentence`, ran.stdout.includes(STAND_IN_ANSWER), oneLine(ran.stdout));
         report.check(
           `${route} sent the connector's tools to the stand-in`,
@@ -544,8 +702,7 @@ export function firstQuerySettings(standIn, socrataUrl) {
 }
 
 async function firstQuery(report) {
-  const connectorDirectory = process.env.SOCRATA_CONNECTOR_DIR;
-  if (!connectorDirectory) throw new UsageError('SOCRATA_CONNECTOR_DIR is not set: the built connector\'s directory');
+  const connectorDirectory = connectorCheckout();
   const work = workDirectory();
   const env = cloneFromCheckout(process.env);
   const block = readGuideBlock('quick-start');
@@ -616,35 +773,59 @@ export function migratedTables(root = REPO_ROOT) {
   });
 }
 
-/** The schema as the database holds it. */
-async function readSchema(connectionString) {
+async function withClient(connectionString, use) {
   const { default: pg } = await import('pg');
   const client = new pg.Client({ connectionString });
   await client.connect();
-  try {
-    const rows = async (sql) => (await client.query(sql)).rows;
-    const [{ version }] = await rows('select current_setting(\'server_version\') as version');
-    const [{ journal }] = await rows('select to_regclass(\'drizzle.__drizzle_migrations\') is not null as journal');
-    const tables = await rows('select table_name from information_schema.tables where table_schema = \'public\' order by 1');
-    const labels = await rows(
-      'select e.enumlabel from pg_enum e join pg_type t on t.oid = e.enumtypid where t.typname = \'visibility\' order by e.enumsortorder',
-    );
-    const [column] = await rows(
-      'select column_default from information_schema.columns where table_schema = \'public\' and table_name = \'evidence_records\' and column_name = \'visibility\'',
-    );
-    return {
-      version,
-      applied: journal ? (await rows('select count(*)::int as n from drizzle.__drizzle_migrations'))[0].n : 0,
-      tables: tables.map((row) => row.table_name),
-      labels: labels.map((row) => row.enumlabel),
-      visibilityDefault: column?.column_default ?? null,
-    };
-  } finally {
-    await client.end();
-  }
+  try { return await use(client); } finally { await client.end(); }
 }
 
+/** The schema as the database holds it. */
+const readSchema = (connectionString) => withClient(connectionString, async (client) => {
+  const rows = async (sql) => (await client.query(sql)).rows;
+  const [{ version }] = await rows('select current_setting(\'server_version\') as version');
+  const [{ journal }] = await rows('select to_regclass(\'drizzle.__drizzle_migrations\') is not null as journal');
+  const tables = await rows('select table_name from information_schema.tables where table_schema = \'public\' order by 1');
+  const labels = await rows(
+    'select e.enumlabel from pg_enum e join pg_type t on t.oid = e.enumtypid where t.typname = \'visibility\' order by e.enumsortorder',
+  );
+  const [column] = await rows(
+    'select column_default from information_schema.columns where table_schema = \'public\' and table_name = \'evidence_records\' and column_name = \'visibility\'',
+  );
+  return {
+    version,
+    applied: journal ? (await rows('select count(*)::int as n from drizzle.__drizzle_migrations'))[0].n : 0,
+    tables: tables.map((row) => row.table_name),
+    labels: labels.map((row) => row.enumlabel),
+    visibilityDefault: column?.column_default ?? null,
+  };
+});
+
 const sameSet = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
+
+/** Made-up records in a database that stops at 0013, one under each old label. */
+const OLD_RECORDS = { 'made-up-published': 'published', 'made-up-committed': 'committed' };
+
+/** What each old label is named after 0015. */
+const RENAMED = { published: 'public', committed: 'sealed' };
+
+const insertOldRecords = (connectionString) => withClient(connectionString, async (client) => {
+  const { rows: [creator] } = await client.query(
+    'insert into users (github_id, display_name, github_profile_url) values ($1, $1, $1) returning id', ['made-up'],
+  );
+  for (const [slug, visibility] of Object.entries(OLD_RECORDS)) {
+    await client.query(
+      'insert into evidence_records (slug, creator_id, title, summary, model, prompt_hash, visibility) values ($1, $2, $1, $1, $1, $1, $3)',
+      [slug, creator.id, visibility],
+    );
+  }
+});
+
+/** Every record's label, by its slug. */
+const readLabels = (connectionString) => withClient(connectionString, async (client) => {
+  const { rows } = await client.query('select slug, visibility::text as label from evidence_records order by slug desc');
+  return Object.fromEntries(rows.map((row) => [row.slug, row.label]));
+});
 
 async function migrations(report, from) {
   if (!process.env.DATABASE_URL) throw new UsageError('DATABASE_URL is not set: an empty, throwaway database');
@@ -673,16 +854,41 @@ async function migrations(report, from) {
       partial.applied === entries.length && sameSet(partial.labels, ['published', 'committed']),
       JSON.stringify(partial),
     )) return;
+    await insertOldRecords(process.env.DATABASE_URL);
   }
 
+  const before = await read();
   const block = readGuideBlock('migrate-direct');
   show('the guide\'s direct path', block);
-  const migrated = await run(block, { cwd: REPO_ROOT, env });
+  let migrated = await run(block, { cwd: REPO_ROOT, env });
+
+  // Two starting points the guide says this command refuses, changing nothing.
+  const major = Number.parseInt(empty.version, 10);
+  if (major < 17 || from === '0013') {
+    const unchanged = await read();
+    show('read back from the database', JSON.stringify(unchanged, null, 2));
+    report.check('the migration command alone exits non-zero, as the guide says', migrated.code !== null && migrated.code !== 0, `exit ${migrated.code}`);
+    report.check('and it changes nothing', JSON.stringify(unchanged) === JSON.stringify(before), JSON.stringify(unchanged));
+    if (major < 17) return;
+
+    const steps = readGuideBlock('migrate-from-0013');
+    show('the guide\'s steps for a database that stops at 0013', steps);
+    migrated = await run(`set -e\n${steps}`, { cwd: REPO_ROOT, env });
+  }
   report.check('the migration command exits 0', migrated.code === 0, `exit ${migrated.code}`);
 
   // The exit code above is not the evidence; what the database holds is.
   const after = await read();
   show('read back from the database', JSON.stringify(after, null, 2));
+  if (from === '0013') {
+    const labels = await readLabels(process.env.DATABASE_URL);
+    const expected = Object.fromEntries(Object.entries(OLD_RECORDS).map(([slug, label]) => [slug, RENAMED[label]]));
+    report.check(
+      'the records it held are all there, under the new labels',
+      JSON.stringify(labels) === JSON.stringify(expected),
+      JSON.stringify(labels),
+    );
+  }
   const all = journalEntries().length;
   report.check(`all ${all} migrations are in the database's journal`, after.applied === all, `${after.applied} applied`);
   report.check(
