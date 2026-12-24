@@ -436,7 +436,7 @@ test('a source enabled at the start and not used: the start\'s state, on the rec
 
 // Website #894 (S6 B4): a source enabled at the start and never loaded can still have been reached, as the server a loaded
 // pack's requests go through. Its line says so where the record proves it, claims no contact and no absence of one where a
-// call may or may not have been sent, and keeps today's words where none was sent. Data Commons, enabled too, is the
+// call may or may not have been sent, or its pack is not loaded, and keeps today's words where none was sent. Data Commons, enabled too, is the
 // source no pack used: it keeps today's words in every row. The run's own Socrata call that `runOf` writes names no pack
 // and counts for nothing here.
 const USED_BY_ONE = 'Enabled when this question was sent. Not loaded, but requests to a loaded source went through its server.';
@@ -486,11 +486,26 @@ test('no pack call, or only calls that were not sent: today\'s words', () => {
   for (const ended of ['not_configured', 'not_offered', 'base_changed', 'refused_before_send']) assert.deepEqual(baseLines([cityRecord(ended)]), bothViews(REASON.on), ended);
 });
 
-test('a call counts for the source its span names and no other, and only when its pack was loaded', () => {
+test('a call counts for the source its span names and no other', () => {
   assert.deepEqual(baseLines([cityRecord('data', { source: 'data-commons' })]), bothViews(REASON.on, USED_BY_ONE), 'the source the call went through is read from its span');
   assert.deepEqual(baseLines([cityRecord('data'), healthData('timeout', { source: 'data-commons' })]), bothViews(USED_BY_ONE, NOT_LOADED));
-  const declined = baseLines([cityRecord('data')], { loads: [['nyc_record', 'declined'], ['healthdata_gov', 'loaded']] });
-  assert.deepEqual(declined, bothViews(REASON.on), 'a pack that was not loaded credits no base');
+});
+
+// A pack's last load can end declined after the pack answered (its group turned off, then `load_source` again). Its call
+// still went through the base's server, so "not used" would be false, and no loaded source made it.
+test('a pack that is not loaded at the end never gives "requests to a loaded source": its sent call leaves the base enabled, but not loaded', () => {
+  const loads: Shape['loads'] = [['nyc_record', 'loaded'], ['healthdata_gov', 'loaded'], ['nyc_record', 'declined']];
+  for (const ended of ['data', 'timeout', 'unknown'] as const) assert.deepEqual(baseLines([cityRecord(ended)], { loads }), bothViews(NOT_LOADED), ended);
+  assert.deepEqual(baseLines([cityRecord('data'), healthData('data')], { loads }), bothViews(USED_BY_ONE), 'two packs answered and one is loaded: the singular');
+  assert.deepEqual(baseLines([cityRecord('data'), healthData('timeout')], { loads }), bothViews(NOT_LOADED), 'the one that answered is not the one that is loaded');
+  for (const ended of ['not_offered', 'refused_before_send']) assert.deepEqual(baseLines([cityRecord(ended)], { loads }), bothViews(REASON.on), `${ended}: not sent`);
+});
+
+test('a sent call whose pack id names no source of the list: enabled, but not loaded', () => {
+  const other = (ended: PackCall['ended']): PackCall => ({ name: 'other_pack__get_data', packId: 'other-pack@https://data.example.org', ended });
+  assert.deepEqual(baseLines([other('data')]), bothViews(NOT_LOADED));
+  assert.deepEqual(baseLines([other('data'), cityRecord('data')]), bothViews(USED_BY_ONE), 'beside a loaded pack\'s answered call');
+  assert.deepEqual(baseLines([other('refused_before_send')]), bothViews(REASON.on), 'not sent');
 });
 
 test('a base with a load of its own, or not enabled at the start, keeps its own reason', () => {

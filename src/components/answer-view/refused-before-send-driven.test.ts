@@ -22,6 +22,8 @@
 //     "Data sources used" line, which prints a pack only where every sent pack call on its dataset names that one pack.
 //   - A record made before this change holds the same call as `unknown`. The third run's record with that one word put back
 //     is read by the page and the step list against the lines they print today, written out here.
+//   - The last section is website #894's: what the page and the run's own view say of Socrata, enabled and never loaded,
+//     whose server a pack's calls go through. Data Commons, enabled too and used by nothing, stands beside it.
 //
 // The signing key in this file is a fixture's, made from a fixed seed here, and signs nothing outside it.
 //
@@ -42,7 +44,7 @@ import * as verifyCore from '@typedstandards/verify-core';
 import { ed25519, ed25519ph } from '@noble/curves/ed25519.js';
 import type { ScriptedToolCall } from '../../lib/model-loop/test-harness.ts';
 import type { ToolCallRecord } from '../../lib/model-loop/run-tool-loop.ts';
-import type { InLoopRouting } from '../../lib/mcp/routing-mode.ts';
+import type { ConsentPause, InLoopRouting } from '../../lib/mcp/routing-mode.ts';
 
 interface ResolveResult { url: string; format?: string | null; shortCircuit?: boolean }
 interface LoadResult { format: string; source?: string; shortCircuit?: boolean }
@@ -153,6 +155,7 @@ const { createInLoopRouting, directorySet, sourcesShown, DIRECTORY_SET_RULE } = 
 const { loadedInventory } = await import('../../lib/mcp/inventory.ts');
 const { readerSourceName } = await import('../../lib/sources/source-name.ts');
 const { whereItWentFromPackage } = await import('../../lib/flows/where-it-went.ts');
+const { chooserFromTrace } = await import('../../lib/flows/source-chooser.ts');
 const { adaptRecord } = (await import('./adapt-record.ts')) as unknown as { adaptRecord: (input: Json) => Loose };
 const { default: WhereItWent } = (await import('@/components/answer-view/WhereItWent')) as unknown as { default: ComponentType<{ model: unknown }> };
 
@@ -378,4 +381,93 @@ test('a stored record whose refusal is recorded unknown reads as it did: the pag
   ]);
   assert.equal(usedOf(STORED_BEFORE), 'Socrata');
   assert.deepEqual(dataSteps(STORED_BEFORE)[1], { outcome: 'This request did not complete. The request could not be completed, so it returned no data.', failed: true });
+});
+
+// --- What the page says of the base, enabled and never loaded (website #894) -----------------------------------------------------
+
+const BASE_STATES = { socrata: 'on', 'nyc-record': 'on', 'data-commons': 'on', 'healthdata-gov': 'ask-first' } as const;
+/** One in-loop run over those sources, City Record and Data Commons and Socrata On, HealthData.gov Ask first. */
+async function baseRun(turns: ScriptedToolCall[][], pause?: ConsentPause): Promise<{ r: Run; record: Json }> {
+  const listed = directorySet(configured, { enforced: true, states: BASE_STATES });
+  const inLoop = await createInLoopRouting({ configured, directory: listed, searchable: listed, rule: DIRECTORY_SET_RULE, selection: ['socrata', 'nyc-record', 'data-commons'], ...(pause ? { pause } : {}) });
+  const r = await run(turns, { inLoop });
+  return { r, record: JSON.parse(JSON.stringify(packaged(r, producerProfileOfRun(r.trace)!).pkg)) as Json };
+}
+const PACK_IS = 'A pack is a source with no server of its own. Its requests go through the server of the source named after “using”, limited to what the pack fixes in advance, such as one dataset.';
+const LISTED_FIRST = 'Listed by what chose the first list, with no first step narrowing it.';
+const ENABLED = { notUsed: 'Enabled when this question was sent, but not used.', notLoaded: 'Enabled when this question was sent, but not loaded.' };
+/** Socrata's and Data Commons' lines, on the record's page and in the run's own view. */
+const baseLinesOf = ({ r, record }: { r: Run; record: Json }): string[][] => {
+  const model = whereItWentFromPackage(record, null)!;
+  const runView = unescaped(renderToStaticMarkup(createElement(WhereItWent, { model: { ...model, chooser: chooserFromTrace(r.trace) } })).replace(/<!-- -->/g, '').replace(/<[^>]*>/g, '\n')).split('\n').map((s) => s.trim());
+  return [pageOf(record), runView].map((all) => all.filter((l) => /^(Socrata|Data Commons) — /.test(l)));
+};
+const inBothViews = (socrata: string): string[][] => {
+  const rows = [`Socrata — ${socrata} ${LISTED_FIRST}`, `Data Commons — ${ENABLED.notUsed} ${LISTED_FIRST}`];
+  return [rows, rows];
+};
+const loadCity = (id: string) => call(id, 'load_source', { alias: 'nyc_record' });
+const askCity = (id: string, args: Record<string, unknown> = {}) => call(id, 'nyc_record__get_data', { type: 'query', query: 'SELECT 1', ...args });
+const toolCallsSent = (r: Run) => r.seen.filter((s) => s.method === 'tools/call').length;
+
+// City Record answers. The reader then turns its whole group off at another member's pause, and the model asks to load City
+// Record again: its last load is declined, though its call went through Socrata's server.
+const asks: string[] = [];
+const TURNED_OFF = await baseRun(
+  [[loadCity('load')], [askCity('answered')], [call('load-other', 'load_source', { alias: 'healthdata_gov' })], [loadCity('load-again')]],
+  { async ask(sourceId) { asks.push(sourceId); return { decision: 'off-class', held: true, members: ['socrata', 'nyc-record', 'healthdata-gov'] }; } },
+);
+
+test('premise: the pack loaded and answered, its group was turned off at one pause, and its second load is declined with the group', () => {
+  assert.deepEqual(asks, ['healthdata-gov']);
+  assert.deepEqual(TURNED_OFF.r.calls.map((c) => [c.name, c.loadOutcome ?? null, c.failed === true]), [
+    ['load_source', 'loaded', false], ['nyc_record__get_data', null, false], ['load_source', 'declined', false], ['load_source', 'declined', false],
+  ]);
+  assert.equal(toolCallsSent(TURNED_OFF.r), 1);
+  const page = pageOf(TURNED_OFF.record);
+  assert.ok(page.includes('Loaded: none.') && page.includes('NYC City Record: 1 tool call'), JSON.stringify(page));
+});
+
+test('a pack answered, then its group was turned off and its second load declined: the base was enabled, but not loaded, never "not used"', () => {
+  assert.deepEqual(baseLinesOf(TURNED_OFF), inBothViews(ENABLED.notLoaded));
+});
+
+test('a pack called before it loaded: not offered, nothing sent, and the base keeps "but not used"', async () => {
+  const early = await baseRun([[askCity('early')], [loadCity('load')]]);
+  assert.deepEqual(early.r.calls.map((c) => [c.name, c.loadOutcome ?? null, c.failureKind ?? null]), [['nyc_record__get_data', null, 'not_offered'], ['load_source', 'loaded', null]]);
+  assert.equal(toolCallsSent(early.r), 0);
+  assert.deepEqual(baseLinesOf(early), inBothViews(ENABLED.notUsed));
+});
+
+// An older v2 record whose base was On and whose only pack call was a refusal, stored `unknown`. THE ONE LINE AN OLDER
+// RECORD CHANGES HERE is Socrata's: it read "but not used" until #894. `unknown` was then also the kind of a call the
+// source answered with an error, so that record does not say whether its call was sent, and the line now claims neither.
+// Every other line, "Data sources used" and the step list read as they did.
+const REFUSED_ONLY = await baseRun([[loadCity('load')], [askCity('refused', { dataset_id: 'erm2-nwe9' })]]);
+const REFUSED_ONLY_BEFORE = JSON.parse(JSON.stringify(REFUSED_ONLY.record).replaceAll('refused_before_send', 'unknown')) as Json;
+
+test('an older record whose only pack call is a refusal stored unknown: its base\'s line changes, and no other', () => {
+  assert.ok(JSON.stringify(REFUSED_ONLY.record).includes('"failureKind":"refused_before_send"') && JSON.stringify(REFUSED_ONLY_BEFORE).includes('"failureKind":"unknown"'), 'premise');
+  assert.equal(toolCallsSent(REFUSED_ONLY.r), 0);
+  assert.deepEqual(callLinesOf(REFUSED_ONLY_BEFORE).filter((l) => !TAIL(l) && !l.startsWith('Socrata — ')), [
+    "Where this question went: the AI provider; the AI's searches went to 1 data source.",
+    'Loaded: NYC City Record (a pack recorded as', CITY_RECORD_ID, ', using Socrata).',
+    `Data Commons — ${ENABLED.notUsed} ${LISTED_FIRST}`,
+    'The AI provider (openai-compatible, host not recorded)', 'The model: fake/model',
+    'NYC City Record: 1 tool call', 'NYC City Record (SERVER)',
+    'This site cannot show what each one keeps for this analysis.',
+  ]);
+  // The other sources of the list have no reason to state here: their lines, and the sentences around the list, are those
+  // of the record made today. A pack is named by its sent calls, so the sentence that says what a pack is stands here only.
+  const rest = (record: Json) => pageOf(record).filter((l) => /^(?!Socrata).* — Listed by /.test(l) || TAIL(l));
+  assert.ok(rest(REFUSED_ONLY_BEFORE).filter((l) => l.endsWith(` — ${LISTED_FIRST}`)).length > 90);
+  assert.deepEqual(rest(REFUSED_ONLY_BEFORE), [...rest(REFUSED_ONLY.record).filter((l) => l !== PACK_IS), PACK_IS]);
+  assert.equal(usedOf(REFUSED_ONLY_BEFORE), '—', 'no call returned data');
+  assert.deepEqual(dataSteps(REFUSED_ONLY_BEFORE), [{ outcome: 'This request did not complete. The request could not be completed, so it returned no data.', failed: true }]);
+  // Last, so that every line above is read whatever this one says.
+  assert.deepEqual(baseLinesOf({ r: REFUSED_ONLY.r, record: REFUSED_ONLY_BEFORE })[0], inBothViews(ENABLED.notLoaded)[0]);
+});
+
+test('the same run recorded today: the refusal is stated as not sent, and the base keeps "but not used"', () => {
+  assert.deepEqual(baseLinesOf(REFUSED_ONLY), inBothViews(ENABLED.notUsed));
 });
