@@ -8,8 +8,7 @@
 // the one public surface, served redacted (see commitment.ts).
 
 import { NextRequest } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { getServerSession } from '@/lib/server-session';
 import { db } from '@/lib/db';
 import { users, type evidenceRecords } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
@@ -53,7 +52,7 @@ export async function canReadRecord(
 export async function sessionUserIsCreator(
   record: VisibilityColumns,
 ): Promise<boolean> {
-  const session = await getServerSession(authOptions);
+  const session = await getServerSession();
   const githubId = session?.user?.id;
   if (!githubId) return false;
   const rows = await db

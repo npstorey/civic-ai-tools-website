@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
 import { errorLogFacts } from '@/lib/streaming';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { getServerSession } from '@/lib/server-session';
 import { checkRateLimit, getMissingRateLimitSecretError } from '@/lib/rate-limit';
 import { headers } from 'next/headers';
 
@@ -19,7 +18,7 @@ export async function GET() {
       );
     }
 
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     const headersList = await headers();
     const forwardedFor = headersList.get('x-forwarded-for');
     const ip = forwardedFor?.split(',')[0] || 'unknown';

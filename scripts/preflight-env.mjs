@@ -506,6 +506,11 @@ export const ENV_SPEC = [
 
   // --- Sign-in path (the rate-limit headroom option; OAuth) ---
   { name: 'NEXTAUTH_SECRET', tier: 'required', purpose: 'NextAuth session encryption' },
+  // The sign-in library's second name for the same secret, read when
+  // NEXTAUTH_SECRET is unset, by the library and by src/lib/server-session.ts,
+  // which asks whether any secret is set. It does not satisfy the requirement
+  // above: NEXTAUTH_SECRET is the name this application documents.
+  { name: 'AUTH_SECRET', tier: 'optional', purpose: "The sign-in library's other name for NEXTAUTH_SECRET, read only when that one is unset — set NEXTAUTH_SECRET instead", hasFallback: true },
   // web#194 #1, ruled (sprint #30 G0 D9): STAYS `required`, and declares no
   // `hasFallback`. Three app-side reads do derive an origin when this is unset
   // — api-auth.ts from the request host, device-flow.ts from the request

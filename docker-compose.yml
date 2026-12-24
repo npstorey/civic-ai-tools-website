@@ -324,6 +324,8 @@ services:
       PUBLISHER_KEY_ID:
       EVIDENCE_KEY_ID:
       NEXTAUTH_SECRET:
+      # The sign-in library's second name for the same secret; set the one above.
+      AUTH_SECRET:
       RATE_LIMIT_SECRET:
       GITHUB_CLIENT_ID:
       GITHUB_CLIENT_SECRET:
