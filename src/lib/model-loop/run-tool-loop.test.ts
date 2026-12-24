@@ -373,7 +373,7 @@ test('#349 (a): a malformed argument set is RECORDED as a failed tool call', asy
 
   assert.equal(result.toolCalls.length, 1, 'the call is still recorded — it was attempted');
   assert.equal(result.toolCalls[0].failed, true);
-  assert.equal(result.toolCalls[0].failureKind, 'unknown');
+  assert.equal(result.toolCalls[0].failureKind, 'refused_before_send');
   assert.equal(result.toolCalls[0].name, 'get_data');
 });
 
@@ -435,7 +435,7 @@ test('#349: JSON that parses but is not an argument set is the same failure', as
   ]);
 
   assert.equal(result.toolCalls[0].failed, true);
-  assert.equal(result.toolCalls[0].failureKind, 'unknown');
+  assert.equal(result.toolCalls[0].failureKind, 'refused_before_send');
   assert.deepEqual(result.toolCalls[0].args, {}, 'the record carries an empty set, never null');
   assert.equal(result.content, REAL_ANSWER);
   assert.equal(toolMessages(requests).length, 1);

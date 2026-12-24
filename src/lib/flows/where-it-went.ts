@@ -24,9 +24,11 @@
  *     statement this site serves (passed in; the page builds it).
  *
  * REACHED means a call named the source (not `unknown`) and did not fail, or
- * failed with any kind but the three `NOT_RECEIVED` holds (`not_configured`,
- * `not_offered`, `base_changed`): a `timeout`, an `unavailable` or an
- * `unknown` call may have arrived. A load reaches nothing:
+ * failed with any kind but the four `NOT_RECEIVED` holds (`not_configured`,
+ * `not_offered`, `base_changed`, `refused_before_send`): a `timeout`, an
+ * `unavailable` or an `unknown` call may have arrived. In a record made before
+ * website #756, `unknown` also covers a request the site refused before
+ * sending, which the record does not tell apart. A load reaches nothing:
  * this site answers it. Rows are in order of first contact: the model
  * endpoint, each reached source, then the notebook runner of an executed run.
  *

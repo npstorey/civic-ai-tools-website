@@ -96,5 +96,5 @@ test('premise: the row lists Socrata Ask first, loads City Record alone, and cal
 test('an eval row: a bare get_data the dispatch resolves to City Record, outside its portal and dataset, reaches no server', () => {
   assert.deepEqual(during.filter((r) => r.method === 'tools/call').map((r) => r.tool), [], 'the row sent the call to the base');
   assert.equal(bare.failed, true);
-  assert.equal(bare.failureKind, 'unknown');
+  assert.equal(bare.failureKind, 'refused_before_send');
 });

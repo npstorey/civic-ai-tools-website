@@ -884,6 +884,22 @@ export const SHOWN_NOT_ENABLED_AT_START = 'Not enabled when this question was se
 export const SHOWN_ENABLED_AT_START = 'Enabled when this question was sent, but not used.';
 
 /**
+ * The same source, never loaded, where a pack's calls name it as the source they went through (website #894). "Not used"
+ * would be false of a server that answered them:
+ *   - `usedByOne`, `usedBySeveral`: calls of one loaded pack, or of more than one, returned data through its server.
+ *   - `notLoaded`: no loaded pack's call returned data, and at least one pack's call may have been sent. Either it failed
+ *     (`timeout`, `unknown`, `unavailable`, or a failure this site does not know), or its pack is not loaded at the end or
+ *     not on the list. It claims neither contact nor its absence: a call that timed out may have ended while shaking
+ *     hands, before its request was sent.
+ * `SHOWN_ENABLED_AT_START` stays where no call was sent. The owner's words.
+ */
+export const SHOWN_ENABLED_AT_START_AS_BASE = {
+  usedByOne: 'Enabled when this question was sent. Not loaded, but requests to a loaded source went through its server.',
+  usedBySeveral: 'Enabled when this question was sent. Not loaded, but requests to loaded sources went through its server.',
+  notLoaded: 'Enabled when this question was sent, but not loaded.',
+} as const;
+
+/**
  * What chose a run's sources (R10 P1, #682; the anchor's D7 = A, read
  * literally). Hypotheses, read against `docs/design-principles.md` and the
  * consent research (fix round 1 applied the research check's rewrites). The

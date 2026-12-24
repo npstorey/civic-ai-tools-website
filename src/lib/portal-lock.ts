@@ -107,10 +107,10 @@ export function portalNotConfiguredError(): PortalLockError {
  * model is told what happened by `describeToolFailureForLlm`, which recognises
  * this class by its type, never by its words.
  *
- * The message deliberately matches none of `classifyStreamError`'s message
- * shapes, so the call is recorded with the failure kind `unknown`: the record
- * says a request was made and returned no data, which is true, and names no
- * cause it cannot state in its closed vocabulary.
+ * The loop core reads the class too, and records the call as
+ * `refused_before_send` (website #756): the record says this site did not send
+ * it. The message matches none of `classifyStreamError`'s message shapes, so
+ * a reader of the stream gets the generic copy.
  */
 export class PortalLockedCallError extends Error {
   /** The one Socrata portal this instance serves — what the model is told to use instead. */

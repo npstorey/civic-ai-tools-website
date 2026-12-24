@@ -37,7 +37,8 @@ test('D5: unavailable and not_offered read as ruled', () => {
 });
 
 test('D1: base_changed is a sixth kind, beside the five, with the ruled reason', () => {
-  assert.deepEqual([...TOOL_FAILURE_KINDS], ['timeout', 'unavailable', 'not_configured', 'not_offered', 'unknown', 'base_changed']);
+  // A seventh, `refused_before_send`, since website #756; its words are `refused-before-send-words.test.ts`'s.
+  assert.deepEqual([...TOOL_FAILURE_KINDS], ['timeout', 'unavailable', 'not_configured', 'not_offered', 'unknown', 'base_changed', 'refused_before_send']);
   assert.equal(REASONS.base_changed, BASE_CHANGED);
 });
 

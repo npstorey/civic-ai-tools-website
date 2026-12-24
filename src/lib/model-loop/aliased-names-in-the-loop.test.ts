@@ -271,9 +271,10 @@ test('a bare name two offered sources share is refused before any request, and r
 
   const [record] = result.toolCalls;
   assert.equal(record.failed, true);
-  assert.equal(record.failureKind, 'unknown');
+  assert.equal(record.failureKind, 'refused_before_send');
   const failed = events.find((e) => e.type === 'tool_failed');
-  assert.ok(failed && failed.type === 'tool_failed' && failed.failureKind === 'unknown');
+  assert.ok(failed && failed.type === 'tool_failed');
+  assert.equal(failed.failureKind, 'refused_before_send');
 
   // What the model was sent for the call is exactly the app's copy.
   const toolMessage = (sent[1] as Array<{ role: string; content?: string }>).find((m) => m.role === 'tool');

@@ -56,7 +56,8 @@ import { hash as traceHash } from '../evidence/trace.ts';
 import { deriveOperationType, isTool, toolSpanNames, upstreamToolName } from '../mcp/operation-types.ts';
 import type { ToolFailureKind } from '../notebook-author/tool-to-cell.ts';
 import { PortalLockedCallError, portalOutsideLock } from '../portal-lock.ts';
-import { injectPackFilter, packCallRefusal, packFilterOf, serverCallRefusal } from '../mcp/pack-filter.ts';
+import { injectPackFilter, packCallRefusal, PackFilterRefusedError, packFilterOf, serverCallRefusal, SqlStatementRefusedError } from '../mcp/pack-filter.ts';
+import { ambiguousToolNameOf } from '../mcp/tool-name-refusal.ts';
 import { stripWithheldArguments } from '../mcp/withheld-arguments.ts';
 import { BaseChangedError, createBaseCheck, type BaseCheck, type BaseReader } from '../mcp/base-check.ts';
 import { findRows, serverCutOf, withRowsAt, type RowsDeclaration } from '../result-rows/rows.ts';
@@ -743,11 +744,28 @@ const UNRUN_TOOL_CALL_NOTE =
  *
  * `connection` joins `mcp_unavailable`: to a reader deciding whether to re-run
  * the notebook, "the source could not be reached" is the same fact either way.
+ *
+ * WHAT THIS SITE DID NOT SEND is read from the error's type, before the
+ * classifier and never from a message: a source's own error can carry any
+ * words. The five refusals made before a request are `refused_before_send`
+ * (website #756): arguments that do not parse, a portal outside the lock, a
+ * pack's fixed values, the CKAN server's one-statement rule, and a bare name
+ * two sources share. A tool name no source has is a sixth refusal made before a
+ * request (`../mcp/registry.ts`), and it stays `unavailable`, the kind the
+ * published guidance documents for it. `unknown` is what is left: a call a
+ * source answered with an error, or a failure this app cannot place.
  */
 function toolFailureKindOf(error: unknown): ToolFailureKind {
   // S2-B P3R: a pack call whose base did not match its pins, recognised by
   // type before any classification: nothing was sent (bundle revision 4).
   if (error instanceof BaseChangedError) return 'base_changed';
+  if (
+    error instanceof MalformedToolArgumentsError ||
+    error instanceof PortalLockedCallError ||
+    error instanceof PackFilterRefusedError ||
+    error instanceof SqlStatementRefusedError ||
+    ambiguousToolNameOf(error) !== null
+  ) return 'refused_before_send';
   switch (classifyStreamError(error)) {
     case 'mcp_timeout':
       return 'timeout';
@@ -815,11 +833,15 @@ async function boundToolCall(
  * the malformed bytes back, and those bytes are endpoint-supplied: routing
  * them through `classifyStreamError` would let them steer the classification,
  * and any of them reaching a `tool` message would put raw text in front of the
- * model. Neither happens — this Error classifies to `generic`/`unknown`, which
- * is the honest answer for "the model sent something we could not read".
+ * model. Neither happens: this Error classifies to `generic`, and the call is
+ * recorded `refused_before_send` by this type (`toolFailureKindOf`, #756),
+ * since nothing was sent for it.
  */
-function malformedToolArgumentsError(): Error {
-  return new Error('The tool call arguments could not be parsed.');
+class MalformedToolArgumentsError extends Error {
+  constructor() {
+    super('The tool call arguments could not be parsed.');
+    this.name = 'MalformedToolArgumentsError';
+  }
 }
 
 /**
@@ -1639,7 +1661,7 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
       // the same way as the time until a result (#384 P8).
       const toolStartTime = Date.now();
       try {
-        if (argumentsMalformed) throw malformedToolArgumentsError();
+        if (argumentsMalformed) throw new MalformedToolArgumentsError();
         if (lockRefusal) throw lockRefusal;
         if (packRefusal) throw packRefusal;
         if (statementRefusal) throw statementRefusal;
@@ -1719,8 +1741,8 @@ export async function runToolLoop(options: ToolLoopOptions): Promise<ToolLoopRes
         // Do not add a second name, and do not reintroduce the raw text —
         // if a consumer needs more than the `ToolFailureKind` values
         // (`TOOL_FAILURE_KINDS`: `timeout`, `unavailable`, `not_configured`,
-        // `not_offered`, `unknown`, `base_changed`), the vocabulary widens rather than the
-        // span carrying prose.
+        // `not_offered`, `unknown`, `base_changed`, `refused_before_send`), the
+        // vocabulary widens rather than the span carrying prose.
         // `tool.duration_ms` is the SAME attribute name the success path
         // ends with at `:857` — one name for one measurement, so the PROV-O
         // builder needs no second reader (it emits `civic:durationMs` from

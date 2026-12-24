@@ -343,7 +343,7 @@ test('W3: a ckan__ckan_datastore_search_sql call whose sql is not one statement 
     const r = W3_REFUSED[i];
     assert.deepEqual(r.seen, [], `${JSON.stringify(sql)}: the stand-in received a request in a run whose only call is refused`);
     assert.equal(r.calls.length, 1, `premise: ${JSON.stringify(sql)} is the run's one call`);
-    assert.deepEqual(failureOf(r.calls[0]), { failed: true, failureKind: 'unknown' }, `${JSON.stringify(sql)} is not recorded as the statement check's refusal`);
+    assert.deepEqual(failureOf(r.calls[0]), { failed: true, failureKind: 'refused_before_send' }, `${JSON.stringify(sql)} is not recorded as the statement check's refusal`);
     assert.equal(r.told.get(`q${i}`), statementText, `${JSON.stringify(sql)}: the model is not told the statement was refused`);
     assert.equal(r.calls[0].args.sql, sql, `${JSON.stringify(sql)}: the record does not state the statement the call carried`);
   }

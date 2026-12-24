@@ -185,7 +185,12 @@ interface Shape {
   offered: Entry[];
   loads?: Array<[alias: string, outcome: string]>;
   hits?: string[];
+  /** The packs' calls, each through the server of the source it names. */
+  packCalls?: PackCall[];
 }
+
+/** A pack's call: how it ended (`data`, a recorded failure kind, or `null` for an error flag with no kind), and through which source's server. */
+interface PackCall { name: string; packId: string; ended: 'data' | (string & {}) | null; source?: string }
 
 function runOf(shape: Shape) {
   const inventory = { id: INVENTORY, version: INVENTORY_VERSION, hash: 'e'.repeat(64) };
@@ -206,6 +211,10 @@ function runOf(shape: Shape) {
     ...(shape.hits ? [['mcp_tool_call', [attr('tool.name', 'find_source'), attr('tool.operation_type', 'find_source'), attr('tool.search_outcome', 'searched'), attr('tool.search_query', 'contracts'), attr('tool.search_hits', JSON.stringify(shape.hits))]] as [string, ReturnType<typeof attr>[]]] : []),
     ...(shape.loads ?? [['socrata', 'loaded']]).map(([alias, outcome]): [string, ReturnType<typeof attr>[]] => ['mcp_tool_call', [attr('tool.name', 'load_source'), attr('tool.operation_type', 'load_source'), attr('tool.arguments', JSON.stringify({ alias })), attr('tool.load_outcome', outcome)]]),
     ['mcp_tool_call', [attr('tool.name', 'socrata__get_data'), attr('tool.operation_type', 'query'), attr('mcp.source', 'socrata')]],
+    ...(shape.packCalls ?? []).map((c): [string, ReturnType<typeof attr>[]] => ['mcp_tool_call', [
+      attr('tool.name', c.name), attr('tool.operation_type', 'query'), attr('mcp.source', c.source ?? 'socrata'), attr('mcp.alias', c.source ?? 'socrata'), attr('mcp.pack_id', c.packId),
+      ...(c.ended === 'data' ? [attr('tool.response_rows', 1)] : [{ key: 'error', value: { boolValue: true } } as unknown as ReturnType<typeof attr>, ...(c.ended === null ? [] : [attr('error.kind', c.ended)])]),
+    ]]),
   ];
   const root = { name: 'analysis', spanId: 'r0', attributes: [
     attr('analysis.routing', JSON.stringify(routing)), attr('analysis.sources_offered', JSON.stringify(shape.offered)), attr('analysis.components', JSON.stringify(components)),
@@ -423,6 +432,85 @@ test('a source enabled at the start and not used: the start\'s state, on the rec
       assert.ok(!all.some((line) => line.includes('Enabled, not used for this question.')));
     }
   }
+});
+
+// Website #894 (S6 B4): a source enabled at the start and never loaded can still have been reached, as the server a loaded
+// pack's requests go through. Its line says so where the record proves it, claims no contact and no absence of one where a
+// call may or may not have been sent, or its pack is not loaded, and keeps today's words where none was sent. Data Commons, enabled too, is the
+// source no pack used: it keeps today's words in every row. The run's own Socrata call that `runOf` writes names no pack
+// and counts for nothing here.
+const USED_BY_ONE = 'Enabled when this question was sent. Not loaded, but requests to a loaded source went through its server.';
+const USED_BY_SEVERAL = 'Enabled when this question was sent. Not loaded, but requests to loaded sources went through its server.';
+const NOT_LOADED = 'Enabled when this question was sent, but not loaded.';
+const cityRecord = (ended: PackCall['ended'], more: Partial<PackCall> = {}): PackCall => ({ name: 'nyc_record__get_data', packId: 'nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx', ended, ...more });
+const healthData = (ended: PackCall['ended'], more: Partial<PackCall> = {}): PackCall => ({ name: 'healthdata_gov__get_data', packId: 'healthdata-gov@https://healthdata.gov', ended, ...more });
+
+/** Socrata and Data Commons shown and not loaded, two packs loaded, and `packCalls`; Socrata's and Data Commons' lines, in each view. */
+function baseLines(packCalls: PackCall[], more: { reason?: string; loads?: Shape['loads'] } = {}): string[][] {
+  const reason = more.reason ?? 'selected';
+  const shape: Shape = {
+    rule: 'directory-set', cap: 'none',
+    offered: [entry('socrata', 'socrata', reason, 'shortlist'), entry('data-commons', 'data_commons', reason, 'shortlist'), entry('nyc-record', 'nyc_record', 'selected', 'shortlist'), entry('healthdata-gov', 'healthdata_gov', 'selected', 'shortlist')],
+    loads: more.loads ?? [['nyc_record', 'loaded'], ['healthdata_gov', 'loaded']], packCalls,
+  };
+  return [page(shape), runPage(shape)].map((all) => after(all, SECOND, 2));
+}
+const bothViews = (socrata: string, dataCommons: string = REASON.on) => {
+  const rows = [notLoaded('Socrata', socrata, LISTED_BY.shortlist), notLoaded('Data Commons', dataCommons, LISTED_BY.shortlist)];
+  return [rows, rows];
+};
+
+test('the base of a loaded pack whose call returned data: its server was used, on the page and in the run\'s own view, with either reason that says enabled', () => {
+  for (const reason of ['selected', 'configured']) assert.deepEqual(baseLines([cityRecord('data')], { reason }), bothViews(USED_BY_ONE));
+  assert.deepEqual(baseLines([cityRecord('data'), cityRecord('data'), cityRecord('timeout')]), bothViews(USED_BY_ONE), 'two answered calls of one pack are not two packs');
+});
+
+test('the same, for a pack\'s tool called by its bare name: the pack is read from its id', () => {
+  assert.deepEqual(baseLines([cityRecord('data', { name: 'get_data' })]), bothViews(USED_BY_ONE));
+});
+
+test('the base of two loaded packs whose calls returned data: the plural; a second pack counts only by a call that returned data', () => {
+  assert.deepEqual(baseLines([cityRecord('data'), healthData('data')]), bothViews(USED_BY_SEVERAL));
+  for (const ended of ['timeout', 'unknown', 'unavailable', 'refused_before_send', null]) assert.deepEqual(baseLines([cityRecord('data'), healthData(ended)]), bothViews(USED_BY_ONE), String(ended));
+});
+
+for (const ended of ['timeout', 'unknown', 'unavailable', 'a_later_kind', null]) {
+  test(`no call returned data and one is recorded ${ended ?? 'failed with no kind'}: enabled, but not loaded, and no claim of contact`, () => {
+    assert.deepEqual(baseLines([cityRecord(ended)]), bothViews(NOT_LOADED));
+    assert.deepEqual(baseLines([healthData('base_changed'), cityRecord(ended), cityRecord('refused_before_send')]), bothViews(NOT_LOADED), 'beside calls that were not sent');
+  });
+}
+
+test('no pack call, or only calls that were not sent: today\'s words', () => {
+  assert.deepEqual(baseLines([]), bothViews(REASON.on));
+  for (const ended of ['not_configured', 'not_offered', 'base_changed', 'refused_before_send']) assert.deepEqual(baseLines([cityRecord(ended)]), bothViews(REASON.on), ended);
+});
+
+test('a call counts for the source its span names and no other', () => {
+  assert.deepEqual(baseLines([cityRecord('data', { source: 'data-commons' })]), bothViews(REASON.on, USED_BY_ONE), 'the source the call went through is read from its span');
+  assert.deepEqual(baseLines([cityRecord('data'), healthData('timeout', { source: 'data-commons' })]), bothViews(USED_BY_ONE, NOT_LOADED));
+});
+
+// A pack's last load can end declined after the pack answered (its group turned off, then `load_source` again). Its call
+// still went through the base's server, so "not used" would be false, and no loaded source made it.
+test('a pack that is not loaded at the end never gives "requests to a loaded source": its sent call leaves the base enabled, but not loaded', () => {
+  const loads: Shape['loads'] = [['nyc_record', 'loaded'], ['healthdata_gov', 'loaded'], ['nyc_record', 'declined']];
+  for (const ended of ['data', 'timeout', 'unknown'] as const) assert.deepEqual(baseLines([cityRecord(ended)], { loads }), bothViews(NOT_LOADED), ended);
+  assert.deepEqual(baseLines([cityRecord('data'), healthData('data')], { loads }), bothViews(USED_BY_ONE), 'two packs answered and one is loaded: the singular');
+  assert.deepEqual(baseLines([cityRecord('data'), healthData('timeout')], { loads }), bothViews(NOT_LOADED), 'the one that answered is not the one that is loaded');
+  for (const ended of ['not_offered', 'refused_before_send']) assert.deepEqual(baseLines([cityRecord(ended)], { loads }), bothViews(REASON.on), `${ended}: not sent`);
+});
+
+test('a sent call whose pack id names no source of the list: enabled, but not loaded', () => {
+  const other = (ended: PackCall['ended']): PackCall => ({ name: 'other_pack__get_data', packId: 'other-pack@https://data.example.org', ended });
+  assert.deepEqual(baseLines([other('data')]), bothViews(NOT_LOADED));
+  assert.deepEqual(baseLines([other('data'), cityRecord('data')]), bothViews(USED_BY_ONE), 'beside a loaded pack\'s answered call');
+  assert.deepEqual(baseLines([other('refused_before_send')]), bothViews(REASON.on), 'not sent');
+});
+
+test('a base with a load of its own, or not enabled at the start, keeps its own reason', () => {
+  assert.deepEqual(baseLines([cityRecord('data')], { loads: [['socrata', 'declined'], ['nyc_record', 'loaded']] }), bothViews(REASON.declined));
+  assert.deepEqual(baseLines([cityRecord('data')], { reason: 'not-consented' }), bothViews(REASON.askFirst, REASON.askFirst));
 });
 
 test('the decoy: the same records declaring v1 say none of it', () => {

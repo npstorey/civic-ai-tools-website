@@ -264,6 +264,6 @@ for (const [label, run] of DRIVES) {
   test(`${label}: its span names the pack and is marked failed`, () => {
     assert.equal(attr(callSpan, 'mcp.pack_id')?.stringValue, 'nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx', `${label}: the span names no pack`);
     assert.equal(attr(callSpan, 'error')?.boolValue, true);
-    assert.equal(attr(callSpan, 'error.kind')?.stringValue, 'unknown');
+    assert.equal(attr(callSpan, 'error.kind')?.stringValue, 'refused_before_send');
   });
 }

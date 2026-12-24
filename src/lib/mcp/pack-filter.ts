@@ -116,9 +116,9 @@ export function packCallOutsideFilter(upstream: string, args: Record<string, unk
  * The failure the loop core throws for a pack call outside its pack's fixed
  * values, before anything is sent. Like `PortalLockedCallError`
  * (`../portal-lock.ts`), its message is this app's own and matches none of
- * `classifyStreamError`'s message shapes, so the call is recorded with the
- * failure kind `unknown`, and the reader reads the generic failed-request
- * words (R9b).
+ * `classifyStreamError`'s message shapes. The loop core records the call by
+ * this class, as `refused_before_send` (website #756), and the reader reads
+ * that kind's words.
  */
 export class PackFilterRefusedError extends Error {
   readonly filter: PackFilter;
@@ -293,7 +293,7 @@ export function packCallRefusal(upstream: string, args: Record<string, unknown>,
 /**
  * The CKAN server's `ckan_datastore_search_sql` call whose `sql` is not one statement beginning with SELECT or WITH, refused before
  * anything is sent (D3 = A). Its own type, so the model is told the statement was refused, not the portal
- * (`sqlStatementRefusalForLlm`, `../streaming.ts`). Recorded, as the portal's refusal is, with the kind `unknown`.
+ * (`sqlStatementRefusalForLlm`, `../streaming.ts`). Recorded, as the portal's refusal is, `refused_before_send`.
  */
 export class SqlStatementRefusedError extends Error {
   readonly filter: Pick<PackFilter, 'source'>;

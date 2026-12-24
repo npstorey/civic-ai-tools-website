@@ -355,7 +355,7 @@ test('#436 C3: with the lock on, every call naming another portal is refused as 
     const record = recordOf(LOCKED_RUN, p.dataset);
     if (p.refused) {
       assert.equal(record.failed, true, `${p.id} (${p.name} ${JSON.stringify(p.args)}) was recorded as answered`);
-      assert.equal(record.failureKind, 'unknown');
+      assert.equal(record.failureKind, 'refused_before_send');
     } else {
       assert.equal(record.failed, undefined, `${p.id} (${JSON.stringify(p.args)}) is outside the lock and must run`);
     }
