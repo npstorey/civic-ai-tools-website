@@ -164,7 +164,7 @@ test('the 2026-10-20 entry states the statement\'s date it moved to', () => {
 // --- The newest entry: recomputed -----------------------------------------------------------
 
 /** The newest entry. */
-const NEWEST = '2026-12-19';
+const NEWEST = '2026-12-24';
 
 /**
  * The configuration the 2026-11-14 entry names: the 2026-10-21 entry's,
@@ -294,6 +294,11 @@ test(`the ${NEWEST} entry states the two signed-bytes changes, F-B2's and the se
   const entry = entryOf(NEWEST);
   assert.ok(entry.includes('A trace whose pack call has no `mcp.source` now mints a `dataSources` entry\n  for the pack.'), `the ${NEWEST} entry does not carry F-B2's sentence`);
   assert.ok(entry.includes('A record\'s `sourcesOffered` now states only the sources its run\'s tools\n  offered.'), `the ${NEWEST} entry does not carry ruling A's sentence`);
+});
+
+// The count itself is driven in `src/app/api/source-selection-driven.test.ts` ("the two totals").
+test(`the ${NEWEST} entry says what the running answer's step row counts (W507): the run's candidates, not the file's entries`, () => {
+  assert.ok(entryOf(NEWEST).includes('- The running answer\'s step row, where a model chooses the first list, counts\n  the sources that run could choose from, not the inventory file\'s entries.'), `the ${NEWEST} entry does not carry the step row's sentence`);
 });
 
 test('the 2026-11-14 entry\'s consent effect, as measured under its configuration: a consent given against the 2026-10-21 entry is asked again about City Record and nothing else', () => {

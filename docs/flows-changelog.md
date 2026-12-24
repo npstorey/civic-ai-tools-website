@@ -31,7 +31,7 @@ the statement's **hash** (the SHA-256 of the bytes `/api/flows` serves) under
 that configuration when the entry moves the hash but no version: such a
 change re-asks no one.
 
-## 2026-12-19 — 91 Socrata sources from the inventory (npstorey/civic-ai-tools#346, S6 B3)
+## 2026-12-24 — 91 Socrata sources from the inventory (npstorey/civic-ai-tools#346, S6 B3)
 
 This site now admits the sources its inventory file lists beside the eight it
 named before: 91 more Socrata portals, each a pack over the Socrata source's
@@ -50,6 +50,8 @@ has 98 source rows: that entry's seven, then the 91.
   offered.
 - A trace whose pack call has no `mcp.source` now mints a `dataSources` entry
   for the pack.
+- The running answer's step row, where a model chooses the first list, counts
+  the sources that run could choose from, not the inventory file's entries.
 
 **Configuration:** the 2026-11-19 entry's, unchanged.
 
