@@ -587,6 +587,13 @@ export const ENV_SPEC = [
   // OpenContext. Set, it offers the CKAN source, whose calls each name the CKAN
   // portal they read; unset, it is not offered. No default.
   { name: 'CKAN_MCP_URL', tier: 'optional', purpose: "Hosted CKAN MCP server endpoint — opt-in: set, the CKAN source is offered, its seven tools each naming a CKAN portal in server_url; unset, it is not offered to a run (no tools, no guidance, no record entry). No default" },
+  // The hosted CKAN server's trusted-client key, as SOCRATA_TRUSTED_CLIENT_KEY
+  // is the Socrata server's: sent as `X-Trusted-Client-Key` on every request to
+  // CKAN_MCP_URL and to no other server, so the instance is outside that
+  // server's per-caller request limits. Optional: unset, no header is sent and
+  // nothing else changes; a server that sets no key of its own ignores the
+  // header. Never logged or recorded.
+  { name: 'CKAN_TRUSTED_CLIENT_KEY', tier: 'optional', purpose: "Sent to the hosted CKAN MCP server as X-Trusted-Client-Key, exempting this instance from that server's per-caller request limits; must equal the server's TRUSTED_CLIENT_KEY. Unset, no header is sent" },
   // A source the instance RUNS rather than calls at an address (#617 P3,
   // ruling D7): NYC Charter, Laws and Rules, a publisher-bundled stdio server,
   // in a Vercel Sandbox this instance creates (src/lib/mcp/hosting/). Opt-in,

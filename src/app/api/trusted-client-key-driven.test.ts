@@ -1,32 +1,43 @@
-// socrata-mcp-server#110 — the website sends `X-Trusted-Client-Key` to the
-// Socrata server, and the key goes nowhere else.
+// socrata-mcp-server#110, and the hosted CKAN server's key after it: the website
+// sends `X-Trusted-Client-Key` to each of the two servers with that server's own
+// key, and a key goes nowhere else.
 //
 // THE RULE. With `SOCRATA_TRUSTED_CLIENT_KEY` set, every request the website
-// makes to the Socrata MCP server carries the value as `X-Trusted-Client-Key`
-// (the server exempts a request whose header equals its own key from its
-// per-caller limits). The value is a secret: no other server receives it, and
-// it appears in nothing the website writes for a run — no response a route
-// streams (the trace, the publish inputs, the notebook), no record package
-// built from that trace, no request to the model, no log line.
+// makes to the Socrata MCP server carries its value as `X-Trusted-Client-Key`;
+// with `CKAN_TRUSTED_CLIENT_KEY` set, every request to the CKAN MCP server
+// carries that one's (each server exempts a request whose header equals its own
+// key from its per-caller limits). Each value is a secret: neither server
+// receives the other's, no other server receives either, and neither appears in
+// anything the website writes for a run — no response a route streams (the
+// trace, the publish inputs, the notebook), no record package built from that
+// trace, no request to the model, no log line.
 //
 // WHAT IS DRIVEN. The REAL `/api/compare-stream`, `/api/compare`,
 // `/api/query-notebook` and `/api/evidence/[slug]/replay` handlers, through the
 // real MCP client, the real loop core, the real trace builder and the real
 // packager, as in `a-run-records-its-inputs-driven.test.ts`. The model is a
-// loopback server that calls `socrata__get_data` once and then answers; the
-// Socrata and Data Commons servers are one loopback MCP server on two paths
-// that records every request's headers. Stubs, each scoped to what needs a
+// loopback server that makes three calls and then answers: one of the Socrata
+// server's own tools, one of the CKAN server's own, and one of a pack's (NYC
+// City Record, whose calls go to its base, the Socrata server). The Socrata,
+// CKAN and Data Commons servers are one loopback MCP server on three paths that
+// records every request's headers. Stubs, each scoped to what needs a
 // request scope, a sign-in provider, a sandbox or a database: `next/headers`,
 // `next-auth`, `@/lib/auth`, `@/lib/sandbox` (an executor that returns the
 // notebook it was given), and, for the replay route only, `@/lib/db`,
 // `@/lib/storage` and `@/lib/evidence/sealed-access` (one record row and its
 // package).
 //
-// THE DECOY. The key is a fresh random value per run (`decoy-…`), never a real
-// key. The byte search runs over its plain form and its Base64 form.
+// A PACK OVER THE CKAN SERVER is not driven here: the inventory holds none, and
+// the site refuses to serve one (`servedSourceMapOf`). Its routing to the CKAN
+// server's own object, key included, is asserted in
+// `src/lib/mcp/registry.test.ts`.
 //
-// WHAT MAKES THE SEARCH ABLE TO FAIL. Two premises run before it: the decoy is
-// shown arriving at the Socrata server (so the value really flowed through the
+// THE DECOYS. Each key is a fresh random value per run (`decoy-…`), never a real
+// key, and the two differ, so a key at the wrong server cannot read as the right
+// one. The byte search runs over each one's plain form and its Base64 form.
+//
+// WHAT MAKES THE SEARCH ABLE TO FAIL. Two premises run before it: each decoy is
+// shown arriving at its server (so the value really flowed through the
 // code under test), and a canary line logged inside the capture is found by the
 // same search (so the capture sees what the website logs).
 //
@@ -64,8 +75,9 @@ const { registerHooks } = nodeModule as unknown as {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(HERE, '..', '..');
 
-const DECOY = `decoy-trusted-client-key-${randomBytes(12).toString('hex')}`;
-const DECOY_FORMS = [DECOY, Buffer.from(DECOY, 'utf8').toString('base64')];
+const formsOf = (key: string) => [key, Buffer.from(key, 'utf8').toString('base64')];
+const SOCRATA_DECOY = `decoy-socrata-trusted-client-key-${randomBytes(12).toString('hex')}`;
+const CKAN_DECOY = `decoy-ckan-trusted-client-key-${randomBytes(12).toString('hex')}`;
 const CANARY = `canary-${randomBytes(8).toString('hex')}`;
 
 const PORTAL = 'data.example.org';
@@ -183,19 +195,35 @@ const { consentCookieForTests } = (await import('../../lib/sources/consent-cooki
 
 // --- The loopback MCP sources, recording every request's headers ---------------
 
-interface Received { path: string; method: string; headers: http.IncomingHttpHeaders }
+interface Received { path: string; method: string; tool?: string; args?: Record<string, unknown>; headers: http.IncomingHttpHeaders }
 const RECEIVED: Received[] = [];
+// The Socrata path answers its handshake and its list as the server at its pinned release does, so a pack's base check matches.
+const GR = JSON.parse(fs.readFileSync(path.join(SRC, 'lib/mcp/fixtures/socrata-tools-at-gr.json'), 'utf8')) as { serverInfo: { name: string; version: string }; tools: unknown[] };
 const ONE_ROW = JSON.stringify({ data: [{ count: '512' }], total_rows: 1 });
+const SOCRATA_PATH = '/socrata/mcp';
+const CKAN_PATH = '/ckan/mcp';
+const DATA_COMMONS_PATH = '/dc/mcp';
 const mcp = http.createServer(async (req, res) => {
   let body = '';
   for await (const chunk of req) body += chunk;
-  const msg = body ? (JSON.parse(body) as { id?: unknown; method?: string }) : {};
-  RECEIVED.push({ path: new URL(req.url ?? '/', 'http://127.0.0.1').pathname, method: req.method === 'DELETE' ? 'DELETE' : (msg.method ?? ''), headers: req.headers });
+  const msg = body ? (JSON.parse(body) as { id?: unknown; method?: string; params?: { name?: string; arguments?: Record<string, unknown> } }) : {};
+  const at = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+  RECEIVED.push({
+    path: at,
+    method: req.method === 'DELETE' ? 'DELETE' : (msg.method ?? ''),
+    ...(msg.method === 'tools/call' ? { tool: msg.params?.name, args: msg.params?.arguments } : {}),
+    headers: req.headers,
+  });
   if (req.method === 'DELETE' || msg.id === undefined) { res.writeHead(202); res.end(); return; }
   const reply = (payload: Record<string, unknown>) => JSON.stringify({ jsonrpc: '2.0', id: msg.id, ...payload });
   if (msg.method === 'initialize') {
     res.writeHead(200, { 'content-type': 'application/json', 'mcp-session-id': 'trusted-key-fixture' });
-    res.end(reply({ result: { protocolVersion: '2024-11-05', capabilities: { tools: {}, prompts: {} }, serverInfo: { name: 'trusted-key-fixture', version: '0' } } }));
+    res.end(reply({ result: { protocolVersion: '2024-11-05', capabilities: { tools: {}, prompts: {} }, serverInfo: at === SOCRATA_PATH ? GR.serverInfo : { name: 'trusted-key-fixture', version: '0' } } }));
+    return;
+  }
+  if (msg.method === 'tools/list') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(reply({ result: { tools: at === SOCRATA_PATH ? GR.tools : [] } }));
     return;
   }
   if (msg.method === 'prompts/get') {
@@ -209,10 +237,10 @@ const mcp = http.createServer(async (req, res) => {
 await new Promise<void>((resolve) => mcp.listen(0, '127.0.0.1', () => resolve()));
 mcp.unref();
 const MCP_ORIGIN = `http://127.0.0.1:${(mcp.address() as AddressInfo).port}`;
-const SOCRATA_PATH = '/socrata/mcp';
-const DATA_COMMONS_PATH = '/dc/mcp';
 
-// --- The loopback model: one Socrata call, then the answer ---------------------
+// --- The loopback model: a call of each kind, then the answer ------------------
+
+const PACK_DATASET = 'dg92-zbpx';
 
 const MODEL_REQUESTS: string[] = [];
 const model = http.createServer((req, res) => {
@@ -236,6 +264,8 @@ const model = http.createServer((req, res) => {
     }
     const toolCalls = [
       { id: 'call-socrata', type: 'function', function: { name: 'socrata__get_data', arguments: JSON.stringify({ type: 'query', dataset_id: 'aaaa-1111', limit: 1 }) } },
+      { id: 'call-ckan', type: 'function', function: { name: 'ckan__ckan_package_search', arguments: JSON.stringify({ server_url: 'https://ckan-portal.example.org', q: 'potholes' }) } },
+      { id: 'call-pack', type: 'function', function: { name: 'nyc_record__get_data', arguments: JSON.stringify({ type: 'query', dataset_id: PACK_DATASET, limit: 1 }) } },
     ];
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
@@ -259,7 +289,7 @@ const MODEL_ORIGIN = `http://127.0.0.1:${(model.address() as AddressInfo).port}`
 // --- Environment, before any app module loads ----------------------------------
 
 for (const name of [
-  'DATA_COMMONS_API_KEY', 'BOSTON_OPENCONTEXT_MCP_URL', 'CKAN_MCP_URL', 'SITE_PORTAL_LOCKED', 'SITE_DEFAULT_PORTAL',
+  'DATA_COMMONS_API_KEY', 'BOSTON_OPENCONTEXT_MCP_URL', 'SITE_PORTAL_LOCKED', 'SITE_DEFAULT_PORTAL',
   'MODEL_API_KEY', 'OPENAI_API_KEY', 'MODEL_API_KIND', 'MODEL_API_AUTH', 'MODEL_API_VERSION', 'KV_REST_API_URL',
   'KV_REST_API_TOKEN', 'EXECUTOR_DRIVER', 'NYC_CHARTER_HOSTING', 'NYC_CHECKBOOK_HOSTING', 'NYS_LEGISLATION_HOSTING',
   'SOURCE_ROUTING',
@@ -268,7 +298,9 @@ for (const name of [
 }
 process.env.RATE_LIMIT_SECRET = 'fixture';
 process.env.SOCRATA_MCP_URL = `${MCP_ORIGIN}${SOCRATA_PATH}`;
-process.env.SOCRATA_TRUSTED_CLIENT_KEY = DECOY;
+process.env.SOCRATA_TRUSTED_CLIENT_KEY = SOCRATA_DECOY;
+process.env.CKAN_MCP_URL = `${MCP_ORIGIN}${CKAN_PATH}`;
+process.env.CKAN_TRUSTED_CLIENT_KEY = CKAN_DECOY;
 process.env.DATA_COMMONS_MCP_URL = `${MCP_ORIGIN}${DATA_COMMONS_PATH}`;
 process.env.OPENROUTER_API_KEY = 'placeholder-model-key-trusted-key';
 process.env.MODEL_API_BASE_URL = `${MODEL_ORIGIN}/v1`;
@@ -292,13 +324,13 @@ type Handler = (request: Request, ctx?: unknown) => Promise<Response>;
 const post = (route: string, body: unknown) =>
   new Request(`http://localhost${route}`, { method: 'POST', headers: { 'content-type': 'application/json', cookie: consentCookieForTests() }, body: JSON.stringify(body) });
 
-interface Drive { name: string; status: number; body: string; socrataRequests: Received[] }
+interface Drive { name: string; status: number; body: string; requests: Received[] }
 const DRIVES: Drive[] = [];
 async function drive(name: string, run: () => Promise<Response>): Promise<Drive> {
   const from = RECEIVED.length;
   const response = await run();
   const body = await response.text();
-  const d = { name, status: response.status, body, socrataRequests: RECEIVED.slice(from).filter((r) => r.path === SOCRATA_PATH) };
+  const d = { name, status: response.status, body, requests: RECEIVED.slice(from) };
   DRIVES.push(d);
   return d;
 }
@@ -373,54 +405,81 @@ globals.__trustedKeyReplay.row = { id: 'rec-tk', slug: 'tk', basePackageStorageK
 const REPLAY = await drive('/api/evidence/[slug]/replay', () =>
   signedIn(replayRoute.POST)(post('/api/evidence/tk/replay', { modelApiKey: 'placeholder-model-key-trusted-key-replay' }), { params: Promise.resolve({ slug: 'tk' }) }));
 
-// --- The header reaches the Socrata server ------------------------------------------
+// --- Each server receives its own key ------------------------------------------------
+
+const KEYED = [
+  { server: 'Socrata', path: SOCRATA_PATH, key: SOCRATA_DECOY, tool: 'get_data' },
+  { server: 'CKAN', path: CKAN_PATH, key: CKAN_DECOY, tool: 'ckan_package_search' },
+] as const;
 
 for (const d of [COMPARE_STREAM, COMPARE, NOTEBOOK, REPLAY]) {
-  test(`${d.name}: every request to the Socrata server carries X-Trusted-Client-Key with the configured value`, () => {
-    assert.equal(d.status, 200, `${d.name}: premise — the route answered:\n${d.body.slice(0, 600)}`);
-    const methods = d.socrataRequests.map((r) => r.method);
-    assert.ok(methods.includes('tools/call'), `${d.name}: premise — the run called a Socrata tool (saw ${JSON.stringify(methods)})`);
-    for (const r of d.socrataRequests) {
-      assert.equal(r.headers['x-trusted-client-key'], DECOY, `${d.name}: a ${r.method} request to the Socrata server lacked the key`);
-    }
+  for (const { server, path: at, key, tool } of KEYED) {
+    test(`${d.name}: every request to the ${server} server carries X-Trusted-Client-Key with that server's configured value`, () => {
+      assert.equal(d.status, 200, `${d.name}: premise — the route answered:\n${d.body.slice(0, 600)}`);
+      const requests = d.requests.filter((r) => r.path === at);
+      assert.ok(requests.some((r) => r.tool === tool), `${d.name}: premise — the run called ${tool} (saw ${JSON.stringify(requests.map((r) => [r.method, r.tool]))})`);
+      for (const r of requests) {
+        assert.equal(r.headers['x-trusted-client-key'], key, `${d.name}: a ${r.method} request to the ${server} server lacked its key`);
+      }
+    });
+  }
+
+  test(`${d.name}: a pack's call carries the key of the server it is sent to`, () => {
+    const calls = d.requests.filter((r) => r.method === 'tools/call' && r.args?.dataset_id === PACK_DATASET);
+    assert.deepEqual(calls.map((r) => [r.path, r.tool]), [[SOCRATA_PATH, 'get_data']], `${d.name}: premise — the pack's call reached its base once`);
+    assert.equal(calls[0].headers['x-trusted-client-key'], SOCRATA_DECOY);
   });
 }
 
-test('the run made more than one kind of request to the Socrata server, and each carried the key', () => {
-  const methods = new Set(RECEIVED.filter((r) => r.path === SOCRATA_PATH).map((r) => r.method));
-  assert.ok(methods.has('tools/call'), 'premise — a tool call reached Socrata');
-  assert.ok(methods.size >= 2, `premise — more than tool calls were sent (the handshake, the skill fetch): ${[...methods].join(', ')}`);
-  for (const r of RECEIVED.filter((x) => x.path === SOCRATA_PATH)) assert.equal(r.headers['x-trusted-client-key'], DECOY);
-});
+for (const { server, path: at, key } of KEYED) {
+  test(`the runs made more than one kind of request to the ${server} server, and each carried its key`, () => {
+    const requests = RECEIVED.filter((r) => r.path === at);
+    const methods = new Set(requests.map((r) => r.method));
+    assert.ok(methods.has('tools/call'), `premise — a tool call reached ${server}`);
+    assert.ok(methods.size >= 2, `premise — more than tool calls were sent (the handshake): ${[...methods].join(', ')}`);
+    for (const r of requests) assert.equal(r.headers['x-trusted-client-key'], key, r.method);
+  });
+}
 
-test('no other server receives the key', () => {
-  const others = RECEIVED.filter((r) => r.path !== SOCRATA_PATH);
-  assert.ok(others.some((r) => r.path === DATA_COMMONS_PATH), 'premise — the Data Commons server was reached');
-  for (const r of others) {
-    assert.ok(!('x-trusted-client-key' in r.headers), `${r.path} ${r.method} received X-Trusted-Client-Key`);
-    assert.ok(!DECOY_FORMS.some((f) => JSON.stringify(r.headers).includes(f)), `${r.path} ${r.method} received the key's bytes`);
+test('neither server receives the other\'s key, and no other server and no model request receives either', () => {
+  assert.notEqual(SOCRATA_DECOY, CKAN_DECOY, 'premise — the two keys differ');
+  for (const { server, path: at, key } of KEYED) {
+    const elsewhere = RECEIVED.filter((r) => r.path !== at);
+    for (const other of [...KEYED.map((k) => k.path), DATA_COMMONS_PATH].filter((p) => p !== at)) {
+      assert.ok(elsewhere.some((r) => r.path === other), `premise — ${other} was reached`);
+    }
+    for (const r of elsewhere) {
+      assert.ok(!formsOf(key).some((f) => JSON.stringify(r.headers).includes(f)), `${r.path} ${r.method} received the ${server} key's bytes`);
+    }
+    assert.ok(MODEL_REQUESTS.length > 0, 'premise — the model was asked');
+    for (const raw of MODEL_REQUESTS) assert.ok(!formsOf(key).some((f) => raw.includes(f)), `a model request carried the ${server} key`);
   }
-  assert.ok(MODEL_REQUESTS.length > 0, 'premise — the model was asked');
-  for (const raw of MODEL_REQUESTS) assert.ok(!DECOY_FORMS.some((f) => raw.includes(f)), 'a model request carried the key');
+  for (const r of RECEIVED.filter((x) => !KEYED.some((k) => k.path === x.path))) {
+    assert.ok(!('x-trusted-client-key' in r.headers), `${r.path} ${r.method} received X-Trusted-Client-Key`);
+  }
 });
 
-// --- The key is in nothing the website writes ---------------------------------------
+// --- Each key is in nothing the website writes ---------------------------------------
 
 test('the capture sees what the website logs (premise of the byte search)', () => {
   assert.ok(CAPTURED.some((line) => line.includes(CANARY)), 'the canary line was not captured');
   assert.ok(CAPTURED.length > 1, 'premise — the routes logged during the drives');
 });
 
-test('the key appears in no route response, record package, or log line written for a run', () => {
-  const haystacks: Array<{ name: string; text: string }> = [
-    ...DRIVES.map((d) => ({ name: `${d.name} response`, text: d.body })),
-    ...PACKAGES.map((p) => ({ name: p.name, text: p.bytes })),
-    { name: 'log output', text: CAPTURED.join('\n') },
-  ];
-  assert.ok(haystacks.some((h) => h.name.startsWith('record built from') && h.text.includes('socrata')), 'premise — a record names the Socrata source');
-  for (const { name, text } of haystacks) {
-    for (const form of DECOY_FORMS) {
-      assert.ok(!text.includes(form), `${name} carries the trusted-client key`);
+for (const { server, path: at, key } of KEYED) {
+  test(`the ${server} key appears in no route response, record package, or log line written for a run`, () => {
+    assert.ok(RECEIVED.some((r) => r.path === at && r.headers['x-trusted-client-key'] === key), `premise — the key arrived at the ${server} server`);
+    const haystacks: Array<{ name: string; text: string }> = [
+      ...DRIVES.map((d) => ({ name: `${d.name} response`, text: d.body })),
+      ...PACKAGES.map((p) => ({ name: p.name, text: p.bytes })),
+      { name: 'log output', text: CAPTURED.join('\n') },
+    ];
+    const records = haystacks.filter((h) => h.name.startsWith('record built from'));
+    assert.ok(records.length > 0 && records.every((h) => h.text.includes(`${MCP_ORIGIN}${at}`)), `premise — each record names the ${server} server's address`);
+    for (const { name, text } of haystacks) {
+      for (const form of formsOf(key)) {
+        assert.ok(!text.includes(form), `${name} carries the ${server} trusted-client key`);
+      }
     }
-  }
-});
+  });
+}

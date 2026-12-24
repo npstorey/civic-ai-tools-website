@@ -362,9 +362,11 @@ function createTimeoutSignal(ms: number): { signal: AbortSignal; clear: () => vo
 /**
  * Build the merged header set for any request to an MCP server. Combines the
  * standard JSON/SSE headers, any registry-supplied per-server headers (Data
- * Commons' `X-API-Key`, the Socrata server's `X-Trusted-Client-Key` when
- * `SOCRATA_TRUSTED_CLIENT_KEY` is set), and a conditional `mcp-session-id` when a
- * session id is present. Exported for unit tests — no network I/O.
+ * Commons' `X-API-Key`, and `X-Trusted-Client-Key` to the Socrata server when
+ * `SOCRATA_TRUSTED_CLIENT_KEY` is set and to the CKAN server when
+ * `CKAN_TRUSTED_CLIENT_KEY` is, each with its own value), and a conditional
+ * `mcp-session-id` when a session id is present. Exported for unit tests — no
+ * network I/O.
  */
 export function buildMcpRequestHeaders(
   server: McpServerConfig,
