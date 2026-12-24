@@ -97,7 +97,12 @@ const { compareLoopOptions, COMPARE_MCP_TOOL_TIMEOUT_MS } = await import('../../
 const { _resetDefaultModelClientForTests, getModelClient } = await import('../../lib/model-client.ts');
 const { callMcpTool } = await import('../../lib/mcp/client.ts');
 const { readMcpEnvFromProcess } = await import('../../lib/mcp/registry.ts');
-const { TraceBuilder, CIVICAITOOLS_TRACE_CONFIG, runRecordAttributes } = await import('../../lib/evidence/trace.ts');
+const { REFERENCE_IDENTITY_ENV, REFERENCE_SIGNER_IDENTITY } = await import('../../lib/evidence/reference-identity-fixture.ts');
+for (const [name, value] of Object.entries(REFERENCE_IDENTITY_ENV)) process.env[name] ??= value;
+process.env.PUBLISHER_KEY_ID = 'platform:test-suite-kid';
+const { TraceBuilder, CIVICAITOOLS_TRACE_CONFIG, producerProfileOfRun, runRecordAttributes } = await import('../../lib/evidence/trace.ts');
+const { buildEvidencePackage } = await import('../../lib/evidence/packager.ts');
+const { chooserFromPackage, chooserFromTrace, chooserLines } = await import('../../lib/flows/source-chooser.ts');
 const { createInLoopRouting, directorySet, sourcesShown, DIRECTORY_SET_RULE } = await import('../../lib/mcp/routing-mode.ts');
 
 const configured = readMcpEnvFromProcess();
@@ -108,7 +113,7 @@ const directory = directorySet(configured, { enforced: true, states });
 
 type Json = Record<string, unknown>;
 type Attr = { key: string; value?: { stringValue?: string; boolValue?: boolean; intValue?: number | string } };
-interface Run { call: ToolCallRecord; span: Record<string, unknown>; methods: string[]; trace: Json }
+interface Run { calls: ToolCallRecord[]; call: ToolCallRecord; span: Record<string, unknown>; methods: string[]; trace: Json }
 
 let hour = 0;
 /**
@@ -153,7 +158,7 @@ async function run(stalled: typeof stall, loopBound = 10 * 60 * SECOND): Promise
     const spans = (trace as unknown as { resourceSpans: Array<{ scopeSpans: Array<{ spans: Array<{ name: string; attributes?: Attr[] }> }> }> })
       .resourceSpans[0].scopeSpans[0].spans.filter((s) => s.name === 'mcp_tool_call');
     const span = Object.fromEntries((spans[1].attributes ?? []).map((a) => [a.key, a.value?.stringValue ?? a.value?.boolValue ?? a.value?.intValue]));
-    return { call: toolCalls[1], span, methods: seen.slice(from).map((s) => s.method), trace };
+    return { calls: toolCalls, call: toolCalls[1], span, methods: seen.slice(from).map((s) => s.method), trace };
   } finally {
     shortBound = false;
     for (const res of held.splice(0)) res.destroy();
@@ -191,4 +196,31 @@ for (const [name, r] of [['the client\'s own bound', CLIENT_BOUND], ['the loop\'
 test('a base check whose list stalls: recorded unavailable, never timeout, and the server received no tools/call', () => {
   assert.deepEqual(SLOW_CHECK.methods, ['tools/list']);
   assert.deepEqual(recorded(SLOW_CHECK), { failed: true, kind: 'unavailable', spanKind: 'unavailable', source: 'socrata', pack: 'nyc-record' });
+});
+
+// --- What the run's own view and its record's page say of the base -----------------------------------------------------------
+
+/** The lines for the sources enabled at the start, shown and not loaded: the run's own view, then the record's page. */
+function shownNotLoaded(r: Run): Array<string[] | undefined> {
+  const { pkg } = buildEvidencePackage({
+    trace: r.trace, prompt: 'What did the City Record publish?', output: 'An answer.', toolCalls: r.calls as never, model: 'vendor/model-fixture-1',
+    tokenUsage: { promptTokens: 10, completionTokens: 5 }, promptVisibility: 'full_text', title: 'City Record', summary: 'City Record.',
+    type: 'content/analysis/v1', captureMethod: 'chat-flow-stream', contentProfile: 'datHere', signer: REFERENCE_SIGNER_IDENTITY as never, producerProfile: producerProfileOfRun(r.trace)!,
+    extensions: { 'org.civicaitools.notebook': { nbformat: 4, nbformat_minor: 5, cells: [], metadata: {} } },
+  });
+  return [chooserFromTrace(r.trace)!, chooserFromPackage(JSON.parse(JSON.stringify(pkg)))].map((chooser) => chooserLines(chooser).find((line) => line.text === 'Shown to the AI, not loaded:')?.items?.filter((item) => item.includes(' — Enabled when ')));
+}
+const LISTED = 'Listed by what chose the first list, with no first step narrowing it.';
+/** Data Commons, enabled too, is the source no pack used. */
+const both = (socrata: string) => {
+  const items = [`Socrata — ${socrata} ${LISTED}`, `Data Commons — Enabled when this question was sent, but not used. ${LISTED}`];
+  return [items, items];
+};
+
+test('the base\'s line after a stalled handshake, and after a base check that stalled: enabled, but not loaded', () => {
+  for (const r of [CLIENT_BOUND, LOOP_BOUND, SLOW_CHECK]) assert.deepEqual(shownNotLoaded(r), both('Enabled when this question was sent, but not loaded.'));
+});
+
+test('the base\'s line after the same call was answered: a loaded source\'s requests went through its server', () => {
+  assert.deepEqual(shownNotLoaded(ANSWERED), both('Enabled when this question was sent. Not loaded, but requests to a loaded source went through its server.'));
 });
