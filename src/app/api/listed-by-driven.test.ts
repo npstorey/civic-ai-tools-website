@@ -262,7 +262,28 @@ inventory.setInventoryForTests(null);
 
 type RouteName = 'compare-stream' | 'query-notebook';
 interface Drive { name: string; trace: Json; row: Json; loopRequests: Json[]; statedReplay: string[] }
-interface Setting { route?: RouteName; admit?: readonly string[] | null; routing?: string; states?: Record<string, 'on' | 'ask-first' | 'off'>; picks?: string[]; script?: Script }
+interface Setting { route?: RouteName; admit?: readonly string[] | null; routing?: string; states?: Record<string, 'on' | 'ask-first' | 'off'>; picks?: string[]; script?: Script; rebuildFails?: true }
+
+/** The prompt rebuilds `failRebuilds` made throw, by the router call each was. */
+const FAILED_REBUILDS: string[] = [];
+/**
+ * S6 B3, W3: make every prompt over more than the first list's count throw, on the router this drive loaded. A list only
+ * grows past that count when a search adds to it, so the first prompt and a load compose, and the rebuild after a search
+ * does not.
+ */
+function failRebuilds(): void {
+  const router = inventory.loadedInventory().router as unknown as Record<string, (input: { selection?: string[] }) => unknown>;
+  for (const name of ['directoryPrompt', 'aliasedInLoopSystemPrompt']) {
+    const compose = router[name];
+    router[name] = (input) => {
+      if ((input.selection?.length ?? 0) > selection.SELECTION_CAP) {
+        FAILED_REBUILDS.push(name);
+        throw new Error('fixture: the prompt over the grown list did not compose');
+      }
+      return compose(input);
+    };
+  }
+}
 
 const compareStreamRoute = await import('./compare-stream/route.ts');
 const notebookRoute = await import('./query-notebook/route.ts');
@@ -271,6 +292,7 @@ const SESSION = globalThis as unknown as { __b25Session: unknown };
 async function drive(name: string, setting: Setting): Promise<Drive> {
   const { route = 'compare-stream', admit = null, routing = 'in-loop', states = {}, picks } = setting;
   inventory.setInventoryForTests(admit === null ? null : { document: FILE as never, admit });
+  if (setting.rebuildFails) failRebuilds();
   process.env.SOURCE_ROUTING = routing;
   script = setting.script ?? { selection: 'reversed' };
   const from = MODEL_REQUESTS.length;
@@ -291,11 +313,13 @@ async function drive(name: string, setting: Setting): Promise<Drive> {
     const trace = (events.find((e) => e.type === 'trace')?.data ?? events.find((e) => e.type === 'publish_inputs')?.trace) as Json | undefined;
     assert.ok(trace, `${name}: premise — the route emitted no trace:\n${body.slice(0, 800)}`);
     assert.equal(ROWS.length, rowsFrom + 1, `${name}: premise — the run wrote one usage row`);
-    const { pkg } = packageOf(trace!);
+    // A run whose search threw states no outcome on that search's span, and the harness refuses to package it. Its trace
+    // is what is read.
+    const pkg = setting.rebuildFails ? null : packageOf(trace!).pkg;
     return {
       name, trace: trace!, row: ROWS[rowsFrom],
       loopRequests: MODEL_REQUESTS.slice(from).filter((r) => !isSelectionRequest(r)),
-      statedReplay: replayOfferedSet(pkg as never, readMcpEnvFromProcess()).sources,
+      statedReplay: pkg === null ? [] : replayOfferedSet(pkg as never, readMcpEnvFromProcess()).sources,
     };
   } finally {
     SESSION.__b25Session = null;
@@ -403,6 +427,28 @@ test('W4, a picked run: the picks, each shortlist', () => {
 test('W4, an all-sources run: the sources it was given, each shortlist; an Ask-first source was not given', () => {
   assert.deepEqual(statedBy(ALL_SOURCES), EIGHT_SHOWN.filter((row) => row.reason === 'selected'));
 });
+
+// --- S6 B3, W3: a search whose rebuild fails ----------------------------------------------------------
+
+// The search finds a source the first list does not hold, and the prompt over the grown list does not compose. The run
+// ends there, so the AI was shown the first list and nothing else. Two shapes, one per rebuild the search step has: no
+// source loaded (`directoryPrompt`), and one loaded in the same turn (`aliasedInLoopSystemPrompt`). The narrowed run
+// above is the contrast: the same search, its rebuild composed, states the found source as `search`.
+for (const [label, load, rebuild] of [
+  ['no source loaded', undefined, 'directoryPrompt'],
+  ['one source loaded', LOADED.alias, 'aliasedInLoopSystemPrompt'],
+] as const) {
+  test(`W3, a search whose rebuild fails, ${label}: the trace lists the sources the AI was shown, and no other`, async () => {
+    const from = FAILED_REBUILDS.length;
+    const d = await drive(`compare-stream, a failed rebuild, ${label}`, { ...NARROWED, rebuildFails: true, script: { load, find: FOUND_BY!.query, selection: 'reversed' } });
+    assert.deepEqual(FAILED_REBUILDS.slice(from), [rebuild], 'premise: the rebuild after the search threw, once');
+    assert.equal(d.row.outcome, 'error', 'premise: the run ended there');
+    const shown = d.loopRequests.flatMap(shownTo);
+    assert.deepEqual([...new Set(shown)], FIRST_LIST.map((e) => e.alias), 'premise: every request of the run showed the first list');
+    assert.deepEqual(statedBy(d).map((row) => row.alias), FIRST_LIST.map((e) => e.alias));
+    assert.ok(statedBy(d).every((row) => row.listedBy === 'builder'), JSON.stringify(statedBy(d).filter((row) => row.listedBy !== 'builder')));
+  });
+}
 
 // --- What must not move (pins, green at the base) -----------------------------------------------------
 
