@@ -586,10 +586,10 @@ you nothing about the other two.
 
 | Surface | What gates it | Variable | What you see when it's missing |
 | --- | --- | --- | --- |
-| `/explore` | An unnamed host takes the `app` role, and that role withholds the marketing route group (`resolveHostRole`, `src/lib/host-routing.ts:394`; withheld by `decidePathAction`, `:503`) | `SERVE_MARKETING` | `404` |
-| `/` | Same host-role gate; the `app` role redirects root to `/ask` instead of serving the marketing home page (`decidePathAction`, `src/lib/host-routing.ts:501`, returning `APP_ROOT_ACTION`, defined at `:200`) | `SERVE_MARKETING` | `307` redirect to `/ask` |
-| `/ask` and the executed-notebook path behind it | No session, and no OAuth provider configured to start one (`src/app/(app)/ask/AskSignInPanel.tsx:112-116`) | An auth provider — the GitHub pair or the OIDC triple (see [Sign-in configuration](#sign-in-configuration)) | *"This instance has no sign-in provider configured, so there is no way to sign in here yet."* |
-| Any query | No model credential (`src/lib/streaming.ts:244`) | `MODEL_API_KEY` | *"This server has no API key configured for the AI provider, so queries can't run…"* |
+| `/explore` | An unnamed host takes the `app` role, and that role withholds the marketing route group (`resolveHostRole` and `decidePathAction`, `src/lib/host-routing.ts`) | `SERVE_MARKETING` | `404` |
+| `/` | Same host-role gate; the `app` role redirects root to `/ask` instead of serving the marketing home page (`decidePathAction`, returning `APP_ROOT_ACTION`, `src/lib/host-routing.ts`) | `SERVE_MARKETING` | `307` redirect to `/ask` |
+| `/ask` and the executed-notebook path behind it | No session, and no OAuth provider configured to start one (`src/app/(app)/ask/AskSignInPanel.tsx`) | An auth provider — the GitHub pair or the OIDC triple (see [Sign-in configuration](#sign-in-configuration)) | *"This instance has no sign-in provider configured, so there is no way to sign in here yet."* |
+| Any query | One of three settings is missing: the model credential, the rate-limit secret or the data source's address. They are checked in that order | `MODEL_API_KEY`, `RATE_LIMIT_SECRET`, `SOCRATA_MCP_URL` | A `503` that names the missing variable. With no model key: *"This server has no API key configured for the AI provider, so queries can't run…"* |
 
 The two query surfaces are gated by different mechanisms — `/explore` by
 routing, `/ask` by a session — which is the fact worth internalizing: an
@@ -606,7 +606,11 @@ does not fail on an absent optional variable):
 - `/explore` — reachable on an unnamed host only if `SERVE_MARKETING` is set (unset: 404)
 - `/` — reachable on an unnamed host only if `SERVE_MARKETING` is set (unset: redirects to `/ask`)
 - `/ask` and the executed-notebook path — reachable only with a sign-in provider configured (none: the sign-in panel with no provider)
-- any query — reachable only with `MODEL_API_KEY` set (unset: the no-key error)
+- any query — reachable only with `MODEL_API_KEY`, `RATE_LIMIT_SECRET` and `SOCRATA_MCP_URL` set (any one unset: a 503 that names it)
+
+One more gate applies to every query and is not a setting: the reader has to
+have agreed to where a question goes. [Before the first
+query](#before-the-first-query) shows how.
 
 ## The three driver decisions
 

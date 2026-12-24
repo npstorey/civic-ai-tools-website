@@ -899,8 +899,9 @@ export const ENV_GROUPS = [
  * Query-surface reachability (website#337). Bring-up can PASS every check
  * above and a reader still has no reachable way to run a query: `/explore`
  * is withheld by routing, `/ask` (and the executed-notebook path behind it)
- * by a session, and every query by a model credential — three independent
- * gates, each individually documented, nowhere named together. This says so.
+ * by a session, and every query by the three variables the query routes
+ * refuse without — three independent gates, each individually documented,
+ * nowhere named together. This says so.
  *
  * Each description below is quoted VERBATIM (backticks aside — Markdown
  * formatting, not wording) in docs/deploy.md's "Usable, not just built"
@@ -915,7 +916,7 @@ export const QUERY_SURFACE_DESCRIPTIONS = {
   explore: '/explore — reachable on an unnamed host only if SERVE_MARKETING is set (unset: 404)',
   root: '/ — reachable on an unnamed host only if SERVE_MARKETING is set (unset: redirects to /ask)',
   ask: '/ask and the executed-notebook path — reachable only with a sign-in provider configured (none: the sign-in panel with no provider)',
-  query: 'any query — reachable only with MODEL_API_KEY set (unset: the no-key error)',
+  query: 'any query — reachable only with MODEL_API_KEY, RATE_LIMIT_SECRET and SOCRATA_MCP_URL set (any one unset: a 503 that names it)',
 };
 
 /**
@@ -947,13 +948,53 @@ export function evaluateQuerySurfaces(env, rows) {
   const signInProvider =
     (present('GITHUB_CLIENT_ID') && present('GITHUB_CLIENT_SECRET')) ||
     (present('OIDC_ISSUER') && present('OIDC_CLIENT_ID') && present('OIDC_CLIENT_SECRET'));
-  const modelKey = present('MODEL_API_KEY');
+  const query = ['MODEL_API_KEY', 'RATE_LIMIT_SECRET', 'SOCRATA_MCP_URL'].every(present);
   return [
     { key: 'explore', reachable: serveMarketing, description: QUERY_SURFACE_DESCRIPTIONS.explore },
     { key: 'root', reachable: serveMarketing, description: QUERY_SURFACE_DESCRIPTIONS.root },
     { key: 'ask', reachable: signInProvider, description: QUERY_SURFACE_DESCRIPTIONS.ask },
-    { key: 'query', reachable: modelKey, description: QUERY_SURFACE_DESCRIPTIONS.query },
+    { key: 'query', reachable: query, description: QUERY_SURFACE_DESCRIPTIONS.query },
   ];
+}
+
+/** The hosted sources' switches, each with the credential only its own source needs. */
+const HOSTED_SOURCE_SWITCHES = {
+  NYC_CHARTER_HOSTING: [],
+  NYC_CHECKBOOK_HOSTING: [],
+  NYS_LEGISLATION_HOSTING: ['NYS_LEGISLATION_API_KEY'],
+};
+const SANDBOX_SIGN_IN = ['VERCEL_TOKEN', 'VERCEL_TEAM_ID', 'VERCEL_PROJECT_ID'];
+
+/**
+ * A hosted source that is switched on without the credentials it needs (#892).
+ *
+ * The switches' own rows are scoped to the `vercel-sandbox` executor, so under
+ * the container executor, which the compose stack selects, a switch set to
+ * `sandbox` used to be dropped from the report and the run passed. The app does
+ * not scope them so: `src/lib/mcp/hosting/` reads the switch whatever the
+ * executor is, and signs in to the sandbox API with all three VERCEL_ names or,
+ * without them, with the platform's own token.
+ *
+ * So the switch is read in every profile. Under the default executor the
+ * missing sign-in is `signInUnseen`, a note and not a failure: that is what an
+ * operator's shell looks like when the platform supplies the token at run time.
+ *
+ * @param {Record<string, string | undefined>} env
+ * @param {Record<string, string>} drivers
+ */
+function evaluateHostedSources(env, drivers) {
+  const absent = (name) => !isPresent(env[name]);
+  const on = Object.keys(HOSTED_SOURCE_SWITCHES).filter((name) => valueIs({ [name]: 'sandbox' }, env));
+  const platformSignsIn = ['VERCEL_OIDC_TOKEN', 'VERCEL_ENV', 'VERCEL_TARGET_ENV'].some((name) => isPresent(env[name]));
+  const signInMissing = platformSignsIn ? [] : SANDBOX_SIGN_IN.filter(absent);
+  const signInRequired = drivers.executor !== 'vercel-sandbox';
+  const errors = on
+    .map((name) => ({
+      switch: name,
+      missing: ['SOURCE_BRIDGE_SECRET', ...HOSTED_SOURCE_SWITCHES[name]].filter(absent).concat(signInRequired ? signInMissing : []),
+    }))
+    .filter((entry) => entry.missing.length > 0);
+  return { errors, signInUnseen: on.length > 0 && !signInRequired && signInMissing.length > 0 };
 }
 
 const TIER_ORDER = ['required', 'recommended', 'optional'];
@@ -1244,6 +1285,7 @@ export function evaluateEnv(env, spec = ENV_SPEC) {
   const valueErrors = applicable
     .filter((s) => s.allowedValues && isPresent(env[s.name]) && !s.allowedValues.includes(env[s.name].trim()))
     .map((s) => ({ name: s.name, allowed: [...s.allowedValues] }));
+  const hosted = evaluateHostedSources(env, drivers);
 
   return {
     rows,
@@ -1262,7 +1304,9 @@ export function evaluateEnv(env, spec = ENV_SPEC) {
     notApplicable: notApplicable.map((s) => s.name),
     driverErrors,
     valueErrors,
-    ok: missingRequired.length === 0 && driverErrors.length === 0 && valueErrors.length === 0,
+    hostedSourceErrors: hosted.errors,
+    hostedSignInUnseen: hosted.signInUnseen,
+    ok: missingRequired.length === 0 && driverErrors.length === 0 && valueErrors.length === 0 && hosted.errors.length === 0,
   };
 }
 
@@ -1313,10 +1357,12 @@ export function renderReport(result) {
   } else if (result.missingRequired.length > 0) {
     lines.push(`  RESULT: FAIL — ${result.missingRequired.length} required variable(s) missing:`);
     for (const r of result.missingRequired) lines.push(`            - ${r.name}`);
+  } else if (result.driverErrors && result.driverErrors.length > 0) {
+    lines.push('  RESULT: FAIL — unrecognized driver selection.');
+  } else if (result.valueErrors && result.valueErrors.length > 0) {
+    lines.push('  RESULT: FAIL — a variable is set to a value it does not take.');
   } else {
-    lines.push(result.driverErrors && result.driverErrors.length > 0
-      ? '  RESULT: FAIL — unrecognized driver selection.'
-      : '  RESULT: FAIL — a variable is set to a value it does not take.');
+    lines.push('  RESULT: FAIL — a hosted source is on without the credentials it needs.');
   }
   // A switch set outside its closed set (#617 P3). Named with the set, never
   // echoed.
@@ -1325,6 +1371,15 @@ export function renderReport(result) {
     for (const { name, allowed } of result.valueErrors) {
       lines.push(`            - ${name} (expected unset, or one of: ${allowed.join(', ')})`);
     }
+  }
+  // A hosted source switched on without its credentials (#892). Names only.
+  if (result.hostedSourceErrors && result.hostedSourceErrors.length > 0) {
+    lines.push(`  ERROR: ${result.hostedSourceErrors.length} hosted source(s) on without the credentials each needs:`);
+    for (const { switch: name, missing } of result.hostedSourceErrors) lines.push(`            - ${name}: missing ${missing.join(', ')}`);
+  }
+  if (result.hostedSignInUnseen) {
+    lines.push('  NOTE: a hosted source is on, and no sandbox sign-in is visible here. The managed');
+    lines.push(`        platform supplies one at run time; anywhere else, set ${SANDBOX_SIGN_IN.join(', ')}.`);
   }
   // Selector set to a value outside its closed set: the app throws on it at
   // first use, so preflight must not pass. Named, never echoed.
