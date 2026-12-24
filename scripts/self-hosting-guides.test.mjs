@@ -78,6 +78,34 @@ test('the guides hold exactly the markers the jobs run, each once', () => {
   for (const name of inJobs) assert.ok(extractBlock(readGuides(), name).trim() !== '');
 });
 
+test('a block that stores a consent shows the statement first, and asks last with the consent it stored', () => {
+  const names = Object.values(JOB_BLOCKS).flat();
+  const consenting = names.filter((name) => extractBlock(readGuides(), name).includes('/api/sources/consent'));
+  assert.deepEqual(consenting, ['first-query', 'agree-and-ask']);
+  for (const name of consenting) {
+    const commands = splitCommands(extractBlock(readGuides(), name));
+    const at = (part) => commands.findIndex((command) => command.includes(part));
+    const [shown, stored, asked] = [at('/api/flows'), at('/api/sources/consent'), at('/api/compare')];
+    assert.ok(shown >= 0 && shown < stored && stored < asked, `${name}: ${[shown, stored, asked]}`);
+    assert.match(commands[stored], /-c consent\.cookies/, name);
+    assert.match(commands[asked], /-b consent\.cookies/, name);
+  }
+  assert.match(extractBlock(readGuides(), 'first-query-stream'), /-b consent\.cookies/);
+});
+
+test('the address the guide gives the app for its own connector is the one its check reads', () => {
+  const settings = settingsFrom(extractBlock(readGuides(), 'connector-settings'), { SITE_DEFAULT_PORTAL: 'data.example.org' });
+  const connector = new URL(settings.SOCRATA_MCP_URL);
+  assert.equal(connector.pathname, '/mcp');
+  assert.ok(extractBlock(readGuides(), 'connector-reach').includes(`${connector.origin}/healthz`));
+  assert.match(extractBlock(readGuides(), 'connector'), new RegExp(`--name ${connector.hostname}\\b`));
+});
+
+test('the network the guide starts the connector on is the one its clone\'s compose stack makes', () => {
+  const project = directoryAfter(extractBlock(readGuides(), 'bring-up'), '/').slice(1);
+  assert.match(extractBlock(readGuides(), 'connector'), new RegExp(`--network ${project}_default\\b`));
+});
+
 // --- placeholders and settings ------------------------------------------------
 
 test('a placeholder is filled, and one with no value fails', () => {
@@ -174,6 +202,18 @@ test('the stand-in answers its fixed sentence, streamed or not, and asks for no 
   }
 });
 
+test('the stand-in refuses the key when told to, as an endpoint does', async () => {
+  const standIn = await startStandInEndpoint();
+  try {
+    standIn.refuseTheKey();
+    const refused = await fetch(`${standIn.baseUrl}/chat/completions`, { method: 'POST', body: JSON.stringify({ model: 'm', messages: [] }) });
+    assert.equal(refused.status, 401);
+    assert.equal((await refused.text()).includes(STAND_IN_ANSWER), false);
+  } finally {
+    standIn.close();
+  }
+});
+
 // --- the partial migration folder ------------------------------------------------
 
 test('a migration folder that stops at 0013 holds the repository\'s files up to it', () => {
@@ -216,9 +256,9 @@ test('the workflow pins every action by commit, names its tag, and holds no cred
   assert.doesNotMatch(workflowCode, /pull_request_target/);
 });
 
-test('a change to a guide, the script or the workflow starts the workflow', () => {
-  for (const path of [...GUIDES, 'docker-compose.yml', 'Dockerfile', 'docker/executor/Dockerfile', 'scripts/preflight-env.mjs',
-    'scripts/self-hosting-guides.mjs', '.github/workflows/self-hosting-guides.yml']) {
+test('a change to a guide, a migration, the script or the workflow starts the workflow', () => {
+  for (const path of [...GUIDES, 'docker-compose.yml', 'Dockerfile', 'docker/executor/Dockerfile', 'drizzle/**', 'scripts/preflight-env.mjs',
+    'scripts/self-hosting-guides.mjs', 'scripts/self-hosting-guides.test.mjs', '.github/workflows/self-hosting-guides.yml']) {
     assert.ok(workflowCode.includes(`      - '${path}'\n`), `${path} is not in the paths filter`);
   }
 });
