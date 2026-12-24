@@ -158,16 +158,24 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 
 type Json = Record<string, unknown>;
 
+/** Every `tools/call` the loopback server received. */
+const MCP_CALLS: Json[] = [];
+// The Socrata server's own name and tools at its pinned release, so a pack's base check can match.
+const GR = JSON.parse(fs.readFileSync(path.join(SRC, 'lib/mcp/fixtures/socrata-tools-at-gr.json'), 'utf8')) as { serverInfo: Json; tools: unknown[] };
+
 const mcp = http.createServer(async (req, res) => {
   let body = '';
   for await (const chunk of req) body += chunk;
-  const msg = body ? (JSON.parse(body) as { id?: unknown; method?: string }) : {};
+  const msg = body ? (JSON.parse(body) as { id?: unknown; method?: string; params?: { arguments?: Json } }) : {};
+  if (msg.method === 'tools/call') MCP_CALLS.push({ path: String(req.url), ...msg.params?.arguments });
   if (msg.id === undefined) { res.writeHead(202); res.end(); return; }
   const answer = msg.method === 'initialize'
-    ? { result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 's6-b2-5-w5', version: '0' } } }
-    : msg.method === 'tools/call'
-      ? { result: { content: [{ type: 'text', text: JSON.stringify({ data: [{ count: '512' }], total_rows: 1 }) }] } }
-      : { error: { code: -32603, message: 'fixture: no guidance here' } };
+    ? { result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: GR.serverInfo } }
+    : msg.method === 'tools/list'
+      ? { result: { tools: GR.tools } }
+      : msg.method === 'tools/call'
+        ? { result: { content: [{ type: 'text', text: JSON.stringify({ data: [{ count: '512' }], total_rows: 1 }) }] } }
+        : { error: { code: -32603, message: 'fixture: no guidance here' } };
   res.writeHead(200, { 'content-type': 'application/json' });
   res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, ...answer }));
 });
@@ -175,13 +183,53 @@ await new Promise<void>((resolve) => mcp.listen(0, '127.0.0.1', () => resolve())
 mcp.unref();
 const MCP_ORIGIN = `http://127.0.0.1:${(mcp.address() as AddressInfo).port}`;
 
-/** Loads Socrata, calls it once, then answers. */
+/**
+ * S6 B3 (npstorey/civic-ai-tools#346): the narrowed run at the hundred. The first step names two packs outside the eight
+ * and then the directory from its end; the model loads both and searches, calls HealthData.gov, and calls Chicago's pack
+ * on a portal outside its own, on a dataset no other call names, which the pack's filter rejects.
+ */
+const NARROWED_QUESTION = 'How many hospitals reported in 2025?';
+const HEALTH_DATASET = 'abcd-1234';
+const REJECTED_DATASET = 'wxyz-9876';
+/** What the narrowed run's search asks for; set once the directory is known. */
+let SEARCH_FOR = '';
+const MODEL_REQUESTS: Array<Json & { selection: boolean }> = [];
+const callOf = (id: string, name: string, args: Json) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
+function narrowedMessage(body: Json): Json | null {
+  const messages = (body.messages ?? []) as Array<{ role?: string; content?: unknown }>;
+  const system = String(messages.find((m) => m.role === 'system')?.content ?? '');
+  const selecting = system.startsWith(SELECTION.SELECTION_INSTRUCTIONS);
+  if (!messages.some((m) => m.role === 'user' && String(m.content).includes(NARROWED_QUESTION))) return null;
+  MODEL_REQUESTS.push({ ...body, selection: selecting });
+  if (selecting) {
+    const aliases = [...system.matchAll(/^- ([a-z0-9_]+):/gm)].map((match) => match[1]).reverse();
+    return { role: 'assistant', content: ['healthdata_gov', 'data_cityofchicago_org', ...aliases].join('\n') };
+  }
+  const turns = messages.filter((m) => m.role === 'assistant').length;
+  const calls = turns === 0
+    ? [callOf('n-1', 'load_source', { alias: 'healthdata_gov' }), callOf('n-2', 'load_source', { alias: 'data_cityofchicago_org' }), callOf('n-3', 'find_source', { query: SEARCH_FOR })]
+    : turns === 1
+      ? [callOf('n-4', 'healthdata_gov__get_data', { type: 'query', dataset_id: HEALTH_DATASET, limit: 1 }), callOf('n-5', 'data_cityofchicago_org__get_data', { type: 'query', dataset_id: REJECTED_DATASET, portal: 'data.example.org', limit: 1 })]
+      : null;
+  return calls ? { role: 'assistant', content: null, tool_calls: calls } : { role: 'assistant', content: ANSWER };
+}
+
+/** Loads Socrata, calls it once, then answers. The narrowed run's question is answered by `narrowedMessage`. */
 const model = http.createServer((req, res) => {
   const chunks: Buffer[] = [];
   req.on('data', (c: Buffer) => chunks.push(c));
   req.on('end', () => {
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Json;
     const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
+    const narrowed = body.stream === true ? null : narrowedMessage(body);
+    if (narrowed) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        id: 'chatcmpl-b3', object: 'chat.completion', created: 1, model: 'fake/model',
+        choices: [{ index: 0, message: narrowed, finish_reason: narrowed.tool_calls ? 'tool_calls' : 'stop' }], usage,
+      }));
+      return;
+    }
     if (body.stream === true) {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       const frame = (payload: Json) =>
@@ -229,8 +277,10 @@ process.env.NYS_LEGISLATION_API_KEY = 'placeholder';
 process.env.OPENROUTER_API_KEY = 'placeholder-model-key-b2-5';
 process.env.MODEL_API_BASE_URL = `http://127.0.0.1:${(model.address() as AddressInfo).port}/v1`;
 const HAIKU = 'anthropic/claude-haiku-5.5';
+const SONNET = 'anthropic/claude-sonnet-5.5';
 process.env.MODEL_CATALOG = JSON.stringify([
   { id: HAIKU, name: 'Fixture Haiku', provider: 'Example Provider', supports_tools: true, endpointModel: 'fixture-endpoint-haiku', model: HAIKU, default: true, evaluator: 1 },
+  { id: SONNET, name: 'Fixture Sonnet', provider: 'Example Provider', supports_tools: true, endpointModel: 'fixture-endpoint-sonnet', model: SONNET },
 ]);
 const { REFERENCE_IDENTITY_ENV } = await import('../../lib/evidence/reference-identity-fixture.ts');
 for (const [name, value] of Object.entries(REFERENCE_IDENTITY_ENV)) process.env[name] ??= value;
@@ -238,6 +288,8 @@ process.env.PUBLISHER_KEY_ID = 'fixture-kid';
 
 const { _resetDefaultModelClientForTests } = await import('../../lib/model-client.ts');
 _resetDefaultModelClientForTests();
+// After the environment: this module reaches the MCP client, which reads the addresses when it loads.
+const SELECTION = await import('../../lib/mcp/source-selection.ts');
 const { consentCookieForTests } = await import('../../lib/sources/consent-cookie-for-tests.ts');
 const { recordSourcesOffered } = await import('../../lib/sources/consent.ts');
 const { loadedInventory } = await import('../../lib/mcp/inventory.ts');
@@ -449,6 +501,102 @@ for (const [label, list] of [['a mixed list', MIXED], ['a mixed list, the mark o
       assert.equal(G.rows.length, 0, 'a row was written');
     });
   }
+}
+
+// --- S6 B3: a narrowed run at the hundred, published ---------------------------------------------------------------
+//
+// The same routes, at the inventory the app loads (99 admitted). The first list is 25 of the 98 this reader's run can
+// choose from, and a search adds to it, so a record that stated the directory, or that marked a found source as the first
+// list's, fails. The rejected call is on a pack and a dataset nothing else in the run names, so its entry cannot
+// de-duplicate into another's. On Sonnet 5.5 the first step is Haiku 5.5's.
+
+const { renderDiscoverySummaryCell } = await import('../../lib/notebook-author/tool-to-cell.ts');
+const NARROWED_STATES = { 'data-commons': 'off' } as const;
+const CANDIDATES = loadedInventory().router.manifest.filter((e) => loadedInventory().router.offeredSkillSources(readMcpEnvFromProcess()).includes(e.sourceId) && e.sourceId !== 'data-commons');
+const FIRST = (() => {
+  const named = ['healthdata_gov', 'data_cityofchicago_org', ...CANDIDATES.map((e) => e.alias).reverse()];
+  return new Set([...new Set(named)].slice(0, SELECTION.SELECTION_CAP));
+})();
+const NOT_FIRST = CANDIDATES.filter((e) => !FIRST.has(e.alias));
+/** A search that finds a source the first list does not hold, and leaves at least one out. */
+const FOUND = NOT_FIRST.map((e) => {
+  const query = e.alias.replace(/_/g, ' ');
+  const hits = loadedInventory().router.searchSources({ configured: readMcpEnvFromProcess(), query, space: CANDIDATES.map((c) => c.sourceId) }).map((hit) => hit.sourceId);
+  return { query, added: NOT_FIRST.filter((n) => hits.includes(n.sourceId)).map((n) => n.alias) };
+}).find(({ added }) => added.length > 0 && added.length < NOT_FIRST.length)!;
+SEARCH_FOR = FOUND.query;
+
+const NARROWED_SPAN = 'gen_ai.request.model';
+interface Span { name?: string; attributes?: Array<{ key: string; value: { stringValue?: string; boolValue?: boolean } }> }
+const spansIn = (trace: Json) => (trace as { resourceSpans: Array<{ scopeSpans: Array<{ spans: Span[] }> }> }).resourceSpans.flatMap((r) => r.scopeSpans.flatMap((s) => s.spans));
+const attributeOf = (span: Span | undefined, key: string) => span?.attributes?.find((a) => a.key === key)?.value;
+
+for (const [answering, endpoint] of [[HAIKU, 'fixture-endpoint-haiku'], [SONNET, 'fixture-endpoint-sonnet']] as const) {
+  const requestsFrom = MODEL_REQUESTS.length;
+  const callsFrom = MCP_CALLS.length;
+  const answer = await compareStreamRoute.POST(new Request('http://localhost/api/compare-stream', {
+    method: 'POST', headers: { cookie: consentCookieForTests(NARROWED_STATES) }, body: JSON.stringify({ query: NARROWED_QUESTION, model: answering, mcpOnly: true }),
+  }) as never);
+  const text = await answer.text();
+  const events = text.split('\n').filter((l) => l.startsWith('data: ')).flatMap((l) => {
+    try { return [JSON.parse(l.slice('data: '.length)) as Json]; } catch { return []; }
+  });
+  const trace = events.find((e) => e.type === 'trace')?.data as Json;
+  const complete = events.find((e) => e.type === 'complete' && e.panel === 'withMcp')?.data as Json;
+  assert.ok(trace && complete, `premise: the narrowed run on ${answering} completed:\n${text.slice(0, 800)}`);
+  const requests = MODEL_REQUESTS.slice(requestsFrom);
+  const calls = MCP_CALLS.slice(callsFrom);
+  const toolCalls = complete.tools_called as Array<Json & { name: string }>;
+
+  test(`S6 B3, narrowed at the hundred, ${answering}: the first list is chosen by Haiku 5.5, and the answer is ${answering}'s`, () => {
+    assert.deepEqual(requests.filter((r) => r.selection).map((r) => r.model), ['fixture-endpoint-haiku']);
+    assert.deepEqual([...new Set(requests.filter((r) => !r.selection).map((r) => r.model))], [endpoint]);
+    const step = spansIn(trace).find((s) => attributeOf(s, 'selection.outcome') !== undefined || /selection/.test(s.name ?? ''));
+    assert.equal(attributeOf(step, NARROWED_SPAN)?.stringValue, HAIKU, `the selection's span: ${JSON.stringify(step)}`);
+  });
+
+  test(`S6 B3, narrowed at the hundred, ${answering}: HealthData.gov's call reached its base with its own portal; Chicago's was rejected before any send`, () => {
+    assert.deepEqual(calls.map((c) => [c.path, c.dataset_id, c.portal]), [['/socrata/mcp', HEALTH_DATASET, 'healthdata.gov']], JSON.stringify(toolCalls));
+    const rejected = toolCalls.find((c) => c.name === 'data_cityofchicago_org__get_data');
+    assert.equal(rejected?.failed, true, JSON.stringify(rejected));
+  });
+
+  for (const contentProfile of ['datHere', 'default'] as const) {
+    test(`S6 B3, criterion 5, ${answering} (${contentProfile}): the narrowed run's record declares v2, verifies, and marks each source with what listed it`, async () => {
+      const published = await publish(trace, contentProfile, { prompt: NARROWED_QUESTION, output: complete.content, toolCalls, model: answering });
+      assert.equal(published.status, 200, JSON.stringify(published.body));
+      const pkg = published.pkg!;
+      assert.equal(pkg.producerProfile, V2);
+      assert.deepEqual(await verified(published), VERIFIES);
+      const stated = (pkg.extensions as Record<string, { sourcesOffered: Listed[] }>)['org.civicaitools.composition'].sourcesOffered;
+      assert.deepEqual(
+        stated.map((row) => [row.alias, row.reason, row.listedBy]),
+        CANDIDATES.filter((e) => FIRST.has(e.alias) || FOUND.added.includes(e.alias)).map((e) => [e.alias, 'selected', FIRST.has(e.alias) ? 'builder' : 'search']),
+      );
+      // The rejected call's dataset is named nowhere as a source of the record.
+      const sources = JSON.stringify(pkg.dataSources);
+      assert.ok(sources.includes(HEALTH_DATASET), sources);
+      assert.ok(!sources.includes(REJECTED_DATASET), `the record states the rejected call's dataset as a source: ${sources}`);
+      const html = await pageOf(pkg, contentProfile);
+      assert.deepEqual(profileLink(html), { text: 'Civic AI Tools profile, v2', href: bundleOf(V2) });
+      const said = chooserOf(html);
+      assert.ok(said.includes('Loaded: HealthData.gov (U.S. Department of Health and Human Services) (a pack recorded as'), JSON.stringify(said.slice(0, 6)));
+      const { id, version } = loadedInventory().reference;
+      assert.ok(said.includes(`Not shown to the AI at first: 75 of 100 sources in the source inventory ${id} (version ${version}). The first list of sources was chosen by a first step that narrowed the list to 25 sources at most, before the AI began.`), JSON.stringify(said.slice(-2)));
+      const shown = (ending: string) => said.filter((line) => line.endsWith(`Enabled when this question was sent, but not used. ${ending}`)).length;
+      assert.deepEqual(
+        [shown('Listed by a first step that narrowed the list.'), shown('Listed by a search for sources that the AI asked for.')],
+        [SELECTION.SELECTION_CAP - 2, FOUND.added.length], 'a line for each source shown and not loaded, by what listed it',
+      );
+    });
+  }
+
+  test(`S6 B3, narrowed at the hundred, ${answering}: the notebook's load note states both packs as loaded`, () => {
+    const cell = renderDiscoverySummaryCell(toolCalls as never) as { source?: string | string[] } | null;
+    const note = ([] as string[]).concat(cell?.source ?? []).join('');
+    assert.match(note, /- `healthdata_gov`: loaded/, note);
+    assert.match(note, /- `data_cityofchicago_org`: loaded/, note);
+  });
 }
 
 // --- What does not change (pins, green at the base) ------------------------------------------------------------------
