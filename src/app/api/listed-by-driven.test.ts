@@ -31,6 +31,9 @@ import path from 'node:path';
 import * as nodeModule from 'node:module';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import ts from 'typescript';
+import { createElement, type ComponentType } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 interface ResolveResult { url: string; format?: string | null; shortCircuit?: boolean }
 interface LoadResult { format: string; source?: string; shortCircuit?: boolean }
@@ -46,6 +49,7 @@ const { registerHooks } = nodeModule as unknown as {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(HERE, '..', '..');
 const REPO = path.resolve(SRC, '..');
+const DIALOG = path.join(SRC, 'components', 'evidence', 'AttestationDialog.tsx');
 const DB_MODULE_URL = pathToFileURL(path.join(SRC, 'lib', 'db', 'index.ts')).href;
 
 const QUESTION = 'How many restaurant inspections failed in 2025?';
@@ -95,7 +99,7 @@ registerHooks({
       return { url: `${STUB_PREFIX}${encodeURIComponent(specifier)}.mjs`, format: 'module', shortCircuit: true };
     }
     let resolved: ResolveResult | null = null;
-    if (specifier === 'next/server') resolved = nextResolve('next/server.js', context);
+    if (specifier === 'next/server' || specifier === 'next/link') resolved = nextResolve(`${specifier}.js`, context);
     if (specifier.startsWith('@/')) {
       const base = path.join(SRC, specifier.slice(2));
       for (const candidate of [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')]) {
@@ -104,6 +108,13 @@ registerHooks({
         } catch { /* next extension */ }
       }
       if (!resolved) throw new Error(`S6 B2-5 listed-by test hook: cannot resolve ${specifier}`);
+    }
+    // A component's extensionless import of its neighbour (`./Dialog`).
+    const parent = (context as { parentURL?: string }).parentURL;
+    if (specifier.startsWith('.') && parent?.startsWith('file:') && parent.endsWith('.tsx') && !/\.tsx?$/.test(specifier)) {
+      const base = path.resolve(path.dirname(fileURLToPath(parent)), specifier);
+      const found = [`${base}.ts`, `${base}.tsx`].find((candidate) => fs.existsSync(candidate));
+      if (found) resolved = { url: pathToFileURL(found).href, shortCircuit: true };
     }
     resolved ??= nextResolve(specifier, context);
     if (resolved.url === DB_MODULE_URL) return { url: `${STUB_PREFIX}db.mjs`, format: 'module', shortCircuit: true };
@@ -114,6 +125,14 @@ registerHooks({
     if (url.startsWith(STUB_PREFIX)) {
       const key = decodeURIComponent(url.slice(STUB_PREFIX.length).replace(/\.mjs$/, ''));
       return { format: 'module', source: STUB_SOURCE[key], shortCircuit: true };
+    }
+    // S6 B3, W2: the consistency dialog, rendered over a record these drives made. Its tab is exported for the render.
+    if (url.startsWith('file:') && url.endsWith('.tsx') && fileURLToPath(url).startsWith(SRC)) {
+      const file = fileURLToPath(url);
+      const out = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+        fileName: file, compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+      }).outputText;
+      return { format: 'module', source: file === DIALOG ? `${out}\nexport { ConsistencyTab as __ConsistencyTab };\n` : out, shortCircuit: true };
     }
     return nextLoad(url, context);
   },
@@ -229,7 +248,7 @@ const { readMcpEnvFromProcess } = await import('../../lib/mcp/registry.ts');
 const { consentCookieForTests } = await import('../../lib/sources/consent-cookie-for-tests.ts');
 const { extractRunAttributes } = await import('@typedstandards/civic-typed-harness');
 const { buildEvidencePackage } = await import('../../lib/evidence/packager.ts');
-const { replayOfferedSet } = await import('../../lib/model-loop/replay-loop.ts');
+const { recordRoutingConfiguration, replayLoopOptionsForPackage, replayOfferedSet } = await import('../../lib/model-loop/replay-loop.ts');
 
 const FILE = JSON.parse(fs.readFileSync(path.join(REPO, inventory.INVENTORY_FILE.path), 'utf8')) as { entries: Array<{ sourceId: string }> };
 const ALL_IDS = FILE.entries.map((entry) => entry.sourceId);
@@ -449,6 +468,56 @@ for (const [label, load, rebuild] of [
     assert.ok(statedBy(d).every((row) => row.listedBy === 'builder'), JSON.stringify(statedBy(d).filter((row) => row.listedBy !== 'builder')));
   });
 }
+
+// --- S6 B3, W2: a replay of a narrowed record -----------------------------------------------------------
+
+const { __ConsistencyTab: ConsistencyTab } = (await import('../../components/evidence/AttestationDialog.tsx')) as unknown as { __ConsistencyTab: ComponentType<Json> };
+/** The consistency dialog's text over one replay of a drive's record, with the two unsigned facts the replay route adds. */
+function dialogOver(d: Drive): string {
+  const pkg = packageOf(d.trace).pkg;
+  const routingConfiguration = recordRoutingConfiguration(pkg as never);
+  const run = {
+    toolCalls: [], output: ANSWER, tokenUsage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 }, durationMs: 1,
+    offeredSet: replayOfferedSet(pkg as never, readMcpEnvFromProcess()), ...(routingConfiguration ? { routingConfiguration } : {}),
+  };
+  return renderToStaticMarkup(createElement(ConsistencyTab, {
+    apiKey: 'placeholder', numRuns: 1, setNumRuns: () => {}, status: 'done', progress: '', completedRuns: [run],
+    metrics: { toolCallOverlap: 1, outputSimilarity: 1, consistencyClassification: 'highly_reproducible' },
+    onRun: () => {}, onSubmit: () => {}, submitting: false,
+  }));
+}
+const ONLY_LISTED = 'They can use only sources this analysis lists, not others that a search could have found.';
+
+for (const d of [NARROWED_STREAM, NARROWED_NOTEBOOK]) {
+  test(`W2, ${d.name}: the dialog says the replays use only the sources the analysis lists`, () => {
+    const html = dialogOver(d);
+    assert.ok(html.includes('none offers it a search'), 'premise: the dialog shows the recorded configuration');
+    assert.ok(html.includes(`and none offers it a search. ${ONLY_LISTED} The original analysis showed the AI`), html.slice(html.indexOf('Each of these replays'), html.indexOf('Each of these replays') + 400));
+  });
+
+  // What the sentence says, held against the record and against what the replay's model is given.
+  test(`W2, ${d.name}: the record names no source a search could have found and did not, and the replay is given only listed ones`, async () => {
+    const pkg = packageOf(d.trace).pkg;
+    const listed = recordedBy(d).map((row) => row.sourceId);
+    const reachable = DIRECTORY.filter((e) => !listed.includes(e.sourceId));
+    assert.ok(reachable.length > 0, 'premise: a search could have found a source the run did not list');
+    const stated = JSON.stringify({ ...(pkg as unknown as Json), prompt: null });
+    for (const e of reachable) assert.ok(!stated.includes(`"${e.sourceId}"`), `the record names ${e.sourceId}, which the run did not list`);
+    inventory.setInventoryForTests({ document: FILE as never, admit: ALL_IDS });
+    try {
+      const options = await replayLoopOptionsForPackage({ pkg: pkg as never, client: {} as never, endpointModel: 'fixture-endpoint-haiku', requestSettings: undefined, prompt: QUESTION });
+      const given = shownTo({ tools: options.tools as unknown });
+      assert.deepEqual(given, recordedBy(d).filter((row) => row.reason === 'selected').map((row) => row.alias), 'the listed sources that were enabled, in directory order');
+      assert.ok(!(options.tools as Array<{ function: { name: string } }>).some((t) => t.function.name === 'find_source'), 'the replay offers no search');
+    } finally {
+      inventory.setInventoryForTests(null);
+    }
+  });
+}
+
+test('W2, a record whose run offered no search: the dialog says nothing of it', () => {
+  for (const d of [EIGHT, PICKED, FAILED, ALL_SOURCES]) assert.ok(!dialogOver(d).includes(ONLY_LISTED), d.name);
+});
 
 // --- What must not move (pins, green at the base) -----------------------------------------------------
 
