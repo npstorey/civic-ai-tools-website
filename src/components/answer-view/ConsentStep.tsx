@@ -192,11 +192,15 @@ export const CONSENT_STEP_TEXT = {
     left === 0
       ? `You chose Enable all ${countInWords(n)} ${phrase}. They are enabled now.`
       : `You chose Enable all ${countInWords(n)} ${phrase}. ${capital(countInWords(n - left))} ${n - left === 1 ? 'is' : 'are'} enabled now. ${leftAsIs(left)}`,
-  /** S18 and S19: after S13. */
+  /**
+   * S18 and S19: after S13. "From now on," is S6 B3's (npstorey/civic-ai-tools#346, W6): a member that was On when the
+   * question was sent can have been called before this answer. `declined` and `together.declined` do not carry it: each
+   * is about sources the run asks about, which it had not loaded, so it had sent them nothing.
+   */
   classDeclined: (n: number, phrase: string, left: number) =>
     left === 0
-      ? `You chose Don't enable any of the ${countInWords(n)}. The ${countInWords(n)} ${phrase} are disabled now, and nothing is sent to them.`
-      : `You chose Don't enable any of the ${countInWords(n)}. ${capital(countInWords(n - left))} of the ${countInWords(n)} ${phrase} are disabled now, and nothing is sent to them. ${leftAsIs(left)}`,
+      ? `You chose Don't enable any of the ${countInWords(n)}. The ${countInWords(n)} ${phrase} are disabled now. From now on, nothing is sent to them.`
+      : `You chose Don't enable any of the ${countInWords(n)}. ${capital(countInWords(n - left))} of the ${countInWords(n)} ${phrase} are disabled now. From now on, nothing is sent to them. ${leftAsIs(left)}`,
   /** S27 (C4 = A): after S12, because the cookie is full. */
   classAllowedFull: (n: number, phrase: string, left: number) =>
     `You chose Enable all ${countInWords(n)} ${phrase}. The AI's searches for this question can go to ${left === 0 ? 'them' : `${countInWords(n - left)} of them`}. `
