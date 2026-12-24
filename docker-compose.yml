@@ -84,8 +84,12 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
 
   minio:
-    # Pin to a dated release tag for a deployment you intend to keep.
-    image: minio/minio:latest
+    # Silo, a community-maintained build of MinIO (the minio/minio image can no
+    # longer be pulled). It answers to the same command, variables, data path
+    # and `mc` health check, so this service keeps its name. The digest is the
+    # amd64 + arm64 index. Any S3-compatible store can take its place:
+    # docs/deploy.md, "Object storage". Move it and the client below together.
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f
     restart: unless-stopped
     command: server /data --console-address ":9001"
     # Placeholder credentials, as above — these are also the S3_* credentials
@@ -110,7 +114,8 @@ services:
   # package rests on its unguessable random key, not on bucket ACLs
   # (src/lib/storage/index.ts putCommittedPackage).
   minio-init:
-    image: minio/mc:latest
+    # The client of the same release.
+    image: pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080
     depends_on:
       minio:
         condition: service_healthy
@@ -295,7 +300,7 @@ services:
       # --- pass-through (key with no value): set in the container only when
       # present in the caller's environment, absent otherwise ---
       #   PUBLISHER_SIGNING_KEY / PUBLISHER_KEY_ID  unset ⇒ unsigned tier
-      #   NEXTAUTH_SECRET                         unset ⇒ sign-in unavailable
+      #   NEXTAUTH_SECRET                         unset ⇒ no one can sign in; pages still load
       #   RATE_LIMIT_SECRET                       unset ⇒ every query refused (503)
       #   CRON_SECRET                             unset ⇒ scheduler rejected (401)
       #
