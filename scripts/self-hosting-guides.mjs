@@ -773,11 +773,11 @@ export function migratedTables(root = REPO_ROOT) {
   });
 }
 
-async function withClient(connectionString, use) {
+async function withClient(connectionString, work) {
   const { default: pg } = await import('pg');
   const client = new pg.Client({ connectionString });
   await client.connect();
-  try { return await use(client); } finally { await client.end(); }
+  try { return await work(client); } finally { await client.end(); }
 }
 
 /** The schema as the database holds it. */
@@ -884,7 +884,7 @@ async function migrations(report, from) {
     const labels = await readLabels(process.env.DATABASE_URL);
     const expected = Object.fromEntries(Object.entries(OLD_RECORDS).map(([slug, label]) => [slug, RENAMED[label]]));
     report.check(
-      'the records it held are all there, under the new labels',
+      'what the database held is all there, under the new labels',
       JSON.stringify(labels) === JSON.stringify(expected),
       JSON.stringify(labels),
     );
