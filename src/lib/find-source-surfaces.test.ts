@@ -129,7 +129,7 @@ test('A2 (S22, S23): the replay dialog shows the recorded configuration, and say
   const lines = searchWords.replayRoutingLines({
     rule: { id: 'test-listed-subset', version: '1' }, cap: 'none', search: { method: 'bm25', version: '1' },
     inventory: { id: 'civic', version: '2026-11-09.1+ed7302810ed4', hash: 'a'.repeat(64) }, hash: 'b'.repeat(64),
-  }) as string[];
+  }, { from: 'sourcesOffered' }) as string[];
   assert.deepEqual(lines, [
     'Each of these replays shows the AI all the sources it can use, and none offers it a search. They can use only sources this analysis lists, not others that a search could have found. The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.', // K10-42 (S4 W4-B); S6 B3, W2's sentence, awaiting its ruling
     'The model was offered a search for sources. The search method is recorded as bm25, version 1.',
@@ -181,6 +181,24 @@ test('F-1 pin: the complete configuration still gives the six lines, and a cap o
   assert.equal((searchWords.replayRoutingLines(COMPLETE) as string[]).length, 6);
   assert.equal((searchWords.replayRoutingLines({ ...COMPLETE, cap: '3' }) as string[])[2], 'The first list of sources was limited to 3.');
 });
+
+// S6 B3: the middle sentence only where the replay took a set naming a source from the record's list. The shapes over real
+// records are in `src/app/api/listed-by-driven.test.ts`.
+for (const [name, offeredSet, shows] of [
+  ['a list that names a source', { from: 'sourcesOffered' }, true],
+  ['a list that names none', { from: 'sourcesOffered', statesNoSource: true }, false],
+  ['the record\'s servers', { from: 'mcpServers' }, false],
+  ['no stated set', { from: 'none' }, false],
+  ['a response that states no offered set', undefined, false],
+] as const) {
+  test(`S6 B3: the dialog's opening for a replay whose set is from ${name}`, () => {
+    assert.equal((searchWords.replayRoutingLines(COMPLETE, offeredSet) as string[])[0], [
+      'Each of these replays shows the AI all the sources it can use, and none offers it a search.',
+      ...(shows ? ['They can use only sources this analysis lists, not others that a search could have found.'] : []),
+      'The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.',
+    ].join(' '));
+  });
+}
 
 test('Where this question went: a search is no contact with any source', () => {
   const base = { sourcesOffered: [{ sourceId: 'socrata', alias: 'socrata', reason: 'configured' }], model: 'm', service: 's' };

@@ -347,10 +347,10 @@ async function drive(name: string, setting: Setting): Promise<Drive> {
   }
 }
 
-function packageOf(trace: Json) {
+function packageOf(trace: Json, contentProfile?: 'datHere') {
   return buildEvidencePackage({
     trace, prompt: QUESTION, output: ANSWER, toolCalls: [], model: HAIKU, tokenUsage: {}, promptVisibility: 'full_text',
-    title: 'T', summary: 'S', captureMethod: 'chat-flow-stream',
+    title: 'T', summary: 'S', captureMethod: 'chat-flow-stream', ...(contentProfile ? { contentProfile } : {}),
   });
 }
 
@@ -475,10 +475,14 @@ const { __ConsistencyTab: ConsistencyTab } = (await import('../../components/evi
 /** The consistency dialog's text over one replay of a drive's record, with the two unsigned facts the replay route adds. */
 function dialogOver(d: Drive): string {
   const pkg = packageOf(d.trace).pkg;
+  return dialogOf(pkg, replayOfferedSet(pkg as never, readMcpEnvFromProcess()));
+}
+/** The same, over any package and the set the replay route states for it. */
+function dialogOf(pkg: unknown, offeredSet: unknown): string {
   const routingConfiguration = recordRoutingConfiguration(pkg as never);
   const run = {
     toolCalls: [], output: ANSWER, tokenUsage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 }, durationMs: 1,
-    offeredSet: replayOfferedSet(pkg as never, readMcpEnvFromProcess()), ...(routingConfiguration ? { routingConfiguration } : {}),
+    offeredSet, ...(routingConfiguration ? { routingConfiguration } : {}),
   };
   return renderToStaticMarkup(createElement(ConsistencyTab, {
     apiKey: 'placeholder', numRuns: 1, setNumRuns: () => {}, status: 'done', progress: '', completedRuns: [run],
@@ -487,6 +491,9 @@ function dialogOver(d: Drive): string {
   }));
 }
 const ONLY_LISTED = 'They can use only sources this analysis lists, not others that a search could have found.';
+/** The two ruled sentences around it. */
+const NO_SEARCH = 'Each of these replays shows the AI all the sources it can use, and none offers it a search.';
+const NOT_APPLIED = 'The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.';
 
 for (const d of [NARROWED_STREAM, NARROWED_NOTEBOOK]) {
   test(`W2, ${d.name}: the dialog says the replays use only the sources the analysis lists`, () => {
@@ -516,7 +523,105 @@ for (const d of [NARROWED_STREAM, NARROWED_NOTEBOOK]) {
 }
 
 test('W2, a record whose run offered no search: the dialog says nothing of it', () => {
-  for (const d of [EIGHT, PICKED, FAILED, ALL_SOURCES]) assert.ok(!dialogOver(d).includes(ONLY_LISTED), d.name);
+  for (const d of [EIGHT, PICKED, FAILED, ALL_SOURCES]) {
+    for (const sentence of [NO_SEARCH, ONLY_LISTED, NOT_APPLIED]) assert.ok(!dialogOver(d).includes(sentence), `${d.name}: ${sentence}`);
+  }
+});
+
+// --- S6 B3: when the dialog says the replays use only the listed sources -----------------------------------
+
+// The sentence is true only of a replay narrowed to a list the record states. This site's own narrowed run always states
+// one; a record posted from elsewhere can state a search and no list, and its replay is offered every source the
+// replayer has On. Each shape below is the narrowed run's own trace with its statement of the sources offered replaced,
+// packaged by the real packager, and read by the functions the replay route reads it with. The replayer has every source
+// of the instance On, as the route passes the replayer's selection, so a replay that is not narrowed holds all of them.
+/** The narrowed run's trace, its `analysis.sources_offered` replaced, or removed for `null`. */
+function withStatedSources(stated: Listed[] | null): Json {
+  const trace = structuredClone(NARROWED_STREAM.trace) as { resourceSpans: Array<{ scopeSpans: Array<{ spans: Array<{ attributes?: Array<{ key: string; value: Json }> }> }> }> };
+  let replaced = 0;
+  for (const span of trace.resourceSpans.flatMap((r) => r.scopeSpans.flatMap((s) => s.spans))) {
+    span.attributes = span.attributes?.flatMap((attribute) => {
+      if (attribute.key !== 'analysis.sources_offered') return [attribute];
+      replaced += 1;
+      return stated === null ? [] : [{ key: attribute.key, value: { stringValue: JSON.stringify(stated) } }];
+    });
+  }
+  assert.equal(replaced, 1, 'premise: the run states its sources once');
+  return trace as unknown as Json;
+}
+
+const EVERY_SOURCE_ON = OFFERED.map((e) => e.sourceId);
+const aliasOf = (sourceId: string) => OFFERED.find((e) => e.sourceId === sourceId)?.alias;
+/** The paragraph the dialog shows before the recorded configuration. */
+const introOf = (html: string) => /<p[^>]*>(Each of these replays[^<]*)<\/p>/.exec(html)?.[1];
+
+interface Shape { name: string; pkg: () => unknown; from: 'sourcesOffered' | 'mcpServers' | 'none'; offered: string[]; shows: boolean }
+const SHAPES: Shape[] = [
+  {
+    name: 'the narrowed record this site makes',
+    pkg: () => packageOf(NARROWED_STREAM.trace).pkg,
+    from: 'sourcesOffered', offered: recordedBy(NARROWED_STREAM).filter((row) => row.reason === 'selected').map((row) => row.sourceId), shows: true,
+  },
+  {
+    name: 'a search stated, and no list',
+    pkg: () => packageOf(withStatedSources(null)).pkg,
+    from: 'none', offered: EVERY_SOURCE_ON, shows: false,
+  },
+  {
+    name: 'a search stated, no list, and the set taken from the record\'s servers',
+    pkg: () => packageOf(withStatedSources(null), 'datHere').pkg,
+    from: 'mcpServers', offered: ['socrata', 'data-commons', 'nyc-charter', 'nyc-checkbook', 'nys-legislation', 'ckan-server'], shows: false,
+  },
+  {
+    name: 'an empty list',
+    pkg: () => packageOf(withStatedSources([])).pkg,
+    from: 'sourcesOffered', offered: [], shows: false,
+  },
+  {
+    name: 'a list whose every source was not enabled',
+    pkg: () => packageOf(withStatedSources(recordedBy(NARROWED_STREAM).map((row) => ({ ...row, reason: 'not-consented' })))).pkg,
+    from: 'sourcesOffered', offered: [], shows: false,
+  },
+];
+
+for (const shape of SHAPES) {
+  test(`the replay sentence, ${shape.name}: it ${shape.shows ? 'shows' : 'does not show'}, and the two ruled sentences do`, async () => {
+    inventory.setInventoryForTests({ document: FILE as never, admit: ALL_IDS });
+    try {
+      const pkg = shape.pkg();
+      // What a replay of it is offered, as the route states it and as the replay's model is given it.
+      const offered = replayOfferedSet(pkg as never, readMcpEnvFromProcess(), EVERY_SOURCE_ON);
+      assert.deepEqual([offered.from, offered.sources, offered.lacking], [shape.from, shape.offered, []]);
+      const options = await replayLoopOptionsForPackage({
+        pkg: pkg as never, client: {} as never, endpointModel: 'fixture-endpoint-haiku', requestSettings: undefined, prompt: QUESTION,
+        replayerSelection: EVERY_SOURCE_ON, composeSystemPrompt: async () => '',
+      });
+      assert.deepEqual(shownTo({ tools: options.tools as unknown }), shape.offered.map(aliasOf), 'the sources the replay\'s model can load');
+      if (shape.offered.length === 0) assert.deepEqual(options.tools, [], 'the replay\'s model is given no tool');
+
+      const intro = introOf(dialogOf(pkg, offered));
+      assert.equal(intro, [NO_SEARCH, ...(shape.shows ? [ONLY_LISTED] : []), NOT_APPLIED].join(' '));
+      // The two readers agree. With every source On, what the record's list names is what is offered and what is lacking.
+      assert.equal(intro?.includes(ONLY_LISTED), offered.from === 'sourcesOffered' && offered.sources.length + offered.lacking.length > 0);
+    } finally {
+      inventory.setInventoryForTests(null);
+    }
+  });
+}
+
+// The sentence follows the record's list, not what the replayer has On: a replayer with none of the listed sources On is
+// offered nothing, as for an empty list, and the record still states one.
+test('the replay sentence, a replayer with none of the listed sources On: it shows, as the record states a list', () => {
+  inventory.setInventoryForTests({ document: FILE as never, admit: ALL_IDS });
+  try {
+    const { pkg } = packageOf(NARROWED_STREAM.trace);
+    const listed = recordedBy(NARROWED_STREAM).map((row) => row.sourceId);
+    const offered = replayOfferedSet(pkg as never, readMcpEnvFromProcess(), EVERY_SOURCE_ON.filter((id) => !listed.includes(id)));
+    assert.deepEqual([offered.from, offered.sources, offered.lacking], ['sourcesOffered', [], []]);
+    assert.equal(introOf(dialogOf(pkg, offered)), [NO_SEARCH, ONLY_LISTED, NOT_APPLIED].join(' '));
+  } finally {
+    inventory.setInventoryForTests(null);
+  }
 });
 
 // --- What must not move (pins, green at the base) -----------------------------------------------------
