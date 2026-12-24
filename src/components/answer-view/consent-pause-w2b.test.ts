@@ -125,8 +125,10 @@ const W = {
   S113: "You chose Enable. The AI's searches for this question are sent to it. It could not be enabled for later questions. You can enable it in Data source settings.",
   S16: 'You chose Enable all 157 sources reached through Socrata. They are enabled now.',
   S17: 'You chose Enable all 157 sources reached through Socrata. 156 are enabled now. One set on its own was left as it is.',
-  S18: "You chose Don't enable any of the 157. The 157 sources reached through Socrata are disabled now, and nothing is sent to them.",
-  S19: "You chose Don't enable any of the 157. 156 of the 157 sources reached through Socrata are disabled now, and nothing is sent to them. One set on its own was left as it is.",
+  // S18 and S19 moved by S6 B3, W6 (npstorey/civic-ai-tools#346): "From now on,". A member that was On when the question
+  // was sent can have been called before this answer (driven in `src/app/api/consent-pause-driven.test.ts`, GR1-B flag 2).
+  S18: "You chose Don't enable any of the 157. The 157 sources reached through Socrata are disabled now. From now on, nothing is sent to them.",
+  S19: "You chose Don't enable any of the 157. 156 of the 157 sources reached through Socrata are disabled now. From now on, nothing is sent to them. One set on its own was left as it is.",
   S27: "You chose Enable all 157 sources reached through Socrata. The AI's searches for this question can go to 156 of them. One set on its own was left as it is. They could not be enabled for later questions, because the cookie that keeps your settings is full.",
   S28: "You chose Don't enable any of the 157. From now on, nothing is sent to the 157 sources reached through Socrata for this question. They could not be disabled for later questions, because the cookie that keeps your settings is full.",
   S29: "You chose Enable. The AI's searches for this question are sent to it. It could not be enabled for later questions, because the cookie that keeps your settings is full.",
