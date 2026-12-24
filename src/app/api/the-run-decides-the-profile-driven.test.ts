@@ -241,6 +241,7 @@ _resetDefaultModelClientForTests();
 const { consentCookieForTests } = await import('../../lib/sources/consent-cookie-for-tests.ts');
 const { recordSourcesOffered } = await import('../../lib/sources/consent.ts');
 const { loadedInventory } = await import('../../lib/mcp/inventory.ts');
+const { admitTheEight, admitTheFile } = await import('../../lib/mcp/inventory-test-helpers.ts');
 const { readMcpEnvFromProcess } = await import('../../lib/mcp/registry.ts');
 const { replayOfferedSet } = await import('../../lib/model-loop/replay-loop.ts');
 const { extractRunAttributes } = await import('@typedstandards/civic-typed-harness');
@@ -374,9 +375,15 @@ test('premise: the run states the sources it showed, each with listedBy, and the
   assert.equal(NEW_LIST.find((row) => row.sourceId === 'data-commons'), undefined, 'a turned-off source is not shown');
   const env = readMcpEnvFromProcess();
   const selection = Object.keys(Object.fromEntries(OLDER_LIST.filter((row) => row.reason === 'selected').map((row) => [row.sourceId, 1])));
-  const router = loadedInventory().router;
-  assert.deepEqual(OLDER_LIST, recordSourcesOffered(router.sourcesOffered(env, selection), STATES));
-  assert.deepEqual(OLDER_LIST.map((row) => row.sourceId), router.manifest.map((entry) => entry.sourceId), 'one entry for every source of the manifest');
+  // E8 (S6 B3), this check only: the older list is what an earlier release wrote, and that release admitted the eight.
+  admitTheEight();
+  try {
+    const router = loadedInventory().router;
+    assert.deepEqual(OLDER_LIST, recordSourcesOffered(router.sourcesOffered(env, selection), STATES));
+    assert.deepEqual(OLDER_LIST.map((row) => row.sourceId), router.manifest.map((entry) => entry.sourceId), 'one entry for every source of the manifest');
+  } finally {
+    admitTheFile();
+  }
 });
 
 // --- A new run ------------------------------------------------------------------------------------------------

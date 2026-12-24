@@ -19,7 +19,7 @@
 //
 // Run with: npm test
 
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -57,6 +57,7 @@ process.env.DATA_COMMONS_MCP_URL = `${ORIGIN}/dc/mcp`;
 process.env.RATE_LIMIT_SECRET = 'fixture';
 
 const { readMcpEnvFromProcess } = await import('../mcp/registry.ts');
+const { admitTheEight, admitTheFile } = await import('../mcp/inventory-test-helpers.ts');
 const { createInLoopRouting, directorySet, sourcesShown, DIRECTORY_SET_RULE } = await import('../mcp/routing-mode.ts');
 type RoutingInput = Parameters<typeof createInLoopRouting>[0];
 type PauseDecision = Awaited<ReturnType<NonNullable<RoutingInput['pause']>['ask']>>['decision'];
@@ -72,6 +73,10 @@ const LISTED_BY = {
 };
 const NAME: Readonly<Record<string, string>> = { 'data-commons': 'Data Commons', 'nyc-record': 'NYC City Record' };
 const ALIAS: Readonly<Record<string, string>> = { socrata: 'socrata', 'data-commons': 'data_commons', 'nyc-record': 'nyc_record' };
+
+// E8 (S6 B3): the subject is the words for a source shown and not loaded, its cases written over three sources; not the count.
+admitTheEight();
+after(admitTheFile);
 
 const configured = readMcpEnvFromProcess();
 

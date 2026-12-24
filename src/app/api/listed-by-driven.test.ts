@@ -17,7 +17,7 @@
 // sources, and one that names the turned-off source each fail.
 //
 // THE TWO THAT MUST NOT MOVE. The usage row's stored `sources_offered` (the On sources of the instance, listed or
-// not), and the set a replay of a run at today's eight is offered, whose set a signed consistency attestation states.
+// not), and the set a replay of a run at the eight is offered. A signed consistency attestation does not state that set.
 //
 // No live endpoint, no credential: every key is a placeholder and every address is loopback.
 //
@@ -224,6 +224,7 @@ process.env.PUBLISHER_KEY_ID = 'platform:test-suite-kid';
 const { _resetDefaultModelClientForTests } = await import('../../lib/model-client.ts');
 _resetDefaultModelClientForTests();
 const inventory = await import('../../lib/mcp/inventory.ts');
+const { THE_EIGHT } = await import('../../lib/mcp/inventory-test-helpers.ts');
 const { readMcpEnvFromProcess } = await import('../../lib/mcp/registry.ts');
 const { consentCookieForTests } = await import('../../lib/sources/consent-cookie-for-tests.ts');
 const { extractRunAttributes } = await import('@typedstandards/civic-typed-harness');
@@ -332,12 +333,13 @@ const NARROWED_STREAM = await drive('compare-stream, narrowed', NARROWED);
 const NARROWED_NOTEBOOK = await drive('query-notebook, narrowed', { ...NARROWED, route: 'query-notebook' });
 const FAILED = await drive('compare-stream, a selection that names no source', { ...NARROWED, script: { selection: 'unusable' } });
 
-// Today's eight: the seam as the app keeps it. Data Commons turned off, City Record on Ask first, Boston not configured.
+// The eight. Data Commons turned off, City Record on Ask first, Boston not configured.
+// E8 (S6 B3): these runs' subject is a list with no step narrowing it, written at the eight; not the count.
 const EIGHT_STATES = { 'data-commons': 'off', 'nyc-record': 'ask-first' } as const;
-const EIGHT = await drive('compare-stream, the eight', { states: EIGHT_STATES });
-const EIGHT_NOTEBOOK = await drive('query-notebook, the eight', { states: EIGHT_STATES, route: 'query-notebook' });
-const PICKED = await drive('compare-stream, picked', { states: EIGHT_STATES, picks: ['nyc-charter', 'nyc-record'] });
-const ALL_SOURCES = await drive('compare-stream, all-sources', { states: EIGHT_STATES, routing: 'all-sources' });
+const EIGHT = await drive('compare-stream, the eight', { admit: THE_EIGHT, states: EIGHT_STATES });
+const EIGHT_NOTEBOOK = await drive('query-notebook, the eight', { admit: THE_EIGHT, states: EIGHT_STATES, route: 'query-notebook' });
+const PICKED = await drive('compare-stream, picked', { admit: THE_EIGHT, states: EIGHT_STATES, picks: ['nyc-charter', 'nyc-record'] });
+const ALL_SOURCES = await drive('compare-stream, all-sources', { admit: THE_EIGHT, states: EIGHT_STATES, routing: 'all-sources' });
 
 // --- The premises --------------------------------------------------------------------------------
 
