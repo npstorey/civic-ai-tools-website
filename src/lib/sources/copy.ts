@@ -1186,8 +1186,8 @@ export const FIND_SOURCE_WORDS = {
   replayNotApplied:
     'The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.',
   /**
-   * S6 B3's sentence (npstorey/civic-ai-tools#346), between the two above. It AWAITS THE OWNER'S RULING: S6 B3 does not
-   * merge until it is ruled. It shows only where the replay is narrowed to a list the record states: the set the replay
+   * S6 B3's sentence (npstorey/civic-ai-tools#346), between the two above, ruled by the owner on 2026-12-24 (UTC).
+   * It shows only where the replay is narrowed to a list the record states: the set the replay
    * took (`statedOfferedSet`, `../model-loop/replay-loop.ts`) is from the record's `sourcesOffered` and names a source.
    * The replay is then given the record's listed sources that were enabled, less any this site or the replayer does not
    * offer. A record posted from elsewhere can state a search and no list; its replay is offered every source the

@@ -131,7 +131,7 @@ test('A2 (S22, S23): the replay dialog shows the recorded configuration, and say
     inventory: { id: 'civic', version: '2026-11-09.1+ed7302810ed4', hash: 'a'.repeat(64) }, hash: 'b'.repeat(64),
   }, { from: 'sourcesOffered' }) as string[];
   assert.deepEqual(lines, [
-    'Each of these replays shows the AI all the sources it can use, and none offers it a search. They can use only sources this analysis lists, not others that a search could have found. The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.', // K10-42 (S4 W4-B); S6 B3, W2's sentence, awaiting its ruling
+    'Each of these replays shows the AI all the sources it can use, and none offers it a search. They can use only sources this analysis lists, not others that a search could have found. The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.', // K10-42 (S4 W4-B); S6 B3, W2's sentence, ruled 2026-12-24
     'The model was offered a search for sources. The search method is recorded as bm25, version 1.',
     'The first list of sources had no size limit.',
     'routing rule recorded as test-listed-subset, version 1',
