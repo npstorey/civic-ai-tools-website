@@ -228,7 +228,7 @@ function assertPackRefused(r: Run, what: string): void {
   assert.deepEqual(sent(r).map((s) => `${s.tool} ${JSON.stringify(s.args)}`), [], `${what}: the base received the call`);
   assert.equal(lists(r), 0, `${what}: the base's list was read for a call the filter refuses`);
   assert.equal(r.calls[0].failed, true, `${what}: the call is not recorded failed`);
-  assert.equal(r.calls[0].failureKind, 'unknown', `${what}: recorded ${r.calls[0].failureKind}`);
+  assert.equal(r.calls[0].failureKind, 'refused_before_send',`${what}: recorded ${r.calls[0].failureKind}`);
   assert.ok(r.toolMessages.includes(packFilterRefusalForLlm(PACK)), `${what}: the model was not told the pack's refusal; it was told ${JSON.stringify(r.toolMessages)}`);
 }
 

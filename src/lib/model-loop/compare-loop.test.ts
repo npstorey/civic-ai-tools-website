@@ -217,7 +217,7 @@ test('#349: a malformed tool-argument set is one failed call, and the run contin
 
   assert.equal(withMcp.tools_called?.length, 1, 'the attempt is recorded, not dropped');
   assert.equal(withMcp.tools_called?.[0].failed, true);
-  assert.equal(withMcp.tools_called?.[0].failureKind, 'unknown');
+  assert.equal(withMcp.tools_called?.[0].failureKind, 'refused_before_send');
 
   const toolMessages = messagesOf(requests).filter((m) => m.role === 'tool');
   assert.equal(toolMessages.length, 1, 'the model is told the call failed');

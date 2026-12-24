@@ -421,7 +421,7 @@ test('#359: a tool call whose arguments never parsed is NOT given a portal — n
   // And it still fails exactly the way it failed before (#349): one failed
   // tool call, described to the model, run continues.
   assert.equal(result.toolCalls[0].failed, true);
-  assert.equal(result.toolCalls[0].failureKind, 'unknown');
+  assert.equal(result.toolCalls[0].failureKind, 'refused_before_send');
   assert.equal(result.content, REAL_ANSWER, 'a malformed call is not a failed run');
 });
 

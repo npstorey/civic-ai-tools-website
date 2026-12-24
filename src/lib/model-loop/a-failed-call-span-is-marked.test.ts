@@ -42,9 +42,9 @@ const call = (id: string, name: string, args: Record<string, unknown>, rawArgume
 /** Each path, the call that takes it, and the kind its record must carry. */
 const PATHS: Array<{ id: string; path: string; call: ScriptedToolCall; kind: string | null }> = [
   { id: 'ok', path: 'answered (control)', call: call('ok', 'socrata__get_data', { type: 'query', dataset_id: 'aaaa-1111', query: 'SELECT 1' }), kind: null },
-  { id: 'malformed', path: 'arguments that do not parse', call: call('malformed', 'socrata__get_data', {}, '{not json'), kind: 'unknown' },
-  { id: 'lock', path: 'a portal outside the lock', call: call('lock', 'socrata__get_data', { type: 'query', dataset_id: 'bbbb-2222', portal: 'data.cityofchicago.org' }), kind: 'unknown' },
-  { id: 'filter', path: 'a pack call outside its filter', call: call('filter', PACK, { type: 'query', portal: 'data.cityofchicago.org' }), kind: 'unknown' },
+  { id: 'malformed', path: 'arguments that do not parse', call: call('malformed', 'socrata__get_data', {}, '{not json'), kind: 'refused_before_send' },
+  { id: 'lock', path: 'a portal outside the lock', call: call('lock', 'socrata__get_data', { type: 'query', dataset_id: 'bbbb-2222', portal: 'data.cityofchicago.org' }), kind: 'refused_before_send' },
+  { id: 'filter', path: 'a pack call outside its filter', call: call('filter', PACK, { type: 'query', portal: 'data.cityofchicago.org' }), kind: 'refused_before_send' },
   { id: 'read', path: 'a pack call whose base read failed', call: call('read', PACK, { type: 'query', query: 'SELECT 1' }), kind: 'unavailable' },
   { id: 'base', path: 'a pack call the base check refused', call: call('base', PACK, { type: 'query', query: 'SELECT 2' }), kind: 'base_changed' },
   { id: 'transport', path: 'a transport error', call: call('transport', 'socrata__get_data', { type: 'query', dataset_id: 'cccc-3333', query: 'x' }), kind: 'unavailable' },
@@ -53,7 +53,7 @@ const PATHS: Array<{ id: string; path: string; call: ScriptedToolCall; kind: str
   { id: 'iserror', path: 'an isError result', call: call('iserror', 'socrata__get_data', { type: 'query', dataset_id: 'ffff-6666', query: 'x' }), kind: 'unknown' },
   { id: 'offered', path: 'a source the run was not offered', call: call('offered', 'data_commons__get_observations', { variable_dcids: ['Count_Person'] }), kind: 'not_offered' },
   { id: 'configured', path: 'a source not configured', call: call('configured', 'boston_opencontext__ckan__search', { q: 'x' }), kind: 'not_configured' },
-  { id: 'ambiguous', path: 'a bare name two sources share', call: call('ambiguous', 'get_data', { type: 'query', dataset_id: 'gggg-7777', query: 'x' }), kind: 'unknown' },
+  { id: 'ambiguous', path: 'a bare name two sources share', call: call('ambiguous', 'get_data', { type: 'query', dataset_id: 'gggg-7777', query: 'x' }), kind: 'refused_before_send' },
 ];
 
 const datasetBehaviour: Record<string, () => Promise<string>> = {
