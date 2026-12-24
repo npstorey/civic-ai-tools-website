@@ -77,7 +77,7 @@
  * words, or with no load the stated one: `SHOWN_NOT_ENABLED_AT_START` for
  * `not-consented`, `SHOWN_ENABLED_AT_START` for `configured` and `selected`,
  * else `WHERE_IT_WENT_REASONS`' words. A source enabled at the start and never
- * loaded can still have been the base a loaded pack's calls went through
+ * loaded can still have been the base a pack's calls went through
  * (website #894): `SHOWN_ENABLED_AT_START_AS_BASE` then says so, read from
  * those calls' own spans (`enabledAtStartWords`). The record's own
  * `producerProfile` decides which words. A run has none yet, so its list
@@ -472,33 +472,30 @@ export function chooserGroups(loads: readonly ChooserLoad[], offered: readonly C
  * A v2 record's words for a source shown and never loaded, by its stated reason. The reason is the source's state when
  * the run began: an answer about another source can have enabled, refused or asked about this one since, with no load
  * for the record to show it by. So the words say the start only, never "not asked" (S6 B2-5, fix round 1), and for a
- * source that was enabled, never that it still is (S6 B3, W4). `through`: the loaded packs' calls that went through it.
+ * source that was enabled, never that it still is (S6 B3, W4). `through`: the pack calls that went through it.
  */
-const shownReasonWords = (source: ChooserOffered, picked: boolean, through: readonly LoadedPackCall[]): string | null => {
+const shownReasonWords = (source: ChooserOffered, picked: boolean, through: readonly ChooserPackCall[], loaded: readonly ChooserOffered[]): string | null => {
   if (source.reason === 'not-consented') return SHOWN_NOT_ENABLED_AT_START;
-  if (source.reason === 'configured' || source.reason === 'selected') return enabledAtStartWords(through);
+  if (source.reason === 'configured' || source.reason === 'selected') return enabledAtStartWords(through, loaded);
   return statedReasonWords(source, picked);
 };
 
-/** A sent call of a pack the run loaded, with the loaded source it credits. */
-interface LoadedPackCall {
-  loaded: string;
-  call: ChooserPackCall;
-}
-
 /**
- * The words for a source enabled at the start and never loaded, by the loaded packs' calls that went through its server
- * (website #894). Only a call that returned data proves the server was used, so only those are counted. A call that failed
- * may or may not have been sent, `timeout` included: the client can shake hands again inside a pack's call, and a stall
- * there ends as a timeout with no request made (`a-stalled-handshake-in-a-pack-call.test.ts`). A call this site did not
- * send is not among them.
+ * The words for a source enabled at the start and never loaded, by the pack calls that went through its server (website
+ * #894) and the sources whose last load is `loaded`. The words that say it was used name loaded sources, so they count
+ * the loaded sources a call that returned data credits. Any other call claims neither contact nor its absence:
+ *   - One that failed may or may not have been sent, `timeout` included: the client can shake hands again inside a pack's
+ *     call, and a stall there ends as a timeout with no request made (`a-stalled-handshake-in-a-pack-call.test.ts`).
+ *   - One of a pack that is not loaded at the end (loaded, then declined with its group when asked for again), or that
+ *     credits no source of the list, was made by no loaded source, whether it answered or not.
+ * A call this site did not send is not among `through`.
  */
-function enabledAtStartWords(through: readonly LoadedPackCall[]): string {
+function enabledAtStartWords(through: readonly ChooserPackCall[], loaded: readonly ChooserOffered[]): string {
   if (through.length === 0) return SHOWN_ENABLED_AT_START;
   const W = SHOWN_ENABLED_AT_START_AS_BASE;
-  const answered = new Set(through.filter(({ call }) => call.returnedData).map(({ loaded }) => loaded));
-  if (answered.size === 0) return W.notLoaded;
-  return answered.size === 1 ? W.usedByOne : W.usedBySeveral;
+  const answered = loaded.filter((source) => creditedCalls(source, through).some((call) => call.returnedData)).length;
+  if (answered === 0) return W.notLoaded;
+  return answered === 1 ? W.usedByOne : W.usedBySeveral;
 }
 
 /**
@@ -508,14 +505,12 @@ function enabledAtStartWords(through: readonly LoadedPackCall[]): string {
 function v2Groups(loads: readonly ChooserLoad[], offered: readonly ChooserOffered[], packCalls: readonly ChooserPackCall[], picked: boolean): NonNullable<ChooserV2['groups']> {
   const { loaded, packs } = chooserGroups(loads, offered, packCalls);
   const lastLoad = lastLoads(loads, offered);
-  const loadedPackCalls = offered
-    .filter((source) => lastLoad.get(source.sourceId) === 'loaded')
-    .flatMap((source) => creditedCalls(source, packCalls).map((call): LoadedPackCall => ({ loaded: source.sourceId, call })));
+  const loadedSources = offered.filter((source) => lastLoad.get(source.sourceId) === 'loaded');
   const shownNotLoaded = offered.flatMap((source): ChooserShown[] => {
     const outcome = lastLoad.get(source.sourceId);
     // Loaded, or a load that recorded no known outcome: whether it loaded is not stated.
     if (outcome !== undefined && !Object.hasOwn(LOAD_END_REASON, outcome)) return [];
-    const why = outcome !== undefined ? LOAD_END_REASON[outcome] : shownReasonWords(source, picked, loadedPackCalls.filter(({ call }) => call.source === source.sourceId));
+    const why = outcome !== undefined ? LOAD_END_REASON[outcome] : shownReasonWords(source, picked, packCalls.filter((call) => call.source === source.sourceId), loadedSources);
     return [{
       name: sourceReaderName(source.sourceId, source.alias),
       ...(why !== null ? { why } : {}),
