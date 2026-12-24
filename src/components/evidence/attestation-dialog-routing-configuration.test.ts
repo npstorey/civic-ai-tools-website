@@ -3,11 +3,11 @@
 // model a search (its configuration's `search` is not `none`). That is the one record whose replay, which lists its
 // whole set and offers no search, is routed differently from the run.
 //
-// THE DECOY. Every production record states search `none`, or no configuration at all. For both, the dialog renders
-// byte for byte what it renders for a run with no configuration field, which is the base's rendering: a line shown for
-// them would fail here.
+// THE DECOY. A record whose list no step narrowed states search `none`, or no configuration at all. For both, the dialog
+// renders byte for byte what it renders for a run with no configuration field, which is the base's rendering: a line
+// shown for them would fail here.
 //
-// The words are r2's S22 (research-checked, 39d99d20…44828; owner memo pending) and bundle revision 5's :115 (S23).
+// The words are r2's S22 (research-checked, 39d99d20…44828; ruled 2026-11-16, D9 = A) and bundle revision 5's :115 (S23).
 //
 // WHAT IS DRIVEN. The dialog's `ConsistencyTab`, rendered to static markup, through the transpile-and-render harness
 // of `attestation-dialog-offered-set.test.ts` (copied, as each component suite carries its own).

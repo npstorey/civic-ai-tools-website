@@ -295,7 +295,7 @@ const sha = (value: unknown) => createHash('sha256').update(typeof value === 'st
  * City Record's `base`, and nothing else: with those two fields taken out the hash is the one pinned at the router bump
  * (`WITHOUT_PLACE_AND_BASE`). The versions and the privacy page's statements do not move: the place reaches no rendered
  * sentence at B1.
- * Moved at S6 B2 (contract r1 §3.7; a draft until its research check): the two `privacy` values, by the model
+ * Moved at S6 B2 (contract r1 §3.7; the research check passed it, its L1): the two `privacy` values, by the model
  * statement's company name and its trace alone. With those two taken out the values pinned before return
  * (`PRIVACY_BEFORE_B2`, asserted below). The statement, its version and its hash do not move, so nobody is asked again.
  */

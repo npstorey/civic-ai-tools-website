@@ -510,7 +510,7 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   // The citing step's guidance follows that (CV2a); with the setting off, nothing.
   // S6 B2 (the S2 move): the lock section, `load_source` and the tools a load adds are the loaded inventory's
   // router's, as the directory and the in-loop prompts are, so a listed source reaches the model whole. The dispatch
-  // (`calledSourceId`, `dispatchTargetOf`) stays on the static router until B3 (B1's flag 5).
+  // (`calledSourceId`, `dispatchTargetOf`) reads the map in force, `served-sources.ts` (S6 B3), which is that router's.
   const withLock = (prompt: string, ids: readonly string[] = directoryIds) =>
     withCitedValuesGuidance(withOutputFormatGuidance(withPortalLockGuidance(prompt, lockedPortal, configured, ids, loaded.router), outputFormat), input.citeStep);
   // A map format's step follows every other tool (OF3a), and the citing step follows it (CV2a); "Auto" with the setting

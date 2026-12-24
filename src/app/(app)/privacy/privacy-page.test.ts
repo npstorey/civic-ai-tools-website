@@ -424,7 +424,7 @@ test('the page names exactly the configured model host', () => {
   assert.ok(!text(RENDERED['custom model endpoint']).includes('openrouter.ai'), 'the page names the default model host under a custom endpoint');
 });
 
-// S6 B2, the words (contract r1 §3.7 and §4; a draft until the research check the seat routes): on the default endpoint
+// S6 B2, the words (contract r1 §3.7 and §4; the research check passed them, its L1): on the default endpoint
 // the model statement names the company as well as the host. A custom endpoint's company is not known to the site, so
 // its statement names the host alone, as before (the decoy).
 test('S6 B2 words: the model statement names the company and the host on the default endpoint, and the host alone on a custom one', () => {

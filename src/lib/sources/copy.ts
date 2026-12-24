@@ -872,8 +872,7 @@ export const WHERE_IT_WENT_REASONS = {
  * Why a source shown to the AI and never loaded was not used, where its stated reason is `not-consented` (S6 B2-5, fix
  * round 1): on a `civicaitools-v2` record's page and in a run's own view. The reason is the source's state when the run
  * began. An answer about another source may since have enabled it, refused it or asked about it, which the record does
- * not state, so the sentence speaks of the start only. `WHERE_IT_WENT_REASONS.notAsked` is not read there. The words are
- * a draft, for a ruling.
+ * not state, so the sentence speaks of the start only. `WHERE_IT_WENT_REASONS.notAsked` is not read there.
  */
 export const SHOWN_NOT_ENABLED_AT_START = 'Not enabled when this question was sent.';
 
@@ -1154,8 +1153,10 @@ export const ROUTING_CONFIGURATION_TEXT = {
  * The site's own words for a `find_source` call where the bundle has none (S3-B W2, the ORCH's A2), and the
  * bundle's where they fit. Words r2, checked by an independent research check (planning
  * `temp/s3/s3b-orch/words/research-check-w2.md`, 39d99d20…44828; KEEP 11, REVISE 12, folded in r2); the owner
- * ruled them on 2026-11-16 (D9 = A). Ids S1 to S22 are r2's. No route shows any of them in S3: no route offers `find_source`
- * (G0-4 = A), and the replay dialog shows S22 only for a record whose run offered a search.
+ * ruled them on 2026-11-16 (D9 = A). Ids S1 to S22 are r2's. No route showed any of them in S3 (G0-4 = A). Since S6 B3 a
+ * site that serves the inventory's hundred narrows the list for the models `SELECTOR_BY_MODEL` names
+ * (`../mcp/selection-switch.ts`), and a run whose list is narrowed is offered `find_source`; the replay dialog shows S22
+ * only for a record whose run offered a search.
  */
 export const FIND_SOURCE_WORDS = {
   /** S1, S2: the step label, closed and open. */
