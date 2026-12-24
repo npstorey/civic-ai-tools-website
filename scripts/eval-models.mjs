@@ -160,6 +160,8 @@
  *   The site's source configuration (`readMcpEnvFromProcess`): DATA_COMMONS_MCP_URL,
  *                      DATA_COMMONS_API_KEY, SOCRATA_TRUSTED_CLIENT_KEY (sent to
  *                      the Socrata server only, as `X-Trusted-Client-Key`),
+ *                      CKAN_MCP_URL, CKAN_TRUSTED_CLIENT_KEY (sent to the CKAN
+ *                      server only, as the same header),
  *                      BOSTON_OPENCONTEXT_MCP_URL and the
  *                      hosted sources' `*_HOSTING` switches. Read once per run,
  *                      they decide which sources every row's directory lists,

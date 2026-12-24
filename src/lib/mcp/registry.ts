@@ -207,10 +207,22 @@ export type McpRegistryEnv = RouterMcpRegistryEnv & {
    * another server. The package reads none of it.
    */
   readonly socrataTrustedClientKey?: string;
+  /**
+   * The same key for the hosted CKAN server, read from
+   * `CKAN_TRUSTED_CLIENT_KEY`: present only when that variable is set. It rides
+   * on every request to the CKAN server as `X-Trusted-Client-Key`
+   * (`CKAN_TRUSTED_CLIENT_KEY_HEADER`), a pack's over it included, and goes
+   * nowhere else: never logged, recorded or sent to another server, the Socrata
+   * server among them. The package reads none of it.
+   */
+  readonly ckanTrustedClientKey?: string;
 };
 
 /** The header the Socrata server reads its trusted-client key from (socrata-mcp-server#110). */
 export const SOCRATA_TRUSTED_CLIENT_KEY_HEADER = 'X-Trusted-Client-Key';
+
+/** The header the hosted CKAN server reads its trusted-client key from (npstorey/ckan-mcp-server, `scripts/caller-limits.mjs`). */
+const CKAN_TRUSTED_CLIENT_KEY_HEADER = 'X-Trusted-Client-Key';
 
 /**
  * The variable a keyed hosted variant's key is read from, by source id (R8 W3).
@@ -402,6 +414,7 @@ export function buildMcpRegistry(env: McpRegistryEnv, selection?: SourceSelectio
             sourceId: CKAN_SERVER_SOURCE_ID,
             label: 'CKAN MCP Server',
             endpointUrl: normalizeMcpEndpoint(env.ckanUrl),
+            headers: env.ckanTrustedClientKey ? { [CKAN_TRUSTED_CLIENT_KEY_HEADER]: env.ckanTrustedClientKey } : undefined,
             tools: CKAN_TOOLS,
             ...manifestIdentity(CKAN_SERVER_SOURCE_ID),
           },
@@ -902,14 +915,19 @@ export function readMcpEnvFromProcess(): McpRegistryEnv {
       );
     }
   }
-  // The site's own field (socrata-mcp-server#110), beside the package's reading
-  // and absent when the variable is not set, so an unset configuration keeps
-  // its exact shape.
+  // The site's own fields, one trusted-client key per server that takes one
+  // (socrata-mcp-server#110, and the hosted CKAN server's), beside the package's
+  // reading and each absent when its variable is not set, so an unset
+  // configuration keeps its exact shape.
   const socrataTrustedClientKey = presentOrUndefined(process.env.SOCRATA_TRUSTED_CLIENT_KEY);
-  const withKey = (configuration: McpRegistryEnv): McpRegistryEnv =>
-    socrataTrustedClientKey === undefined ? configuration : { ...configuration, socrataTrustedClientKey };
-  if (Object.keys(hostedKeyMissing).length === 0) return withKey(read);
-  return withKey({ ...withLock(readMcpEnv(variables)), hostedKeyMissing });
+  const ckanTrustedClientKey = presentOrUndefined(process.env.CKAN_TRUSTED_CLIENT_KEY);
+  const withKeys = (configuration: McpRegistryEnv): McpRegistryEnv => ({
+    ...configuration,
+    ...(socrataTrustedClientKey === undefined ? {} : { socrataTrustedClientKey }),
+    ...(ckanTrustedClientKey === undefined ? {} : { ckanTrustedClientKey }),
+  });
+  if (Object.keys(hostedKeyMissing).length === 0) return withKeys(read);
+  return withKeys({ ...withLock(readMcpEnv(variables)), hostedKeyMissing });
 }
 
 /**
