@@ -20,9 +20,9 @@
  *     so the model can call one of them;
  *   - the reader, through `friendlyStreamError`: `code` is `generic`, which
  *     `classifyStreamError` returns before it reads any message;
- *   - the record, as `failureKind: 'unknown'` (the loop's `toolFailureKindOf`):
- *     the call was made and returned no data, which is true, and the closed
- *     vocabulary has no more specific kind for it.
+ *   - the record, as `failureKind: 'refused_before_send'` (the loop's
+ *     `toolFailureKindOf`, by the marker; website #756): this site did not
+ *     send the call.
  *
  * Pure and dependency-free, like `./tool-call-failure.ts`: `streaming.ts`
  * imports it and reaches client bundles.
@@ -34,8 +34,8 @@ export const AMBIGUOUS_TOOL_NAME = 'ambiguous-tool-name' as const;
 
 export class AmbiguousToolNameError extends Error {
   readonly toolNameRefusal = AMBIGUOUS_TOOL_NAME;
-  /** Read by `classifyStreamError` before any message: `generic`, so the loop
-   *  records `unknown` and the reader gets the generic copy. */
+  /** Read by `classifyStreamError` before any message: `generic`, so the
+   *  reader gets the generic copy. The loop records the kind by the marker. */
   readonly code = 'generic';
   /** The bare name the model called. */
   readonly calledName: string;

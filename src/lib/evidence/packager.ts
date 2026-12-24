@@ -148,8 +148,9 @@ export interface ToolCallInput {
   failed?: boolean;
   /**
    * Why, when `failed` is true: the loop's closed set (`timeout`,
-   * `unavailable`, `not_configured`, `not_offered`, `unknown`, `base_changed`). A string here, not that
-   * union, because the publish body is an API any producer can post to.
+   * `unavailable`, `not_configured`, `not_offered`, `unknown`, `base_changed`,
+   * `refused_before_send`). A string here, not that union, because the
+   * publish body is an API any producer can post to.
    */
   failureKind?: string;
 }

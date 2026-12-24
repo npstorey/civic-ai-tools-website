@@ -41,7 +41,7 @@ function byUpstreamName<T extends { name?: string }>(call: T): T {
  * classifies whole-query failures across eleven kinds — six of them (this app's
  * own rate limit, the model credential kinds, notebook execution) cannot
  * describe a single tool call and would be nonsense in this position. These
- * five are the ones a caller can actually derive from a failed tool call AND
+ * seven are the ones a caller can actually derive from a failed tool call AND
  * that change what a notebook reader should conclude:
  *
  *   - `timeout`         — the source was reached but did not answer in time.
@@ -53,6 +53,13 @@ function byUpstreamName<T extends { name?: string }>(call: T): T {
  *   - `base_changed`    — a pack's call, not sent because the server its
  *                         requests go through did not match the pack's pins
  *                         (S2-B P3R, the base check; bundle revision 4).
+ *   - `refused_before_send` — a request this site checked and did not send:
+ *                         arguments that do not parse, a portal outside the
+ *                         instance's one portal, a pack's call outside its
+ *                         fixed values, a statement the CKAN server's SQL tool
+ *                         may not send, or a bare name two sources share
+ *                         (website #756). Records made before it state these
+ *                         as `unknown`.
  *
  * `unknown` is a real member, not a placeholder: claiming a specific cause we
  * did not measure is exactly the false precision docs/design-principles.md
@@ -61,7 +68,7 @@ function byUpstreamName<T extends { name?: string }>(call: T): T {
  * has no branch for it — so such a call lands in `unknown` rather than being
  * asserted as a refusal.
  */
-export const TOOL_FAILURE_KINDS = ['timeout', 'unavailable', 'not_configured', 'not_offered', 'unknown', 'base_changed'] as const;
+export const TOOL_FAILURE_KINDS = ['timeout', 'unavailable', 'not_configured', 'not_offered', 'unknown', 'base_changed', 'refused_before_send'] as const;
 
 export type ToolFailureKind = (typeof TOOL_FAILURE_KINDS)[number];
 
@@ -1053,6 +1060,8 @@ export const FAILURE_REASON: Record<ToolFailureKind, string> = {
   // match what the pack was written for.
   base_changed:
     "The site that ran this question did not send this request. This data source's requests go through another source's server, and that server did not match what this data source was written for.",
+  // Not sent (website #756): a check this site makes before any request refused it. The owner's words.
+  refused_before_send: 'The site that ran this question checked this request and did not send it.',
 };
 
 /**

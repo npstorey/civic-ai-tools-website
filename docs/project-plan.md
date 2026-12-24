@@ -231,9 +231,10 @@ Reading the body:
   injects into Socrata calls included — plus `operationType`, `reason`,
   `duration_ms` and `resultSummary` where each can be derived.
 - A call that **failed** carries `"failed": true` and a `failureKind` (`timeout`,
-  `unavailable`, `not_configured`, `not_offered`, `unknown` or `base_changed`) in place of a `resultSummary`. A
-  failed call and a zero-row one are otherwise indistinguishable (#321), and one
-  failed call does not fail the comparison.
+  `unavailable`, `not_configured`, `not_offered`, `unknown`, `base_changed` or
+  `refused_before_send`) in place of a `resultSummary`. A failed call and a
+  zero-row one are otherwise indistinguishable (#321), and one failed call does
+  not fail the comparison.
 
 ### GET /api/models
 

@@ -389,7 +389,7 @@ test('a loop given no portal injects nothing — omitted is off, as it was for a
 test('#359: a tool call whose arguments never parsed is NOT given a portal — not on the record, not on the span', async () => {
   // The exposure this closes is created by the move. Before it, a caller's
   // closure could not run on a malformed set, because the core throws
-  // `malformedToolArgumentsError()` before it calls the closure. Injection
+  // `MalformedToolArgumentsError` before it calls the closure. Injection
   // above the record runs earlier than that throw, on the `{}` the failed
   // parse left behind — so without `!argumentsMalformed` in the guard this
   // call would be recorded, spanned and SIGNED carrying a portal that was
