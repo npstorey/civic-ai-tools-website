@@ -584,10 +584,14 @@ for (const [answering, endpoint] of [[HAIKU, 'fixture-endpoint-haiku'], [SONNET,
       const { id, version } = loadedInventory().reference;
       assert.ok(said.includes(`Not shown to the AI at first: 75 of 100 sources in the source inventory ${id} (version ${version}). The first list of sources was chosen by a first step that narrowed the list to 25 sources at most, before the AI began.`), JSON.stringify(said.slice(-2)));
       const shown = (ending: string) => said.filter((line) => line.endsWith(`Enabled when this question was sent, but not used. ${ending}`)).length;
+      const bySearch = 'Listed by a search for sources that the AI asked for.';
+      assert.ok(FOUND.added.includes('socrata'), 'premise: the search is what listed Socrata');
       assert.deepEqual(
-        [shown('Listed by a first step that narrowed the list.'), shown('Listed by a search for sources that the AI asked for.')],
-        [SELECTION.SELECTION_CAP - 2, FOUND.added.length], 'a line for each source shown and not loaded, by what listed it',
+        [shown('Listed by a first step that narrowed the list.'), shown(bySearch)],
+        [SELECTION.SELECTION_CAP - 2, FOUND.added.length - 1], 'a line for each source shown and not loaded, by what listed it, Socrata aside',
       );
+      // Website #894: HealthData.gov's answered call went through Socrata's server. Chicago's call was never sent, so it is one source, not two.
+      assert.deepEqual(said.filter((line) => line.startsWith('Socrata — ')), [`Socrata — Enabled when this question was sent. Not loaded, but requests to a loaded source went through its server. ${bySearch}`]);
     });
   }
 
