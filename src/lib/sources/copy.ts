@@ -855,8 +855,8 @@ export const WHERE_IT_WENT_REASONS = {
    * Drafted for GR1-B part 2 (DECLINED-BY-GROUP = A, npstorey/civic-ai-tools#335): a source refused with its group
    * ("Don't enable any of the {n}") and loaded later in the run, read from the run's `loadByGroup`. Rendered by no
    * surface: `WhereItWent.tsx` does not show the sources a run did not reach. It keeps the site free of a false copy.
-   * Of this list, only `onNotUsed`, `off`, `notSetUp` and `notPicked` can be shown: on a `civicaitools-v2` record's page
-   * and in a run's own view, for a source shown to the AI and never loaded (`../flows/source-chooser.ts`).
+   * Of this list, only `off`, `notSetUp` and `notPicked` can be shown: on a `civicaitools-v2` record's page and in a
+   * run's own view, for a source shown to the AI and never loaded (`../flows/source-chooser.ts`).
    */
   declinedByGroup: 'Not used for this question, because of your answer about another source in its group.',
   noAnswer: 'Not enabled: it could not be asked about, or no answer arrived in time.',
@@ -876,6 +876,13 @@ export const WHERE_IT_WENT_REASONS = {
  * a draft, for a ruling.
  */
 export const SHOWN_NOT_ENABLED_AT_START = 'Not enabled when this question was sent.';
+
+/**
+ * The same, where the stated reason is `configured` or `selected` (S6 B3, W4; npstorey/civic-ai-tools#346): the source
+ * was enabled when the run began. An answer about another source may since have disabled it, which the record does not
+ * state either, so this sentence too speaks of the start. `WHERE_IT_WENT_REASONS.onNotUsed` is not read there.
+ */
+export const SHOWN_ENABLED_AT_START = 'Enabled when this question was sent, but not used.';
 
 /**
  * What chose a run's sources (R10 P1, #682; the anchor's D7 = A, read
