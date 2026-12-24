@@ -17,6 +17,12 @@
 //     error carries the malformed refusal's own sentence, so a reading by message would take the source's answer for the
 //     site's refusal.
 //
+//   - The third run, in loop, refuses a call to one pack and answers a call to another, and the refused call names the
+//     answered pack's own portal and dataset: the one shape in which counting the refused call changes the record's
+//     "Data sources used" line, which prints a pack only where every sent pack call on its dataset names that one pack.
+//   - A record made before this change holds the same call as `unknown`. The third run's record with that one word put back
+//     is read by the page and the step list against the lines they print today, written out here.
+//
 // The signing key in this file is a fixture's, made from a fixed seed here, and signs nothing outside it.
 //
 // Run with: npm test
@@ -29,15 +35,24 @@ import path from 'node:path';
 import * as nodeModule from 'node:module';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import ts from 'typescript';
+import { createElement, type ComponentType } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import * as verifyCore from '@typedstandards/verify-core';
 import { ed25519, ed25519ph } from '@noble/curves/ed25519.js';
 import type { ScriptedToolCall } from '../../lib/model-loop/test-harness.ts';
 import type { ToolCallRecord } from '../../lib/model-loop/run-tool-loop.ts';
+import type { InLoopRouting } from '../../lib/mcp/routing-mode.ts';
 
 interface ResolveResult { url: string; format?: string | null; shortCircuit?: boolean }
+interface LoadResult { format: string; source?: string; shortCircuit?: boolean }
 type NextResolve = (specifier: string, context?: unknown) => ResolveResult;
+type NextLoad = (url: string, context?: unknown) => LoadResult;
 const { registerHooks } = nodeModule as unknown as {
-  registerHooks(hooks: { resolve?: (specifier: string, context: unknown, nextResolve: NextResolve) => ResolveResult }): void;
+  registerHooks(hooks: {
+    resolve?: (specifier: string, context: unknown, nextResolve: NextResolve) => ResolveResult;
+    load?: (url: string, context: unknown, nextLoad: NextLoad) => LoadResult;
+  }): void;
 };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -55,6 +70,7 @@ function firstFile(base: string): string | null {
 registerHooks({
   resolve(specifier, context, nextResolve) {
     const from = (context as { parentURL?: string }).parentURL;
+    if (/^next\/[a-z-]+$/.test(specifier)) return nextResolve(`${specifier}.js`, context);
     if (specifier.startsWith('@/')) {
       const found = firstFile(path.join(SRC, specifier.slice(2)));
       if (found === null) throw new Error(`refused-before-send test hook: cannot resolve ${specifier}`);
@@ -65,6 +81,14 @@ registerHooks({
       if (found !== null) return { url: pathToFileURL(found).href, shortCircuit: true };
     }
     return nextResolve(specifier, context);
+  },
+  load(loadUrl, context, nextLoad) {
+    if (loadUrl.startsWith('file:') && fileURLToPath(loadUrl).startsWith(SRC) && loadUrl.endsWith('.tsx')) {
+      const file = fileURLToPath(loadUrl);
+      const out = ts.transpileModule(fs.readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
+      return { format: 'module', source: out.outputText, shortCircuit: true };
+    }
+    return nextLoad(loadUrl, context);
   },
 });
 
@@ -123,8 +147,14 @@ const { runToolLoop } = await import('../../lib/model-loop/run-tool-loop.ts');
 const { compareLoopOptions } = await import('../../lib/model-loop/compare-loop.ts');
 const { _resetDefaultModelClientForTests, getModelClient } = await import('../../lib/model-client.ts');
 const { readMcpEnvFromProcess, routedSourceId } = await import('../../lib/mcp/registry.ts');
-const { TraceBuilder, CIVICAITOOLS_TRACE_CONFIG } = await import('../../lib/evidence/trace.ts');
+const { TraceBuilder, CIVICAITOOLS_TRACE_CONFIG, producerProfileOfRun, runRecordAttributes } = await import('../../lib/evidence/trace.ts');
 const { buildEvidencePackage } = await import('../../lib/evidence/packager.ts');
+const { createInLoopRouting, directorySet, sourcesShown, DIRECTORY_SET_RULE } = await import('../../lib/mcp/routing-mode.ts');
+const { loadedInventory } = await import('../../lib/mcp/inventory.ts');
+const { readerSourceName } = await import('../../lib/sources/source-name.ts');
+const { whereItWentFromPackage } = await import('../../lib/flows/where-it-went.ts');
+const { adaptRecord } = (await import('./adapt-record.ts')) as unknown as { adaptRecord: (input: Json) => Loose };
+const { default: WhereItWent } = (await import('@/components/answer-view/WhereItWent')) as unknown as { default: ComponentType<{ model: unknown }> };
 
 const configured = readMcpEnvFromProcess();
 const NYC = 'data.cityofnewyork.us';
@@ -134,12 +164,16 @@ const call = (id: string, name: string, args: Record<string, unknown>, rawArgume
 // --- One run ----------------------------------------------------------------------------------------------------------------
 
 type Json = Record<string, unknown>;
+type Loose = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Attr = { key: string; value?: { stringValue?: string; boolValue?: boolean; intValue?: number | string } };
 type Span = { name: string; attributes?: Attr[] };
 interface Run { calls: ToolCallRecord[]; spans: Span[]; trace: Json; seen: Seen[] }
 
-/** One run of `/api/compare`'s loop, every configured source offered: each element of `turns` is one model turn's calls. */
-async function run(turns: ScriptedToolCall[][], lockedPortal?: string): Promise<Run> {
+/**
+ * One run of `/api/compare`'s loop: each element of `turns` is one model turn's calls. Every configured source is offered,
+ * or, with `inLoop`, the listed ones, which the model loads.
+ */
+async function run(turns: ScriptedToolCall[][], { lockedPortal, inLoop }: { lockedPortal?: string; inLoop?: InLoopRouting } = {}): Promise<Run> {
   const from = seen.length;
   const model = await startScriptedModelServer([...turns.map((toolCalls) => ({ toolCalls })), { content: 'An answer.' }]);
   process.env.MODEL_API_BASE_URL = model.url;
@@ -150,11 +184,15 @@ async function run(turns: ScriptedToolCall[][], lockedPortal?: string): Promise<
     const calls = (await runToolLoop({
       ...compareLoopOptions({
         client: getModelClient(), endpointModel: 'fake/model', requestSettings: undefined, prompt: QUESTION,
-        systemPrompt: 'A fixture system prompt.', configured, ...(lockedPortal ? { lockedPortal } : {}),
+        systemPrompt: inLoop ? inLoop.firstSystemPrompt : 'A fixture system prompt.', configured,
+        ...(lockedPortal ? { lockedPortal } : {}), ...(inLoop ? { inLoop } : {}),
       }),
-      trace: { builder, parentSpanId: builder.rootSpanId, resolveToolSource: (name: string) => routedSourceId(name, configured) },
+      trace: { builder, parentSpanId: builder.rootSpanId, resolveToolSource: inLoop ? inLoop.resolveToolSource : (name: string) => routedSourceId(name, configured) },
     })).toolCalls;
-    builder.endRoot({});
+    builder.endRoot(inLoop ? runRecordAttributes({
+      assertedDate: inLoop.assertedDate, mcpServers: [{ url: `${ORIGIN}/mcp`, name: 'socrata' }],
+      sourcesOffered: sourcesShown(inLoop.sourcesOffered, inLoop), ...inLoop.record(),
+    }) : {});
     const trace = builder.finalize() as unknown as Json;
     const spans = (trace as unknown as { resourceSpans: Array<{ scopeSpans: Array<{ spans: Span[] }> }> }).resourceSpans[0].scopeSpans[0].spans.filter((s) => s.name === 'mcp_tool_call');
     return { calls, spans, trace, seen: seen.slice(from) };
@@ -190,8 +228,8 @@ const REFUSED: ScriptedToolCall[] = [
 const own = (id: string, dataset: string) => call(id, 'socrata__get_data', { type: 'query', dataset_id: dataset, portal: NYC, query: 'SELECT 1' });
 const ANSWERED: ScriptedToolCall[] = [own('envelope', 'eeee-5555'), own('iserror', 'ffff-6666'), own('ok', 'aaaa-1111')];
 
-const ALONE = await run([REFUSED], NYC);
-const MIXED = await run([[...REFUSED, ...ANSWERED]], NYC);
+const ALONE = await run([REFUSED], { lockedPortal: NYC });
+const MIXED = await run([[...REFUSED, ...ANSWERED]], { lockedPortal: NYC });
 const MIXED_PACKAGE = packaged(MIXED);
 const EXPECTED: Array<[id: string, kind: string | null]> = [...REFUSED.map((c): [string, string] => [c.id, 'refused_before_send']), ['envelope', 'unknown'], ['iserror', 'unknown'], ['ok', null]];
 
@@ -255,4 +293,89 @@ test('a record of a run with refused calls builds, signs with a fixture key and 
   // The contrast: the same package with one refusal's kind rewritten does not verify, so the kind is in the signed bytes.
   const altered = JSON.parse(JSON.stringify(stored).replace('"failureKind":"refused_before_send"', '"failureKind":"unknown"')) as Json;
   assert.equal((await verify(altered)).hashMatch, false);
+});
+
+// --- A refused call to one pack beside an answered call to another ----------------------------------------------------------
+
+const CITY_RECORD_ID = 'nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx';
+const HEALTH = loadedInventory().admitted.find((entry) => entry.sourceId === 'healthdata-gov')!;
+const HEALTH_NAME = readerSourceName({ sourceId: HEALTH.sourceId, displayName: HEALTH.displayName });
+const SENTENCE = 'The site that ran this question checked this request and did not send it.';
+
+const states = { 'nyc-record': 'on', 'healthdata-gov': 'on' } as const;
+const directory = directorySet(configured, { enforced: true, states });
+const TWO_PACKS = await run([
+  [call('load-1', 'load_source', { alias: 'nyc_record' }), call('load-2', 'load_source', { alias: 'healthdata_gov' })],
+  [
+    call('answered', 'nyc_record__get_data', { type: 'query', query: 'SELECT 1' }),
+    // Refused: this pack's calls go to its own portal only. It names the other pack's portal and dataset.
+    call('refused', 'healthdata_gov__get_data', { type: 'query', portal: NYC, dataset_id: 'dg92-zbpx', query: 'SELECT 2' }),
+  ],
+], { inLoop: await createInLoopRouting({ configured, directory, searchable: directory, rule: DIRECTORY_SET_RULE, selection: Object.keys(states) }) });
+const TWO_PACKS_PROFILE = producerProfileOfRun(TWO_PACKS.trace)!;
+const TWO_PACKS_RECORD = JSON.parse(JSON.stringify(packaged(TWO_PACKS, TWO_PACKS_PROFILE).pkg)) as Json;
+/** The same record as one made before this change states it: the refused call's kind, everywhere it stands, is `unknown`. */
+const STORED_BEFORE = JSON.parse(JSON.stringify(TWO_PACKS_RECORD).replaceAll('refused_before_send', 'unknown')) as Json;
+
+const unescaped = (s: string) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+/** "Where this question went" on the record's page, one line per element. */
+const pageOf = (record: Json): string[] =>
+  unescaped(renderToStaticMarkup(createElement(WhereItWent, { model: whereItWentFromPackage(record, null) })).replace(/<!-- -->/g, '').replace(/<[^>]*>/g, '\n')).split('\n').map((s) => s.trim()).filter(Boolean);
+const viewOf = (record: Json): Loose => adaptRecord({ stored: record, resolution: null, row: { slug: 's6-bc-refused', summary: 'City Record.', contentProfile: 'datHere', captureMethod: 'chat-flow-stream' }, instance: null, servedStatement: null });
+const usedOf = (record: Json): string | undefined => (viewOf(record).disclosure.environment as Array<{ label: string; value: string }>).find((item) => item.label === 'Data sources used')?.value;
+
+test('premise: both packs loaded, the server received the answered call alone, and the refused call names its dataset', () => {
+  assert.equal(TWO_PACKS_PROFILE, 'ai-assisted-analysis/civicaitools-v2');
+  assert.deepEqual(TWO_PACKS.calls.map((c) => [c.name, c.loadOutcome ?? null, c.failed === true]), [
+    ['load_source', 'loaded', false], ['load_source', 'loaded', false], ['nyc_record__get_data', null, false], ['healthdata_gov__get_data', null, true],
+  ]);
+  assert.deepEqual(TWO_PACKS.seen.filter((s) => s.method === 'tools/call').map((s) => s.args?.dataset_id), ['dg92-zbpx']);
+  assert.deepEqual([TWO_PACKS.calls[3].args.portal, TWO_PACKS.calls[3].args.dataset_id], [NYC, 'dg92-zbpx']);
+  assert.equal(attr(TWO_PACKS.spans[3], 'mcp.pack_id'), HEALTH.id, 'the refused call\'s span names its pack');
+});
+
+/** The page without its list of the sources shown and not loaded, which no call here touches. */
+const callLinesOf = (record: Json): string[] => pageOf(record).filter((l) => !l.includes(' — Listed by ')).map((l) => l.replace(/127\.0\.0\.1:\d+/, 'SERVER'));
+const LISTED_LINE = 'The model chose which sources to load, from those this question could use.';
+const TAIL = (l: string) => l.startsWith('Not shown to the AI: ') || l.startsWith('A pack is a source with no server of its own.') || l.startsWith(LISTED_LINE) || l === 'Shown to the AI, not loaded:';
+/** The outcome of each data call on the record's step list, in order, and whether it is marked failed. */
+const dataSteps = (record: Json) =>
+  (viewOf(record).steps.view.steps as Array<{ label: string; calls: Array<{ outcome: string; failed: boolean }> }>)
+    .filter((step) => step.label.startsWith('Querying')).flatMap((step) => step.calls.map((c) => ({ outcome: c.outcome.replace(/ The attempt took .*$/, ''), failed: c.failed })));
+/** The same calls' outcomes in the record's raw trace card. */
+const cardOutcomes = (record: Json) => JSON.stringify(viewOf(record).disclosure);
+
+test('a refused pack call beside an answered call to another pack: the page shows no tool call and no pack clause for it', () => {
+  assert.deepEqual(callLinesOf(TWO_PACKS_RECORD).filter((l) => !TAIL(l)), [
+    "Where this question went: the AI provider; the AI's searches went to 1 data source.",
+    'Loaded: NYC City Record (a pack recorded as', CITY_RECORD_ID, `, using Socrata); ${HEALTH_NAME}.`,
+    'The AI provider (openai-compatible, host not recorded)', 'The model: fake/model',
+    'NYC City Record: 1 tool call', 'NYC City Record (SERVER)',
+    'This site cannot show what each one keeps for this analysis.',
+  ]);
+});
+
+test('a refused pack call that names another pack\'s dataset does not change "Data sources used": the answered pack, named', () => {
+  assert.equal(usedOf(TWO_PACKS_RECORD), `NYC City Record (${NYC})`);
+});
+
+test('the record\'s step list states the refusal\'s sentence alone, and so does its trace card', () => {
+  assert.deepEqual(dataSteps(TWO_PACKS_RECORD), [{ outcome: dataSteps(STORED_BEFORE)[0].outcome, failed: false }, { outcome: SENTENCE, failed: true }]);
+  assert.ok(cardOutcomes(TWO_PACKS_RECORD).includes(`"${SENTENCE}`));
+});
+
+// --- A record made before this change ------------------------------------------------------------------------------------------
+
+test('a stored record whose refusal is recorded unknown reads as it did: the page, "Data sources used" and the step list', () => {
+  assert.ok(!JSON.stringify(STORED_BEFORE).includes('refused_before_send') && JSON.stringify(STORED_BEFORE).includes('"failureKind":"unknown"'), 'premise');
+  assert.deepEqual(callLinesOf(STORED_BEFORE).filter((l) => !TAIL(l)), [
+    "Where this question went: the AI provider; the AI's searches went to 2 data sources.",
+    'Loaded: NYC City Record (a pack recorded as', CITY_RECORD_ID, `, using Socrata); ${HEALTH_NAME} (a pack recorded as`, HEALTH.id, ', using Socrata).',
+    'The AI provider (openai-compatible, host not recorded)', 'The model: fake/model',
+    'NYC City Record: 1 tool call', 'NYC City Record (SERVER)',
+    `${HEALTH_NAME}: 1 tool call`, `${HEALTH_NAME} (SERVER)`,
+    'This site cannot show what each one keeps for this analysis.',
+  ]);
+  assert.equal(usedOf(STORED_BEFORE), 'Socrata');
+  assert.deepEqual(dataSteps(STORED_BEFORE)[1], { outcome: 'This request did not complete. The request could not be completed, so it returned no data.', failed: true });
 });

@@ -111,7 +111,7 @@ test('M6: a pack call and a bare call on the same dataset: no rule covers the en
 });
 
 test('M6: a pack call refused before any request, beside a bare call, names no pack', () => {
-  for (const kind of ['not_configured', 'not_offered', 'base_changed']) {
+  for (const kind of ['not_configured', 'not_offered', 'base_changed', 'refused_before_send']) {
     // As a run records it: the refused call mints no entry.
     assert.equal(line(record([socrataEntry('erm2-nwe9')], [packCall('dg92-zbpx', kind), bareCall('erm2-nwe9')])), 'Socrata', `${kind}, as recorded`);
     // The probe: an entry for the refused call's dataset, so only the sent rule keeps the pack out.
