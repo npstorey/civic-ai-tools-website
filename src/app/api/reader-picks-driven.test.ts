@@ -107,6 +107,8 @@ registerHooks({
   },
 });
 
+// E8 (S6 B3): the subject is a reader's picks through the routes, its decoy, pin and not-selected list written at the eight; not the count.
+(await import('../../lib/mcp/inventory-test-helpers.ts')).admitTheEight();
 const { consentCookieForTests } = (await import('../../lib/sources/consent-cookie-for-tests.ts')) as typeof import('../../lib/sources/consent-cookie-for-tests.ts');
 
 // --- The loopback MCP sources, recording every request by path ---------------------------------------------------
@@ -417,7 +419,8 @@ for (const d of [PICKED_STREAM, PICKED_NOTEBOOK]) {
     assert.equal(considered!.rule, 'reader-picked');
     assert.equal(considered!.ruleVersion, '1');
     assert.equal(considered!.listed, 2);
-    // S6 B1 (rider 2): the inventory file's entry count, not the code list's eight.
+    // S6 B1 (rider 2): the inventory file's entry count, not the code list's eight. S6 B3's two fix legs moved it to the
+    // eight admitted, then to the two picks given; leg D (the seat's 7870298121) restored the file's count.
     assert.equal(considered!.total, 100);
   });
 
@@ -429,6 +432,24 @@ for (const d of [PICKED_STREAM, PICKED_NOTEBOOK]) {
     assert.equal(stated!.search, 'none');
   });
 }
+
+// S6 B3 leg D (the seat's 7870298121, item 1): `considered.total` is the inventory file's entry count in every
+// configuration, whatever list the run was given. (The second fix leg made it that list's length: 2 for a picked run,
+// 3 for an Auto run here.) A picked run is given its two surviving picks, and an Auto run the directory set of three
+// (the eight this file admits, less the four not configured and the one stored Off); each list is read from the run's
+// own first request, so a total counted from the list given, or from the eight admitted, fails.
+test('the record\'s total: a picked run (given 2) and an Auto run (given 3) both state the file\'s 100', () => {
+  for (const d of [PICKED_STREAM, PICKED_NOTEBOOK]) {
+    const considered = JSON.parse(rootAttributes(traceOf(d))['analysis.considered']) as Json;
+    assert.equal(loadEnum(toolRequests(d)[0])!.length, 2, `${d.name}: premise — the two picks`);
+    assert.equal(considered.total, 100, d.name);
+  }
+  for (const d of [AUTO_STREAM, AUTO_NOTEBOOK]) {
+    const considered = JSON.parse(rootAttributes(traceOf(d))['analysis.considered']) as Json;
+    assert.deepEqual(loadEnum(toolRequests(d)[0]), ['socrata', 'data_commons', 'nyc_record'], `${d.name}: premise — the directory set`);
+    assert.equal(considered.total, 100, d.name);
+  }
+});
 
 test('W1-1 decoy: the Auto runs still read directory-set 1, and their first request is the Auto one', () => {
   for (const d of [AUTO_STREAM, AUTO_NOTEBOOK]) {
@@ -471,7 +492,7 @@ function autoBytes(): string {
  *  Commons' three tools with the inventory that states them, the preamble's Data Commons line and the Data Commons
  *  guidance; 0.13.2 with those facts set back reproduces `d08501c6…`. S6 B2-5 (hub ADR-0041) moved them by the
  *  `sourcesOffered` rows alone, now the sources shown, each with `listedBy`, written at the root's end (`98959ccd…`
- *  before). */
+ *  before). S6 B3 does not move them. */
 const AUTO_BYTES_SHA256 = '01381ed19f7842620db6883d866a07499f2278a60b05b39bc05e11860c9673c2';
 
 test('W1-1 pin (decoy): an Auto run\'s request and record bytes do not move', () => {
@@ -623,7 +644,8 @@ test('W1-7: the packaged record names no unknown source, and states reader-picke
 test('W1-7: the analysis page names the reader\'s choice in revision 5\'s reader-picked words, not directory-set\'s sentence', () => {
   const text = chooserLines(chooserFromPackage(packaged().pkg)).map((line) => line.text).join('\n');
   // Router 0.12.0 (CKAN-2-WEB P1): the inventory held eight entries (the Boston pack retired), so the count was of 8.
-  // S6 B1 (rider 2): the app loads the inventory file, and the count is of its 100 entries.
+  // S6 B1 (rider 2): the app loads the inventory file, and the count is of its 100 entries. S6 B3's two fix legs moved
+  // it to the eight admitted, then to the two picks given; leg D (the seat's 7870298121) restored the file's count.
   assert.ok(text.includes('The model was shown 2 of the 100 sources'), text);
   assert.ok(text.includes('The person who asked this question picked those sources. A picked source was left out if it was turned off, or not set up on the site that ran this question.'), text);
   assert.ok(!text.includes('Those were the sources set up on the site'), text);

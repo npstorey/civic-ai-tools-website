@@ -55,6 +55,8 @@ const ORIGIN = 'https://site.fixture.example';
 
 type Mod = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const load = async (rel: string): Promise<Mod> => (await import(pathToFileURL(path.join(SRC, rel)).href)) as Mod;
+// E8 (S6 B3): the subject is the re-ask of stored states, written at four configured; not the count.
+(await load('lib/mcp/inventory-test-helpers.ts')).admitTheEight();
 const Panel = (await load('components/sources/SourcesPanel.tsx')).default as ComponentType;
 const Card = (await load('components/sources/ConsentCard.tsx')).default as ComponentType<Record<string, unknown>>;
 const flowsRoute = await load('app/api/flows/route.ts');

@@ -150,9 +150,9 @@ function notLoaded(name: string, reason: string, phrase?: string): string {
   assert.ok(BUNDLE_SENTENCES.get('composition.sourcesOffered')!.includes("Listed by {listedBy as the host's phrase for it}."));
   return phrase === undefined ? `${name} — ${reason}` : `${name} — ${reason} Listed by ${phrase}.`;
 }
-/** The site's sentences for a reason (`WHERE_IT_WENT_REASONS`, `SHOWN_NOT_ENABLED_AT_START`, `CHOOSER_REASONS`), spelled out. */
+/** The site's sentences for a reason (`SHOWN_ENABLED_AT_START`, `SHOWN_NOT_ENABLED_AT_START`, `CHOOSER_REASONS`), spelled out. */
 const REASON = {
-  on: 'Enabled, not used for this question.',
+  on: 'Enabled when this question was sent, but not used.',
   askFirst: 'Not enabled when this question was sent.',
   declined: 'Not allowed, so it was not used for this question.',
   noAnswer: 'Not used, because the site that ran this question could not ask, or no answer arrived in time.',
@@ -413,6 +413,18 @@ test('a run reads the same words before it is published as its record does after
   }
 });
 
+// S6 B3, W4: a source enabled at the start and not used. The words speak of the start, since the record does not say
+// what came after; the sentence they replace is v1's "Where this question went" reason, and stays there.
+test('a source enabled at the start and not used: the start\'s state, on the record\'s page and in the run\'s own view, with either reason that says enabled', () => {
+  for (const reason of ['selected', 'configured']) {
+    const shape: Shape = { rule: 'directory-set', cap: 'none', offered: [WHOLE[0], entry('nyc-charter', 'nyc_charter', reason, 'shortlist')] };
+    for (const all of [page(shape), runPage(shape)]) {
+      assert.deepEqual(after(all, SECOND, 1), ['NYC Charter, Laws and Rules — Enabled when this question was sent, but not used. Listed by what chose the first list, with no first step narrowing it.']);
+      assert.ok(!all.some((line) => line.includes('Enabled, not used for this question.')));
+    }
+  }
+});
+
 test('the decoy: the same records declaring v1 say none of it', () => {
   for (const shape of [{ offered: NARROWED, selection: { model: HAIKU, outcome: 'selected' } }, { rule: 'directory-set', cap: 'none', offered: WHOLE }] as Shape[]) {
     const all = page({ ...shape, profile: V1 }).join('\n');
@@ -421,3 +433,26 @@ test('the decoy: the same records declaring v1 say none of it', () => {
     assert.equal(card({ ...shape, profile: V1 }), `the AI, from a source list given by ${ROUTER_ID} ${ROUTER_VERSION}`);
   }
 });
+
+// --- Who chose survives a count of 0 (S6 B3, the seat's 7870131284 item 2, over a v2 record) ----------------------------------
+//
+// A record whose total equals what it was shown can occur (an inventory every source of which was shown). Who chose must
+// still show, in the considered sentences, where the rule's words follow the count, and after "none." The contrast is the
+// same record with fewer listed, which carries the count.
+
+for (const [rule, words, phrase] of [
+  ['reader-picked', 'The person who asked this question picked those sources. A picked source was left out if it was turned off, or not set up on the site that ran this question.', PHRASE.readerPicked],
+  ['directory-set', 'Those were the sources set up on the site that ran this question, less any turned off for it.', PHRASE.directorySet],
+] as const) {
+  test(`B3 item 2: a ${rule} record whose total equals what it was shown says who chose, with no count not shown`, () => {
+    const all = page({ rule, cap: 'none', offered: WHOLE, listed: TOTAL });
+    has(all, `${IN_LOOP} ${shown(TOTAL)} ${words}`);
+    has(all, `Not shown to the AI: none. The first list of sources was chosen by ${phrase}.`);
+  });
+
+  test(`B3 item 2, the contrast: the same ${rule} record with fewer listed keeps the rule's words and carries the count`, () => {
+    const all = page({ rule, cap: 'none', offered: WHOLE });
+    has(all, `${IN_LOOP} ${shown(LISTED)} ${words}`);
+    has(all, notShown(TOTAL - LISTED, phrase));
+  });
+}

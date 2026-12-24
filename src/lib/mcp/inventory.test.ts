@@ -1,4 +1,4 @@
-// S6 B1 (npstorey/civic-ai-tools#346): the inventory file the app loads, and the seam that keeps the app to the eight.
+// S6 B1 (npstorey/civic-ai-tools#346): the inventory file the app loads, and (S6 B3) the app's admitting all of it.
 //
 // WHAT IS CHECKED, in this order (each `node --test` file is its own process, so the first test below is the first
 // read of the file in it):
@@ -7,13 +7,14 @@
 //   - B1-file, byte-identical: the bytes kept here are the tag's (raw SHA-256 `e6b10e23…`, 325,424 bytes), and the
 //     router's `canonicalJson` of them hashes to the tag's `.sha256` (`78457cdb…`);
 //   - B1-file, fail closed: one changed byte fails the check, with the typed error and the reader-facing words only;
-//   - the seam: `admittedSources` admits exactly the eight ids `CIVIC_MANIFEST` names, and on two configurations
-//     (every source configured; production's set as B1-0 read it from its served statement on 2026-12-18) the app
-//     offers exactly, or only, those.
+//   - the seam's removal (S6 B3, B3 contract r2 §4): the app admits every entry of the file the loader did not hold,
+//     99, in the file's order, `nyc-record-server` held; on two configurations (every source configured; production's
+//     set as B1-0 read it from its served statement on 2026-12-18) the app offers exactly 99, or 98 with Boston
+//     OpenContext unset.
 //
-// WHAT MAKES THE SEAM'S CHECK ABLE TO FAIL. The same two configurations run with a seam that admits one more id, a
-// Socrata pack of the file that production's set would offer (`data-cityofchicago-org`), and the same check must
-// refuse both.
+// WHAT MAKES THE CHECK ABLE TO FAIL. The same two configurations run with a loader that leaves out one pack of the
+// file that production's set would offer (`data-cityofchicago-org`), the eight-source seam's shape, and the same check
+// must refuse both.
 //
 // Run with: npm test
 
@@ -26,7 +27,6 @@ import { fileURLToPath } from 'node:url';
 import { canonicalJson, CIVIC_MANIFEST, createCivicRouter, readMcpEnv, sha256Hex, type InventoryDocument, type McpRegistryEnv } from '@typedstandards/civic-typed-router';
 import { SOURCE_DESCRIPTIONS } from '../sources/copy.ts';
 import {
-  ADMITTED_SOURCE_IDS,
   admittedSources,
   INVENTORY_FILE,
   InventoryIntegrityError,
@@ -116,28 +116,42 @@ function offeredBy(router: ReturnType<typeof loadedInventory>['router'], configu
   };
 }
 
-/** The check: only ids among the eight, and exactly `expected`. */
-function checkOffered(got: { offered: string[]; stated: string[] }, expected: readonly string[]): void {
-  for (const id of [...got.offered, ...got.stated]) assert.ok(THE_EIGHT.includes(id), `the app offers or states ${id}, which is not one of the eight`);
-  assert.deepEqual(got.offered, [...expected]);
+/** The file's entries the loader did not hold, in the file's order: the 99 the app admits once the seam is gone. */
+function offerable(): string[] {
+  return loadedInventory().manifest.filter((entry) => entry.held === undefined).map((entry) => entry.sourceId);
 }
 
-test('the seam: admittedSources admits exactly the eight ids CIVIC_MANIFEST names, and nyc-record-server stays held', () => {
-  assert.deepEqual([...ADMITTED_SOURCE_IDS], CIVIC_MANIFEST.map((entry) => entry.sourceId));
-  assert.deepEqual([...ADMITTED_SOURCE_IDS], THE_EIGHT);
+/** The check: only ids the file offers, and exactly `expected`; every one of the file's stated, with or without a reason. */
+function checkOffered(got: { offered: string[]; stated: string[] }, expected: readonly string[]): void {
+  const file = offerable();
+  for (const id of [...got.offered, ...got.stated]) assert.ok(file.includes(id), `the app offers or states ${id}, which the file does not offer`);
+  assert.deepEqual(got.offered, [...expected]);
+  assert.deepEqual(got.stated, file);
+}
+
+test('the seam\'s removal: the app admits the file\'s 99 entries the loader did not hold, in its order, and nyc-record-server stays held', () => {
   const loaded = loadedInventory();
-  assert.deepEqual(admittedSources(loaded.manifest).map((entry) => entry.sourceId), THE_EIGHT);
-  assert.deepEqual(loaded.admitted.map((entry) => entry.sourceId), THE_EIGHT);
-  assert.deepEqual(loaded.router.manifest.map((entry) => entry.sourceId), THE_EIGHT);
+  const ids = offerable();
+  assert.equal(ids.length, 99);
+  for (const id of [...THE_EIGHT, PLANTED, 'healthdata-gov']) assert.ok(ids.includes(id), `premise: the file offers ${id}`);
+  assert.deepEqual(admittedSources(loaded.manifest).map((entry) => entry.sourceId), ids);
+  assert.deepEqual(loaded.admitted.map((entry) => entry.sourceId), ids);
+  assert.deepEqual(loaded.router.manifest.map((entry) => entry.sourceId), ids);
   const held = loaded.manifest.find((entry) => entry.sourceId === 'nyc-record-server');
   assert.ok(held?.held, 'nyc-record-server is not held');
-  assert.equal(admittedSources(loaded.manifest, [...THE_EIGHT, 'nyc-record-server']).some((entry) => entry.sourceId === 'nyc-record-server'), false, 'the seam admits a held entry');
+  assert.equal(loaded.admitted.some((entry) => entry.sourceId === 'nyc-record-server'), false, 'the app admits a held entry');
+  assert.equal(admittedSources(loaded.manifest, [...ids, 'nyc-record-server']).some((entry) => entry.sourceId === 'nyc-record-server'), false, 'a test\'s narrowing admits a held entry');
+  // The file is unchanged: the same bytes, the same reference.
+  assert.deepEqual(loaded.reference, { id: 'civic', version: '2026-12-20.1+78457cdb578e', hash: INVENTORY_FILE.canonicalSha256 });
 });
 
-test('the seam, with the real file: every source configured offers exactly the eight; production\'s set offers only ids among them', () => {
+test('with the real file: every source configured offers all 99; production\'s set offers 98, every one but Boston OpenContext', () => {
   const { router } = loadedInventory();
-  checkOffered(offeredBy(router, EVERY_SOURCE), THE_EIGHT);
-  checkOffered(offeredBy(router, PRODUCTION), PRODUCTION_SET);
+  const ids = offerable();
+  checkOffered(offeredBy(router, EVERY_SOURCE), ids);
+  checkOffered(offeredBy(router, PRODUCTION), ids.filter((id) => id !== 'boston-opencontext'));
+  assert.equal(offeredBy(router, PRODUCTION).offered.length, 98);
+  for (const id of PRODUCTION_SET) assert.ok(offeredBy(router, PRODUCTION).offered.includes(id), `production's set does not offer ${id}`);
 });
 
 /** Rider 2's check: what the router states as offered names only the seam's ids, each once. */
@@ -154,26 +168,33 @@ test('rider 2: sourcesOffered is built over the seam\'s output: no entry, and no
     checkStatedOffered(stated, admitted);
     assert.deepEqual(stated.map((entry) => entry.sourceId), admitted, 'sourcesOffered does not state every admitted source');
   }
-  // Shown able to fail: a router over the whole file states the seam-excluded Chicago pack, with a reason.
-  const whole = createCivicRouter(loaded.manifest.filter((entry) => entry.held === undefined));
+  // Shown able to fail: a router over the whole file, the held entry included, states nyc-record-server.
+  const whole = createCivicRouter([...loaded.manifest]);
   const stated = whole.sourcesOffered(PRODUCTION, undefined);
-  const planted = stated.find((entry) => entry.sourceId === PLANTED);
-  assert.ok(planted && typeof planted.reason === 'string', `premise: the whole file's router states ${PLANTED} with a reason`);
+  assert.ok(stated.some((entry) => entry.sourceId === 'nyc-record-server'), 'premise: the whole file\'s router states the held entry');
   assert.throws(() => checkStatedOffered(stated, admitted), assert.AssertionError);
 });
 
-test('the words table holds exactly the seam\'s ids: the two-way pin of source-name.test.ts reads the eight, never a held entry', () => {
+test('the words table holds the sources with words of their own: the eight; every other admitted source is a Socrata pack whose words are generated', () => {
   const loaded = loadedInventory();
-  assert.deepEqual(Object.keys(SOURCE_DESCRIPTIONS).sort(), loaded.admitted.map((entry) => entry.sourceId).sort());
+  assert.deepEqual(Object.keys(SOURCE_DESCRIPTIONS).sort(), [...THE_EIGHT].sort());
+  for (const entry of loaded.admitted) {
+    if (Object.hasOwn(SOURCE_DESCRIPTIONS, entry.sourceId)) continue;
+    assert.equal(entry.base, 'socrata', `${entry.sourceId} has no words of its own and is not a Socrata pack`);
+  }
   assert.equal(Object.hasOwn(SOURCE_DESCRIPTIONS, 'nyc-record-server'), false);
 });
 
-test('the seam, shown able to fail: a seam admitting one more id, a Socrata pack production would offer, fails both runs', () => {
+test('shown able to fail: a loader that leaves out one pack production would offer, the eight-source seam\'s shape, fails both runs', () => {
   const document = JSON.parse(fs.readFileSync(FILE, 'utf8')) as InventoryDocument;
-  const wider = loadInventory(document, INVENTORY_FILE.canonicalSha256, [...ADMITTED_SOURCE_IDS, PLANTED]);
-  for (const [label, configured, expected] of [['every source', EVERY_SOURCE, THE_EIGHT], ['production\'s set', PRODUCTION, PRODUCTION_SET]] as const) {
-    const got = offeredBy(wider.router, configured);
-    assert.ok(got.offered.includes(PLANTED), `premise (${label}): the planted pack is offered once admitted`);
-    assert.throws(() => checkOffered(got, expected), assert.AssertionError, `${label}: the check passed a seam that admits ${PLANTED}`);
+  const narrower = loadInventory(document, INVENTORY_FILE.canonicalSha256, offerable().filter((id) => id !== PLANTED));
+  const ids = offerable();
+  for (const [label, configured, expected] of [['every source', EVERY_SOURCE, ids], ['production\'s set', PRODUCTION, ids.filter((id) => id !== 'boston-opencontext')]] as const) {
+    const got = offeredBy(narrower.router, configured);
+    assert.ok(!got.offered.includes(PLANTED), `premise (${label}): the left-out pack is not offered`);
+    assert.throws(() => checkOffered(got, expected), assert.AssertionError, `${label}: the check passed a loader that leaves out ${PLANTED}`);
   }
+  // And the eight-source seam itself fails.
+  const eight = loadInventory(document, INVENTORY_FILE.canonicalSha256, CIVIC_MANIFEST.map((entry) => entry.sourceId));
+  assert.throws(() => checkOffered(offeredBy(eight.router, EVERY_SOURCE), ids), assert.AssertionError);
 });

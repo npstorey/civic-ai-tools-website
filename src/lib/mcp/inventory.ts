@@ -15,20 +15,24 @@
  * (`InventoryIntegrityError`), whose words are the reader-facing "sources unavailable" copy and nothing else. The
  * routes that build a run read `inventoryUnavailableError()` beside their configuration refusal, so no run starts.
  *
- * THE SEAM (rider 1 of the seat's 7621256700). Until B3, one named function, `admittedSources`, keeps the app to the
- * eight ids `CIVIC_MANIFEST` names. Everything the app offers is built over its output: the router this module builds
- * (`loaded.router`) has exactly those entries. B3 removes the seam; the file does not change then.
+ * WHAT THE APP ADMITS (rider 1 of the seat's 7621256700; S6 B3). Until B3 one named function, `admittedSources`, kept
+ * the app to the eight ids `CIVIC_MANIFEST` names. B3 removed that seam: the app admits every entry the loader did not
+ * hold, 99 of the file's 100, and the file did not change. Everything the app offers is built over that output: the
+ * router this module builds (`loaded.router`) has exactly those entries.
  *
  * WHAT A RECORD STATES IT CONSIDERED (rider 2; R1 = (i)). The reference names the file (`<version>+<hash12>`), and
- * `total` is the file's entry count. What the run could be offered is stated by `sourcesOffered`, built over the
- * seam's output, so a source the seam leaves out has no entry.
+ * `total` is the file's entry count, `LoadedInventory.total`, held entries included, in every configuration
+ * (`inventoryEntryCount`, `routing-mode.ts`). S6 B3's two fix legs moved it to the admitted count, then to the length
+ * of the list a run was given; leg D restored the file's count (the seat's ruling 7870298121), which is the published
+ * definition (ADR-0033 amendment 3). The count a running answer's first step row prints (W507) is a separate number,
+ * the length of the candidate list the selection was given (`candidateListLength`, `source-selection.ts`). What the run
+ * could be offered is stated by `sourcesOffered`, built over the admitted entries, so a held entry has no entry.
  */
 
 import inventoryFile from './inventory/civic-inventory.2026-12-20.1.json' with { type: 'json' };
 import {
   canonicalJson,
   CIVIC_KINDS,
-  CIVIC_MANIFEST,
   createCivicRouter,
   heldEntries,
   manifestFromInventory,
@@ -39,6 +43,7 @@ import {
   type InventoryDocument,
 } from '@typedstandards/civic-typed-router';
 import { friendlyStreamError } from '../streaming.ts';
+import { serveLoadedRouter } from './served-sources.ts';
 
 /** The file this build carries, as the hub's tag states it. */
 export const INVENTORY_FILE = Object.freeze({
@@ -67,18 +72,16 @@ export class InventoryIntegrityError extends Error {
   }
 }
 
-/** The ids the seam admits: the eight `CIVIC_MANIFEST` names. */
-export const ADMITTED_SOURCE_IDS: readonly string[] = Object.freeze(CIVIC_MANIFEST.map((entry) => entry.sourceId));
-
 /**
- * THE SEAM. The entries of the loaded manifest the app offers: those whose id `CIVIC_MANIFEST` names, in the file's
- * order, never a held one. `admit` is for tests that load a fixture inventory (B1-1); the app passes nothing.
+ * The entries of the loaded manifest the app offers: every one the loader did not hold, in the file's order (S6 B3:
+ * the seam that kept the app to the eight `CIVIC_MANIFEST` names is gone). `admit` narrows it for a test that loads a
+ * fixture or a narrower set (B1-1); the app passes nothing. A held entry is never admitted.
  */
-export function admittedSources(loaded: readonly CivicManifestEntry[], admit: readonly string[] = ADMITTED_SOURCE_IDS): CivicManifestEntry[] {
-  return loaded.filter((entry) => entry.held === undefined && admit.includes(entry.sourceId));
+export function admittedSources(loaded: readonly CivicManifestEntry[], admit?: readonly string[]): CivicManifestEntry[] {
+  return loaded.filter((entry) => entry.held === undefined && (admit === undefined || admit.includes(entry.sourceId)));
 }
 
-/** The loaded inventory: the whole manifest, what the loader held, and the seam's output with its router. */
+/** The loaded inventory: the whole manifest, what the loader held, and the admitted entries with their router. */
 export interface LoadedInventory {
   /** The document as loaded. */
   readonly document: InventoryDocument;
@@ -86,9 +89,9 @@ export interface LoadedInventory {
   readonly manifest: readonly CivicManifestEntry[];
   /** The entries the loader held. */
   readonly held: readonly HeldEntry[];
-  /** The seam's output. */
+  /** The admitted entries (`admittedSources`). */
   readonly admitted: readonly CivicManifestEntry[];
-  /** The router over the seam's output: what the app offers, searches and states as offered. */
+  /** The router over the admitted entries: what the app offers, searches and states as offered. */
   readonly router: CivicRouter;
   /** The file, as a record names it: `<version>+<hash12>`. */
   readonly reference: Readonly<{ id: string; version: string; hash: string }>;
@@ -98,13 +101,13 @@ export interface LoadedInventory {
 
 /**
  * Load `document`: check its canonical hash against `expectedCanonicalSha256`, build its manifest with the router's
- * loader, and build the router over the seam's output. Throws `InventoryIntegrityError` on a hash that differs or a
+ * loader, and build the router over the admitted entries. Throws `InventoryIntegrityError` on a hash that differs or a
  * document the loader refuses.
  */
 export function loadInventory(
   document: InventoryDocument,
   expectedCanonicalSha256: string = INVENTORY_FILE.canonicalSha256,
-  admit: readonly string[] = ADMITTED_SOURCE_IDS,
+  admit?: readonly string[],
 ): LoadedInventory {
   let hash: string;
   try {
@@ -148,15 +151,23 @@ function outcomeOf(load: () => LoadedInventory): Outcome {
 const FILE_OUTCOME: Outcome = outcomeOf(() => loadInventory(inventoryFile as unknown as InventoryDocument));
 if (FILE_OUTCOME.error) console.error('[inventory] the inventory file failed its check', { errorClass: FILE_OUTCOME.error.name });
 
+/** Serve the outcome's router to the modules that run on both sides (`served-sources.ts`): the dispatch and every
+ *  shared reader read it. A failed check serves nothing, and no run starts (`inventoryUnavailableError`). */
+function serve(current: Outcome): void {
+  serveLoadedRouter(current.loaded?.router ?? null);
+}
+serve(FILE_OUTCOME);
+
 let outcomeForTests: Outcome | null = null;
 
 /**
  * Tests only: load `document` in place of the file until reset with `null`. With no `canonicalSha256` the file's is
- * expected, so a changed byte fails the check; a fixture inventory passes its own. `admit` widens the seam for a
+ * expected, so a changed byte fails the check; a fixture inventory passes its own. `admit` narrows the admitted set for a
  * fixture (B1-1). No request, header, cookie or environment variable reaches this; no app module calls it.
  */
 export function setInventoryForTests(input: { document: InventoryDocument; canonicalSha256?: string; admit?: readonly string[] } | null): void {
   outcomeForTests = input === null ? null : outcomeOf(() => loadInventory(input.document, input.canonicalSha256, input.admit));
+  serve(outcome());
 }
 
 function outcome(): Outcome {

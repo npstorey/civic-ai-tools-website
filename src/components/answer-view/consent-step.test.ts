@@ -57,6 +57,8 @@ process.env.EXECUTOR_DRIVER = 'vercel-sandbox';
 type Mod = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Json = Record<string, unknown>;
 const load = async (rel: string): Promise<Mod> => (await import(pathToFileURL(path.join(SRC, rel)).href)) as Mod;
+// E8 (S6 B3): the subject is the step's text and button order, the at-or-below-12 branch the eight keep; not the count.
+(await load('lib/mcp/inventory-test-helpers.ts')).admitTheEight();
 
 const ORIGIN = 'https://site.fixture.example';
 const sourceName = await load('lib/sources/source-name.ts');

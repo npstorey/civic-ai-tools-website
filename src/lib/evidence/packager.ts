@@ -30,6 +30,10 @@
 //     publish (#495, #475). A trace without them is packaged as before.
 
 import crypto from 'crypto';
+// The inventory loader, for its effect (S6 B3, the seat's ruling I): it serves the loaded router to the map this
+// module's readers use (`dataSourceRegistry`, `appToolSourceResolver`), so a package states the same `dataSources`
+// whichever route loaded first, a publish route loaded on its own included. As `client.ts` does for a call.
+import '../mcp/inventory.ts';
 import { buildProvenanceGraph, type ProvGraph } from './provenance.ts';
 import { appToolSourceResolver, buildDataSources, dataSourceRegistry, type DataSourceEntry } from './data-sources.ts';
 import { getActiveKeyId, type SignerIdentity } from './signing.ts';

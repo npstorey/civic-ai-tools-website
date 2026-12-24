@@ -7,9 +7,10 @@
 // (`applyProgressEvent`), and `ProgressLog` rendered to markup, as the answer view renders a running answer's steps.
 //
 // THE SHAPES THAT CAN FAIL. Two runs, one on Claude Haiku 5.5 and one on MiMo-V2.6-Flash, each selecting for itself
-// (B0a = C), so a row that named a fixed model fails one of them. The directory holds 30 sources, the selection lists 12
-// and the inventory's total is neither, so a count read from the wrong number fails. The decoy: a run on Claude Sonnet
-// 5.5, for which the rule is off, has no listing to report and no row.
+// (B0a = C), so a row that named a fixed model fails one of them. The directory holds 30 sources and the selection lists
+// 12. The total is the 30 the selection was given (S6 B3 second fix leg), which is neither the listed 12, the admitted 99
+// nor the file's 100, so a count read from the wrong number fails. The decoy: a run on a model the map
+// does not name has no listing to report and no row (S6 B3: before GR2-2 the decoy was Claude Sonnet 5.5).
 //
 // Run with: npm test
 
@@ -114,10 +115,19 @@ async function listingFor(declared: string) {
   return selection.inLoopListing({ picked: false, model: { declared, endpointModel: `fixture-${declared}` }, question: 'How many permits?', directory: DIRECTORY, selector: stubSelector });
 }
 
-const TOTAL = loadedInventory().total as number;
+// S6 B3 fix leg (the seat's ruling 7868946812, item 1) pinned the admitted count, 99. The second fix leg (the seat's
+// 7869439142, item 1): the row counts the candidate list the selection call was given, here the 30 of `DIRECTORY`.
+const TOTAL: number = DIRECTORY.length;
 
-test('premise: the inventory\'s total is neither the directory\'s length nor the listed count', () => {
-  assert.ok(TOTAL !== DIRECTORY.length && TOTAL !== LISTED, `total ${TOTAL}`);
+test('premise: the candidates\' count is the directory\'s length, and neither the file\'s count, the admitted count nor the listed count', () => {
+  const loaded = loadedInventory();
+  assert.equal(loaded.total, 100, 'premise: the file holds 100 entries');
+  assert.equal(loaded.held.length, 1, 'premise: the loader holds one');
+  assert.equal(loaded.admitted.length, 99, 'premise: the app admits 99');
+  assert.equal(TOTAL, 30);
+  assert.notEqual(TOTAL, loaded.total, 'premise: a total read from the file fails');
+  assert.notEqual(TOTAL, loaded.admitted.length, 'premise: a total read from the admitted count fails');
+  assert.notEqual(TOTAL, LISTED, 'premise: a total read from the listed count fails');
 });
 
 for (const [declared, name] of [['anthropic/claude-haiku-5.5', 'Claude Haiku 5.5'], ['xiaomi/mimo-v2.6-flash', 'MiMo-V2.6-Flash']] as const) {
@@ -142,8 +152,18 @@ test('§4a, the step row (red): a step whose model is not named reads W406', () 
   assert.equal(streaming.formatSelectionStep({ listed: LISTED, total: TOTAL }), W406(LISTED, TOTAL));
 });
 
-test('§4a, the decoy: a run on Claude Sonnet 5.5, for which the rule is off, has nothing to report', async () => {
-  const listing = await listingFor('anthropic/claude-sonnet-5.5');
+// S6 B3 (GR2-2): Claude Sonnet 5.5 and Claude Opus 5.5 are selected by Claude Haiku 5.5, so their row names Claude Haiku
+// 5.5 as the model that made the step. The decoy moves to a model the map does not name.
+for (const declared of ['anthropic/claude-sonnet-5.5', 'anthropic/claude-opus-5.5']) {
+  test(`§4a and B3-4, the step row: a run on ${declared} shows W507 naming Claude Haiku 5.5, the model that made the step`, async () => {
+    const listing = await listingFor(declared);
+    const log = steps.applyProgressEvent({ progressLog: [], progressGroups: [] }, streaming.selectionProgressEvent(listing.narrowed), 0);
+    assert.equal(rows(log.progressLog)[0], W507('Claude Haiku 5.5', LISTED, TOTAL));
+  });
+}
+
+test('§4a, the decoy: a run on a model the map does not name has nothing to report', async () => {
+  const listing = await listingFor('example/unlisted-model');
   assert.equal(listing.narrowed, undefined);
   assert.equal(listing.rule.id, 'directory-set');
 });

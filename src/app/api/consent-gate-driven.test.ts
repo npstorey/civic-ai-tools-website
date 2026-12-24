@@ -195,6 +195,8 @@ process.env.MODEL_API_KEY = 'placeholder-model-key-r6-w2-gate';
 process.env.SOCRATA_MCP_URL = `${MCP_ORIGIN}/socrata`;
 process.env.DATA_COMMONS_MCP_URL = `${MCP_ORIGIN}/dc/mcp`;
 
+// E8 (S6 B3): the subject is the consent gate's refusal of a stale cookie, its expected list the eight's; not the count.
+(await import('../../lib/mcp/inventory-test-helpers.ts')).admitTheEight();
 const { REFERENCE_IDENTITY_ENV } = await import('../../lib/evidence/reference-identity-fixture.ts');
 for (const [name, value] of Object.entries(REFERENCE_IDENTITY_ENV)) process.env[name] ??= value;
 // The packager states a signing key id; the test suite's, as the other packaging tests set it.

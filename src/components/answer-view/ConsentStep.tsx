@@ -184,7 +184,7 @@ export const CONSENT_STEP_TEXT = {
    */
   declined: "You chose Don't enable. Nothing is sent to it, and it is disabled now.",
   /** S30 (C4 = A): after Don't enable while the question waited, because the cookie is full. */
-  declinedFull: `You chose Don't enable. Nothing is sent to it for this question. It could not be disabled for later questions, ${COOKIE_IS_FULL}`,
+  declinedFull: `You chose Don't enable. From now on, nothing is sent to it for this question. It could not be disabled for later questions, ${COOKIE_IS_FULL}`,
   /** S102 (C3-ALL = A): after "Enable all data sources". */
   allowedAll: 'You chose Enable all data sources. Every data source is enabled now. A source added later is not enabled until you enable it.',
   /** S16 and S17: after S12, the class enabled but for `left` set on their own. */
@@ -192,18 +192,22 @@ export const CONSENT_STEP_TEXT = {
     left === 0
       ? `You chose Enable all ${countInWords(n)} ${phrase}. They are enabled now.`
       : `You chose Enable all ${countInWords(n)} ${phrase}. ${capital(countInWords(n - left))} ${n - left === 1 ? 'is' : 'are'} enabled now. ${leftAsIs(left)}`,
-  /** S18 and S19: after S13. */
+  /**
+   * S18 and S19: after S13. "From now on," is S6 B3's (npstorey/civic-ai-tools#346, W6): a member that was On when the
+   * question was sent can have been called before this answer. `declined` and `together.declined` do not carry it: each
+   * is about sources the run asks about, which it had not loaded, so it had sent them nothing.
+   */
   classDeclined: (n: number, phrase: string, left: number) =>
     left === 0
-      ? `You chose Don't enable any of the ${countInWords(n)}. The ${countInWords(n)} ${phrase} are disabled now, and nothing is sent to them.`
-      : `You chose Don't enable any of the ${countInWords(n)}. ${capital(countInWords(n - left))} of the ${countInWords(n)} ${phrase} are disabled now, and nothing is sent to them. ${leftAsIs(left)}`,
+      ? `You chose Don't enable any of the ${countInWords(n)}. The ${countInWords(n)} ${phrase} are disabled now. From now on, nothing is sent to them.`
+      : `You chose Don't enable any of the ${countInWords(n)}. ${capital(countInWords(n - left))} of the ${countInWords(n)} ${phrase} are disabled now. From now on, nothing is sent to them. ${leftAsIs(left)}`,
   /** S27 (C4 = A): after S12, because the cookie is full. */
   classAllowedFull: (n: number, phrase: string, left: number) =>
     `You chose Enable all ${countInWords(n)} ${phrase}. The AI's searches for this question can go to ${left === 0 ? 'them' : `${countInWords(n - left)} of them`}. `
     + `${left === 0 ? '' : `${leftAsIs(left)} `}They could not be enabled for later questions, ${COOKIE_IS_FULL}`,
   /** S28 (C4 = A): after S13, because the cookie is full. */
   classDeclinedFull: (n: number, phrase: string, left: number) =>
-    `You chose Don't enable any of the ${countInWords(n)}. Nothing is sent to ${left === 0 ? `the ${countInWords(n)}` : `${countInWords(n - left)} of the ${countInWords(n)}`} ${phrase} for this question. `
+    `You chose Don't enable any of the ${countInWords(n)}. From now on, nothing is sent to ${left === 0 ? `the ${countInWords(n)}` : `${countInWords(n - left)} of the ${countInWords(n)}`} ${phrase} for this question. `
     + `${left === 0 ? '' : `${leftAsIs(left)} `}They could not be disabled for later questions, ${COOKIE_IS_FULL}`,
   /**
    * Drafted in S4 W2b fix round 1 (7239440759), for the words check, built as S126 and S158 are: a class answer, or
@@ -215,8 +219,9 @@ export const CONSENT_STEP_TEXT = {
    */
   classAllowedNotMoved: (n: number, phrase: string) =>
     `You chose Enable all ${countInWords(n)} ${phrase}, but they could not be enabled for later questions. You can enable them in Data source settings.`,
+  /** S6 B3, R5 (R5_L36 = A): B3-L36 option A, the class pause's button quoted; it replaces the drafted form above. */
   classDeclinedNotMoved: (n: number) =>
-    `You chose Don't enable any of the ${countInWords(n)}, but they could not be disabled for later questions. You can disable them in Data source settings.`,
+    `You chose Don't enable any of the ${countInWords(n)}. From now on, nothing is sent to them for this question. They could not be disabled for later questions. You can disable them in Data source settings.`,
   allowedAllNotMoved: 'You chose Enable all data sources, but they could not be enabled for later questions. You can enable them in Data source settings.',
   allowedAllFull: `You chose Enable all data sources, but they could not be enabled for later questions, ${COOKIE_IS_FULL}`,
   /** Item 13: the one pointer, added to an outcome once `change` no longer renders. */
@@ -239,8 +244,9 @@ export const CONSENT_STEP_TEXT = {
   /**
    * S158[1] and S158[2]: Don't enable did not move the setting (the move threw, or the cookie is full); no pointer.
    * S158[1] says "for later questions" (the owner's gate, OA-1379, G06 B); S158[2] does not change.
+   * S6 B3, R5 (R5_L35 = adopt-B3-L35): S158[1] is B3-L35, which says what this question does as well.
    */
-  declinedNotMoved: "You chose Don't enable, but it could not be disabled for later questions. You can disable it in Data source settings.",
+  declinedNotMoved: "You chose Don't enable. From now on, nothing is sent to it for this question. It could not be disabled for later questions. You can disable it in Data source settings.",
   declinedNotMovedFull: `You chose Don't enable, but it could not be disabled, ${COOKIE_IS_FULL}`,
   /**
    * S6 B2, B2-3: the one card for several sources, card 3 = A with "Enable these / Don't enable these" (B0b's words),
@@ -280,7 +286,7 @@ export const CONSENT_STEP_TEXT = {
     allowedNotMoved: (k: number) =>
       `You chose Enable these ${countInWords(k)}. The AI's searches for this question are sent to them. They could not be enabled for later questions. You can enable them in Data source settings.`,
     declinedNotMoved: (k: number) =>
-      `You chose Don't enable these ${countInWords(k)}. Nothing is sent to them for this question. They could not be disabled for later questions. You can disable them in Data source settings.`,
+      `You chose Don't enable these ${countInWords(k)}. From now on, nothing is sent to them for this question. They could not be disabled for later questions. You can disable them in Data source settings.`,
   },
 } as const;
 

@@ -156,6 +156,8 @@ interface Globals {
 const G: Globals = { stored: [], requester: 0, packages: {} };
 (globalThis as unknown as { __cv2off: Globals }).__cv2off = G;
 
+// E8 (S6 B3): the subject is that the cited-values setting Off leaves requests byte-identical, pinned at the eight; not the count.
+(await import('../../lib/mcp/inventory-test-helpers.ts')).admitTheEight();
 const { consentCookieForTests } = (await import('../../lib/sources/consent-cookie-for-tests.ts')) as typeof import('../../lib/sources/consent-cookie-for-tests.ts');
 
 // --- The source: each dataset's rows, as JSON text written by hand ------------------------------------------------------
@@ -385,7 +387,7 @@ async function measure(run: SettingRun, env: Record<string, string> = {}): Promi
  *  Data Commons words, so only its record moves, by the version and the tools with the inventory that states them.
  *  0.13.2 with those facts set back reproduces every value before; `delivered` does not move. Re-pinned at S6 B2-5
  *  (hub ADR-0041): each `record` moves by its `sourcesOffered` rows, now the sources shown, each with `listedBy`, and by
- *  the profile it declares, `civicaitools-v2`; no request, prompt or delivered answer moves. */
+ *  the profile it declares, `civicaitools-v2`; no request, prompt or delivered answer moves. S6 B3 moves none of them. */
 const PINS: Record<string, Measured> = {
   'auto, all sources': {
     requests: 2,

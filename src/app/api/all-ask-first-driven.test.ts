@@ -260,6 +260,8 @@ const { buildFlowsStatement, statementHash } = (await import('../../lib/flows/st
 const { CONSENT_COOKIE_NAME, encodeConsentCookie } = (await import('../../lib/sources/consent.ts')) as Mod;
 const { friendlyStreamError } = (await import('../../lib/streaming.ts')) as Mod;
 const { buildEvidencePackage } = await import('../../lib/evidence/packager.ts');
+const { loadedInventory } = await import('../../lib/mcp/inventory.ts');
+const { THE_EIGHT } = await import('../../lib/mcp/inventory-test-helpers.ts');
 const { RUN_RECORD_ATTRIBUTE } = await import('../../lib/evidence/trace.ts');
 const compareStreamRoute = (await import('./compare-stream/route.ts')) as Mod;
 const notebookRoute = (await import('./query-notebook/route.ts')) as Mod;
@@ -292,7 +294,11 @@ globals.__r9p1aRoutes.record = { id: 'rec-r9-p1a', slug: 'r9-p1a', basePackageSt
 type States = Record<string, 'on' | 'ask-first' | 'off'>;
 // S2-B: every configured source, NYC City Record included since router 0.8.0 (a pack over Socrata).
 const ALL_ASK_FIRST: States = { socrata: 'ask-first', 'data-commons': 'ask-first', 'boston-opencontext': 'ask-first', 'nyc-record': 'ask-first' };
-const ALL_OFF: States = { socrata: 'off', 'data-commons': 'off', 'boston-opencontext': 'off', 'nyc-record': 'off' };
+// H (S6 B3): "every source Off" is its subject, so it names every source the statement lists (99 at the hundred): a
+// source with no stored state is asked about first, not refused, so naming four left the other 91 to ask.
+const ALL_OFF: States = Object.fromEntries(((await buildFlowsStatement()).sources as Array<{ sourceId: string }>).map((s) => [s.sourceId, 'off']));
+/** The packs the inventory file adds to the eight, in its order. */
+const PACKS: string[] = loadedInventory().admitted.map((entry) => entry.sourceId).filter((id) => !THE_EIGHT.includes(id));
 /** One source On beside an Off and an Ask first: served at the base too, the reasons' reference. */
 const ONE_ON: States = { socrata: 'on', 'data-commons': 'off', 'boston-opencontext': 'ask-first' };
 /** The same Off and Ask first with the On source moved to Ask first: no source On. */
@@ -583,10 +589,12 @@ test('R9 P1a criterion 4: the all-Ask-first run\'s record states not-consented f
   const allAskFirst = statedOffered(SERVED_ROW);
   const byId = (list: typeof oneOn) => Object.fromEntries(list.map((s) => [s.sourceId, s]));
   // The reference, served at the base: Socrata On, Data Commons Off, Boston Ask first. Since S6 B2-5 (hub ADR-0041) a
-  // record states the sources shown alone, so the Off source and the ones not set up are in no row.
+  // record states the sources shown alone, so the Off source and the ones not set up are in no row. "Every configured
+  // source" is the subject, so it is stated at the hundred (S6 B3): the packs have no stored state, and are Ask first.
+  assert.equal(PACKS.length, 91, 'premise: the packs the inventory file adds');
   assert.deepEqual(
     oneOn.map((s) => [s.sourceId, s.reason]),
-    [['socrata', 'selected'], ['boston-opencontext', 'not-consented'], ['nyc-record', 'not-consented']],
+    [['socrata', 'selected'], ['boston-opencontext', 'not-consented'], ['nyc-record', 'not-consented'], ...PACKS.map((id) => [id, 'not-consented'])],
   );
   // Boston is Ask first in both runs: its entry, byte for byte.
   assert.equal(JSON.stringify(byId(allAskFirst)['boston-opencontext']), JSON.stringify(byId(oneOn)['boston-opencontext']));
@@ -594,7 +602,7 @@ test('R9 P1a criterion 4: the all-Ask-first run\'s record states not-consented f
     assert.equal(byId(allAskFirst)[id].reason, 'not-consented', `${id}, Ask first, is recorded ${byId(allAskFirst)[id].reason}`);
   }
   // The sources this instance does not configure are in no row, whatever the states.
-  assert.deepEqual(allAskFirst.map((s) => s.sourceId), ['socrata', 'data-commons', 'boston-opencontext', 'nyc-record']);
+  assert.deepEqual(allAskFirst.map((s) => [s.sourceId, s.reason]), ['socrata', 'data-commons', 'boston-opencontext', 'nyc-record', ...PACKS].map((id) => [id, 'not-consented']));
 });
 
 test('R9 P1a criterion 4: with no source On, the Off source is in no row and the Ask-first ones are recorded not-consented, each entry byte-identical to the base\'s', () => {
@@ -603,7 +611,7 @@ test('R9 P1a criterion 4: with no source On, the Off source is in no row and the
   assert.equal(refusalOf(REASONS_NONE_ON), null, 'premise: the run with no source On was refused');
   const byId = (list: typeof oneOn) => Object.fromEntries(list.map((s) => [s.sourceId, JSON.stringify(s)]));
   // Data Commons Off in both runs, so not shown and in no row (S6 B2-5); Boston Ask first in both: its entry, byte for byte.
-  assert.deepEqual(noneOn.map((s) => s.sourceId), ['socrata', 'boston-opencontext', 'nyc-record']);
+  assert.deepEqual(noneOn.map((s) => s.sourceId), ['socrata', 'boston-opencontext', 'nyc-record', ...PACKS]);
   assert.equal(byId(noneOn)['boston-opencontext'], byId(oneOn)['boston-opencontext']);
   assert.equal(JSON.parse(byId(noneOn).socrata).reason, 'not-consented');
   assert.deepEqual(noneOn.map((s) => s.sourceId), oneOn.map((s) => s.sourceId));

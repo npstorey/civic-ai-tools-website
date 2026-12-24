@@ -63,6 +63,9 @@ process.env.DATA_COMMONS_MCP_URL = `${MCP_ORIGIN}/dc/mcp`;
 process.env.BOSTON_OPENCONTEXT_MCP_URL = `${MCP_ORIGIN}/boston/mcp`;
 process.env.RATE_LIMIT_SECRET = 'fixture';
 
+// E8 (S6 B3): the subject is pauses together in one run, its listed set written at four sources; not the count.
+(await import('../mcp/inventory-test-helpers.ts')).admitTheEight();
+
 const { readMcpEnvFromProcess } = await import('../mcp/registry.ts');
 const flows = (await import('../flows/statement.ts')) as Mod;
 const { TraceBuilder, CIVICAITOOLS_TRACE_CONFIG, hash } = await import('../evidence/trace.ts');

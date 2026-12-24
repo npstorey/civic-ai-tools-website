@@ -1,9 +1,9 @@
 /**
  * The groups a reader sees (S4 W2a, npstorey/civic-ai-tools#335; criteria B1 and B2): Settings' Data sources tab and
  * the picker list the configured sources by class (`classes.ts`, G0-1 = A), a group of two or more under one head with
- * one control, and a source alone as its own row. The class of a source is read from the manifest the server reads:
- * the flows statement does not carry it (its bytes do not move, A5), so the client reads the same `CIVIC_MANIFEST`
- * the server's `flowsManifest()` returns outside a test.
+ * one control, and a source alone as its own row. The class of a source is read from its row of the flows statement:
+ * since S6 B1 a row carries its manifest entry's `base` (`statement.ts`), so the client groups the sources the server
+ * served by the classes the server computes over its loaded manifest (S6 B3, B3-2), not by the code list's eight.
  *
  * THE TEST HOOK. A test that sets the statement's inputs through its own test hook (A14, `statement.ts`) sets the same
  * manifest here, so a surface driven at 200 sources groups them as the routes do. It is a module variable set only by
@@ -24,8 +24,9 @@ export function setGroupManifestForTests(manifest: GroupManifest | null): void {
   manifestForTests = manifest;
 }
 
-function groupManifest(): GroupManifest {
-  return manifestForTests ?? (CIVIC_MANIFEST as unknown as GroupManifest);
+/** The manifest the groups are read from: the test hook's, else the statement's own rows, each with its `base`. */
+function groupManifest(sources: readonly FlowsSource[]): GroupManifest {
+  return manifestForTests ?? sources.map((s) => ({ sourceId: s.sourceId, displayName: s.displayName, ...(s.base !== undefined ? { base: s.base } : {}) }));
 }
 
 /** One block of the list: a group of two or more, or a source alone. */
@@ -36,10 +37,10 @@ export type ReaderBlock =
 /**
  * The configured `sources` as blocks, in the order the first member of each class appears in the manifest, members in
  * manifest order. A source the manifest does not list is a class of its own (`classIdOfSource`). The group is named by
- * its server: the configured server's reader name, else the manifest's.
+ * its server: the configured server's reader name, else the group manifest's, else the code list's.
  */
 export function readerBlocks(sources: readonly FlowsSource[]): ReaderBlock[] {
-  const manifest = groupManifest();
+  const manifest = groupManifest(sources);
   const byId = new Map(sources.map((source) => [source.sourceId, source]));
   const listed = new Set(manifest.map((entry) => entry.sourceId));
   // A configured source the manifest does not list keeps its place after the manifest's, alone.
@@ -50,7 +51,10 @@ export function readerBlocks(sources: readonly FlowsSource[]): ReaderBlock[] {
   return classes.map((klass): ReaderBlock => {
     const members = klass.members.map((id) => byId.get(id)!).filter(Boolean);
     if (members.length === 1) return { kind: 'alone', source: members[0] };
-    const server = byId.get(klass.id) ?? manifest.find((entry) => entry.sourceId === klass.id) ?? { sourceId: klass.id };
+    const server = byId.get(klass.id)
+      ?? manifest.find((entry) => entry.sourceId === klass.id)
+      ?? (CIVIC_MANIFEST as unknown as GroupManifest).find((entry) => entry.sourceId === klass.id)
+      ?? { sourceId: klass.id };
     const serverName = readerSourceName(server);
     return { kind: 'group', classId: klass.id, name: groupName(serverName), reached: reachedThrough(serverName), members };
   });

@@ -10,6 +10,7 @@
  */
 
 import { CIVIC_MANIFEST } from '@typedstandards/civic-typed-router';
+import { sourceMap } from '../mcp/served-sources.ts';
 import { FIND_SOURCE_WORDS, ROUTING_CONFIGURATION_TEXT, SOURCE_CHOOSER_SEARCH } from '../sources/copy.ts';
 import { readerSourceName } from '../sources/source-name.ts';
 
@@ -23,10 +24,13 @@ export interface SearchReading {
   hits?: string[];
 }
 
-/** The site's names for a search's hits, in their order; an id the manifest does not hold, as written. */
+/**
+ * The site's names for a search's hits, in their order; an id the manifest does not hold, by the map in force (S6 B3,
+ * F1: the file's name); an id neither holds, as written.
+ */
 export function hitNames(ids: readonly string[]): string[] {
   return ids.map((id) => {
-    const entry = CIVIC_MANIFEST.find((candidate) => candidate.sourceId === id);
+    const entry = CIVIC_MANIFEST.find((candidate) => candidate.sourceId === id) ?? sourceMap().source(id);
     return entry ? readerSourceName({ sourceId: entry.sourceId, displayName: entry.displayName }) : id;
   });
 }
@@ -133,13 +137,19 @@ function shownConfiguration(configuration: unknown): (RoutingConfigurationShown 
  * only for a record whose run offered a search (`offeredASearch`), which is the one case where a replay, which lists
  * its whole set and offers no search, is routed differently from the run, and only for a configuration of the complete
  * shape it reads (`shownConfiguration`). Empty for any other value; it never throws.
+ *
+ * `offeredSet` is what the replay's response states of the set it took from the record (`replayOfferedSet`). The opening
+ * says that the replays use only the listed sources (S6 B3) when that set is from the record's list and names a source,
+ * and not for a response that states no set.
  */
-export function replayRoutingLines(configuration: unknown): string[] {
+export function replayRoutingLines(configuration: unknown, offeredSet?: { from: string; statesNoSource?: boolean }): string[] {
   const c = shownConfiguration(configuration);
   if (c === null) return [];
   const T = ROUTING_CONFIGURATION_TEXT;
+  const W = FIND_SOURCE_WORDS;
+  const narrowedToList = offeredSet?.from === 'sourcesOffered' && offeredSet.statesNoSource !== true;
   return [
-    FIND_SOURCE_WORDS.replayIntro,
+    [W.replayNoSearch, ...(narrowedToList ? [W.replayOnlyListed] : []), W.replayNotApplied].join(' '),
     T.searchOffered(c.search.method, c.search.version),
     c.cap === 'none' ? T.capNone : T.cap(c.cap),
     T.rule(c.rule.id, c.rule.version),

@@ -6,16 +6,15 @@
 // its tools, and its composition states it and its base. Before the move all four were built from the static
 // `civicRouter`, which knows the eight only (`tools.ts:89`, `socrata-skill.ts:624` at `ec2f4ff3`).
 //
-// PIN: under the seam as the app keeps it (no hook), the loaded router holds the same eight, so every builder the
-// move touched answers byte for byte what the static router answers, with the two always-on sources configured and
-// with every source configured. The all-sources path's tools and prompt are not moved (B2-4 stays a pin for B3,
-// the seat's S7), and are pinned here too.
+// PIN (B2): under the seam as the app kept it, the loaded router held the same eight, so every builder the move
+// touched answered byte for byte what the static router answers. S6 B3 opened the seam, so that pin is restated at the
+// hundred below (contract r2 §4, F6). The all-sources path's tools and prompt are not moved (B2-4), and are pinned
+// below against FROZEN values through the path the routes take, so the pin can fail.
 //
-// What this does not see: the dispatch (`routing-mode.ts`'s `calledSourceId`, `registry.ts`'s `dispatchTargetOf`)
-// stays on `civicRouter.dispatchMap` until B3 (B1's flag 5), so a call to a pack outside the eight is not sent; at
-// B2's merge no such pack is listed, since the seam stays.
+// The dispatch moved to the loaded router at B3 (leg 2); this file does not drive a call.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +22,12 @@ import { civicRouter } from '@typedstandards/civic-typed-router';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../../..');
+
+// S6 B3: every fetch is refused, so the all-sources composition (which fetches each source's guidance) takes each
+// source's fallback, reaches no server, and composes the same prompt on every machine.
+globalThis.fetch = (async () => {
+  throw new TypeError('fetch failed');
+}) as typeof fetch;
 
 for (const name of ['SOURCE_ROUTING', 'SITE_PORTAL_LOCKED', 'SITE_DEFAULT_PORTAL']) delete process.env[name];
 // Loopback addresses that answer nothing: no composition here reaches a server.
@@ -75,7 +80,7 @@ const namesOf = (list: unknown[]) => list.map((tool) => (tool as Tool).function.
 test('S2 (red): with the seam opened in the test, a listed pack outside the eight reaches load_source, the directory, the tools and the components', async () => {
   inventory.setInventoryForTests({ document: FILE as never, admit: ALL_IDS });
   try {
-    const pack = inventory.loadedInventory().admitted.find((entry) => entry.base !== undefined && !inventory.ADMITTED_SOURCE_IDS.includes(entry.sourceId));
+    const pack = inventory.loadedInventory().admitted.find((entry) => entry.base !== undefined && !civicRouter.manifest.some((known) => known.sourceId === entry.sourceId));
     assert.ok(pack, 'premise: the file admits a pack outside the eight');
     const listed = ['socrata', pack.sourceId];
 
@@ -102,26 +107,43 @@ test('S2 (red): with the seam opened in the test, a listed pack outside the eigh
   }
 });
 
-// The deterministic fetchers both routers' compositions are given in the pin: no server is reached.
+// The deterministic fetchers both routers' compositions are given in the restated pin: no server is reached.
 const fetchers = {
   publicationHost: 'datacommons.org',
   fetchPrompt: async (name: string) => `fixture guidance for ${name}`,
   fetchInstructions: async (sourceId: string) => `fixture instructions for ${sourceId}`,
 };
 
+// --- S2's pin, restated at the hundred (S6 B3, contract r2 §4, F6) ----------------------------------------------------
+//
+// Before B3 the loaded router held the eight, so every moved builder answered the static router byte for byte. From B3
+// the app loads the hundred, so the pin is restated: the loaded router offers the static router's sources first, then
+// the 91 generated packs (`:116`); over the eight's own sources, the tools a load adds, `load_source`, the directory
+// prompt, the lock section and the in-loop prompt still answer the static router byte for byte (`:128`, `:151`); and
+// over the hundred, a load of a generated pack adds its tools and the in-loop prompt names it.
+
+const GENERATED_PACKS = 91;
+
 for (const [label, configured] of [['the two always-on sources', TWO], ['every source', EVERY]] as const) {
-  test(`S2 (pin): under the seam, with ${label} configured, every moved builder answers what the static router answers`, async () => {
+  test(`S2 (pin, restated at the hundred): with ${label} configured, the loaded router offers the static router's sources, then the 91 packs`, async () => {
     const loadedRouter = inventory.loadedInventory().router;
     const offered = civicRouter.offeredSkillSources(configured);
-    assert.deepEqual(loadedRouter.offeredSkillSources(configured), offered, 'the offered sources');
+    const hundred = loadedRouter.offeredSkillSources(configured);
+    assert.deepEqual(hundred.slice(0, offered.length), offered, 'the static router\'s sources, first and in its order');
+    const added = hundred.slice(offered.length);
+    assert.equal(added.length, GENERATED_PACKS, 'the packs the file adds');
+    for (const sourceId of added) {
+      const entry = loadedRouter.manifest.find((candidate) => candidate.sourceId === sourceId);
+      assert.equal(entry?.base, 'socrata', `${sourceId} is a pack on the Socrata base`);
+      assert.ok(!civicRouter.manifest.some((known) => known.sourceId === sourceId), `${sourceId} is not one of the eight`);
+    }
 
-    // load_source and the directory prompt, through this site's builders.
+    // Over the eight's own sources, every moved builder answers what the static router answers.
     assert.equal(JSON.stringify(tools.loadSourceTool(configured, offered)), JSON.stringify(civicRouter.aliasedLoadSourceTool({ configured, selection: [...offered] })));
     assert.equal(
       skill.composeDirectoryPrompt({ configured, directory: offered, now: NOW }),
       civicRouter.directoryPrompt({ configured, today: '2026-12-18', selection: [...offered] }),
     );
-    // The tools a load adds, the lock section and the all-sources tools, locked and not.
     for (const lock of [undefined, 'data.cityofnewyork.us']) {
       for (const loaded of [[offered[0]], offered]) {
         assert.equal(
@@ -130,13 +152,6 @@ for (const [label, configured] of [['the two always-on sources', TWO], ['every s
           `the tools after a load of ${loaded.join(', ')}, lock ${lock}`,
         );
       }
-      // The all-sources path stays on the static router: the same tool names it offered before (the withheld
-      // arguments are this site's and leave the names as they are).
-      assert.deepEqual(
-        namesOf(tools.offeredMcpTools(tools.mcpToolsFor(lock), configured, undefined)),
-        namesOf(civicRouter.aliasedOfferedMcpTools(civicRouter.aliasedMcpToolsFor(lock), configured, undefined)),
-        `all-sources tools, lock ${lock}`,
-      );
       if (lock) {
         assert.equal(
           skill.withPortalLockGuidance('PROMPT', lock, configured, offered, loadedRouter),
@@ -145,12 +160,77 @@ for (const [label, configured] of [['the two always-on sources', TWO], ['every s
         );
       }
     }
-    // The in-loop composition and the all-sources composition: each router given the same fetchers.
     for (const loaded of [[offered[0]], offered]) {
       const input = { portal: 'data.cityofchicago.org', configured, today: '2026-12-18', ...fetchers, selection: [...offered], loaded: [...loaded] };
       assert.equal(await loadedRouter.aliasedInLoopSystemPrompt(input), await civicRouter.aliasedInLoopSystemPrompt(input), `the in-loop prompt over ${loaded.join(', ')}`);
     }
-    const allInput = { portal: 'data.cityofchicago.org', configured, today: '2026-12-18', ...fetchers, selection: undefined };
-    assert.equal(await loadedRouter.aliasedBuildSystemPrompt(allInput), await civicRouter.aliasedBuildSystemPrompt(allInput), 'the all-sources prompt');
+
+    // Over the hundred: a load of a generated pack adds its tools, and the in-loop prompt names it.
+    const pack = loadedRouter.manifest.find((entry) => entry.sourceId === added[0])!;
+    const packTools = namesOf(tools.offeredMcpTools(tools.mcpToolsFor(undefined, loadedRouter), configured, [pack.sourceId], loadedRouter));
+    assert.ok(packTools.length > 0 && packTools.every((name) => name.startsWith(`${pack.alias}__`)), `a load of ${pack.sourceId} adds its own tools: ${packTools.join(', ')}`);
+    assert.equal(namesOf(tools.offeredMcpTools(tools.mcpToolsFor(undefined), configured, [pack.sourceId])).length, 0, 'the decoy: the static router offers it nothing');
+    const hundredInput = { portal: 'data.cityofchicago.org', configured, today: '2026-12-18', ...fetchers, selection: [...hundred], loaded: [pack.sourceId] };
+    assert.ok((await loadedRouter.aliasedInLoopSystemPrompt(hundredInput)).includes(pack.alias), 'the in-loop prompt over the hundred names the loaded pack');
   });
 }
+
+// --- B2-4, the all-sources pin, made able to fail (S6 B3, contract r2 §4, F6) -------------------------------------------
+//
+// Before B3 this pin compared two static reads (`tools.ts:36` and `:61`), so it could not fail. It now reads the path the
+// three run routes take to build an all-sources run's tools (`offeredMcpTools(mcpToolsFor(lock), configured, selection)`,
+// compare-stream/route.ts, query-notebook/route.ts and compare/route.ts) and its prompt (`composeSystemPrompt`), and
+// compares them with FROZEN values: the eight's 60 tool names, and the sha256 of the prompt the eight compose with every
+// source configured, no portal, on 2026-12-18, every fetch refused (49,647 characters). Fetch is refused in this file
+// for every host, so the composition takes each source's fallback and is the same on every machine.
+//
+// The values are router 0.13.2's. At 0.13.1 they were 59 names and 47,922 characters (sha256 b15c63db…): 0.13.2 adds
+// `data_commons__resolve_entities` and rewrites the Data Commons guidance for it, and no other line of the prompt moves.
+//
+// RED: the same path given the loaded router (which holds the hundred) offers 242 names, and the pin fails on it.
+
+const FROZEN_ALL_SOURCES_TOOL_NAMES: readonly string[] = Object.freeze([
+  'socrata__get_data', 'socrata__search', 'socrata__fetch',
+  'data_commons__resolve_entities', 'data_commons__search_indicators', 'data_commons__get_observations',
+  'boston_opencontext__ckan__search_datasets', 'boston_opencontext__ckan__get_dataset', 'boston_opencontext__ckan__get_schema',
+  'boston_opencontext__ckan__query_data', 'boston_opencontext__ckan__aggregate_data', 'boston_opencontext__ckan__execute_sql',
+  'nyc_charter__search', 'nyc_charter__get_section', 'nyc_charter__list_titles', 'nyc_charter__get_title', 'nyc_charter__get_version',
+  'nyc_checkbook__smart_search', 'nyc_checkbook__search_contracts', 'nyc_checkbook__get_contract', 'nyc_checkbook__search_spending',
+  'nyc_checkbook__search_budget', 'nyc_checkbook__search_payroll', 'nyc_checkbook__search_revenue', 'nyc_checkbook__get_agency_spending',
+  'nyc_checkbook__search_nycedc_contracts', 'nyc_checkbook__search_nycha_contracts',
+  'nyc_record__get_data', 'nyc_record__fetch',
+  'nys_legislation__search_bills', 'nys_legislation__get_bill', 'nys_legislation__list_bills', 'nys_legislation__get_bill_votes',
+  'nys_legislation__get_bill_updates', 'nys_legislation__list_laws', 'nys_legislation__get_law_tree', 'nys_legislation__get_law_section',
+  'nys_legislation__list_members', 'nys_legislation__get_member', 'nys_legislation__search_members', 'nys_legislation__list_committees',
+  'nys_legislation__get_committee', 'nys_legislation__get_committee_meetings', 'nys_legislation__list_calendars', 'nys_legislation__get_calendar',
+  'nys_legislation__list_agendas', 'nys_legislation__get_agenda', 'nys_legislation__list_floor_transcripts', 'nys_legislation__get_floor_transcript',
+  'nys_legislation__list_hearing_transcripts', 'nys_legislation__get_hearing_transcript', 'nys_legislation__get_updates', 'nys_legislation__search',
+  'ckan__ckan_package_search', 'ckan__ckan_find_relevant_datasets', 'ckan__ckan_package_show', 'ckan__ckan_list_resources',
+  'ckan__ckan_datastore_search', 'ckan__ckan_datastore_search_sql', 'ckan__ckan_status_show',
+]);
+const FROZEN_ALL_SOURCES_PROMPT = { length: 49_647, sha256: 'a240d96a07f2b1e07aad02149e8d71c23de83e19d7a2d235ad8a31faf1bea95a' };
+
+/** The all-sources pin: the tool names the path offers, and the prompt it composes, against the frozen values. */
+function assertAllSourcesPin(toolNames: readonly string[], prompt: string | undefined, label: string): void {
+  assert.deepEqual(toolNames, FROZEN_ALL_SOURCES_TOOL_NAMES, `${label}: the all-sources tool names`);
+  if (prompt !== undefined) {
+    assert.deepEqual({ length: prompt.length, sha256: createHash('sha256').update(prompt).digest('hex') }, FROZEN_ALL_SOURCES_PROMPT, `${label}: the all-sources prompt`);
+  }
+}
+
+test('B2-4 (pin): the all-sources path the routes take offers the eight\'s 60 tool names and composes the frozen prompt, locked and not', async () => {
+  assert.equal(FROZEN_ALL_SOURCES_TOOL_NAMES.length, 60, 'premise: the frozen list holds 60 names');
+  const composed = await skill.composeSystemPrompt({ configured: EVERY, now: NOW });
+  for (const lock of [undefined, 'data.cityofnewyork.us']) {
+    assertAllSourcesPin(namesOf(tools.offeredMcpTools(tools.mcpToolsFor(lock), EVERY, undefined)), composed.prompt, `lock ${lock}`);
+  }
+});
+
+// The red, kept as the pin's proof that it can fail: committed first as a direct call (red at its commit), then wrapped.
+test('B2-4 (able to fail): the same path given the loaded router offers 242 names, and the pin fails on it', () => {
+  const loadedRouter = inventory.loadedInventory().router;
+  const planted = namesOf(tools.offeredMcpTools(tools.mcpToolsFor(undefined, loadedRouter), EVERY, undefined, loadedRouter));
+  assert.equal(planted.length, 242, 'premise: the loaded router\'s all-sources tools');
+  assert.throws(() => assertAllSourcesPin(planted, undefined, 'the path given the loaded router'), /the all-sources tool names/);
+  assert.throws(() => assertAllSourcesPin(FROZEN_ALL_SOURCES_TOOL_NAMES, 'a prompt the eight did not compose', 'a changed prompt'), /the all-sources prompt/);
+});

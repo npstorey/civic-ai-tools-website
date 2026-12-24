@@ -96,8 +96,8 @@
  * cannot quietly change the answer.
  */
 import { jcs } from './canonicalization.ts';
-import { civicRouter } from '@typedstandards/civic-typed-router';
 import { upstreamToolName } from '../mcp/operation-types.ts';
+import { sourceMap } from '../mcp/served-sources.ts';
 
 /**
  * What a rejected call's key carries that an answered call's does not.
@@ -196,7 +196,9 @@ const PRE_W3_KEY_SOURCES: ReadonlySet<string> = new Set(['socrata', 'data-common
  * `tool-call-identity.test.ts` pins the three sources' pre-change key set.
  */
 function keyName(name: string): string {
-  const target = civicRouter.sourceForAliasedName(name);
+  // The map in force (S6 B3): the loaded inventory's on the server, the served one in the browser, so a pack outside
+  // the eight keeps its alias in the key.
+  const target = sourceMap().sourceForAliasedName(name);
   if (target && !PRE_W3_KEY_SOURCES.has(target.sourceId)) return name;
   return upstreamToolName(name);
 }

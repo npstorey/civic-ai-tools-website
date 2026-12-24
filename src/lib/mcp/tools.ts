@@ -1,8 +1,9 @@
 import type { ChatCompletionTool } from 'openai/resources/chat/completions';
-import { civicRouter, type CivicRouter, type SourceSelection } from '@typedstandards/civic-typed-router';
+import { civicRouter, type CivicRouter, type DispatchMap, type SourceSelection } from '@typedstandards/civic-typed-router';
 import { readMcpEnvFromProcess, type McpRegistryEnv } from './registry.ts';
 import { withholdArgumentsFromTools } from './withheld-arguments.ts';
 import { loadedInventory } from './inventory.ts';
+import { dispatchRouter } from './served-sources.ts';
 
 // Unified OpenAI-style function-calling schema spanning every MCP source the
 // website talks to. The client in `./client.ts` uses the tool name to route
@@ -84,6 +85,26 @@ export function offeredMcpTools(
   router: CivicRouter = civicRouter,
 ): ChatCompletionTool[] {
   return router.aliasedOfferedMcpTools(tools, configured, selection);
+}
+
+/**
+ * The sources a run's tools offer (S6 B3, F-T1; the seat's ruling 2 on leg 2): each tool's source by the dispatch map
+ * in force, once each, in the order the tools carry them. A tool no source carries (`present_result`, `cite_values`)
+ * adds none.
+ *
+ * A run dispatches only to the sources its tools offer. The all-sources tools are the static router's eight (B2-4)
+ * while the dispatch reads the loaded inventory's router, so the reader's selection, which may name a source outside
+ * the eight, is not what an all-sources run or a replay dispatches over: each passes this set as the selection its
+ * transport, its dispatch target, its source resolver and its pack resolver read. At the eight the two sets were one.
+ */
+export function toolSourcesSelection(tools: readonly ChatCompletionTool[], map: DispatchMap = dispatchRouter().dispatchMap): string[] {
+  const sources: string[] = [];
+  for (const tool of tools) {
+    const name = tool.type === 'function' ? tool.function.name : undefined;
+    const sourceId = name === undefined ? undefined : map.get(name)?.sourceId;
+    if (sourceId !== undefined && !sources.includes(sourceId)) sources.push(sourceId);
+  }
+  return sources;
 }
 
 /**

@@ -81,6 +81,9 @@ process.env.DATA_COMMONS_MCP_URL = `${ORIGIN}/dc/mcp`;
 process.env.BOSTON_OPENCONTEXT_MCP_URL = `${ORIGIN}/boston/mcp`;
 for (const level of ['log', 'warn'] as const) console[level] = () => {};
 
+// E8 (S6 B3): the subject is that the charter Off moves only its two named facts, a byte comparison; not the count.
+(await import('./inventory-test-helpers.ts')).admitTheEight();
+
 const { composeSystemPrompt } = await import('./socrata-skill.ts');
 const { offeredMcpTools, mcpToolsFor } = await import('./tools.ts');
 const { readMcpEnvFromProcess } = await import('./registry.ts');

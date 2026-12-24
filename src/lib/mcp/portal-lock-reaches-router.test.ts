@@ -44,6 +44,9 @@ for (const name of ['SITE_PORTAL_LOCKED', 'SITE_DEFAULT_PORTAL', 'BOSTON_OPENCON
 }
 process.env.SOCRATA_MCP_URL = 'https://socrata.example.test/mcp';
 
+// E8 (S6 B3): the subject is that a portal lock reaches the router's surfaces, pinned over the eight; not the count.
+(await import('./inventory-test-helpers.ts')).admitTheEight();
+
 const routerModule = (await import('@typedstandards/civic-typed-router')) as unknown as Record<string, unknown>;
 const civicRouter = routerModule.civicRouter as {
   sourcesOffered(configured: unknown, selection: unknown): Array<{ sourceId: string; reason: string }>;

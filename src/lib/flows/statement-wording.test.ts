@@ -139,7 +139,22 @@ test('criterion 12 (flag 3): the setting\'s figure is lifecycle.ts\'s SNAPSHOT_E
 // S2-B: since router 0.8.0 NYC City Record is a pack over Socrata, offered wherever Socrata is, so the first entry's
 // configuration now has a City Record row the entry never recorded: a source new to that configuration. Every other
 // version is still the first entry's.
-const NEW_SINCE = ['nyc-record'];
+//
+// S6 B3: the inventory admits 91 Socrata packs beside the eight, offered wherever Socrata is, so the first entry's
+// configuration also has the 91 rows the newest change log entry lists as added (its rows less the 2026-11-19 entry's):
+// sources new to that configuration, each arriving Ask first.
+const rowIdsOf = (entry: string) => [...entry.matchAll(/^\| `([a-z0-9-]+)` \| `[0-9a-f]{64}` \|/gm)].map((m) => m[1]);
+const sectionOf = (start: number) => {
+  const end = LOG.indexOf('\n## ', start + 1);
+  return start === -1 ? '' : LOG.slice(start + 1, end === -1 ? undefined : end);
+};
+const ROWS_2026_11_19 = rowIdsOf(sectionOf(LOG.indexOf('\n## 2026-11-19')));
+const ADDED_BY_NEWEST = rowIdsOf(sectionOf(LOG.indexOf('\n## '))).filter((id) => !ROWS_2026_11_19.includes(id));
+const NEW_SINCE = ['nyc-record', ...ADDED_BY_NEWEST];
+
+test('criterion 12 (guard, premise): the newest change log entry adds 91 sources', () => {
+  assert.equal(ADDED_BY_NEWEST.length, 91, `the newest entry adds ${ADDED_BY_NEWEST.length} sources`);
+});
 
 test('criterion 12 (guard): the base version and every source version are the first entry\'s', () => {
   assert.ok(LOGGED_BASE, 'premise: the log records a base version');
@@ -157,7 +172,7 @@ test('criterion 12 (guard): an anonymous cookie given against the first entry is
     states: Object.fromEntries(STATEMENT.sources.filter((s) => !NEW_SINCE.includes(s.sourceId)).map((s) => [s.sourceId, { state: 'on' as const, since: '2026-10-19', version: loggedSource(s.sourceId)! }])),
   };
   // S2-B: the cookie names the three sources the first entry recorded; City Record, new to this configuration since
-  // router 0.8.0, has no stored state in it, and the cookie stays in force.
+  // router 0.8.0, has no stored state in it, and the cookie stays in force. S6 B3: so are the 91 packs.
   assert.deepEqual(cookieConsentInForce(cookie, STATEMENT), { inForce: true, reask: { base: false, sources: [] } });
 });
 

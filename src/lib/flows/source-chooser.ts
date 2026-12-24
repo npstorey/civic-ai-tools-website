@@ -75,15 +75,17 @@
  * with a reason and what listed it; "Not shown to the AI", a count read from
  * `considered`. A reason there is the last load's, in `CHOOSER_REASONS`'
  * words, or with no load the stated one: `SHOWN_NOT_ENABLED_AT_START` for
- * `not-consented`, else `WHERE_IT_WENT_REASONS`' words. The record's own
+ * `not-consented`, `SHOWN_ENABLED_AT_START` for `configured` and `selected`,
+ * else `WHERE_IT_WENT_REASONS`' words. The record's own
  * `producerProfile` decides which words. A run has none yet, so its list
  * decides, by the rule its record will be declared by (`producerProfileOfRun`,
  * `../evidence/trace.ts`): `listedBy` on every entry.
  */
 import { CIVIC_MANIFEST, RETIRED_PACKS, retiredPack } from '@typedstandards/civic-typed-router';
 import routerPackage from '@typedstandards/civic-typed-router/package.json' with { type: 'json' };
+import { sourceMap } from '../mcp/served-sources.ts';
 import { readerSourceName } from '../sources/source-name.ts';
-import { CHOOSER_REASONS, ECHO_LIMIT, SHOWN_NOT_ENABLED_AT_START, SOURCE_CHOOSER_CARD, SOURCE_CHOOSER_CONSIDERED, SOURCE_CHOOSER_PACK, SOURCE_CHOOSER_TEXT, SOURCE_CHOOSER_V2, WHERE_IT_WENT_REASONS } from '../sources/copy.ts';
+import { CHOOSER_REASONS, ECHO_LIMIT, SHOWN_ENABLED_AT_START, SHOWN_NOT_ENABLED_AT_START, SOURCE_CHOOSER_CARD, SOURCE_CHOOSER_CONSIDERED, SOURCE_CHOOSER_PACK, SOURCE_CHOOSER_TEXT, SOURCE_CHOOSER_V2, WHERE_IT_WENT_REASONS } from '../sources/copy.ts';
 import { formatModelName } from '../models.ts';
 import { offeredASearch, searchesOfSpans, searchRecordSentences, type SearchReading } from './search-words.ts';
 
@@ -192,7 +194,8 @@ const LOAD_END_REASON: Readonly<Record<string, string>> = {
 /**
  * The site's sentence for a source's stated reason, with no load to read (`WHERE_IT_WENT_REASONS`, §2), or `null` for a
  * reason with no words. "Where this question went" (`./where-it-went.ts`) reads it for the sources not reached, and a v2
- * record's second group for the sources shown and not loaded, `not-consented` excepted (`shownReasonWords`, below).
+ * record's second group for the sources shown and not loaded, except those enabled or not enabled when the run began
+ * (`configured`, `selected`, `not-consented`), which have that group's own words (`shownReasonWords`, below).
  * `picked`: the run's sources were the reader's picks, the one case where `not-selected` has words (S3-B W1, S11). The
  * reason is compared, never passed on: it is the offered-reason, not a call's phrase (`reason-phrase-readers.test.ts`).
  */
@@ -209,10 +212,10 @@ export function statedReasonWords(source: { readonly reason: string }, picked: b
 /**
  * A source's reader name, by id; for an id the manifest lacks, a retired pack's name (router 0.12.0's `retiredPack`;
  * CKAN-2-WEB P1, G9: a record made under router 0.11.0 names Analyze Boston, `boston-ckan`), else the alias the record
- * names, else the id.
+ * names, else the id. An id the manifest lacks that the map in force holds reads as the file names it (S6 B3, F1).
  */
 export function sourceReaderName(sourceId: string, alias: string | undefined): string {
-  const entry = CIVIC_MANIFEST.find((e) => e.sourceId === sourceId);
+  const entry = CIVIC_MANIFEST.find((e) => e.sourceId === sourceId) ?? sourceMap().source(sourceId);
   if (entry) return readerSourceName({ sourceId, displayName: entry.displayName });
   return retiredPack(sourceId)?.displayName ?? alias ?? sourceId;
 }
@@ -230,10 +233,12 @@ export function sourceReaderName(sourceId: string, alias: string | undefined): s
  * loaded `boston` loaded Boston OpenContext, and its one record caller
  * (`adaptRecord`) gives it OpenContext's current alias first, from the
  * record's own rows (`withCurrentLoadAliases`).
+ *
+ * An alias the manifest lacks that the map in force holds reads as the file names its source (S6 B3, F1).
  */
 export function loadAliasReaderName(alias: unknown): string | undefined {
   if (typeof alias !== 'string') return undefined;
-  const entry = CIVIC_MANIFEST.find((e) => e.alias === alias);
+  const entry = CIVIC_MANIFEST.find((e) => e.alias === alias) ?? sourceMap().sourceOfAlias(alias);
   if (entry) return readerSourceName({ sourceId: entry.sourceId, displayName: entry.displayName });
   return RETIRED_PACKS.find((pack) => pack.alias === alias)?.displayName;
 }
@@ -448,12 +453,16 @@ export function chooserGroups(loads: readonly ChooserLoad[], offered: readonly C
 }
 
 /**
- * A v2 record's words for a source shown and never loaded, by its stated reason. `not-consented` is the source's state
- * when the run began: an answer about another source can have enabled, refused or asked about this one since, with no
- * load for the record to show it by. So the words say the start only, never "not asked" (S6 B2-5, fix round 1).
+ * A v2 record's words for a source shown and never loaded, by its stated reason. The reason is the source's state when
+ * the run began: an answer about another source can have enabled, refused or asked about this one since, with no load
+ * for the record to show it by. So the words say the start only, never "not asked" (S6 B2-5, fix round 1), and for a
+ * source that was enabled, never that it still is (S6 B3, W4).
  */
-const shownReasonWords = (source: ChooserOffered, picked: boolean): string | null =>
-  source.reason === 'not-consented' ? SHOWN_NOT_ENABLED_AT_START : statedReasonWords(source, picked);
+const shownReasonWords = (source: ChooserOffered, picked: boolean): string | null => {
+  if (source.reason === 'not-consented') return SHOWN_NOT_ENABLED_AT_START;
+  if (source.reason === 'configured' || source.reason === 'selected') return SHOWN_ENABLED_AT_START;
+  return statedReasonWords(source, picked);
+};
 
 /**
  * A v2 record's named groups (S6 B2-5): the loaded sources, as v1's, and every other source of its list, which holds
@@ -480,12 +489,14 @@ function v2Groups(loads: readonly ChooserLoad[], offered: readonly ChooserOffere
  * The pack a manifest id names (`mcp.pack_id`), by `sourceId`, or `undefined` for an id no pack has. A pack a router
  * release retired is read from the router's `retiredPack` (CKAN-2-WEB P1, W7): a record made while Analyze Boston was
  * offered names it by that pack's inventory id (`boston-ckan@` and its portal), which no manifest holds since router
- * 0.12.0. Read from the router's code list, which this module (in the browser too) keeps until B3: under the seam
- * (`src/lib/mcp/inventory.ts`) the packs the app offers are the code list's.
+ * 0.12.0. A pack the code list does not name is read from the map in force (S6 B3, F1): the loaded router's on the
+ * server, the one the picker's answer serves in the browser.
  */
 export function packSourceOfId(packId: string | undefined): string | undefined {
   if (packId === undefined) return undefined;
-  return CIVIC_MANIFEST.find((entry) => entry.base !== undefined && entry.id === packId)?.sourceId ?? retiredPack(packId)?.sourceId;
+  return CIVIC_MANIFEST.find((entry) => entry.base !== undefined && entry.id === packId)?.sourceId
+    ?? sourceMap().sources.find((source) => source.base !== undefined && source.id === packId)?.sourceId
+    ?? retiredPack(packId)?.sourceId;
 }
 
 /** The pack one loaded source's calls name: exactly one pack id and base among them, else none. */

@@ -52,9 +52,9 @@
  */
 
 import type OpenAI from 'openai';
-import { CIVIC_MANIFEST, civicRouter, isOfferedReason, type OfferedReason, type SourceSelection } from '@typedstandards/civic-typed-router';
+import { CIVIC_MANIFEST, isOfferedReason, type OfferedReason, type SourceSelection } from '@typedstandards/civic-typed-router';
 import type { ModelRequestSettings } from '../model-catalog.ts';
-import { mcpTools, offeredMcpTools } from '../mcp/tools.ts';
+import { mcpTools, offeredMcpTools, toolSourcesSelection } from '../mcp/tools.ts';
 import { callMcpTool } from '../mcp/client.ts';
 import { buildMcpRegistry, dispatchTargetOf, readMcpEnvFromProcess, type McpRegistryEnv } from '../mcp/registry.ts';
 import type { ReplayOfferedSet } from '../evidence/consistency-metrics.ts';
@@ -64,6 +64,7 @@ import { CIVIC_SOURCE_REGISTRY } from '../evidence/data-sources.ts';
 import type { CiteStep, ToolLoopOptions } from './run-tool-loop.ts';
 import { withCitedValuesGuidance, withCiteTool } from '../cited-values/step.ts';
 import { recordedAliasResolver } from '../flows/recorded-alias.ts';
+import { dispatchRouter } from '../mcp/served-sources.ts';
 import { createInLoopRouting, directorySet, DIRECTORY_SET_RULE, type InLoopRouting } from '../mcp/routing-mode.ts';
 
 /** Tool-calling rounds before the loop stops and asks for an answer. */
@@ -319,18 +320,7 @@ export function replayLoopOptions(inputs: ReplayLoopInputs): ToolLoopOptions {
     toolTimeoutMs = REPLAY_MCP_TOOL_TIMEOUT_MS,
     citeStep,
   } = inputs;
-  // Narrowed, the dispatch follows the same set as the tools array: a call the
-  // replaying model makes to a tool outside it is refused `not_offered` before
-  // any request (R6 W1).
   const { inLoop } = inputs;
-  const callTool = inputs.callTool
-    ?? inLoop?.executeToolCall
-    ?? (selection === undefined ? callMcpTool : (name: string, args: Record<string, unknown>) => callMcpTool(name, args, { selection }));
-  // The target the dispatch sends each call to, from the same set the client
-  // is told (or the loaded set, in loop): the loop core decides a pack's call
-  // from it (S2-B F1).
-  const dispatchTarget = inLoop?.dispatchTarget
-    ?? ((name: string) => dispatchTargetOf(name, inputs.configured ?? readMcpEnvFromProcess(), selection));
   // CV2: with the setting on, `cite_values` after every other tool and the guidance after the prompt (in loop, the
   // routing composed both); off, the same array and the same text.
   const tools = inLoop
@@ -338,6 +328,20 @@ export function replayLoopOptions(inputs: ReplayLoopInputs): ToolLoopOptions {
     : withCiteTool(selection === undefined
       ? mcpTools
       : offeredMcpTools(mcpTools, inputs.configured ?? readMcpEnvFromProcess(), selection), citeStep);
+  // The dispatch follows the same set as the tools array: a call the replaying model makes to a tool outside it is
+  // refused `not_offered` before any request (R6 W1). F-T1 (S6 B3): a run dispatches only to the sources its tools
+  // offer, so the client is told the sources of the tools above, narrowed or not, never the loaded inventory's whole
+  // offer, which holds sources outside the eight the tools carry. In loop the routing's transport is bound to its
+  // loaded set.
+  const dispatchSelection = toolSourcesSelection(tools);
+  const callTool = inputs.callTool
+    ?? inLoop?.executeToolCall
+    ?? ((name: string, args: Record<string, unknown>) => callMcpTool(name, args, { selection: dispatchSelection }));
+  // The target the dispatch sends each call to, from the same set the client
+  // is told (or the loaded set, in loop): the loop core decides a pack's call
+  // from it (S2-B F1).
+  const dispatchTarget = inLoop?.dispatchTarget
+    ?? ((name: string) => dispatchTargetOf(name, inputs.configured ?? readMcpEnvFromProcess(), dispatchSelection));
 
   return {
     client,
@@ -399,12 +403,22 @@ export interface ReplayOfferedSetSource {
  * inside `offeredSet`, and no signed run carries it. It changes nothing a
  * replay offers. Absent when there is no such source, so every offered set
  * that names none reads as it did before.
+ *
+ * And `statesNoSource` (S6 B3): the set `statedOfferedSet` took from the
+ * record's `sourcesOffered` is empty. With `from` it carries that reader's
+ * answer to the dialog, which holds no package, so the dialog's sentence on
+ * listed sources (`FIND_SOURCE_WORDS.replayOnlyListed`) and the replay read
+ * one decision. `sources` and `lacking` cannot say it: both are also empty for
+ * a replayer with none of the listed sources On. Unsigned and changing
+ * nothing a replay offers, as above; absent for every other set.
  */
-export type ReplayOfferedSetWithLoads = ReplayOfferedSet & { loadedUnstated?: string[] };
+export type ReplayOfferedSetWithLoads = ReplayOfferedSet & { loadedUnstated?: string[]; statesNoSource?: true };
 
 /**
  * The sources the record's inline trace shows loaded (a load span whose outcome is `loaded`), in manifest order.
  * Each alias is read as the record meant it (CKAN-1 P3, A-C6: `recordedAliasResolver`), not by the live manifest.
+ * The manifest is the served one (`dispatchRouter`): only an in-loop run loads, and it can load any source the site
+ * serves, at the hundred one outside the eight the static router names (F-B4, S6 B3).
  */
 function loadedInTrace(pkg: ReplayOfferedSetSource): string[] {
   const trace = pkg.trace;
@@ -427,7 +441,7 @@ function loadedInTrace(pkg: ReplayOfferedSetSource): string[] {
   }
   const resolve = recordedAliasResolver(pkg);
   const loaded = new Set([...aliases].map((alias) => resolve(alias)).filter((id): id is string => id !== undefined));
-  return CIVIC_MANIFEST.filter((entry) => loaded.has(entry.sourceId)).map((entry) => entry.sourceId);
+  return dispatchRouter().manifest.filter((entry) => loaded.has(entry.sourceId)).map((entry) => entry.sourceId);
 }
 
 /** The method a record's composition block states its sources were chosen
@@ -507,7 +521,9 @@ function statedOfferedSet(pkg: ReplayOfferedSetSource): { from: 'sourcesOffered'
  * otherwise the stated set intersected with the sources routable here and with
  * `replayerSelection`. An empty stated set replays with no source tool, never
  * the full vocabulary. `lacking` names a stated source this instance cannot
- * route, manifest sources first, then any id the manifest does not hold.
+ * route, served sources first, then any id the served manifest does not hold.
+ * The vocabulary is the served manifest for a record of an in-loop run and
+ * the eight the all-sources tools carry for any other (F-B4, S6 B3).
  *
  * `replayerSelection` is the replayer's own On states (#632 C6): a replayer
  * consents for themselves (design §1.6). W1 adds the input and nothing feeds
@@ -519,13 +535,20 @@ export function replayOfferedSet(
   configured: McpRegistryEnv = readMcpEnvFromProcess(),
   replayerSelection?: SourceSelection,
 ): ReplayOfferedSetWithLoads {
-  const manifestIds = CIVIC_MANIFEST.map((entry) => entry.sourceId);
+  // F-B4 (S6 B3): the vocabulary is the sources whose tools the replay can carry. A record of an in-loop run replays
+  // in loop, whose directory lists any source the site serves (`dispatchRouter`), at the hundred one outside the eight
+  // the static router names; any other replay runs on the all-sources tools, which carry the eight's (B2-4), so its
+  // vocabulary stays the eight and the response's `sources` stays the set the tools array carries.
+  const router = dispatchRouter();
+  const vocabulary = recordRoutingMethod(pkg) === 'in-loop' ? router.manifest : CIVIC_MANIFEST;
+  const manifestIds = vocabulary.map((entry) => entry.sourceId);
+  const servedIds = router.manifest.map((entry) => entry.sourceId);
   const registry = buildMcpRegistry(configured);
   // A pack is routable when its base is and the configuration offers it: on an instance locked to a portal other
   // than a Socrata pack's own, the router leaves the pack unconfigured (S3-B W2, F1 and A4; G0-6 = A), so a replay
   // of a record that offered City Record does not offer it there, and names it among the sources this site lacks.
-  const packsOffered = new Set(civicRouter.offeredSkillSources(configured));
-  const routable = (id: string): boolean => Object.hasOwn(registry.servers, id) || Object.hasOwn(registry.hosted, id) || CIVIC_MANIFEST.some((entry) => entry.sourceId === id && entry.base !== undefined && routable(entry.base) && packsOffered.has(id));
+  const packsOffered = new Set(router.offeredSkillSources(configured));
+  const routable = (id: string): boolean => Object.hasOwn(registry.servers, id) || Object.hasOwn(registry.hosted, id) || router.manifest.some((entry) => entry.sourceId === id && entry.base !== undefined && routable(entry.base) && packsOffered.has(id));
   const replayerOn = (id: string) => replayerSelection === undefined || replayerSelection.includes(id);
   const stated = statedOfferedSet(pkg);
   if (stated === null) {
@@ -541,11 +564,14 @@ export function replayOfferedSet(
   return {
     from: stated.from,
     sources: manifestIds.filter((id) => named.has(id) && routable(id) && replayerOn(id)),
+    // What this site lacks is read over every source it serves, not the vocabulary: a served source an all-sources
+    // replay's tools do not carry was not carried by the recorded run's tools either, and the site does offer it.
     lacking: [
-      ...manifestIds.filter((id) => named.has(id) && !routable(id)),
-      ...stated.ids.filter((id) => !manifestIds.includes(id)),
+      ...servedIds.filter((id) => named.has(id) && !routable(id)),
+      ...stated.ids.filter((id) => !servedIds.includes(id)),
     ],
     ...(loadedUnstated.length > 0 ? { loadedUnstated } : {}),
+    ...(stated.ids.length === 0 ? { statesNoSource: true as const } : {}),
   };
 }
 

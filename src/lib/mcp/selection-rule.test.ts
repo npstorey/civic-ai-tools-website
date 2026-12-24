@@ -7,6 +7,10 @@
 // WHAT MAKES IT ABLE TO FAIL. The directory holds 30, so the rule is on; the answers rank the last sources first, repeat
 // one, and name aliases the directory does not list, so a selection that kept the reply's order, its repeats, or an
 // unknown alias, or that kept more than 25, lists the wrong set.
+//
+// S6 B3 (GR2-2, contract r2 §1c): the switch's tests below were rewritten from "Sonnet 5.5 never selects" to "Sonnet 5.5
+// and Opus 5.5 are selected by Haiku 5.5". Haiku 5.5's identity is read from this instance's catalog (the built-in one
+// here), so a selection sent under the answering model's wire name fails them.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,13 +24,18 @@ import {
   SELECTION_CAP,
   SELECTION_RULE,
   SELECTION_SPAN_NAME,
+  SELECTOR_BY_MODEL,
   selectorModelFor,
   type SelectorAnswer,
+  type SelectorInput,
   type SourceSelector,
 } from './source-selection.ts';
+import { modelIdentityForDeclared } from '../model-resolver.ts';
 
 const HAIKU: ModelIdentity = { declared: 'anthropic/claude-haiku-5.5', endpointModel: 'fixture-endpoint-haiku' };
+const MIMO: ModelIdentity = { declared: 'xiaomi/mimo-v2.6-flash', endpointModel: 'fixture-endpoint-mimo' };
 const SONNET: ModelIdentity = { declared: 'anthropic/claude-sonnet-5.5', endpointModel: 'fixture-endpoint-sonnet' };
+const OPUS: ModelIdentity = { declared: 'anthropic/claude-opus-5.5', endpointModel: 'fixture-endpoint-opus' };
 const UNNAMED: ModelIdentity = { declared: 'example/unlisted-model', endpointModel: 'fixture-endpoint-unlisted' };
 
 const DIRECTORY: DirectoryEntry[] = Array.from({ length: 30 }, (_, i) => ({
@@ -36,13 +45,14 @@ const DIRECTORY: DirectoryEntry[] = Array.from({ length: 30 }, (_, i) => ({
 }));
 const ALIASES = DIRECTORY.map((entry) => entry.alias);
 
-/** STUB: a selector that answers `answer`, or throws where `answer` is an Error; it counts its calls. */
-function scriptedSelector(answer: SelectorAnswer | Error): SourceSelector & { calls: number } {
-  const selector = Object.assign(async () => {
+/** STUB: a selector that answers `answer`, or throws where `answer` is an Error; it counts its calls and keeps its inputs. */
+function scriptedSelector(answer: SelectorAnswer | Error): SourceSelector & { calls: number; inputs: SelectorInput[] } {
+  const selector = Object.assign(async (input: SelectorInput) => {
     selector.calls += 1;
+    selector.inputs.push(input);
     if (answer instanceof Error) throw answer;
     return answer;
-  }, { calls: 0 });
+  }, { calls: 0, inputs: [] as SelectorInput[] });
   return selector;
 }
 
@@ -104,16 +114,72 @@ test('a selection that names no source of the directory lists the directory set 
   assert.deepEqual(listing, { listed: DIRECTORY, rule: DIRECTORY_SET_RULE, cap: 'none' });
 });
 
-test('the switch: Sonnet 5.5 and a model the map does not name never select; Haiku 5.5 selects for itself', async () => {
-  assert.equal(selectorModelFor(SONNET), undefined);
-  assert.equal(selectorModelFor(UNNAMED), undefined);
-  assert.equal(selectorModelFor(HAIKU), HAIKU);
-  for (const model of [SONNET, UNNAMED]) {
-    const selector = scriptedSelector({ aliases: ALIASES });
-    const listing = await listedSetFor({ model, question: 'q', directory: DIRECTORY, selector });
-    assert.equal(selector.calls, 0, `${model.declared}: no selection call`);
-    assert.deepEqual(listing, { listed: DIRECTORY, rule: DIRECTORY_SET_RULE, cap: 'none' });
+// --- The switch, as GR2-2 rules it (S6 B3, contract r2 §1c and §4 B3-4) -----------------------------------------------
+//
+// Sonnet 5.5 and Opus 5.5 are selected by Haiku 5.5: the selection call goes out under Haiku 5.5's own identity (the
+// catalog's entry for it: its wire name and request settings, not the answering model's), and the span names Haiku 5.5.
+// Haiku 5.5 and MiMo-V2.6-Flash select for themselves. A model the map does not name lists the directory set whole,
+// and a planted entry for it makes its list 25, so that assertion can fail.
+
+test('the switch (GR2-2): Sonnet 5.5 and Opus 5.5 are selected by Haiku 5.5, by Haiku 5.5\'s own identity', () => {
+  const haikuServed = modelIdentityForDeclared(HAIKU.declared);
+  assert.equal(haikuServed.declared, HAIKU.declared, 'premise: this instance serves Haiku 5.5');
+  for (const model of [SONNET, OPUS]) {
+    const selector = selectorModelFor(model);
+    assert.ok(selector, `${model.declared}: the rule is on`);
+    assert.equal(selector.declared, HAIKU.declared, `${model.declared}: Haiku 5.5 selects`);
+    assert.equal(selector.endpointModel, haikuServed.endpointModel, `${model.declared}: the call goes out under Haiku 5.5's wire name`);
+    assert.notEqual(selector.endpointModel, model.endpointModel);
+    assert.deepEqual(selector.requestSettings, haikuServed.requestSettings, `${model.declared}: Haiku 5.5's request settings, not the answering model's`);
   }
+  assert.equal(selectorModelFor(HAIKU), HAIKU, 'Haiku 5.5 selects for itself, by the run\'s own identity');
+  assert.equal(selectorModelFor(MIMO), MIMO, 'MiMo-V2.6-Flash selects for itself');
+  assert.equal(selectorModelFor(UNNAMED), undefined, 'a model the map does not name never selects');
+});
+
+for (const model of [SONNET, OPUS]) {
+  test(`the switch (GR2-2), ${model.declared}: one selection call by Haiku 5.5 lists 25 under the rule, and the span names Haiku 5.5`, async () => {
+    const ranked = [...ALIASES].reverse();
+    const selector = scriptedSelector({ aliases: ranked, usage: { prompt_tokens: 900, completion_tokens: 60 } });
+    const builder = new TraceBuilder(CIVICAITOOLS_TRACE_CONFIG);
+    builder.startRoot('analysis', {});
+    const listing = await listedSetFor({ model, question: 'q', directory: DIRECTORY, selector, trace: { builder, parentSpanId: builder.rootSpanId } });
+    assert.equal(selector.calls, 1);
+    assert.equal(selector.inputs[0].model.declared, HAIKU.declared, 'the selector is asked as Haiku 5.5');
+    assert.deepEqual(listing.rule, SELECTION_RULE);
+    assert.equal(listing.cap, '25');
+    assert.deepEqual(listing.listed.map((entry) => entry.alias), ALIASES.slice(5));
+    assert.equal(listing.narrowed?.selector, HAIKU.declared, 'the step row reports Haiku 5.5 as the model that narrowed');
+    const [span] = spanNamed(builder, SELECTION_SPAN_NAME);
+    assert.ok(span, 'the selection has its span');
+    assert.equal(attr(span, 'gen_ai.request.model'), HAIKU.declared);
+    assert.equal(attr(span, 'selection.outcome'), 'selected');
+  });
+
+  test(`the switch (GR2-2), ${model.declared}: a selection that names no source lists the directory set whole, and the span says it failed (pin)`, async () => {
+    const selector = scriptedSelector({ aliases: ['not_a_source'] });
+    const builder = new TraceBuilder(CIVICAITOOLS_TRACE_CONFIG);
+    builder.startRoot('analysis', {});
+    const listing = await listedSetFor({ model, question: 'q', directory: DIRECTORY, selector, trace: { builder, parentSpanId: builder.rootSpanId } });
+    assert.equal(selector.calls, 1);
+    assert.deepEqual(listing, { listed: DIRECTORY, rule: DIRECTORY_SET_RULE, cap: 'none' });
+    const [span] = spanNamed(builder, SELECTION_SPAN_NAME);
+    assert.equal(attr(span, 'selection.outcome'), 'failed', 'stated on the record');
+  });
+}
+
+test('the switch: a model the map does not name lists the directory set whole; a planted entry for it makes its list 25', async () => {
+  const unplanted = scriptedSelector({ aliases: [...ALIASES].reverse() });
+  const whole = await listedSetFor({ model: UNNAMED, question: 'q', directory: DIRECTORY, selector: unplanted });
+  assert.equal(unplanted.calls, 0, 'no selection call');
+  assert.deepEqual(whole, { listed: DIRECTORY, rule: DIRECTORY_SET_RULE, cap: 'none' });
+
+  const planted = scriptedSelector({ aliases: [...ALIASES].reverse() });
+  const plantedMap = { ...SELECTOR_BY_MODEL, [UNNAMED.declared]: UNNAMED.declared };
+  const narrowed = await listedSetFor({ model: UNNAMED, question: 'q', directory: DIRECTORY, selector: planted, selectorMap: plantedMap });
+  assert.equal(planted.calls, 1, 'the planted entry turns the rule on');
+  assert.equal(narrowed.listed.length, SELECTION_CAP);
+  assert.deepEqual(narrowed.rule, SELECTION_RULE);
 });
 
 test('at 25 sources no selection call is made', async () => {

@@ -71,6 +71,9 @@ const { REFERENCE_IDENTITY_ENV } = await import('../evidence/reference-identity-
 for (const [name, value] of Object.entries(REFERENCE_IDENTITY_ENV)) process.env[name] ??= value;
 process.env.PUBLISHER_KEY_ID = 'platform:test-suite-kid';
 
+// E8 (S6 B3): the subject is find_source's mechanics, its searchable set and pin written over five sources; not the count.
+(await import('../mcp/inventory-test-helpers.ts')).admitTheEight();
+
 const routerModule = (await import('@typedstandards/civic-typed-router')) as unknown as Record<string, unknown>;
 const { civicRouter } = await import('@typedstandards/civic-typed-router');
 const routerSearch = (civicRouter as unknown as { searchSources?: (input: unknown) => Array<{ sourceId: string; alias: string }> }).searchSources;
@@ -423,7 +426,10 @@ test('W2-7: the packaged record verifies at the pinned verify-core 0.17.0', asyn
 test('W2-7: the analysis page states the search in revision 5\'s words, names the test rule as written, and not directory-set\'s sentence', () => {
   const text = chooserLines(chooserFromPackage(packaged().pkg)).map((line) => line.text).join('\n');
   // Router 0.12.0 (CKAN-2-WEB P1): the inventory held eight entries (the Boston pack retired), so the count was of 8.
-  // S6 B1 (rider 2): the app loads the inventory file, and the count is of its 100 entries.
+  // S6 B1 (rider 2): the app loads the inventory file, and the count is of its 100 entries. S6 B3's two fix legs moved
+  // it to the eight admitted, then to the four given (`SEARCHABLE_IDS`); leg D (the seat's 7870298121) restored the
+  // file's count. The words are unchanged (rider 3).
+  assert.equal(SEARCHABLE_IDS.length, 4, 'premise: the run was given four, so a count of the list given fails');
   assert.ok(text.includes('The model was first shown 2 of the 100 sources'), text);
   assert.ok(text.includes('They were chosen by a rule recorded as test-listed-subset, version 1, which this site has no words for.'), text);
   assert.ok(!text.includes('Those were the sources set up on the site'), text);

@@ -18,6 +18,7 @@ import { signOut } from 'next-auth/react';
 import { connectSSE } from '@/lib/sse-client';
 import { classifyStreamError, friendlyStreamError, notebookExecutionErrorMessage, reasonWithoutIdentifier, type ConsentPausePayload, type StreamErrorKind } from '@/lib/streaming';
 import { reportConsentPause, reportConsentRefusal } from '@/components/sources/useSourceConsent';
+import { loadPickerEntries } from '@/components/composer/picks/entries';
 import type { Notebook } from '@/lib/notebook-author';
 import type { NotebookPhase } from '@/components/notebook/NotebookProgress';
 import type { PhaseAToolCall } from '@/lib/notebook-author';
@@ -404,7 +405,12 @@ export function useNotebookStream() {
       }
     };
 
+    const controller = abortRef.current;
     try {
+      // S6 B3, F2: the picker's sources map is read before the run's stream opens (a read in flight is awaited, a failed
+      // one made again; `loadPickerEntries`), so this page's readers name a source of the file as the server does.
+      await loadPickerEntries();
+      if (controller.signal.aborted) return;
       await connectSSE({
         url: '/api/query-notebook',
         // S3-B W1: the reader's picks, only when the question was sent with them; an Auto body is as it was.

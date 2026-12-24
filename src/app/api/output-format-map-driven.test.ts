@@ -206,6 +206,8 @@ interface Of3aGlobals { stored: string[]; requester: number; session: unknown }
 const OF3A: Of3aGlobals = { stored: [], requester: 0, session: null };
 (globalThis as unknown as { __of3a: Of3aGlobals }).__of3a = OF3A;
 
+// E8 (S6 B3): the subject is the output-format map in the request, pinned at the eight; not the count.
+(await import('../../lib/mcp/inventory-test-helpers.ts')).admitTheEight();
 const { consentCookieForTests } = (await import('../../lib/sources/consent-cookie-for-tests.ts')) as typeof import('../../lib/sources/consent-cookie-for-tests.ts');
 
 // --- The rows each dataset answers with -----------------------------------------------------------------------------
@@ -858,6 +860,7 @@ const digest = (text: string) => createHash('sha256').update(normalize(text)).di
  * and the router's version; the in-loop record by the version and the tools with the inventory that states them, its
  * send and prompt not at all. 0.13.2 with those facts set back reproduces every value before. S6 B2-5 (hub ADR-0041) moved
  * both records by their `sourcesOffered` rows, now the sources shown, each with `listedBy`, and by the profile declared.
+ * S6 B3 moves none of them.
  */
 const BASE_DIGESTS = {
   'Auto, all sources': {
@@ -1671,7 +1674,7 @@ function lessNotShown(part: unknown): unknown {
  * Data Commons' tools with the inventory that states them, the other fifteen by those, the preamble's Data Commons line
  * and the Data Commons guidance; 0.13.2 with those facts set back reproduces every value before. S6 B2-5 (hub ADR-0041)
  * moved every entry by its `sourcesOffered` rows, now the sources shown, each with `listedBy`, and by the profile it
- * declares, `civicaitools-v2`.
+ * declares, `civicaitools-v2`. S6 B3 moves none of them.
  */
 const FX3_RECORD_AT_BASE: Record<string, string> = {
   'map: points': '5bbe57515a83dd5eabdc5292cec60aeb710092434bac9d0c8c44dee2697856c8',

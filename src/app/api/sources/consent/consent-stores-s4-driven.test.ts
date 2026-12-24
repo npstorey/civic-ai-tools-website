@@ -146,6 +146,10 @@ const kv = new FakeDecisionKv(() => 1_800_000_000_000);
 globals.__w2DecisionKv = kv;
 
 const load = async (rel: string): Promise<Mod> => (await import(pathToFileURL(path.join(SRC, rel)).href)) as Mod;
+// E8 (S6 B3): the subject is the two consent stores' mechanics, written at production's six and seven; not the count.
+// A14's premise, whose subject is the app's own manifest against the fixture's, reads the file instead (below).
+const inventoryHelpers = await load('lib/mcp/inventory-test-helpers.ts');
+inventoryHelpers.admitTheEight();
 const consentRoute = await load('app/api/sources/consent/route.ts');
 const decisionRoute = await load('app/api/sources/consent/decision/route.ts');
 const decision = await load('lib/sources/decision.ts');
@@ -1037,17 +1041,24 @@ function namesTheCodeReads(): { env: Set<string>; headers: Set<string>; modules:
   return { env, headers, modules: seen.size };
 }
 
-test('A14 (red), as GR1-B finding 11 corrects it: no request header and no environment variable the code reads can set the hook: no source id found only in the 200-source fixture appears', async () => {
+test('A14 (red), as GR1-B finding 11 corrects it: no request header and no environment variable the code reads can set the hook: no source id found only in the 200-source fixture appears', async (t) => {
+  // H (S6 B3): the app's manifest as the app loads it, every entry the file admits, against the fixture's 200.
+  inventoryHelpers.admitTheFile();
+  t.after(() => inventoryHelpers.admitTheEight());
+  const admittedCount = (await load('lib/mcp/inventory.ts')).loadedInventory().admitted.length as number;
   assert.equal(typeof flows.setFlowsSourceInputsForTests, 'function', 'statement.ts has no test hook');
   flows.setFlowsSourceInputsForTests(null);
   const { env, headers, modules } = namesTheCodeReads();
   // The scan finds the reads it is known to have to find, so an empty or broken scan cannot pass.
   for (const name of ['SOURCE_ROUTING', 'APP_HOST', 'SOCRATA_MCP_URL', 'DATABASE_URL']) assert.ok(env.has(name), `premise: the scan does not find ${name} (${modules} modules read)`);
   for (const name of ['cookie', 'x-forwarded-proto']) assert.ok(headers.has(name), `premise: the scan does not find the ${name} header`);
-  // Fixture-only: in the 200-source fixture and not in the app's manifest (`CIVIC_MANIFEST`, what `flowsManifest`
-  // answers with the hook unset). A manifest source a variable configures (Boston OpenContext) is not one.
+  // Fixture-only: in the 200-source fixture and not in the app's manifest (the loaded inventory's admitted entries, what
+  // `flowsManifest` answers with the hook unset). A manifest source a variable configures (Boston OpenContext) is not one.
   const manifestIds = new Set((flows.flowsManifest() as Json[]).map((e) => e.sourceId as string));
-  assert.ok(manifestIds.has('socrata') && manifestIds.size < 50, `premise: the app's manifest, not the fixture (${manifestIds.size})`);
+  assert.ok(
+    manifestIds.has('socrata') && manifestIds.size === admittedCount && manifestIds.size < fixture.entries.length,
+    `premise: the app's manifest (${admittedCount} admitted), not the fixture (${fixture.entries.length}): ${manifestIds.size}`,
+  );
   const fixtureOnly = new Set(fixture.entries.map((e) => e.sourceId as string).filter((id) => !manifestIds.has(id)));
   assert.ok(fixtureOnly.has('datahub_austintexas_gov') && fixtureOnly.size > 150, `premise: the fixture has its own source ids (${fixtureOnly.size})`);
 

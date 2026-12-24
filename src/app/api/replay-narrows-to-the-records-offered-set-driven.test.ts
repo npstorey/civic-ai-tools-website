@@ -351,7 +351,8 @@ test('criterion 3 (e): a server list of nameless entries counts as no set', () =
 
 test('criterion 3 (f): a record whose set is empty replays with no source tool, never the full vocabulary', () => {
   assert.deepEqual(F.toolNames, [], `a record offered no source replayed with tools: ${F.toolNames.slice(0, 5).join(', ')}…`);
-  assert.deepEqual(F.body.offeredSet, { from: 'sourcesOffered', sources: [], lacking: [] });
+  // S6 B3: and says that the record's list names no source, for the dialog's sentence on listed sources.
+  assert.deepEqual(F.body.offeredSet, { from: 'sourcesOffered', sources: [], lacking: [], statesNoSource: true });
 });
 
 /** The source ids whose tools a request carried, in manifest order, read through the dispatch map. */

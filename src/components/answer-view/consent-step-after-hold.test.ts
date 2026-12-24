@@ -91,6 +91,8 @@ Object.assign(globalThis as Record<string, unknown>, {
 type Mod = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Json = Record<string, unknown>;
 const load = async (rel: string): Promise<Mod> => (await import(pathToFileURL(path.join(SRC, rel)).href)) as Mod;
+// E8 (S6 B3): the subject is the row card after a hold, whose buttons are the at-or-below-12 branch; not the count.
+(await load('lib/mcp/inventory-test-helpers.ts')).admitTheEight();
 
 const Card = (await load('components/answer-view/ConsentStep.tsx')).default as ComponentType<Json>;
 const SourcesPanel = (await load('components/sources/SourcesPanel.tsx')).default as ComponentType;

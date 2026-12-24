@@ -50,8 +50,10 @@ const W510_RULED =
   'When there are more than 25 sources to choose from, a first step narrows the list to 25 at most. ' +
   'That step runs only for a question asked of Claude Haiku 5.5. Claude Haiku 5.5 makes that step.';
 
-test('premise: the switch is on for Claude Haiku 5.5 and MiMo-V2.6-Flash, each selecting for itself, and off for the other two', () => {
-  assert.deepEqual(selection.SELECTOR_BY_MODEL, { [HAIKU]: HAIKU, [MIMO]: MIMO, [SONNET]: null, [OPUS]: null });
+// S6 B3 (GR2-2, contract r2 §1c): the map has four entries. Claude Haiku 5.5 and MiMo-V2.6-Flash select for themselves;
+// Claude Sonnet 5.5 and Claude Opus 5.5 are selected by Claude Haiku 5.5.
+test('premise (GR2-2): the switch is on for all four models; Claude Sonnet 5.5 and Claude Opus 5.5 are selected by Claude Haiku 5.5', () => {
+  assert.deepEqual(selection.SELECTOR_BY_MODEL, { [HAIKU]: HAIKU, [MIMO]: MIMO, [SONNET]: HAIKU, [OPUS]: HAIKU });
   assert.equal(selection.SELECTION_CAP, 25);
 });
 
@@ -91,8 +93,11 @@ const W509_FIRST_TWO = (runsFor: string) =>
   'When there are more than 25 sources to choose from, a first step narrows the list to the sources the AI is shown. ' +
   `That step runs only for a question asked of ${runsFor}. `;
 
-test('fold, W509 (red): today\'s switch, each model its own step: sentence 3 sends the question to the model you asked', () => {
-  const now = models();
+// B2's switch (Claude Haiku 5.5 and MiMo-V2.6-Flash, each its own step), named as a map since GR2-2 moved the switch on.
+const B2_SWITCH = { [HAIKU]: HAIKU, [MIMO]: MIMO, [SONNET]: null, [OPUS]: null };
+
+test('fold, W509 (red): B2\'s switch, each model its own step: sentence 3 sends the question to the model you asked', () => {
+  const now = models(B2_SWITCH);
   assert.deepEqual(now.map((m) => [m.name, m.selector]), [['Claude Haiku 5.5', 'Claude Haiku 5.5'], ['MiMo-V2.6-Flash', 'MiMo-V2.6-Flash']], 'premise: each model selects for itself');
   assert.equal(
     words('selectionPrivacyWords')(now, selection.SELECTION_CAP),
@@ -146,8 +151,8 @@ const W510_FIRST_TWO = (runsFor: string) =>
   'When there are more than 25 sources to choose from, a first step narrows the list to 25 at most. ' +
   `That step runs only for a question asked of ${runsFor}. `;
 
-test('fold, W510 (red): today\'s switch, each model its own step: one sentence says each makes that step for their own questions', () => {
-  const now = models();
+test('fold, W510 (red): B2\'s switch, each model its own step: one sentence says each makes that step for their own questions', () => {
+  const now = models(B2_SWITCH);
   assert.deepEqual(now.map((m) => [m.name, m.selector]), [['Claude Haiku 5.5', 'Claude Haiku 5.5'], ['MiMo-V2.6-Flash', 'MiMo-V2.6-Flash']], 'premise: each model selects for itself');
   assert.equal(
     words('selectionLearnWords')(now, selection.SELECTION_CAP),
@@ -175,4 +180,121 @@ test('fold, W510: any other switch keeps the per-model sentences', () => {
   );
   const mimoAlone = models({ [HAIKU]: null, [MIMO]: MIMO, [SONNET]: null, [OPUS]: null });
   assert.equal(words('selectionLearnWords')(mimoAlone, 25), W510_FIRST_TWO('MiMo-V2.6-Flash') + 'MiMo-V2.6-Flash makes that step for its own questions.');
+});
+
+// --- GR2-2 (S6 B3, contract r2 §1c): the sentences at the four-entry map, read from the map as it stands -----------------
+//
+// No new words: the map's value changes and the sentences follow it by the "any other switch" shape above. Sentence 2
+// lists four models; W509 names each model's selector, so Claude Sonnet 5.5 and Claude Opus 5.5 send the question to
+// Claude Haiku 5.5; W510 groups the three Claude models under Claude Haiku 5.5.
+
+test('GR2-2 (red): W509 and W510 at the four-entry map name four models and Claude Haiku 5.5 as the Claude models\' selector', () => {
+  const four = models();
+  assert.deepEqual(four.map((m) => [m.name, m.selector]), [
+    ['Claude Haiku 5.5', 'Claude Haiku 5.5'],
+    ['Claude Sonnet 5.5', 'Claude Haiku 5.5'],
+    ['Claude Opus 5.5', 'Claude Haiku 5.5'],
+    ['MiMo-V2.6-Flash', 'MiMo-V2.6-Flash'],
+  ]);
+  const runsFor = 'Claude Haiku 5.5, Claude Sonnet 5.5, Claude Opus 5.5 or MiMo-V2.6-Flash';
+  assert.equal(
+    words('selectionPrivacyWords')(four, selection.SELECTION_CAP),
+    W509_FIRST_TWO(runsFor) +
+      'For a question asked of Claude Haiku 5.5, that step sends your question to Claude Haiku 5.5 at the same AI provider. ' +
+      'For a question asked of Claude Sonnet 5.5, that step sends your question to Claude Haiku 5.5 at the same AI provider. ' +
+      'For a question asked of Claude Opus 5.5, that step sends your question to Claude Haiku 5.5 at the same AI provider. ' +
+      'For a question asked of MiMo-V2.6-Flash, that step sends your question to MiMo-V2.6-Flash at the same AI provider.',
+  );
+  assert.equal(
+    words('selectionLearnWords')(four, selection.SELECTION_CAP),
+    W510_FIRST_TWO(runsFor) +
+      'For a question asked of Claude Haiku 5.5, Claude Sonnet 5.5 or Claude Opus 5.5, Claude Haiku 5.5 makes that step. ' +
+      'MiMo-V2.6-Flash makes that step for its own questions.',
+  );
+});
+
+// --- S6 B3 cold read F3 (the seat's 7871234922): a model is listed only where its run would make the step ---------------
+//
+// `selectorModelFor` (source-selection.ts) turns the rule off for a run whose mapped selector this instance's catalog
+// does not serve: no selection call is sent. The sentences must not say a step runs, or name a selector, where that is
+// so. THE SHAPES THAT CAN FAIL: a catalog of Claude Sonnet 5.5 alone (its selector, Claude Haiku 5.5, is not in it), so a
+// list read from the map alone names Sonnet and a raw id; a catalog whose Haiku entry carries another name, so a selector
+// named from anything but the catalog's entry fails; and the agreement below, driven through `selectorModelFor` itself
+// under each catalog as the instance's (`MODEL_CATALOG`), so the two can never part on a catalog listed here.
+
+const { _resetModelCatalogForTests, getModelCatalog } = await import('../model-resolver.ts');
+const { modelIdentity } = await import('../model-catalog.ts');
+
+const entryOf = (id: string): CatalogEntry => {
+  const found = BUILT_IN_CATALOG.find((entry) => entry.id === id);
+  assert.ok(found, `premise: the built-in catalog holds ${id}`);
+  return found;
+};
+/**
+ * A catalog of the built-in entries named, the first one the default and the evaluator, in the form an operator declares
+ * (`MODEL_CATALOG` accepts no `providerRouting`, a built-in field only).
+ */
+const catalogOf = (...ids: string[]): CatalogEntry[] =>
+  ids.map((id, at) => {
+    const { default: _default, summarizer: _summarizer, evaluator: _evaluator, providerRouting: _routing, ...rest } = entryOf(id);
+    void _default; void _summarizer; void _evaluator; void _routing;
+    return { ...rest, ...(at === 0 ? { default: true, evaluator: 1 } : {}) } as CatalogEntry;
+  });
+
+function asInstanceCatalog<T>(catalog: readonly CatalogEntry[], run: () => T): T {
+  const saved = { MODEL_CATALOG: process.env.MODEL_CATALOG, MODEL_CATALOG_PATH: process.env.MODEL_CATALOG_PATH, MODEL_API_BASE_URL: process.env.MODEL_API_BASE_URL };
+  delete process.env.MODEL_CATALOG_PATH;
+  delete process.env.MODEL_API_BASE_URL;
+  process.env.MODEL_CATALOG = JSON.stringify(catalog);
+  _resetModelCatalogForTests();
+  try {
+    assert.deepEqual(getModelCatalog().map((entry) => entry.id), catalog.map((entry) => entry.id), 'premise: the instance\'s catalog is the one given');
+    return run();
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    _resetModelCatalogForTests();
+  }
+}
+
+test('F3 (red): a catalog of Claude Sonnet 5.5 alone lists no model, so neither page states a first step', () => {
+  const sonnetOnly = catalogOf(SONNET);
+  assert.deepEqual((selection.selectionRuleModels as Models)(sonnetOnly), [], 'Claude Sonnet 5.5 is listed though its selector is not served');
+  assert.equal(words('selectionPrivacyWords')((selection.selectionRuleModels as Models)(sonnetOnly), 25), null);
+  assert.equal(words('selectionLearnWords')((selection.selectionRuleModels as Models)(sonnetOnly), 25), null);
+});
+
+test('F3 (red): the selector is named by the catalog\'s entry; a model whose selector is served stays listed', () => {
+  const renamed = catalogOf(SONNET, HAIKU).map((entry) => (entry.id === HAIKU ? { ...entry, name: 'Fixture Fast Model' } : entry));
+  assert.deepEqual((selection.selectionRuleModels as Models)(renamed).map((m) => [m.name, m.selector]), [
+    ['Claude Sonnet 5.5', 'Fixture Fast Model'],
+    ['Fixture Fast Model', 'Fixture Fast Model'],
+  ]);
+  assert.deepEqual((selection.selectionRuleModels as Models)(catalogOf(OPUS, MIMO)).map((m) => [m.name, m.selector]), [['MiMo-V2.6-Flash', 'MiMo-V2.6-Flash']]);
+});
+
+test('F3 (red): selectionRuleModels lists exactly the models selectorModelFor returns a selector for, under that catalog as the instance\'s', () => {
+  const catalogs = [
+    catalogOf(HAIKU, SONNET, OPUS, MIMO),
+    catalogOf(SONNET),
+    catalogOf(OPUS),
+    catalogOf(SONNET, OPUS),
+    catalogOf(SONNET, HAIKU),
+    catalogOf(MIMO, OPUS),
+    catalogOf(HAIKU),
+  ];
+  for (const catalog of catalogs) {
+    const label = catalog.map((entry) => entry.id).join(', ');
+    const expected = asInstanceCatalog(catalog, () =>
+      catalog.flatMap((entry) => {
+        const selector = selection.selectorModelFor(modelIdentity(entry));
+        if (selector === undefined) return [];
+        const selectorEntry = catalog.find((candidate) => candidate.endpointModel === selector.endpointModel);
+        return [[entry.name, selectorEntry?.name ?? '(the selector is not in the catalog)']];
+      }),
+    );
+    assert.deepEqual((selection.selectionRuleModels as Models)(catalog).map((m) => [m.name, m.selector]), expected, label);
+  }
 });

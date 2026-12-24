@@ -126,6 +126,8 @@ registerHooks({
 
 // R6 W3 (#632): the consent gate is on, so each gated request carries a consent
 // in force, built by the real encoder (`consentCookieForTests`).
+// E8 (S6 B3): the subject is in-loop routing's mechanics through the routes, written over four sources; B3-4 drives the hundred.
+(await import('../../lib/mcp/inventory-test-helpers.ts')).admitTheEight();
 const { consentCookieForTests } = (await import('../../lib/sources/consent-cookie-for-tests.ts')) as typeof import('../../lib/sources/consent-cookie-for-tests.ts');
 
 // --- The loopback MCP sources ------------------------------------------------
@@ -645,7 +647,7 @@ test('R10 P1 P-d: the packaged in-loop record\'s routing.version and its router 
 
 /** Each source the in-loop drive showed the AI and it did not load, all On in that drive: its site sentence, then the first list's phrase. */
 const SHOWN_NOT_LOADED = ['Data Commons', 'Boston OpenContext', 'NYC City Record'].map(
-  (name) => `${name} — Enabled, not used for this question. Listed by what chose the first list, with no first step narrowing it.`,
+  (name) => `${name} — Enabled when this question was sent, but not used. Listed by what chose the first list, with no first step narrowing it.`,
 );
 
 test('R10 P1 criterion 4: adaptRecord over the packaged in-loop record shows the chooser line and the card', async () => {
@@ -661,7 +663,8 @@ test('R10 P1 criterion 4: adaptRecord over the packaged in-loop record shows the
     // The property kept: the in-loop sentence opens the line. S2-B F9 (case 1; bundle `:70`, `:88`): the record
     // carries composition.considered, so that entry's two sentences follow it, the inventory by its id as written.
     // Router 0.12.0 (CKAN-2-WEB P1): eight inventory entries, the Boston pack retired. S6 B1 (rider 2): the app loads
-    // the inventory file, and `total` is its entry count, so the sentence counts the file's entries.
+    // the inventory file, and `total` is its entry count, so the sentence counts the file's entries. S6 B3's two fix legs
+    // moved `total` to the admitted eight, then to the four given; leg D (the seat's 7870298121) restored the file's count.
     { text: `${T.inLoop} The model was shown 4 of the ${INVENTORY_FILE_TOTAL} sources in the source inventory civic (version ${INVENTORY_REFERENCE.version}). Those were the sources set up on the site that ran this question, less any turned off for it.` },
     { text: `${T.loaded}Socrata.` },
     // S6 B2-5: the run lists what it showed the AI, so its record declares `civicaitools-v2` and reads the v2 bundle's
@@ -856,7 +859,16 @@ for (const [label, which] of [[`portal ${OTHER_PORTAL}`, 3], [`dataset_id ${OTHE
 const harness = await import('@typedstandards/civic-typed-harness');
 // S6 B1, rider 2 (R1 = (i), the seat's 7825563527): the reference names the file the app loads, and `total` counts its
 // entries, read here from the file itself, never from the router's code list of eight.
-const INVENTORY_FILE_TOTAL = (JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/lib/mcp/inventory/civic-inventory.2026-12-20.1.json'), 'utf8')) as { entries: unknown[] }).entries.length;
+const INVENTORY_FILE_ENTRIES = (JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/lib/mcp/inventory/civic-inventory.2026-12-20.1.json'), 'utf8')) as { entries: Array<{ sourceId: string }> }).entries;
+const INVENTORY_FILE_TOTAL = INVENTORY_FILE_ENTRIES.length;
+// S6 B3's fix leg (the seat's 7868946812) made `total` the entries admitted, eight under this file's `admitTheEight()`;
+// its second fix leg (7869439142) made it the length of the list the run was given, the four of `DIRECTORY_IDS`. Leg D
+// (the seat's 7870298121, item 1) restored the file's entry count, 100, in every configuration, from its own source
+// (`inventoryEntryCount`), so these runs state 100 although they were given four. The eight and the four are kept here as
+// decoys: a total read from the admitted set or from the list given fails.
+const HELD_IN_FILE = ['nyc-record-server'];
+const INVENTORY_ADMITTED_TOTAL = router.CIVIC_MANIFEST.filter((entry) => !HELD_IN_FILE.includes(entry.sourceId)).length;
+const CANDIDATES_TOTAL = DIRECTORY_IDS.length;
 const EXPECTED_CONSIDERED = {
   inventory: INVENTORY_REFERENCE,
   total: INVENTORY_FILE_TOTAL,
@@ -870,16 +882,24 @@ const EXPECTED_CONSIDERED = {
 // S6 B1 (router 0.13.1): the code list is held to version 8, `2026-12-10.2`, by its eight ids; the file holds a hundred.
 // DC-FIX P3 (router 0.13.2, hub #255): version 9, `2026-12-20.1`: version 8's entries with the Data Commons server's
 // tools moved to the hosted server's v2 list.
-test('S2-B W4 premise: the installed router\'s inventory is civic 2026-12-20.1, its code list eight entries, the file a hundred, and the drives\' directory set lists four', () => {
+test('S2-B W4 premise: the installed router\'s inventory is civic 2026-12-20.1, its code list eight entries, the file a hundred with one held, this file admits eight, and the drives\' directory set lists four', () => {
   assert.equal(CIVIC_INVENTORY.id, 'civic');
   assert.equal(CIVIC_INVENTORY.version, '2026-12-20.1');
   assert.equal(router.civicRouter.manifest.length, 8);
   assert.equal(INVENTORY_FILE_TOTAL, 100);
+  for (const id of HELD_IN_FILE) assert.ok(INVENTORY_FILE_ENTRIES.some((entry) => entry.sourceId === id), `premise: the file carries ${id}`);
+  assert.equal(INVENTORY_ADMITTED_TOTAL, 8);
+  assert.notEqual(INVENTORY_ADMITTED_TOTAL, INVENTORY_FILE_TOTAL, 'premise: a total read from the file fails');
   assert.deepEqual(DIRECTORY_IDS, ['socrata', 'data-commons', 'boston-opencontext', 'nyc-record']);
+  // S6 B3 leg D: the list given, four, differs from the admitted eight and from the file's 100, so a total read from
+  // either decoy, in place of the file, fails.
+  assert.equal(CANDIDATES_TOTAL, 4);
+  assert.notEqual(CANDIDATES_TOTAL, INVENTORY_FILE_TOTAL, 'premise: a total read from the list given fails');
+  assert.notEqual(INVENTORY_ADMITTED_TOTAL, INVENTORY_FILE_TOTAL, 'premise: a total read from the admitted count fails');
 });
 
 for (const d of [IN_LOOP, NOTEBOOK_IN_LOOP, PACK]) {
-  test(`S2-B W4, ${d.name}: the root span states analysis.considered once: the inventory, its hundred entries (S6 B1), the four listed, directory-set version 1`, () => {
+  test(`S2-B W4, ${d.name}: the root span states analysis.considered once: the inventory, its hundred entries (S6 B1, B3 leg D), the four listed, directory-set version 1`, () => {
     const root = spans(traceOf(d)).find((s) => !s.parentSpanId)!;
     const written = root.attributes.filter((a) => a.key === 'analysis.considered');
     assert.equal(written.length, 1, `analysis.considered is written ${written.length} times`);
@@ -906,7 +926,7 @@ function seamOfferedProblems(offered: ReadonlyArray<{ sourceId: string; reason?:
   return problems;
 }
 
-test('S6 B1 rider 2: one record built under the seam with the real file: the reference names the file, total is 100, listed the four, sourcesOffered the seam\'s sources only', () => {
+test('S6 B1 rider 2: one record built under the seam with the real file: the reference names the file, total is 100 (S6 B3 leg D: not the eight admitted nor the four given), listed the four, sourcesOffered the seam\'s sources only', () => {
   const composition = packageOf(IN_LOOP).pkg.extensions?.['org.civicaitools.composition'] as Json;
   const considered = composition.considered as typeof EXPECTED_CONSIDERED;
   assert.deepEqual(considered.inventory, { id: 'civic', version: '2026-12-20.1+78457cdb578e', hash: '78457cdb578e8217352d587d8cf3391e547014c91335c0cdca95bf4296bb67c1' });

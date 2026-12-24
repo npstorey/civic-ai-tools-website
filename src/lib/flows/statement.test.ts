@@ -58,6 +58,8 @@ import { createHash } from 'node:crypto';
 const STATEMENT: string = './statement.ts';
 
 type Mod = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+// E8 (S6 B3): the subject is the statement's shape and recipients, written for the eight; not the count.
+(await import('../mcp/inventory-test-helpers.ts')).admitTheEight();
 const mod = (await import(STATEMENT).catch(() => null)) as Mod | null;
 
 function need<T = any>(name: string): T { // eslint-disable-line @typescript-eslint/no-explicit-any

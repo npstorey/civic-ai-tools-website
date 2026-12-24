@@ -927,19 +927,44 @@ for (const row of WORDS) {
 // S6 B2, contract r2 §4a (W510): the Learn page's section on the four models says which questions get a first step and
 // which model makes it, built from the per-model switch (`selection-rule-words.test.ts` pins the builder), after the
 // four models' cards (the opening paragraph ends "the four models below:", which the cards answer) and before the
-// paragraph on the reviewer. Its last sentence is the research check's fold (the seat's read of it): under today's
-// switch each model makes its own step, so one sentence says so for both.
+// paragraph on the reviewer. Its last sentences are the research check's fold (the seat's read of it). S6 B3 (GR2-2): the
+// switch is the four-entry map, Claude Sonnet 5.5 and Claude Opus 5.5 selected by Claude Haiku 5.5, so the sentences take
+// the builder's per-model shape; only the value they read moved.
 test('S6 B2 §4a W510: the Learn page states the first step in its section on the four models', () => {
   const W510_NOW =
     'When there are more than 25 sources to choose from, a first step narrows the list to 25 at most. ' +
-    'That step runs only for a question asked of Claude Haiku 5.5 or MiMo-V2.6-Flash. ' +
-    'Claude Haiku 5.5 and MiMo-V2.6-Flash each make that step for their own questions.';
+    'That step runs only for a question asked of Claude Haiku 5.5, Claude Sonnet 5.5, Claude Opus 5.5 or MiMo-V2.6-Flash. ' +
+    'For a question asked of Claude Haiku 5.5, Claude Sonnet 5.5 or Claude Opus 5.5, Claude Haiku 5.5 makes that step. ' +
+    'MiMo-V2.6-Flash makes that step for its own questions.';
   const page = pageText(PAGES['/learn']);
   const lastCard = page.indexOf('MiMo-V2.6-Flash (open-weight)');
   const at = page.indexOf(W510_NOW);
   const reviewer = page.indexOf('When an author publishes an analysis they had kept private');
   assert.ok(lastCard >= 0 && reviewer > lastCard, 'premise: the section on the four models');
   assert.ok(at > lastCard && at < reviewer, `W510 is not rendered between the last model's card and the paragraph on the reviewer: ${at}`);
+});
+
+// S6 B3 cold read F3 (the seat's 7871234922): W510 reads this instance's catalog, as a run's `selectorModelFor` does, so
+// it states a first step only for a model whose run would make one. A catalog of Claude Sonnet 5.5 alone does not serve
+// its selector, Claude Haiku 5.5, so its runs send no selection call and the page states no step. The built-in catalog's
+// sentence is pinned unchanged above. The catalog is memoized, so the render drops the memo before and after.
+test('S6 B3 F3 (red): the Learn page on an instance whose catalog holds Claude Sonnet 5.5 alone states no first step', async () => {
+  const resolver = (await import('@/lib/model-resolver')) as unknown as { _resetModelCatalogForTests: () => void };
+  const saved = process.env.MODEL_CATALOG;
+  process.env.MODEL_CATALOG = JSON.stringify([
+    { id: 'anthropic/claude-sonnet-5.5', name: 'Claude Sonnet 5.5', provider: 'Anthropic', supports_tools: true, endpointModel: 'anthropic/claude-sonnet-5.5', default: true, evaluator: 1 },
+  ]);
+  resolver._resetModelCatalogForTests();
+  let page: string;
+  try {
+    page = pageText(await renderPage(learn.default as PageFn));
+  } finally {
+    if (saved === undefined) delete process.env.MODEL_CATALOG;
+    else process.env.MODEL_CATALOG = saved;
+    resolver._resetModelCatalogForTests();
+  }
+  assert.ok(page.includes('MiMo-V2.6-Flash (open-weight)'), 'premise: the section on the four models');
+  assert.ok(!page.includes('a first step narrows'), 'the Learn page states a first step for a run that sends no selection call');
 });
 
 test('UX-2 P6 + P10 criterion 11 (P10-41, P10-47): the directory\'s counts in /about\'s lines are read from the data', () => {

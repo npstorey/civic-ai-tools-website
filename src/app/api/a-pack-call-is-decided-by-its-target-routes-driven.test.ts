@@ -175,6 +175,17 @@ function spansOf(trace: unknown): OtlpSpan[] {
 
 const BARE_OUTSIDE = { type: 'query', dataset_id: 'erm2-nwe9', portal: 'data.sfgov.org', query: 'SELECT * LIMIT 1' };
 
+// H (S6 B3): "City Record alone" is the subject, so the consent names every configured source (99 at the hundred) Off
+// but City Record. A source the cookie does not name is On here, so naming three left every other pack over Socrata On.
+const { buildFlowsStatementFor } = await import('../../lib/flows/statement.ts');
+const CONFIGURED_IDS: string[] = buildFlowsStatementFor(null).sources.map((s) => s.sourceId);
+const ONLY_CITY_RECORD_ON: Record<string, 'on' | 'off'> = Object.fromEntries(CONFIGURED_IDS.map((id) => [id, id === 'nyc-record' ? 'on' : 'off']));
+
+test('premise (S6 B3): City Record is configured beside other packs over Socrata, and is the only source the consent leaves On', () => {
+  assert.ok(CONFIGURED_IDS.includes('nyc-record') && CONFIGURED_IDS.includes('healthdata-gov'), `configured: ${CONFIGURED_IDS.length}`);
+  assert.deepEqual(Object.entries(ONLY_CITY_RECORD_ON).filter(([, s]) => s === 'on').map(([id]) => id), ['nyc-record']);
+});
+
 async function drive(
   route: { POST: (request: Request) => Promise<Response> },
   url: string,
@@ -193,7 +204,7 @@ async function drive(
   _resetDefaultModelClientForTests();
   const before = RECEIVED.length;
   try {
-    const cookie = consentCookieForTests({ socrata: 'off', 'data-commons': 'off', 'nyc-record': 'on' });
+    const cookie = consentCookieForTests(ONLY_CITY_RECORD_ON);
     const response = await route.POST(new Request(url, { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify(body) }));
     const text = await drain(response);
     const events = text

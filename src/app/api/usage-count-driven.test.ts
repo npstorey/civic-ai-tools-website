@@ -512,6 +512,21 @@ async function drive(surface: Surface, opts: Parameters<typeof request>[1] & { i
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+const { buildFlowsStatement: buildStatementForExpected } = await import('../../lib/flows/statement.ts');
+const CONFIGURED_IDS: string[] = (await buildStatementForExpected()).sources.map((s: { sourceId: string }) => s.sourceId);
+
+// The seat's ruling A on leg 3a (S6 B3): the row states the sources the run's tools offered. Every source is On, and
+// the all-sources tools are the static router's eight (B2-4), so the run's tools offer the configured sources among
+// the eight and none of the packs the file adds.
+const { CIVIC_MANIFEST } = await import('@typedstandards/civic-typed-router');
+const TOOL_SOURCE_IDS: string[] = CONFIGURED_IDS.filter((id) => CIVIC_MANIFEST.some((entry) => entry.sourceId === id));
+
+test('premise (S6 B3): the configuration offers data-commons, socrata and the packs over Socrata the file admits', () => {
+  for (const id of ['data-commons', 'socrata', 'nyc-record', 'healthdata-gov']) assert.ok(CONFIGURED_IDS.includes(id), `${id} is not configured`);
+  assert.ok(CONFIGURED_IDS.length > 8, `the statement lists ${CONFIGURED_IDS.length} sources`);
+  assert.ok(TOOL_SOURCE_IDS.includes('nyc-record') && !TOOL_SOURCE_IDS.includes('healthdata-gov'), `the tools' sources: ${TOOL_SOURCE_IDS}`);
+});
+
 function expectedRow(surface: Surface, outcome: 'complete' | 'error') {
   return {
     environment: 'local',
@@ -520,7 +535,8 @@ function expectedRow(surface: Surface, outcome: 'complete' | 'error') {
     model: 'vendor/model-fixture-1',
     outcome,
     // S2-B: router 0.8.0 offers NYC City Record (a pack over Socrata) wherever Socrata is.
-    sourcesOffered: 'data-commons,nyc-record,socrata',
+    // Ruling A (S6 B3): the sources the run's tools offered, the configured sources among the eight.
+    sourcesOffered: [...TOOL_SOURCE_IDS].sort().join(','),
     sourcesUsed: 'socrata',
     count: 1,
   };

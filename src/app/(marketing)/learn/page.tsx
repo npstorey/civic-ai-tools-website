@@ -8,11 +8,24 @@ import { buildFlowsStatement } from '@/lib/flows/statement';
 import { sourcesSentence } from '@/lib/flows/sources-sentence';
 import { selectionLearnWords } from '@/lib/sources/copy';
 import { SELECTION_CAP, selectionRuleModels } from '@/lib/mcp/selection-switch';
-import { BUILT_IN_CATALOG } from '@/lib/model-catalog';
+import { getModelCatalog } from '@/lib/model-resolver';
+import type { CatalogEntry } from '@/lib/model-catalog';
 
-// S6 B2 (W510): which questions get a first step and which model makes it, from the per-model switch over the four
-// models this section describes.
-const SELECTION_LEARN_WORDS = selectionLearnWords(selectionRuleModels(BUILT_IN_CATALOG), SELECTION_CAP);
+/**
+ * S6 B2 (W510): which questions get a first step and which model makes it, from the per-model switch over this instance's
+ * catalog, the one a run's `selectorModelFor` reads (B3's cold read F3, the seat's 7871234922): a model whose selector
+ * the catalog does not serve makes no step, so none is stated for it. A catalog this server cannot read offers no model,
+ * so it states no step, as on the privacy page. Read when the page renders (at build: the page is static).
+ */
+function selectionLearnWordsHere(): string | null {
+  let catalog: readonly CatalogEntry[];
+  try {
+    catalog = getModelCatalog();
+  } catch {
+    return null;
+  }
+  return selectionLearnWords(selectionRuleModels(catalog), SELECTION_CAP);
+}
 
 export const metadata = {
   title: pageTitle('Learn'),
@@ -40,6 +53,7 @@ export default async function LearnPage() {
   // P10-11: the sources sentence, read from this instance's statement when the page renders (at build: the page is
   // static), never typed.
   const statement = await buildFlowsStatement();
+  const selectionWords = selectionLearnWordsHere();
   return (
     <Page
       width="reading"
@@ -454,7 +468,7 @@ export default async function LearnPage() {
           </div>
         </div>
 
-        {SELECTION_LEARN_WORDS && <p style={prose}>{SELECTION_LEARN_WORDS}</p>}
+        {selectionWords && <p style={prose}>{selectionWords}</p>}
 
         <p style={prose}>
           When an author publishes an analysis they had kept private, a second model first reviews it against a fixed

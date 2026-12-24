@@ -17,6 +17,7 @@
  * `LEGACY_TOOL_ALIASES` (`../mcp/operation-types.ts`).
  */
 import { CIVIC_MANIFEST } from '@typedstandards/civic-typed-router';
+import { sourceMap } from '../mcp/served-sources.ts';
 
 /** The fields of a stored package this module reads. */
 export interface RecordedAliasSource {
@@ -70,7 +71,9 @@ export function recordedAliasResolver(pkg: RecordedAliasSource | null | undefine
   }
   return (alias) => {
     if (typeof alias !== 'string') return undefined;
-    return named.get(alias) ?? CIVIC_MANIFEST.find((entry) => entry.alias === alias)?.sourceId;
+    // The live manifest is the one in force (F-B4, S6 B3): the static router's eight, then the served map, which at
+    // the hundred names a source outside the eight that an in-loop run can load without its set stating it.
+    return named.get(alias) ?? CIVIC_MANIFEST.find((entry) => entry.alias === alias)?.sourceId ?? sourceMap().sourceOfAlias(alias)?.sourceId;
   };
 }
 

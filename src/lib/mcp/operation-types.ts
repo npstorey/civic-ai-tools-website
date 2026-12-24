@@ -11,6 +11,7 @@
 // operation is not knowable from its name, and `fetch` below is one.
 
 import { CIVIC_MANIFEST, civicRouter, RETIRED_PACKS } from '@typedstandards/civic-typed-router';
+import { sourceMap } from './served-sources.ts';
 
 // --- Both spellings (#599 W3) -------------------------------------------------
 //
@@ -33,7 +34,8 @@ export function upstreamToolName(toolName: string): string;
 export function upstreamToolName(toolName: string | undefined): string | undefined;
 export function upstreamToolName(toolName: string | undefined): string | undefined {
   if (toolName === undefined) return undefined;
-  const upstream = civicRouter.upstreamToolName(toolName);
+  // The map in force (S6 B3): the loaded inventory's on the server, the served one in the browser.
+  const upstream = sourceMap().upstreamToolName(toolName);
   return upstream === toolName ? legacyUpstreamToolName(toolName) ?? upstream : upstream;
 }
 
@@ -107,7 +109,7 @@ function legacyUpstreamToolName(toolName: string): string | undefined {
  * `boston` since router 0.12.0 (D7 = A), so the dispatch reads the name here, never through the live map.
  */
 export function oldExposedNameServer(toolName: string): string | undefined {
-  return civicRouter.upstreamToolName(toolName) === toolName ? oldExposedName(toolName)?.serverSourceId : undefined;
+  return sourceMap().upstreamToolName(toolName) === toolName ? oldExposedName(toolName)?.serverSourceId : undefined;
 }
 
 /** Whether `toolName`, in either spelling, is the civic tool `upstream`. */
@@ -140,7 +142,7 @@ export const UNKNOWN_TOOL_SOURCE = 'unknown';
  * its own upstream name.
  */
 export function toolSpanNames(toolName: string, sourceId: string): ToolSpanNames {
-  const entry = CIVIC_MANIFEST.find((candidate) => candidate.sourceId === sourceId);
+  const entry = sourceMap().source(sourceId);
   return {
     upstreamName: upstreamToolName(toolName),
     alias: entry?.alias ?? UNKNOWN_TOOL_SOURCE,
@@ -295,6 +297,8 @@ export function sourceIdForToolName(toolName: string): string | undefined {
   // package's index, as before W3 (#599 W3: both spellings answer the same);
   // a legacy exposed name by the source it named then (CKAN-1 P3, A-C6).
   const old = oldExposedName(toolName);
-  if (old !== undefined && civicRouter.upstreamToolName(toolName) === toolName) return old.sourceId;
-  return civicRouter.sourceForAliasedName(toolName)?.sourceId ?? civicRouter.sourceIdForToolName(toolName);
+  // The exposed name by the map in force (S6 B3), so a pack outside the eight is its own.
+  const map = sourceMap();
+  if (old !== undefined && map.upstreamToolName(toolName) === toolName) return old.sourceId;
+  return map.sourceForAliasedName(toolName)?.sourceId ?? civicRouter.sourceIdForToolName(toolName);
 }

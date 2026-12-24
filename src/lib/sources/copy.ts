@@ -169,6 +169,8 @@ export const SETTINGS_TEXT = {
   /** S4 W2d: `analytics` is S75, the third tab, between the two (NC = C; the seat's P1, hub #335 comment 7255884183). */
   tabs: { dataSources: 'Data sources', analytics: 'Analytics', about: 'About these settings' },
   search: 'Search data sources',
+  /** S6 B3, R1 = A: B3-L1, the search field's placeholder in Settings and the picker; `search` stays its accessible name. */
+  searchHint: 'Search by name or place',
   noMatch: 'No data source matches.',
   /** FIX-1 D9 = A, N2 (website #786 item 4): in the list's place when `/api/flows` could not be read. Opening Settings reads it again. */
   notLoaded: 'Data sources could not be loaded just now, so none are listed. Close Settings and open it again to try again.',
@@ -176,6 +178,31 @@ export const SETTINGS_TEXT = {
   aboutKeptWithoutAccounts: 'Your consent is kept in a cookie until this browser session ends. The privacy page names the cookie.',
   link: 'Data source settings',
   tabSentence: 'Your data sources are set in Data source settings.',
+} as const;
+
+/**
+ * S6 B3, R4: B3-L27, the words where a page, or a section of one, cannot be shown because the source inventory failed
+ * its integrity check. `/privacy` replaces its one section that reads the inventory with `section` (its catch, in
+ * `privacy-facts.ts`); the static pages fail their build instead, so `page` has no caller at this branch.
+ */
+export const INVENTORY_UNAVAILABLE_TEXT = {
+  page: "This page cannot be shown, because this site's list of data sources did not pass its check. It stays unavailable until the site is updated.",
+  section: "This section cannot be shown, because this site's list of data sources did not pass its check. It stays unavailable until the site is updated.",
+} as const;
+
+/**
+ * S6 B3-1 (card 1 = A), the place filter's words in Settings and the picker: W101, the row's accessible name, and W102
+ * to W106, its five choices, keyed by the choice (`PLACE_CHOICES` in `source-search.ts`).
+ */
+export const PLACE_FILTER_TEXT = {
+  label: 'Filter data sources by place',
+  choices: {
+    all: 'All places',
+    local: 'City or county',
+    state: 'State',
+    federal: 'Federal',
+    multiple: 'More than one place',
+  },
 } as const;
 
 /** Item 24: how many of the configured sources a search leaves. */
@@ -604,6 +631,20 @@ export const PRIVACY_SOURCE_TABLE = {
   key: [NOT_STATED_DEFINED, NOT_READ_DEFINED],
 } as const;
 
+/**
+ * S6 B3, F13 (R3 = B): the Socrata group's disclosure on `/privacy`, where the group holds generated packs. B3-L31,
+ * once, after the full lines of the sources the words table describes: `before(n, packs)` + the Socrata source's
+ * publisher (linked as its row links it) + `after`. Then each generated pack as B3-L32, its reader name and its
+ * what-line: `packLine(name, what)`. The counts print as `countInWords` writes them (digits above twelve, so the ruled
+ * line's 93 and 91).
+ */
+export const SOCRATA_GROUP_PACKS = {
+  before: (n: number, packs: number) =>
+    `Of the ${countInWords(n)} sources in this group, ${countInWords(packs)} are open data portals. This site reaches each one through the Socrata source's MCP server, a connector that `,
+  after: " publishes. Who holds their logs is in this group's row. Their data is live: each of the AI's searches reaches the portal when it runs. A row fetched by its ID may be reused for up to five minutes. Each dataset updates on its own schedule.",
+  packLine: (name: string, what: string) => `${name}: ${what}`,
+} as const;
+
 export const PRIVACY_CONSENT_SECTIONS: readonly PrivacyConsentSection[] = [
   {
     heading: 'How consent works',
@@ -814,8 +855,8 @@ export const WHERE_IT_WENT_REASONS = {
    * Drafted for GR1-B part 2 (DECLINED-BY-GROUP = A, npstorey/civic-ai-tools#335): a source refused with its group
    * ("Don't enable any of the {n}") and loaded later in the run, read from the run's `loadByGroup`. Rendered by no
    * surface: `WhereItWent.tsx` does not show the sources a run did not reach. It keeps the site free of a false copy.
-   * Of this list, only `onNotUsed`, `off`, `notSetUp` and `notPicked` can be shown: on a `civicaitools-v2` record's page
-   * and in a run's own view, for a source shown to the AI and never loaded (`../flows/source-chooser.ts`).
+   * Of this list, only `off`, `notSetUp` and `notPicked` can be shown: on a `civicaitools-v2` record's page and in a
+   * run's own view, for a source shown to the AI and never loaded (`../flows/source-chooser.ts`).
    */
   declinedByGroup: 'Not used for this question, because of your answer about another source in its group.',
   noAnswer: 'Not enabled: it could not be asked about, or no answer arrived in time.',
@@ -831,10 +872,16 @@ export const WHERE_IT_WENT_REASONS = {
  * Why a source shown to the AI and never loaded was not used, where its stated reason is `not-consented` (S6 B2-5, fix
  * round 1): on a `civicaitools-v2` record's page and in a run's own view. The reason is the source's state when the run
  * began. An answer about another source may since have enabled it, refused it or asked about it, which the record does
- * not state, so the sentence speaks of the start only. `WHERE_IT_WENT_REASONS.notAsked` is not read there. The words are
- * a draft, for a ruling.
+ * not state, so the sentence speaks of the start only. `WHERE_IT_WENT_REASONS.notAsked` is not read there.
  */
 export const SHOWN_NOT_ENABLED_AT_START = 'Not enabled when this question was sent.';
+
+/**
+ * The same, where the stated reason is `configured` or `selected` (S6 B3, W4; npstorey/civic-ai-tools#346): the source
+ * was enabled when the run began. An answer about another source may since have disabled it, which the record does not
+ * state either, so this sentence too speaks of the start. `WHERE_IT_WENT_REASONS.onNotUsed` is not read there.
+ */
+export const SHOWN_ENABLED_AT_START = 'Enabled when this question was sent, but not used.';
 
 /**
  * What chose a run's sources (R10 P1, #682; the anchor's D7 = A, read
@@ -968,7 +1015,10 @@ export const SELECTION_PROVIDER_LINE = (model: string) => `Narrowed the list of 
 /**
  * A running answer's first step row, where a first step narrowed the list (S6 B2, B0b card 4 = B and card 5 = B): W405
  * while it is open; once closed, W507, naming the model that made the step by its catalog name, or W406 where the event
- * names none. The counts are the run's: `listed` the list's length, `total` its `considered.total`.
+ * names none. The counts are the run's: `listed` the list's length, `total` the length of the candidate list the
+ * selection was given (`candidateListLength`; S6 B3, the seat's 7869439142 and 7870298121): the sources configured and
+ * not turned off, 98 of the file's 100 with `CKAN_MCP_URL` unset. It is not the record's `considered.total`, which is
+ * the file's entry count. These words are unchanged (rider 3).
  */
 export const SELECTION_STEP_ROW = {
   open: 'Narrowing the list of sources for this question',
@@ -1103,8 +1153,10 @@ export const ROUTING_CONFIGURATION_TEXT = {
  * The site's own words for a `find_source` call where the bundle has none (S3-B W2, the ORCH's A2), and the
  * bundle's where they fit. Words r2, checked by an independent research check (planning
  * `temp/s3/s3b-orch/words/research-check-w2.md`, 39d99d20…44828; KEEP 11, REVISE 12, folded in r2); the owner
- * ruled them on 2026-11-16 (D9 = A). Ids S1 to S22 are r2's. No route shows any of them in S3: no route offers `find_source`
- * (G0-4 = A), and the replay dialog shows S22 only for a record whose run offered a search.
+ * ruled them on 2026-11-16 (D9 = A). Ids S1 to S22 are r2's. No route showed any of them in S3 (G0-4 = A). Since S6 B3 a
+ * site that serves the inventory's hundred narrows the list for the models `SELECTOR_BY_MODEL` names
+ * (`../mcp/selection-switch.ts`), and a run whose list is narrowed is offered `find_source`; the replay dialog shows S22
+ * only for a record whose run offered a search.
  */
 export const FIND_SOURCE_WORDS = {
   /** S1, S2: the step label, closed and open. */
@@ -1126,9 +1178,22 @@ export const FIND_SOURCE_WORDS = {
   notebookHeading: '### Searches for sources',
   notebookIntro:
     'The AI asked the site that ran this question to search for data sources. The site answered each request itself and sent none to any source, so nothing is re-run for them here.',
-  /** S22: the replay dialog, before the recorded configuration. */
-  replayIntro:
-    'Each of these replays shows the AI all the sources it can use, and none offers it a search. The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.',
+  /**
+   * S22: the replay dialog, before the recorded configuration (`replayRoutingLines`): these two sentences, both ruled,
+   * for every record whose run offered a search, with `replayOnlyListed` between them where it is true.
+   */
+  replayNoSearch: 'Each of these replays shows the AI all the sources it can use, and none offers it a search.',
+  replayNotApplied:
+    'The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.',
+  /**
+   * S6 B3's sentence (npstorey/civic-ai-tools#346), between the two above, ruled by the owner on 2026-12-24 (UTC).
+   * It shows only where the replay is narrowed to a list the record states: the set the replay
+   * took (`statedOfferedSet`, `../model-loop/replay-loop.ts`) is from the record's `sourcesOffered` and names a source.
+   * The replay is then given the record's listed sources that were enabled, less any this site or the replayer does not
+   * offer. A record posted from elsewhere can state a search and no list; its replay is offered every source the
+   * replayer has On, or the servers the record names, and the sentence would be false.
+   */
+  replayOnlyListed: 'They can use only sources this analysis lists, not others that a search could have found.',
 } as const;
 
 /** The longest recorded method value the chooser line and the card echo; a longer one is cut, with "…". */

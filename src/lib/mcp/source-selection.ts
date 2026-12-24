@@ -2,14 +2,17 @@
  * The selection step (S6 B2, npstorey/civic-ai-tools#346): above `SELECTION_CAP` listed sources, an Auto run on a
  * model the rule is on for takes a fast model's selection as its list, capped at 25, with `find_source` behind it.
  *
- * WHICH MODEL SELECTS (B0a = C, as GA3 rules): the answering model, for its own questions. Haiku 5.5 selects for
- * Haiku 5.5, MiMo-V2.6-Flash for MiMo-V2.6-Flash. WHERE THE RULE IS OFF (GA3 D5 = B): Sonnet 5.5 and Opus 5.5, whose
- * Auto list is the directory set whole, as before; and any model this map does not name.
+ * WHICH MODEL SELECTS (`SELECTOR_BY_MODEL`). Haiku 5.5 selects for Haiku 5.5 and MiMo-V2.6-Flash for MiMo-V2.6-Flash
+ * (B0a = C, as GA3 rules). Sonnet 5.5 and Opus 5.5 are selected by Haiku 5.5 (GR2-2, S6 B3): the selection call goes
+ * out under Haiku 5.5's own identity from this instance's catalog, and its span names Haiku 5.5. WHERE THE RULE IS OFF:
+ * any model the map does not name, and any whose selector this instance's catalog does not serve; their Auto list is
+ * the directory set whole, as before.
  *
  * At 25 or fewer listed sources nothing changes: rule `directory-set`, no selection, no search (B2-2).
  */
 
-import { modelRequestParameters, type ModelIdentity } from '../model-catalog.ts';
+import { declaredModelIdentity, modelIdentity, modelRequestParameters, type ModelIdentity } from '../model-catalog.ts';
+import { getModelCatalog } from '../model-resolver.ts';
 import { getGenAiSystem, getModelClient } from '../model-client.ts';
 import type { TraceBuilder } from '../evidence/trace.ts';
 import { loadedInventory } from './inventory.ts';
@@ -56,7 +59,9 @@ export type SourceSelector = (input: SelectorInput) => Promise<SelectorAnswer>;
 
 /**
  * What a selection that listed reports for a running answer's first step row (S6 B2, W507): the model that made it, by
- * its declared id, the list's length, the inventory's total (the run's `considered.total`), and how long it took.
+ * its declared id, the list's length, the length of the candidate list it was given (`candidateListLength`), and how
+ * long it took. That `total` is not the record's `considered.total`, which is the inventory file's entry count
+ * (`inventoryEntryCount`, `routing-mode.ts`; S6 B3 leg D).
  */
 export interface NarrowedReport {
   selector: string;
@@ -85,26 +90,54 @@ export interface ListedSetInput {
   trace?: { builder: TraceBuilder; parentSpanId: string };
   /** For tests: the selector. Defaults to the model call (`modelSelector`). */
   selector?: SourceSelector;
+  /** For tests: the per-model switch. Defaults to `SELECTOR_BY_MODEL`. */
+  selectorMap?: Readonly<Record<string, string | null>>;
+}
+
+/**
+ * W507's `total`: the length of the candidate list a selection call is given, measured at that call (S6 B3 second fix
+ * leg, the seat's 7869439142 item 1; kept by leg D, 7870298121 item 2): 99 with every source configured, 98 with
+ * `CKAN_MCP_URL` unset, one fewer per source stored Off under the enforced gate (`directorySet` leaves them out). It is
+ * the length `selection.from` states. It is not the record's `considered.total` (`inventoryEntryCount`,
+ * `routing-mode.ts`), which counts the inventory file and reads nothing from this list (item 3).
+ */
+export function candidateListLength(candidates: readonly DirectoryEntry[]): number {
+  return candidates.length;
 }
 
 /** The directory set whole, under `directory-set`: today's list, and every run's the rule does not shorten. */
 const wholeDirectory = (directory: readonly DirectoryEntry[]): ListedSet => ({ listed: directory, rule: DIRECTORY_SET_RULE, cap: 'none' });
 
 /**
- * The model that selects for `model`, or `undefined` where the rule is off for it (GA3 D5 = B) or the map does not
- * name it. Under B0a = C the selector is the answering model itself, so its identity is the run's own: wire name,
- * request settings and all.
+ * The model that selects for `model`, or `undefined` where the map does not name it or names no selector. A model that
+ * selects for itself (B0a = C) selects by the run's own identity: wire name, request settings and all. A mapped
+ * selector (GR2-2: Haiku 5.5 for Sonnet 5.5 and Opus 5.5) selects by its OWN identity, read from this instance's
+ * catalog, never the answering model's; where the catalog does not serve it, the rule is off for that run rather than
+ * a call sent to a model this instance does not declare.
  */
-export function selectorModelFor(model: ModelIdentity): ModelIdentity | undefined {
-  const selector = Object.hasOwn(SELECTOR_BY_MODEL, model.declared) ? SELECTOR_BY_MODEL[model.declared] : null;
-  return selector === model.declared ? model : undefined;
+export function selectorModelFor(
+  model: ModelIdentity,
+  map: Readonly<Record<string, string | null>> = SELECTOR_BY_MODEL,
+): ModelIdentity | undefined {
+  const selector = Object.hasOwn(map, model.declared) ? map[model.declared] : null;
+  if (!selector) return undefined;
+  if (selector === model.declared) return model;
+  let catalog;
+  try {
+    catalog = getModelCatalog();
+  } catch {
+    return undefined;
+  }
+  const entry = catalog.find((candidate) => declaredModelIdentity(candidate) === selector);
+  return entry ? modelIdentity(entry) : undefined;
 }
 
 /**
  * The list an Auto in-loop run starts from (S6 B2, B2-1 and B2-2):
  *   - 25 or fewer sources in the directory set, or a model the rule is off for: the directory set whole, under
  *     `directory-set`, with no selection call and no span, as before;
- *   - otherwise one selection call by the answering model (`SELECTION_SPAN_NAME` on the trace), whose answer is kept to
+ *   - otherwise one selection call by the model `selectorModelFor` names (`SELECTION_SPAN_NAME` on the trace, its
+ *     `gen_ai.request.model` the selector's declared id), whose answer is kept to
  *     the directory's own aliases, cut to the first 25 it ranked, and listed in manifest order under `SELECTION_RULE`
  *     with cap `'25'`. The directory set stays the run's searchable set, so `find_source` is offered behind it.
  * A selection that fails, or names no source of the directory, lists the directory set whole under `directory-set`:
@@ -112,7 +145,7 @@ export function selectorModelFor(model: ModelIdentity): ModelIdentity | undefine
  */
 export async function listedSetFor(input: ListedSetInput): Promise<ListedSet> {
   const { directory } = input;
-  const selector = selectorModelFor(input.model);
+  const selector = selectorModelFor(input.model, input.selectorMap);
   if (directory.length <= SELECTION_CAP || selector === undefined) return wholeDirectory(directory);
   const select = input.selector ?? modelSelector;
   const startedAt = Date.now();
@@ -138,7 +171,8 @@ export async function listedSetFor(input: ListedSetInput): Promise<ListedSet> {
     });
   }
   if (listed.length === 0) return wholeDirectory(directory);
-  const narrowed: NarrowedReport = { selector: selector.declared, listed: listed.length, total: loadedInventory().total, durationMs: Date.now() - startedAt };
+  // W507's total is the list this call gave the selector, the length `selection.from` states too; not the record's total.
+  const narrowed: NarrowedReport = { selector: selector.declared, listed: listed.length, total: candidateListLength(directory), durationMs: Date.now() - startedAt };
   return { listed, rule: SELECTION_RULE, cap: String(SELECTION_CAP), narrowed };
 }
 

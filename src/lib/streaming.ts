@@ -1,5 +1,6 @@
 // Types for streaming events
-import { civicRouter, RETIRED_PACKS } from '@typedstandards/civic-typed-router';
+import { RETIRED_PACKS } from '@typedstandards/civic-typed-router';
+import { sourceMap } from './mcp/served-sources.ts';
 import { deriveOperationType, isTool, upstreamToolName } from './mcp/operation-types.ts';
 import { isSourceRefusal } from './mcp/tool-call-failure.ts';
 import { ambiguousToolNameOf } from './mcp/tool-name-refusal.ts';
@@ -1309,7 +1310,7 @@ const SEARCH_SUBJECT_BY_SOURCE: Readonly<Record<string, SearchSubject>> = {
  * run is not narrated as a dataset search.
  */
 export function searchSubject(toolName?: string): SearchSubject {
-  const sourceId = toolName === undefined ? undefined : civicRouter.sourceForAliasedName(toolName)?.sourceId;
+  const sourceId = toolName === undefined ? undefined : sourceMap().sourceForAliasedName(toolName)?.sourceId;
   if (sourceId !== undefined && Object.hasOwn(SEARCH_SUBJECT_BY_SOURCE, sourceId)) return SEARCH_SUBJECT_BY_SOURCE[sourceId];
   return isTool(toolName, 'search_indicators') ? INDICATOR_SEARCH : DATASET_SEARCH;
 }
@@ -1326,7 +1327,8 @@ export const UNNAMED_STEP_LABEL = 'Unnamed step';
 function loadedSourceName(args: Record<string, unknown>): string | undefined {
   const alias = args.alias;
   if (typeof alias !== 'string') return undefined;
-  const entry = civicRouter.manifest.find((candidate) => candidate.alias === alias);
+  // The map in force (S6 B3), so a pack outside the eight reads as its file names it.
+  const entry = sourceMap().sourceOfAlias(alias);
   // A retired pack's alias reads as that pack (CKAN-2-WEB P1, W12), as `loadAliasReaderName` reads it.
   return entry ? entry.displayName.replace(/ MCP Server$/, '') : RETIRED_PACKS.find((pack) => pack.alias === alias)?.displayName;
 }

@@ -107,6 +107,8 @@ Object.assign(process.env, {
 });
 
 type Mod = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+// E8 (S6 B3): the subject is the defaults the consent route serves, written at six configured; not the count.
+(await import(pathToFileURL(path.join(SRC, 'lib', 'mcp', 'inventory-test-helpers.ts')).href)).admitTheEight();
 const route = (await import(pathToFileURL(path.join(HERE, 'route.ts')).href)) as Mod;
 const { CIVIC_MANIFEST } = (await import('@typedstandards/civic-typed-router')) as unknown as { CIVIC_MANIFEST: Array<{ sourceId: string; consentDefault?: string }> };
 

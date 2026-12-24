@@ -129,6 +129,17 @@ const statementText = (id: string): string => {
   assert.equal(found.length, 1, `the privacy page's statement ${id}: ${found.length}`);
   return readText(found[0]);
 };
+/**
+ * S6 B3, F13 (R3 = B): on the privacy page a source has its full row (`source-row-<id>`) or, for a Socrata pack the
+ * group's disclosure shortens, its B3-L32 line (`source-pack-line-<id>`). Exactly one of the two, never both.
+ */
+const PACK_LINE = 'source-pack-line-';
+const privacyLineOf = (sourceId: string): string => {
+  const ids = [`source-row-${sourceId}`, `${PACK_LINE}${sourceId}`];
+  const found = privacy.elements().filter((el: HostElement) => ids.includes(attr(el, 'data-statement') ?? ''));
+  assert.equal(found.length, 1, `the privacy page's line for ${sourceId}: ${found.length}`);
+  return readText(found[0]);
+};
 
 test('premise: with CKAN_MCP_URL set, the statement has a CKAN row at its host, beside every other optional source', () => {
   assert.ok(CKAN, `no ckan-server row: ${STATEMENT.sources.map((s) => s.sourceId).join(', ')}`);
@@ -179,7 +190,7 @@ test('criterion 2 (M5 A): no other source prints the two sentences, on its row, 
     card.unmount();
     assert.ok(!rowText.includes(first), `${source.sourceId}'s row prints M5's sentences`);
     assert.ok(!cardText.includes(first), `${source.sourceId}'s card prints M5's sentences`);
-    assert.ok(!statementText(`source-row-${source.sourceId}`).includes(first), `${source.sourceId}'s privacy row prints M5's sentences`);
+    assert.ok(!privacyLineOf(source.sourceId).includes(first), `${source.sourceId}'s privacy row prints M5's sentences`);
   }
 });
 
@@ -239,8 +250,15 @@ test('criterion 3 (M4 A): /api/flows serves CKAN\'s new holder, not-read, and no
   assert.ok(!JSON.stringify(ckan).includes(BASE_HOLDER), `the served CKAN row names the ${BASE_HOLDER}`);
 });
 
-test('premise: the privacy page mounted under this configuration has every source row', () => {
-  const ids = privacy.elements().map((el: HostElement) => attr(el, 'data-statement')).filter((id): id is string => id !== null && id.startsWith('source-row-'));
-  assert.deepEqual(ids.sort(), STATEMENT.sources.map((s) => `source-row-${s.sourceId}`).sort());
+test('premise: the privacy page mounted under this configuration has a line for every source, a full row or a pack line', () => {
+  const statements = privacy.elements().map((el: HostElement) => attr(el, 'data-statement')).filter((id): id is string => id !== null);
+  const rows = statements.filter((id) => id.startsWith('source-row-')).map((id) => id.slice('source-row-'.length));
+  const packs = statements.filter((id) => id.startsWith(PACK_LINE)).map((id) => id.slice(PACK_LINE.length));
+  assert.deepEqual([...rows, ...packs].sort(), STATEMENT.sources.map((s) => s.sourceId).sort(), 'every source has one line, and no line is for a source the statement lacks');
+  assert.equal(new Set([...rows, ...packs]).size, rows.length + packs.length, 'no source has both a full row and a pack line');
+  // At the hundred with every source configured: a full row for each source the words table names (CKAN's among
+  // them), and 91 pack lines (F13).
+  assert.ok(rows.includes('ckan-server'), 'CKAN keeps its full row');
+  assert.equal(packs.length, 91, `pack lines: ${packs.length}`);
   assert.ok(within(privacy.elements()[0]).length > 0, 'premise: the page rendered');
 });

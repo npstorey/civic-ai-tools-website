@@ -21,26 +21,26 @@
  *   - THE REASONS. An allowed source the reader did not pick is recorded `not-selected`, never `not-consented`
  *     (anchor B8), through `recordSourcesOffered`'s picked list.
  *
- * Pure: it reads no request, no store and no environment.
+ * Pure: it reads no request, no store and no environment. The manifest it reads is the router the dispatch reads
+ * (`dispatchRouter`, `../mcp/served-sources.ts`): at the hundred, every source the app serves, not the eight the static
+ * router names (F-B4, S6 B3).
  */
-import { CIVIC_MANIFEST, civicRouter } from '@typedstandards/civic-typed-router';
 import type { McpRegistryEnv } from '../mcp/registry.ts';
+import { dispatchRouter } from '../mcp/served-sources.ts';
 import { recordSourcesOffered } from './consent.ts';
 
 /** What a question's body says about its sources: Auto, or the reader's picks as sent. */
 export type RequestPicks = { kind: 'auto' } | { kind: 'picked'; ids: string[] };
 
-/** The manifest's source ids, the only ids a pick may name. */
-const MANIFEST_IDS: readonly string[] = CIVIC_MANIFEST.map((entry) => entry.sourceId);
-
-/** Read `picks` from a parsed request body (A8). */
+/** Read `picks` from a parsed request body (A8). A pick may name only a source the served manifest holds. */
 export function picksFromBody(body: unknown): RequestPicks {
   if (body === null || typeof body !== 'object' || !Object.hasOwn(body, 'picks')) return { kind: 'auto' };
   const value = (body as { picks?: unknown }).picks;
   if (!Array.isArray(value)) return { kind: 'picked', ids: [] };
+  const manifestIds = new Set(dispatchRouter().manifest.map((entry) => entry.sourceId));
   const ids: string[] = [];
   for (const id of value) {
-    if (typeof id === 'string' && MANIFEST_IDS.includes(id) && !ids.includes(id)) ids.push(id);
+    if (typeof id === 'string' && manifestIds.has(id) && !ids.includes(id)) ids.push(id);
   }
   return { kind: 'picked', ids };
 }
@@ -75,7 +75,7 @@ export function pickedRunOf(picks: readonly string[], configured: McpRegistryEnv
     if (!consent.enforced) return 'on';
     return Object.hasOwn(consent.states, id) ? consent.states[id] : 'ask-first';
   };
-  const survivors = civicRouter.offeredSkillSources(configured).filter((id) => picks.includes(id) && stateOf(id) !== 'off');
+  const survivors = dispatchRouter().offeredSkillSources(configured).filter((id) => picks.includes(id) && stateOf(id) !== 'off');
   const selection = survivors.filter((id) => stateOf(id) === 'on');
   const usable = selection.length > 0 || (canPause && survivors.length > 0);
   return {

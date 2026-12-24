@@ -5,9 +5,9 @@
 // THE WORDS. Those marked "bundle :N" are bundle revision 5's, verbatim (pinned to its digest in
 // `chooser-search-revision-5.test.ts`). The site's own are words r2 (planning `temp/s3/s3b-orch/words/
 // w2-words-a2.r2.md`), checked by an independent research check (`research-check-w2.md`, 39d99d20…44828; KEEP 11,
-// REVISE 12, folded in r2); the owner ruled them on 2026-11-16 (D9 = A). Ids S1 to S23 are r2's. No route shows any
-// of them in S3: no route offers `find_source` (G0-4 = A), and the replay dialog shows S22 and S23 only for a record
-// whose run offered a search (the ORCH's condition 2), which no production record is.
+// REVISE 12, folded in r2); the owner ruled them on 2026-11-16 (D9 = A). Ids S1 to S23 are r2's. No route
+// showed any of them in S3 (G0-4 = A); since S6 B3 a run whose list a first step narrowed is offered `find_source`. The
+// replay dialog shows S22 and S23 only for a record whose run offered a search (the ORCH's condition 2).
 //
 // THE FIX ROUND'S CONDITIONS, each held here: (1) the record page's search step leads with bundle :205's sentence, or
 // :196's (S14, S15); (2) the dialog's decoy is `attestation-dialog-routing-configuration.test.ts`; (3) the progress
@@ -129,9 +129,9 @@ test('A2 (S22, S23): the replay dialog shows the recorded configuration, and say
   const lines = searchWords.replayRoutingLines({
     rule: { id: 'test-listed-subset', version: '1' }, cap: 'none', search: { method: 'bm25', version: '1' },
     inventory: { id: 'civic', version: '2026-11-09.1+ed7302810ed4', hash: 'a'.repeat(64) }, hash: 'b'.repeat(64),
-  }) as string[];
+  }, { from: 'sourcesOffered' }) as string[];
   assert.deepEqual(lines, [
-    'Each of these replays shows the AI all the sources it can use, and none offers it a search. The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.', // K10-42 (S4 W4-B)
+    'Each of these replays shows the AI all the sources it can use, and none offers it a search. They can use only sources this analysis lists, not others that a search could have found. The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.', // K10-42 (S4 W4-B); S6 B3, W2's sentence, ruled 2026-12-24
     'The model was offered a search for sources. The search method is recorded as bm25, version 1.',
     'The first list of sources had no size limit.',
     'routing rule recorded as test-listed-subset, version 1',
@@ -181,6 +181,24 @@ test('F-1 pin: the complete configuration still gives the six lines, and a cap o
   assert.equal((searchWords.replayRoutingLines(COMPLETE) as string[]).length, 6);
   assert.equal((searchWords.replayRoutingLines({ ...COMPLETE, cap: '3' }) as string[])[2], 'The first list of sources was limited to 3.');
 });
+
+// S6 B3: the middle sentence only where the replay took a set naming a source from the record's list. The shapes over real
+// records are in `src/app/api/listed-by-driven.test.ts`.
+for (const [name, offeredSet, shows] of [
+  ['a list that names a source', { from: 'sourcesOffered' }, true],
+  ['a list that names none', { from: 'sourcesOffered', statesNoSource: true }, false],
+  ['the record\'s servers', { from: 'mcpServers' }, false],
+  ['no stated set', { from: 'none' }, false],
+  ['a response that states no offered set', undefined, false],
+] as const) {
+  test(`S6 B3: the dialog's opening for a replay whose set is from ${name}`, () => {
+    assert.equal((searchWords.replayRoutingLines(COMPLETE, offeredSet) as string[])[0], [
+      'Each of these replays shows the AI all the sources it can use, and none offers it a search.',
+      ...(shows ? ['They can use only sources this analysis lists, not others that a search could have found.'] : []),
+      'The original analysis showed the AI its sources under the configuration below, which the replays do not apply again.',
+    ].join(' '));
+  });
+}
 
 test('Where this question went: a search is no contact with any source', () => {
   const base = { sourcesOffered: [{ sourceId: 'socrata', alias: 'socrata', reason: 'configured' }], model: 'm', service: 's' };

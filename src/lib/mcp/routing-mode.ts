@@ -48,7 +48,6 @@
 
 import type { ChatCompletionTool } from 'openai/resources/chat/completions';
 import {
-  civicRouter,
   FIND_SOURCE_LIMIT,
   FIND_SOURCE_RESULT_TEXT,
   FIND_SOURCE_TOOL_NAME,
@@ -392,7 +391,8 @@ export interface InLoopRouting {
 /**
  * What an in-loop run states it was routed against (ADR-0033 amendment 3;
  * S2-B W4, G0-B7 A): the source inventory by reference, `version` in the
- * record's form `<version>+<hash12>`, the number of its entries, the number
+ * record's form `<version>+<hash12>`, the number of its entries
+ * (`inventoryEntryCount`; S6 B3 leg D), the number
  * the model was shown (the directory set), and the rule that chose them.
  */
 export interface InLoopConsidered {
@@ -405,11 +405,23 @@ export interface InLoopConsidered {
 
 /**
  * The inventory file the app loaded, in the record's reference form (`<version>+<hash12>`; S6 B1, rider 2): the file,
- * not the seam's eight, so `considered.total` is the file's entry count.
+ * not the seam's eight.
  */
 export function civicInventoryReference(): InLoopConsidered['inventory'] {
   const { id, version, hash } = loadedInventory().reference;
   return { id, version, hash };
+}
+
+/**
+ * The record's `considered.total`: the inventory file's entry count (`LoadedInventory.total`), in every configuration,
+ * held entries included. That is its published definition, "`total`, the inventory's entry count" (ADR-0033 amendment 3;
+ * the harness README), and S6 B3 leg D restored it (the seat's ruling 7870298121, items 1 and 3): 100 with
+ * `CKAN_MCP_URL` unset, 100 configured, 100 with a source stored Off, 100 under a narrowed admitted set. It takes no
+ * argument, so no list a run was given can reach it. The count the first step's row prints (W507) is a different number
+ * from a different source, the length of the list the selection was given (`candidateListLength`, `source-selection.ts`).
+ */
+export function inventoryEntryCount(): number {
+  return loadedInventory().total;
 }
 
 /** The root-span facts an in-loop run computes after its loop (C5), and what it was routed against (W4). */
@@ -498,9 +510,9 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   // The citing step's guidance follows that (CV2a); with the setting off, nothing.
   // S6 B2 (the S2 move): the lock section, `load_source` and the tools a load adds are the loaded inventory's
   // router's, as the directory and the in-loop prompts are, so a listed source reaches the model whole. The dispatch
-  // (`calledSourceId`, `dispatchTargetOf`) stays on the static router until B3 (B1's flag 5).
-  const withLock = (prompt: string) =>
-    withCitedValuesGuidance(withOutputFormatGuidance(withPortalLockGuidance(prompt, lockedPortal, configured, directoryIds, loaded.router), outputFormat), input.citeStep);
+  // (`calledSourceId`, `dispatchTargetOf`) reads the map in force, `served-sources.ts` (S6 B3), which is that router's.
+  const withLock = (prompt: string, ids: readonly string[] = directoryIds) =>
+    withCitedValuesGuidance(withOutputFormatGuidance(withPortalLockGuidance(prompt, lockedPortal, configured, ids, loaded.router), outputFormat), input.citeStep);
   // A map format's step follows every other tool (OF3a), and the citing step follows it (CV2a); "Auto" with the setting
   // off returns the same array.
   const withStep = (tools: ChatCompletionTool[]) => withCiteTool(withPresentTool(tools, outputFormat), input.citeStep);
@@ -508,7 +520,7 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   let loadTool = loadSourceTool(configured, directoryIds, loaded.router);
   // `find_source` beside `load_source`, only where the searchable set is larger (S3-B W2, B1).
   const findTool = searchOffered ? findSourceTool() : undefined;
-  const stepTools = (): ChatCompletionTool[] => (findTool ? [loadTool, findTool] : [loadTool]);
+  const stepTools = (load: ChatCompletionTool = loadTool): ChatCompletionTool[] => (findTool ? [load, findTool] : [load]);
   const loadedIds: string[] = [];
   // How each Ask-first source's pause ended, so a second load asks nothing,
   // and whether a question was put (G0-B1 A): `undefined` when `ask` threw,
@@ -529,7 +541,7 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   // The source a call dispatches to, by the loaded set as it stands: the one the group refusal reads.
   const calledSourceId = (name: string): string | undefined => {
     const target = dispatchTargetOf(name, configured, loadedNow());
-    return target === undefined ? undefined : civicRouter.dispatchMap.get(target)?.sourceId;
+    return target === undefined ? undefined : loaded.router.dispatchMap.get(target)?.sourceId;
   };
   /**
    * GR1-B part 2 (GROUP-REFUSAL = A, npstorey/civic-ai-tools#335): the source a call dispatches to, when the group
@@ -650,7 +662,8 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
    * later call is `limit-reached` and runs no search. A hit the directory does not list joins it at its manifest
    * position, with its stored state (an Ask-first hit loads through the pause), and the next request's directory,
    * `load_source` enum, system prompt, tools and components are rebuilt through the router's calls over the grown
-   * set. Hits that add nothing change nothing, so the next request is the one before it. No source is contacted:
+   * set. The directory grows only once that rebuild has succeeded (S6 B3, W3). Hits that add nothing change nothing, so
+   * the next request is the one before it. No source is contacted:
    * the search reads the router's manifest, and a composition over a loaded source is the load's, as before.
    */
   let searches = 0;
@@ -665,21 +678,33 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
           const hitIds = hits.map((hit) => hit.sourceId);
           const added = hitIds.filter((id) => !directoryIds.includes(id));
           if (added.length === 0) return { outcome: 'searched', text, hits: hitIds };
+          // Rebuilt over the grown set first, committed only once rebuilt (S6 B3, W3), as a load is: when the rebuild
+          // throws the run ends, and its trace lists the directory as it stands (`listedBy`), so a set grown before the
+          // rebuild would list sources the model was never shown.
           const grown = new Set([...directoryIds, ...added]);
-          directory = searchable.filter((entry) => grown.has(entry.sourceId));
-          directoryIds = directory.map((entry) => entry.sourceId);
-          loadTool = loadSourceTool(configured, directoryIds, loaded.router);
-          const loadedIdsNow = loadedNow();
+          const grownDirectory = searchable.filter((entry) => grown.has(entry.sourceId));
+          const grownIds = grownDirectory.map((entry) => entry.sourceId);
+          const grownLoadTool = loadSourceTool(configured, grownIds, loaded.router);
+          const loadedIdsNow = grownIds.filter((id) => loadedIds.includes(id));
+          let rebuilt: typeof current;
           if (loadedIdsNow.length === 0) {
-            current = { systemPrompt: withLock(composeDirectoryPrompt({ configured, directory: directoryIds, now })), tools: withStep(stepTools()), components: [routerComponent()] };
+            rebuilt = {
+              systemPrompt: withLock(composeDirectoryPrompt({ configured, directory: grownIds, now }), grownIds),
+              tools: withStep(stepTools(grownLoadTool)),
+              components: [routerComponent()],
+            };
           } else {
-            const composed = await composeInLoopSystemPrompt({ portal, configured, directory: directoryIds, loaded: loadedIdsNow, now });
-            current = {
-              systemPrompt: withLock(composed.prompt),
-              tools: withStep([...stepTools(), ...loadedSourceTools(loadedIdsNow)]),
+            const composed = await composeInLoopSystemPrompt({ portal, configured, directory: grownIds, loaded: loadedIdsNow, now });
+            rebuilt = {
+              systemPrompt: withLock(composed.prompt, grownIds),
+              tools: withStep([...stepTools(grownLoadTool), ...loadedSourceTools(loadedIdsNow)]),
               components: composed.components,
             };
           }
+          directory = grownDirectory;
+          directoryIds = grownIds;
+          loadTool = grownLoadTool;
+          current = rebuilt;
           return { outcome: 'searched', text, hits: hitIds, systemPrompt: current.systemPrompt, tools: current.tools };
         },
       }
@@ -688,10 +713,11 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
   // What the run was routed against (W4): fixed at its start, as the first directory is. `listed` counts the first
   // list; a search's hits are not counted (bundle revision 5, `composition.considered`).
   // S6 B1 (rider 2): the reference and the total are the file's; what the run could be offered is `sourcesOffered`,
-  // built over the seam's output below.
+  // built over the seam's output below. S6 B3 leg D (the seat's 7870298121): the total is the file's entry count
+  // (`inventoryEntryCount`), never the length of the list the run was given, which W507 prints.
   const considered: InLoopConsidered = {
     inventory: civicInventoryReference(),
-    total: loaded.total,
+    total: inventoryEntryCount(),
     listed: firstIds.length,
     rule: rule.id,
     ruleVersion: rule.version,
