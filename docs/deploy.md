@@ -291,8 +291,10 @@ RATE_LIMIT_SECRET=<generated: openssl rand -base64 32>
 # Real credentials replacing the compose file's placeholders. The S3
 # pair is both the app's access key AND the store's root user/password —
 # docker-compose.yml wires one to the other — so leaving them unset
-# runs your object store on values published in this repository.
-POSTGRES_PASSWORD=<generated>
+# runs your object store on values published in this repository. Keep the
+# database password to letters and digits: it goes into a database address
+# as it stands, and a "/" in it breaks that address.
+POSTGRES_PASSWORD=<generated: openssl rand -hex 32>
 S3_ACCESS_KEY_ID=<generated>
 S3_SECRET_ACCESS_KEY=<generated>
 
