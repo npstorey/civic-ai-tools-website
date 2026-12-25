@@ -975,9 +975,18 @@ const SANDBOX_SIGN_IN = ['VERCEL_TOKEN', 'VERCEL_TEAM_ID', 'VERCEL_PROJECT_ID'];
  * executor is, and signs in to the sandbox API with all three VERCEL_ names or,
  * without them, with the platform's own token.
  *
- * So the switch is read in every profile. Under the default executor the
- * missing sign-in is `signInUnseen`, a note and not a failure: that is what an
- * operator's shell looks like when the platform supplies the token at run time.
+ * So the switch is read in every profile, and its missing secret or source key
+ * fails the run in every profile. A missing sign-in does not:
+ *
+ * - Under `container` it is an error. That executor starts Docker containers, so
+ *   the instance is not on the managed platform and nothing supplies a token at
+ *   run time. Only VERCEL_OIDC_TOKEN or all three VERCEL_ names count as signed
+ *   in. The platform's environment name, VERCEL_ENV or VERCEL_TARGET_ENV, does
+ *   not: an operator can set it anywhere.
+ * - Under every other executor it is `signInUnseen`, a note. Those instances can
+ *   run on the managed platform, which supplies the token at run time, and an
+ *   operator's shell does not hold it. An environment name counts there as a
+ *   sign that the run is on the platform, and silences the note.
  *
  * @param {Record<string, string | undefined>} env
  * @param {Record<string, string>} drivers
@@ -985,9 +994,9 @@ const SANDBOX_SIGN_IN = ['VERCEL_TOKEN', 'VERCEL_TEAM_ID', 'VERCEL_PROJECT_ID'];
 function evaluateHostedSources(env, drivers) {
   const absent = (name) => !isPresent(env[name]);
   const on = Object.keys(HOSTED_SOURCE_SWITCHES).filter((name) => valueIs({ [name]: 'sandbox' }, env));
-  const platformSignsIn = ['VERCEL_OIDC_TOKEN', 'VERCEL_ENV', 'VERCEL_TARGET_ENV'].some((name) => isPresent(env[name]));
-  const signInMissing = platformSignsIn ? [] : SANDBOX_SIGN_IN.filter(absent);
-  const signInRequired = drivers.executor !== 'vercel-sandbox';
+  const signInRequired = drivers.executor === 'container';
+  const platformSignIn = signInRequired ? ['VERCEL_OIDC_TOKEN'] : ['VERCEL_OIDC_TOKEN', 'VERCEL_ENV', 'VERCEL_TARGET_ENV'];
+  const signInMissing = platformSignIn.every(absent) ? SANDBOX_SIGN_IN.filter(absent) : [];
   const errors = on
     .map((name) => ({
       switch: name,
