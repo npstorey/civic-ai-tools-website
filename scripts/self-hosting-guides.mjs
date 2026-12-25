@@ -27,7 +27,9 @@
 //   - The model endpoint is a STAND-IN: a small server in this process that
 //     answers every request with one fixed sentence, or refuses the key when a
 //     check needs that. A pass says the commands work. It says nothing about an
-//     answer.
+//     answer. On the compose stack it listens on the host's address on the
+//     stack's network, and the settings file names it: MODEL_API_BASE_URL and
+//     MODEL_CATALOG, the settings any other endpoint takes.
 //   - Teardown removes this run's containers and volumes and no others. The
 //     object-store job has a compose project name of its own. The bring-up job
 //     needs the name the guide's commands use, so it stops at the start if that
@@ -52,6 +54,7 @@ export const JOB_BLOCKS = {
   'bring-up': [
     'bring-up', 'verify-bring-up', 'health-probe', 'query-without-key',
     'first-environment-file', 'own-settings', 'connector', 'connector-settings', 'connector-reach',
+    'catalog-example', 'agree-and-ask',
   ],
   'object-store': ['rehearse-store'],
   'first-query': [
@@ -448,16 +451,20 @@ async function bringUp(report) {
   }
 }
 
-/** What the guide's reach check prints while the connector is still starting, in the guide's own words. */
+/**
+ * What the guide's reach check prints while the connector is still starting. The
+ * guide says so beside that check: "The connector takes a few seconds to start".
+ */
 export const CONNECTOR_STARTING = 'TypeError: fetch failed';
 
 /** The compose project outlives this command, so its state is what is waited on. */
 const healthyAgain = () => waitFor(isHealthy, { timeoutMs: 5 * 60_000 });
 
 /**
- * The guide's next steps in the same stack: its own environment file, then its
- * own Socrata connector. Every value is made up, and no question gets past the
- * consent check, so nothing is sent to a model or a portal.
+ * The guide's next steps in the same stack: its own environment file, its own
+ * Socrata connector, then its commands that agree and ask. Every value is made
+ * up. The one question that gets past the reader's agreement goes to the
+ * stand-in endpoint, so nothing is sent to a model.
  */
 async function bringUpWithSettings(report, { work, clone, env, connector }) {
   const portal = 'data.example.invalid';
@@ -508,20 +515,42 @@ async function bringUpWithSettings(report, { work, clone, env, connector }) {
   if (rest.length > 0 || !apply) throw new Error('the guide\'s connector-reach block is not the two commands this script expects');
   show('the guide\'s check that the app\'s container reaches the connector', reach);
   let reached = '';
-  // The container has only just started; a reader's own typing takes longer.
+  // This runs at once after `docker run`, sooner than a person would type it, so
+  // it does what the guide tells the reader to: "The connector takes a few seconds
+  // to start. Until then the check fails … run it again." Any other failure ends it.
   await waitFor(async () => {
-    reached = (await run(reach, { cwd: clone, env })).stdout.trim();
-    return reached === '200';
+    const tried = await run(reach, { cwd: clone, env });
+    reached = tried.stdout.trim();
+    if (reached === '200' || !`${tried.stdout}${tried.stderr}`.includes(CONNECTOR_STARTING)) return true;
+    console.log(`\n    EXPECTED, as the guide says: "${CONNECTOR_STARTING}" while the connector starts. Running the check again.`);
+    return false;
   }, { timeoutMs: 60_000 });
   report.check('the app\'s container reaches the connector at the guide\'s address', reached === '200', oneLine(reached));
 
-  save({ ...first, ...settingsFrom(readGuideBlock('connector-settings'), { SITE_DEFAULT_PORTAL: portal }) });
-  show('the guide\'s restart with the connector\'s settings', apply);
-  const applied = await run(withSettingsFile(apply, file), { cwd: clone, env, timeoutMs: 20 * 60_000 });
-  report.check('the stack comes back up with the connector\'s settings', applied.code === 0 && await healthyAgain(), `exit ${applied.code}`);
-  // Not a guide command: the address in the running container's own environment.
-  const address = await run('docker compose exec app printenv SOCRATA_MCP_URL', { cwd: clone, env });
-  report.check('the running app holds the connector\'s address', address.stdout.includes(`//${connector}:`), oneLine(address.stdout));
+  // Not a guide command: the host's address as a container on the stack's network sees it.
+  const network = `${basename(clone)}_default`;
+  const gateway = await run(`docker inspect --format '{{(index .NetworkSettings.Networks "${network}").Gateway}}' ${connector}`, { cwd: clone, env });
+  const host = gateway.stdout.trim();
+  if (!report.check('the stack\'s network gives the host an address', /^\d+(\.\d+){3}$/.test(host), oneLine(gateway.stdout + gateway.stderr))) return;
+  const standIn = await startStandInEndpoint(host);
+  try {
+    save({
+      ...first,
+      ...settingsFrom(readGuideBlock('connector-settings'), { SITE_DEFAULT_PORTAL: portal }),
+      MODEL_API_BASE_URL: standIn.baseUrl,
+      MODEL_CATALOG: `'${catalogOnOneLine()}'`,
+    });
+    show('the guide\'s restart with the connector\'s settings', apply);
+    const applied = await run(withSettingsFile(apply, file), { cwd: clone, env, timeoutMs: 20 * 60_000 });
+    if (!report.check('the stack comes back up with the connector\'s settings', applied.code === 0 && await healthyAgain(), `exit ${applied.code}`)) return;
+    // Not a guide command: the address in the running container's own environment.
+    const address = await run('docker compose exec app printenv SOCRATA_MCP_URL', { cwd: clone, env });
+    report.check('the running app holds the connector\'s address', address.stdout.includes(`//${connector}:`), oneLine(address.stdout));
+
+    await askFirstQueries(report, { cwd: clone, env, standIn, blocks: ['agree-and-ask'] });
+  } finally {
+    standIn.close();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -572,9 +601,10 @@ export const STAND_IN_ANSWER = 'This sentence comes from a stand-in endpoint. No
  * The stand-in model endpoint: OpenAI-compatible chat completions, streamed or
  * not, that answer every request with `STAND_IN_ANSWER` and never ask for a
  * tool. So no run it answers calls a data portal. After `refuseTheKey()` it
- * answers 401 instead, as an endpoint does to a key it does not know.
+ * answers 401 instead, as an endpoint does to a key it does not know. It listens
+ * on `host` only: a container cannot reach the default.
  */
-export async function startStandInEndpoint() {
+export async function startStandInEndpoint(host = '127.0.0.1') {
   const requests = [];
   let refusing = false;
   const server = createServer((request, response) => {
@@ -613,11 +643,11 @@ export async function startStandInEndpoint() {
   });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
+    server.listen(0, host, resolve);
   });
   return {
     requests,
-    baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
+    baseUrl: `http://${host}:${server.address().port}/v1`,
     refuseTheKey: () => { refusing = true; },
     close: () => { server.closeAllConnections(); server.close(); },
   };
@@ -629,20 +659,24 @@ export const QUERY_VARIABLES = ['MODEL_API_KEY', 'RATE_LIMIT_SECRET', 'SOCRATA_M
 /** A tool only the Socrata connector supplies, by the name the model is shown. */
 const isConnectorTool = (tool) => /(^|__)get_data$/.test(tool?.function?.name ?? '');
 
+/** The guide's example model catalog, as one line for a settings file. */
+const catalogOnOneLine = () => JSON.stringify(JSON.parse(readGuideBlock('catalog-example')));
+
 /**
- * The guides' first-query blocks against a running app. Commands share one shell
- * directory, so a cookie jar one command writes is there for the next. The last
- * block runs with the stand-in refusing the key, which the guide describes.
+ * The guides' first-query `blocks` against a running app. Commands share one
+ * shell directory, so a cookie jar one command writes is there for the next. The
+ * block named by `refusedIn` runs with the stand-in refusing the key, which the
+ * guide describes. `settings` names what a preflight in the blocks must see.
  */
-export async function askFirstQueries(report, { cwd, env, standIn, app = APP, settings }) {
+export async function askFirstQueries(report, { cwd, env, standIn, app = APP, settings = [], blocks, refusedIn }) {
   const models = await get(`${app}/api/models`);
   let modelId = '';
   try { modelId = JSON.parse(models.body).models[0].id; } catch { /* reported by the check below */ }
   report.check('/api/models offers a model', modelId !== '', oneLine(`${models.status} ${models.body}`));
   const placeholders = { 'an id from step 2': modelId, 'an id from /api/models': modelId };
 
-  for (const name of ['first-query', 'first-query-stream', 'agree-and-ask']) {
-    const refused = name === 'agree-and-ask';
+  for (const name of blocks) {
+    const refused = name === refusedIn;
     if (refused) standIn.refuseTheKey();
     for (const written of splitCommands(readGuideBlock(name))) {
       const before = standIn.requests.length;
@@ -699,7 +733,7 @@ export function firstQuerySettings(standIn, socrataUrl) {
       ...values,
       ...written,
       MODEL_API_BASE_URL: standIn.baseUrl,
-      MODEL_CATALOG: JSON.stringify(JSON.parse(readGuideBlock('catalog-example'))),
+      MODEL_CATALOG: catalogOnOneLine(),
     },
   };
 }
@@ -742,7 +776,10 @@ async function firstQuery(report) {
     const loaded = await waitFor(async () => (await get(`${APP}/api/models`)).body.includes(`"id":"${firstId}"`), { child: server, timeoutMs: 60_000 });
     if (!report.check('the running server loads the settings file', loaded)) return;
 
-    await askFirstQueries(report, { cwd: clone, env, standIn, settings: settings.named });
+    await askFirstQueries(report, {
+      cwd: clone, env, standIn, settings: settings.named,
+      blocks: ['first-query', 'first-query-stream', 'agree-and-ask'], refusedIn: 'agree-and-ask',
+    });
   } finally {
     if (server) await stopAndWait(server);
     await stopAndWait(connector);

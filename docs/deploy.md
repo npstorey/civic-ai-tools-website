@@ -61,7 +61,8 @@ You need:
   pointed at OpenRouter unless you say otherwise) and a deployment-routed
   one. `MODEL_API_BASE_URL` selects the endpoint and `MODEL_API_KIND`
   selects the dialect; the key stays in `MODEL_API_KEY` either way, and
-  `OPENROUTER_API_KEY` is that variable's prior-era name, still read.
+  `OPENROUTER_API_KEY` is that variable's prior-era name, read only when
+  `MODEL_API_KEY` is not set at all.
   Without a key the app starts and serves pages, but every query
   fails fast with an operator-actionable error (shown
   [below](#the-model-seam)).
@@ -269,8 +270,10 @@ and never commit this file):
 
 <!-- guide-check: first-environment-file -->
 ```bash
-# Model access — required for every query. `OPENROUTER_API_KEY` is this
-# variable's prior-era name and still works; set one, not both.
+# Model access — required for every query. A key under this variable's
+# prior-era name, `OPENROUTER_API_KEY`, still works, but only when the file
+# has no MODEL_API_KEY line: an empty `MODEL_API_KEY=` counts as set and
+# wins, and every query is then refused. Keep one of the two lines.
 MODEL_API_KEY=<your-model-api-key>
 
 # Primary data source — required for every data query; no fallback. Set
@@ -443,7 +446,9 @@ case. On macOS, Docker Desktop's name for the host is
 define that name by default. That case has not been run at all.
 
 Check that the app's container reaches the connector, then start the stack
-again with the new settings:
+again with the new settings. The connector takes a few seconds to start. Until
+then the check fails with `TypeError: fetch failed` and, under it,
+`ECONNREFUSED`: run it again.
 
 <!-- guide-check: connector-reach -->
 ```bash
@@ -1128,7 +1133,7 @@ selects the endpoint — under the default dialect any OpenAI-compatible
 chat-completions endpoint, and under `azure-openai` the resource endpoint.
 `MODEL_API_KEY` is the credential in every case; `OPENROUTER_API_KEY` is
 its prior-era name and is still read, canonical winning whenever it is
-defined.
+defined, empty included.
 
 Against any endpoint other than the built-in default the instance also
 requires a **model catalog** (`MODEL_CATALOG`, or `MODEL_CATALOG_PATH` for
@@ -1171,9 +1176,10 @@ errors** — there is no silent hang to diagnose. Recognize them:
   > server; whichever endpoint MODEL_API_BASE_URL names reads its key from
   > it.
 
-  and the page shows: *"This server has no API key configured for the AI
-  provider, so queries can't run. If you operate this instance, set MODEL_API_KEY
-  in the server environment and restart."*
+  (An empty `MODEL_API_KEY=` line gives this message even when
+  `OPENROUTER_API_KEY` holds a key.) The page shows: *"This server has no API
+  key configured for the AI provider, so queries can't run. If you operate this
+  instance, set MODEL_API_KEY in the server environment and restart."*
 
 - Key present but refused upstream (HTTP 401/403 from the endpoint) —
   the page shows: *"The AI provider rejected this server's API key,
@@ -1633,7 +1639,7 @@ platform provides a role; see
 
 | Variable | Absent means |
 | --- | --- |
-| `MODEL_API_KEY` | Every query fails fast with the typed error above. No fallback. Its prior-era name `OPENROUTER_API_KEY` still satisfies it. |
+| `MODEL_API_KEY` | Every query fails fast with the typed error above. No fallback. Its prior-era name `OPENROUTER_API_KEY` satisfies it only when `MODEL_API_KEY` is not set at all, not even to an empty value. |
 | `MODEL_CATALOG` / `MODEL_CATALOG_PATH` | Only when `MODEL_API_BASE_URL` names something other than the built-in endpoint, or `MODEL_API_KIND=azure-openai`: the instance refuses rather than trusting a model list written for a different endpoint. Under the built-in endpoint, absence is the configured state. |
 | `RATE_LIMIT_SECRET` | Every query refuses, and so does the allowance read behind the request-limit banner (`/api/rate-limit`): a 503 (on `/api/compare-stream`, an error event per panel) with `code: "rate_limit_not_configured"` and a message naming this variable, before anything is counted, before any data source is asked and before any model call. `POST /api/query-notebook` under `EXECUTOR_DRIVER=none` still answers its 501 first. No fallback, and no key is ever derived from a default. **What it protects:** the per-day counter is stored under `rate:<segment>:<date>`, where the segment is HMAC-SHA256 of the reader's address (anonymous) or account id (signed in) under a day key, and the day key is HMAC-SHA256 of this secret and the date. No stored key carries the address or the account id, and a reader's segment changes every day, so a key read out of the counter store is no lasting handle on a reader. **The trade, stated:** anyone holding this secret can re-derive which stored key belongs to a given address on a given day; rotating it mid-day restarts that day's counts, because every key changes; and counter keys stored before this version, which carry the address or account id as written, are not rewritten but expire within 48 hours, the counter's own expiry (the in-process fallback store does not outlive the restart a deploy makes). Generate it once and set it through a pipe (`openssl rand -base64 32 \| vercel env add RATE_LIMIT_SECRET <environment>`), never on a command line. Environments that share one counter store share counts only when they share this value. Preflight checks presence only. It is never logged and appears in no record. |
 | `SOCRATA_MCP_URL` | Every data query refuses with a typed error naming this variable. No fallback — this used to default to the project's hosted endpoint, which silently routed an unconfigured instance's queries through infrastructure it does not operate. Set it to the Socrata MCP deployment this instance should query. Pointing it at another operator's endpoint (the project's hosted one included) is a real choice, but understand what it means: your users' queries route through that host's infrastructure, not yours. **What it makes a signed record say:** for a run this instance makes (`captureMethod: "chat-flow-stream"`), the value exactly as set (not normalised: a bare host stays a bare host, with no `/mcp` appended) is the Socrata source agent's `civic:serverUrl` in the provenance graph, and under the datHere profile the `socrata` entry of `extensions["org.civicaitools.environment"].mcpServers`. All three MCP addresses are recorded as configured, so a deployment that points one at a container-internal name (a sibling service reached as `http://socrata-mcp:8000`, say) publishes that name in its signed records. A record of a run made elsewhere (a `claude-code-*` capture) takes no address from this instance's configuration. The addresses are the ones the RUN had: each query route writes them onto its trace (`analysis.mcp_servers`) when it runs, and the record states those, so a record published after a configuration change still names the values its run used (#495; a trace made before that change carried no such list, and its record names the values configured when it is packaged). |
@@ -1858,10 +1864,12 @@ Two variables choose a page-analytics service. Both are read at build.
 **Unset means none.** With neither set, the root layout renders no
 analytics tag, and no reader's browser is asked to contact any analytics
 service. Set both or neither. One without the other renders nothing, and so
-does a service outside the two above. Preflight
-(`node scripts/preflight-env.mjs`) names either problem: an unknown service
-fails the run, naming the variable and the accepted values without printing
-what was set, and half of the pair is reported as an incomplete group.
+does a service outside the two above. Preflight, run with the command for
+your setup under
+[Environment reference, tier by tier](#environment-reference-tier-by-tier),
+names either problem: an unknown service fails the run, naming the variable
+and the accepted values without printing what was set, and half of the pair
+is reported as an incomplete group.
 Empty counts as unset for both names.
 
 **What each renders**, on every page the root layout renders, loaded once
@@ -1962,8 +1970,9 @@ provider you register yourself.
 
 What a reader sees while one is missing: with no provider, `/ask` shows a
 panel that says there is no way to sign in here yet. With a provider and no
-`NEXTAUTH_SECRET`, the button is there and signing in fails: every address
-under `/api/auth/` answers `500`, *"There is a problem with the server
+`NEXTAUTH_SECRET`, the button is there and signing in fails: the sign-in
+library's own addresses under `/api/auth/` (`signin`, `callback`, `session`
+and the like) answer `500`, *"There is a problem with the server
 configuration."* The rest of the site works either way.
 
 Always:
@@ -2336,7 +2345,12 @@ was declined) — seeing four labels is correct.
 `npx drizzle-kit migrate` on it exits non-zero and changes nothing. Apply
 `0014` on its own first, so that its labels are committed, then run the
 migration command. Back the database up before you start. `DATABASE_URL` is
-that database's address, and `psql` is PostgreSQL's own client:
+that database's address, and `psql` is PostgreSQL's own client. On the compose
+stack, run both commands on the host, from the checkout, with `psql` and this
+repository's packages (`npm ci`) installed there and the `postgres` service
+up. Seen from the host its address is
+`postgres://civic:<your POSTGRES_PASSWORD>@127.0.0.1:5432/civic`, or the port
+in `POSTGRES_PORT` if you set one:
 
 <!-- guide-check: migrate-from-0013 -->
 ```bash
@@ -3233,10 +3247,9 @@ way.
 
 The same harness validates the compose stack's own store (loopback
 endpoint, compose placeholder values), and the file's header comment
-carries a disposable self-verification recipe. In that recipe, use the two
-images `docker-compose.yml` pins: the ones it names can no longer be
-pulled. It binds `127.0.0.1:9000` — the same port the compose stack's store
-publishes — so stop the stack first or change the port.
+carries a disposable self-verification recipe. The recipe binds
+`127.0.0.1:9000` — the same port the compose stack's store publishes — so
+stop the stack first or change the port.
 
 ## Scheduler and background jobs
 

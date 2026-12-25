@@ -11,12 +11,15 @@ name: Self-hosting guides
 #   bring-up      the compose bring-up with no key: health, the pages, the
 #                 sign-in panel, and the guide's own read-backs. Then the same
 #                 stack with the guide's environment file, filled with made-up
-#                 values, and with the Socrata connector the guide builds
+#                 values, and with the Socrata connector the guide builds. Last,
+#                 the guide's commands that agree and ask, with a STAND-IN model
+#                 endpoint on the runner that the app's container reaches
 #   object-store  the storage rehearsal against the stack's own store
 #   first-query   the README's quick start and the first-query commands,
-#                 against a STAND-IN model endpoint and a Socrata connector
-#                 built from its public repository at a pinned commit; last, the
-#                 deploy guide's commands with the stand-in refusing the key
+#                 against the same stand-in and a Socrata connector built from
+#                 its public repository at a pinned commit; last, the deploy
+#                 guide's commands that agree and ask, with the stand-in refusing
+#                 the key
 #   migrations    the direct migration path on an empty PostgreSQL 17, where it
 #                 works; on an empty 16, where the guide says it does not; and
 #                 the guide's steps for a 17 database that stops at 0013 and

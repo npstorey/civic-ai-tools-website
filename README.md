@@ -74,15 +74,20 @@ SOCRATA_MCP_URL=<your Socrata MCP endpoint>
 
 `SOCRATA_MCP_URL` is the address of a Socrata MCP server, ending in `/mcp`; you
 can [run your own](https://github.com/npstorey/socrata-mcp-server). The first
-question also needs the person asking to agree to where it goes: a browser asks,
-and [the first-query check](docs/instance-setup.md#53-the-first-query-check) does
-it from the command line.
+question also needs the person asking to agree to where it goes. With these three
+variables, do both from the command line:
+[the first-query check](docs/instance-setup.md#53-the-first-query-check) has the
+commands. No page can send a question yet; what one needs is in
+[Usable, not just built](docs/deploy.md#usable-not-just-built), and the site then
+asks for the agreement itself.
 
 `MODEL_API_BASE_URL` points the app at any endpoint, and `MODEL_API_KIND` says
 which wire dialect it speaks — OpenAI-compatible by default, or deployment-routed.
-The key stays in `MODEL_API_KEY` either way; `OPENROUTER_API_KEY` is that
-variable's prior-era name and is still read. Pointing an instance at your own
-endpoint also means declaring its model list — see
+The key stays in `MODEL_API_KEY` either way. A key under that variable's
+prior-era name, `OPENROUTER_API_KEY`, is still read, but only when the file has no
+`MODEL_API_KEY` line: an empty `MODEL_API_KEY=` counts as set and wins, so delete
+that line if you use the old name. Pointing an instance at your own endpoint also
+means declaring its model list — see
 [`docs/instance-setup.md`](docs/instance-setup.md#5-point-the-instance-at-a-model-endpoint).
 Publishing records
 additionally needs a database, object storage, sign-in, and a signing key —
@@ -102,8 +107,8 @@ reference is
 [`docs/deploy.md`](docs/deploy.md#environment-reference-tier-by-tier).
 
 Other useful scripts: `npm test` (unit tests), `npm run lint`, `npm run build`.
-`npm test` needs Node 24. On Node 22 three tests fail; the code they test runs in
-the reader's browser, not on your Node.
+`npm test` needs Node 24. On Node 22 three tests fail, all three of code that runs
+in a browser; on Node 24 they pass.
 
 ## Self-hosting
 
