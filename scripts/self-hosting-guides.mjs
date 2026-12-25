@@ -448,6 +448,9 @@ async function bringUp(report) {
   }
 }
 
+/** What the guide's reach check prints while the connector is still starting, in the guide's own words. */
+export const CONNECTOR_STARTING = 'TypeError: fetch failed';
+
 /** The compose project outlives this command, so its state is what is waited on. */
 const healthyAgain = () => waitFor(isHealthy, { timeoutMs: 5 * 60_000 });
 

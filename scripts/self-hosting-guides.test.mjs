@@ -8,16 +8,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { ENV_SPEC } from './preflight-env.mjs';
 import {
+  CONNECTOR_STARTING,
   GUIDES,
   JOB_BLOCKS,
   QUERY_VARIABLES,
   REPO_ROOT,
   STAND_IN_ANSWER,
+  askFirstQueries,
   cloneFromCheckout,
   createReport,
   directoryAfter,
@@ -73,15 +78,15 @@ test('a marker with no fence under it, or an unclosed fence, fails', () => {
 
 test('the guides hold exactly the markers the jobs run, each once', () => {
   const inGuides = readGuides().flatMap(({ text }) => markersIn(text)).sort();
-  const inJobs = Object.values(JOB_BLOCKS).flat().sort();
+  const inJobs = [...new Set(Object.values(JOB_BLOCKS).flat())].sort();
   assert.deepEqual(inGuides, inJobs, 'a marker no job runs is a block nobody checks; a name no guide holds fails its job');
   for (const name of inJobs) assert.ok(extractBlock(readGuides(), name).trim() !== '');
 });
 
 test('a block that stores a consent shows the statement first, and asks last with the consent it stored', () => {
-  const names = Object.values(JOB_BLOCKS).flat();
-  const consenting = names.filter((name) => extractBlock(readGuides(), name).includes('/api/sources/consent'));
-  assert.deepEqual(consenting, ['first-query', 'agree-and-ask']);
+  const names = [...new Set(Object.values(JOB_BLOCKS).flat())];
+  const consenting = names.filter((name) => extractBlock(readGuides(), name).includes('/api/sources/consent')).sort();
+  assert.deepEqual(consenting, ['agree-and-ask', 'first-query']);
   for (const name of consenting) {
     const commands = splitCommands(extractBlock(readGuides(), name));
     const at = (part) => commands.findIndex((command) => command.includes(part));
@@ -104,6 +109,27 @@ test('the address the guide gives the app for its own connector is the one its c
 test('the network the guide starts the connector on is the one its clone\'s compose stack makes', () => {
   const project = directoryAfter(extractBlock(readGuides(), 'bring-up'), '/').slice(1);
   assert.match(extractBlock(readGuides(), 'connector'), new RegExp(`--network ${project}_default\\b`));
+});
+
+test('the guide tells the reader what the connector\'s check prints while the connector is starting', () => {
+  const deploy = readGuides().find(({ file }) => file === 'docs/deploy.md').text;
+  const lines = deploy.split('\n');
+  const marker = lines.findIndex((line) => markersIn(line)[0] === 'connector-reach');
+  const before = lines.slice(marker - 12, marker).join(' ');
+  assert.match(before, /takes a few seconds/);
+  assert.ok(before.includes(`\`${CONNECTOR_STARTING}\``), before);
+});
+
+test('the compose guide\'s own questions run against the compose stack', () => {
+  assert.ok(JOB_BLOCKS['bring-up'].includes('agree-and-ask'));
+});
+
+test('the storage rehearsal\'s recipe names the images the compose file pins', () => {
+  const pins = (file) => [...new Set(readFileSync(join(REPO_ROOT, file), 'utf8').match(/pgsty\/\S+:RELEASE\S+@sha256:[0-9a-f]{64}/g) ?? [])].sort();
+  const compose = pins('docker-compose.yml');
+  assert.equal(compose.length, 2);
+  assert.deepEqual(pins('scripts/rehearse-storage-s3.mjs'), compose);
+  assert.doesNotMatch(readFileSync(join(REPO_ROOT, 'scripts/rehearse-storage-s3.mjs'), 'utf8'), /\bminio\/(minio|mc)\b/);
 });
 
 // --- placeholders and settings ------------------------------------------------
@@ -212,6 +238,69 @@ test('the stand-in refuses the key when told to, as an endpoint does', async () 
   } finally {
     standIn.close();
   }
+});
+
+test('the stand-in listens on the address it is given, and on this machine\'s own when given none', async () => {
+  for (const [given, host] of [[undefined, '127.0.0.1'], ['localhost', 'localhost']]) {
+    const standIn = await startStandInEndpoint(given);
+    try {
+      assert.equal(new URL(standIn.baseUrl).hostname, host);
+      const answered = await fetch(`${standIn.baseUrl}/chat/completions`, { method: 'POST', body: JSON.stringify({ model: 'm', messages: [] }) });
+      assert.equal(answered.status, 200);
+    } finally {
+      standIn.close();
+    }
+  }
+});
+
+/** A made-up app: the four routes `agree-and-ask` and its check use. `ask` answers a question. */
+async function startApp(ask) {
+  const statement = JSON.stringify({ sources: ['socrata'] });
+  const hash = createHash('sha256').update(statement).digest('hex');
+  const server = createServer(async (request, response) => {
+    const body = await new Response(Readable.toWeb(request)).text();
+    const agreed = request.headers.cookie?.includes('agreed=yes');
+    const answers = {
+      'GET /api/models': () => JSON.stringify({ models: [{ id: 'analysis' }] }),
+      'GET /api/flows': () => statement,
+      'PUT /api/sources/consent': () => {
+        const inForce = JSON.parse(body).flowsVersion === hash;
+        if (inForce) response.setHeader('Set-Cookie', 'agreed=yes; Path=/; HttpOnly');
+        return JSON.stringify({ inForce });
+      },
+      'POST /api/compare': () => (agreed ? ask() : JSON.stringify({ code: 'consent_required' })),
+    };
+    const answer = answers[`${request.method} ${request.url}`];
+    if (!answer) response.writeHead(404).end();
+    else response.end(await answer());
+  });
+  await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+  return { app: `http://127.0.0.1:${server.address().port}`, close: () => { server.closeAllConnections(); server.close(); } };
+}
+
+test('asking on the compose stack passes only when the question reaches the stand-in with the connector\'s tools and its sentence comes back', async () => {
+  const outcome = async (ask) => {
+    const standIn = await startStandInEndpoint();
+    const { app, close } = await startApp(() => ask(standIn));
+    const report = createReport();
+    try {
+      const cwd = mkdtempSync(join(tmpdir(), 'guides-ask-'));
+      await askFirstQueries(report, { cwd, env: process.env, standIn, app, settings: [], blocks: ['agree-and-ask'] });
+    } finally {
+      close();
+      standIn.close();
+    }
+    return report.checks.filter((check) => !check.ok).map((check) => check.name);
+  };
+  const askStandIn = (tools) => async (standIn) =>
+    (await fetch(`${standIn.baseUrl}/chat/completions`, { method: 'POST', body: JSON.stringify({ model: 'm', messages: [], tools }) })).text();
+
+  const sentence = '/api/compare returns the stand-in\'s sentence';
+  const tools = '/api/compare sent the connector\'s tools to the stand-in';
+  assert.deepEqual(await outcome(askStandIn([{ function: { name: 'get_data' } }])), []);
+  assert.deepEqual(await outcome(askStandIn([])), [tools]);
+  assert.deepEqual(await outcome(async () => STAND_IN_ANSWER), [tools]);
+  assert.deepEqual(await outcome(async () => 'fetch failed'), [sentence, tools]);
 });
 
 // --- the partial migration folder ------------------------------------------------
