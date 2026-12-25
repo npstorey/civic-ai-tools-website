@@ -1586,14 +1586,39 @@ test('#892: under the container executor, a hosted-source switch on without its 
   }
 });
 
-test('#892: a hosted source passes with its credentials: the platform\'s own sign-in, or all three VERCEL_ names', () => {
+test('#892: under the container executor, a hosted source passes with the platform\'s token or all three VERCEL_ names', () => {
   const secret = { NYC_CHECKBOOK_HOSTING: 'sandbox', SOURCE_BRIDGE_SECRET: 'present' };
   const triple = Object.fromEntries(SANDBOX_AUTH.map((name) => [name, 'present']));
   assert.equal(evaluateEnv(containerEnv({ ...secret, ...triple })).ok, true);
   assert.equal(evaluateEnv(containerEnv({ ...secret, VERCEL_OIDC_TOKEN: 'present' })).ok, true);
-  assert.equal(evaluateEnv(containerEnv({ ...secret, VERCEL_ENV: 'production' })).ok, true, 'on the platform, which signs the app in itself');
   const partial = evaluateEnv(containerEnv({ ...secret, ...triple, VERCEL_TEAM_ID: '' }));
   assert.deepEqual(partial.hostedSourceErrors, [{ switch: 'NYC_CHECKBOOK_HOSTING', missing: ['VERCEL_TEAM_ID'] }]);
+});
+
+test('#892: under the container executor, the platform\'s environment name is not a sign-in: an operator can set it anywhere', () => {
+  const secret = { NYC_CHECKBOOK_HOSTING: 'sandbox', SOURCE_BRIDGE_SECRET: 'present' };
+  for (const name of ['VERCEL_ENV', 'VERCEL_TARGET_ENV']) {
+    const result = evaluateEnv(containerEnv({ ...secret, [name]: 'production' }));
+    assert.equal(result.ok, false, `${name} alone passed`);
+    assert.deepEqual(result.hostedSourceErrors, [{ switch: 'NYC_CHECKBOOK_HOSTING', missing: SANDBOX_AUTH }]);
+    assert.ok(renderReport(result).includes(`- NYC_CHECKBOOK_HOSTING: missing ${SANDBOX_AUTH.join(', ')}`), name);
+  }
+});
+
+test('#892: under the none and lambda executors, a hosted source with no sandbox sign-in passes with the note, and still needs its secret', () => {
+  const profiles = [{ EXECUTOR_DRIVER: 'none' }, { EXECUTOR_DRIVER: 'lambda', EXECUTOR_LAMBDA_FUNCTION: 'present' }];
+  for (const profile of profiles) {
+    const env = { ...envWithAllRequired(), ...profile, NYC_CHARTER_HOSTING: 'sandbox' };
+    const noted = evaluateEnv({ ...env, SOURCE_BRIDGE_SECRET: 'present' });
+    assert.deepEqual(noted.hostedSourceErrors, [], profile.EXECUTOR_DRIVER);
+    assert.equal(noted.ok, true, profile.EXECUTOR_DRIVER);
+    const report = renderReport(noted);
+    assert.match(report, /RESULT: PASS/);
+    assert.match(report, /NOTE: a hosted source is on, and no sandbox sign-in is visible here/);
+    const without = evaluateEnv(env);
+    assert.equal(without.ok, false, profile.EXECUTOR_DRIVER);
+    assert.deepEqual(without.hostedSourceErrors, [{ switch: 'NYC_CHARTER_HOSTING', missing: ['SOURCE_BRIDGE_SECRET'] }]);
+  }
 });
 
 test('#892: under the default executor the missing secret names its switch, and sandbox sign-in is a note, since the platform may supply it', () => {
