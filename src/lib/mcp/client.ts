@@ -262,6 +262,16 @@ function replaceState(server: McpServerConfig, replaced: ServerState): void {
 }
 
 /**
+ * Send one request to a server's address. Every request this client sends goes
+ * through here (`client-does-not-follow-redirects.test.ts` holds the file to
+ * it). The MCP client does not follow redirects: `fetch` rejects a redirect as
+ * it rejects a server it cannot reach, and the caller fails the same way.
+ */
+function requestServer(server: McpServerConfig, init: Omit<RequestInit, 'redirect'>): Promise<Response> {
+  return fetch(server.endpointUrl, { ...init, redirect: 'error' });
+}
+
+/**
  * Close a replaced session (2025-11-25 `basic/transports`, Session Management:
  * a client that no longer needs a session sends `DELETE` with its id). Not
  * awaited by any call; a failure is logged and fails nothing.
@@ -269,7 +279,7 @@ function replaceState(server: McpServerConfig, replaced: ServerState): void {
 async function closeSession(server: McpServerConfig, state: ServerState): Promise<void> {
   const { signal, clear } = createTimeoutSignal(MCP_TIMEOUT_MS);
   try {
-    const response = await fetch(server.endpointUrl, { method: 'DELETE', headers: legacyHeaders(server, state), signal });
+    const response = await requestServer(server, { method: 'DELETE', headers: legacyHeaders(server, state), signal });
     await response.body?.cancel().catch(() => {});
     if (!response.ok) console.warn(`[MCP:${server.sourceId}] A replaced session was not closed:`, response.status);
   } catch (error) {
@@ -601,7 +611,7 @@ async function postDiscover(server: McpServerConfig, version: string): Promise<{
   try {
     let response: Response;
     try {
-      response = await fetch(server.endpointUrl, { method: 'POST', headers, signal, body });
+      response = await requestServer(server, { method: 'POST', headers, signal, body });
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') throw serverTimedOut(server);
       throw error;
@@ -735,7 +745,7 @@ async function initializeSession(server: McpServerConfig): Promise<InitializeRes
   try {
     let response: Response;
     try {
-      response = await fetch(server.endpointUrl, {
+      response = await requestServer(server, {
         method: 'POST',
         headers: buildMcpRequestHeaders(server, null),
         signal,
@@ -836,7 +846,7 @@ async function sendInitializedNotification(
 ): Promise<void> {
   const { signal, clear } = createTimeoutSignal(MCP_TIMEOUT_MS);
   try {
-    const response = await fetch(server.endpointUrl, {
+    const response = await requestServer(server, {
       method: 'POST',
       headers: { ...buildMcpRequestHeaders(server, sessionId), 'MCP-Protocol-Version': protocolVersion },
       signal,
@@ -1094,7 +1104,7 @@ async function makeToolCall(
   let text: string;
   try {
     try {
-      response = await fetch(server.endpointUrl, {
+      response = await requestServer(server, {
         method: 'POST',
         headers: request.headers,
         signal,
@@ -1289,7 +1299,7 @@ async function listPage(
   try {
     let response: Response;
     try {
-      response = await fetch(server.endpointUrl, { method: 'POST', headers: request.headers, signal, body: request.body });
+      response = await requestServer(server, { method: 'POST', headers: request.headers, signal, body: request.body });
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') throw serverTimedOut(server);
       throw error;
@@ -1365,7 +1375,7 @@ async function makePromptCall(
       };
   const sessionCarried = era.kind === 'legacy' && state.sessionId !== null;
 
-  const response = await fetch(server.endpointUrl, {
+  const response = await requestServer(server, {
     method: 'POST',
     headers: request.headers,
     body: request.body,
