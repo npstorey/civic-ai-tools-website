@@ -146,6 +146,21 @@ test('settings come from the guide, placeholders from the run', () => {
   assert.throws(() => settingsFrom('not a setting', {}), /not a NAME=value line/);
 });
 
+// The compose file writes these values into an address as they stand. Measured on
+// pg-connection-string 2.14.1: a password with a "/" throws or gives another
+// host, and about half of the values `openssl rand -base64 32` makes hold one.
+// The bring-up job always fills this placeholder with hex, so it cannot see this.
+test('a value the compose file writes into an address is generated as hex in the guide\'s first environment file', () => {
+  const compose = readFileSync(join(REPO_ROOT, 'docker-compose.yml'), 'utf8').replace(/^\s*#.*$/gm, '');
+  const inAddresses = new Set([...compose.matchAll(/\w+:\/\/\S*\$\{\S*/g)].flatMap(([address]) => [...address.matchAll(/\$\{(\w+)/g)].map(([, name]) => name)));
+  assert.ok(inAddresses.has('POSTGRES_PASSWORD'), [...inAddresses].join(', '));
+  const generated = extractBlock(readGuides(), 'first-environment-file').split('\n')
+    .map((line) => /^(\w+)=(<generated.*>)$/.exec(line))
+    .filter((line) => line && inAddresses.has(line[1]))
+    .map(([, name, placeholder]) => [name, placeholder]);
+  assert.deepEqual(generated, [['POSTGRES_PASSWORD', '<generated: openssl rand -hex 32>']]);
+});
+
 test('the variables the first-query job supplies are the preflight\'s own names', () => {
   for (const name of QUERY_VARIABLES) assert.equal(ENV_SPEC.find((row) => row.name === name)?.tier, 'required', name);
 });
