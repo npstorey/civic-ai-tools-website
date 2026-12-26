@@ -28,8 +28,7 @@ import {
 import { modelIdentity, type ModelIdentity } from '@/lib/model-catalog';
 import { getMissingModelCredentialError, ModelConfigurationError } from '@/lib/model-client';
 import { visibilityMatches } from '@/lib/evidence/visibility-sql';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { getServerSession } from '@/lib/server-session';
 import { baseConsentInForce, type ConsentSession } from '@/lib/sources/consent-gate';
 
 /**
@@ -282,7 +281,7 @@ export async function POST(
     // provider, as the question routes read it: the session's for a browser,
     // the account's for a token.
     const consentSession: ConsentSession | null =
-      auth.method === 'bearer' ? { user: { dbId: auth.userId } } : await getServerSession(authOptions);
+      auth.method === 'bearer' ? { user: { dbId: auth.userId } } : await getServerSession();
     const consent = await baseConsentInForce(request, consentSession);
     if (!consent.ok) {
       return NextResponse.json(consent.payload, { status: 403 });

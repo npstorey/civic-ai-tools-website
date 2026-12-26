@@ -1,5 +1,4 @@
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { getServerSession } from '@/lib/server-session';
 import { buildFlowsStatement, flowsManifest, statementHash, type FlowsStatement } from '@/lib/flows/statement';
 import { deleteConsentRow, readConsentRow, writeConsentRow } from '@/lib/sources/consent-store';
 import {
@@ -167,7 +166,7 @@ function unavailable(error: unknown): Response {
 }
 
 async function sessionOf(): Promise<Session | null> {
-  return (await getServerSession(authOptions)) as Session | null;
+  return (await getServerSession()) as Session | null;
 }
 
 export async function GET(request: Request): Promise<Response> {

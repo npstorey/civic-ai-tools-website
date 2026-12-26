@@ -45,6 +45,7 @@ so the same code runs on a managed platform or on your own hardware
 
 Node.js ≥ 22 (`.nvmrc` pins 24, the major the hosted production runtime uses).
 
+<!-- guide-check: quick-start -->
 ```bash
 git clone https://github.com/npstorey/civic-ai-tools-website.git
 cd civic-ai-tools-website
@@ -57,18 +58,36 @@ serves every page — initialization is lazy throughout — so the first run wor
 before any setup. What it cannot do yet is answer questions — queries fail
 immediately with an error naming the variable to set.
 
-Configuration goes in `.env.local`, which the dev server loads automatically
-(never commit it). The minimum for working queries is one variable:
+npm 10, which comes with Node 22, rewrites `package-lock.json` on `npm install`
+(it drops the `libc` fields). `npm ci` installs the same packages and leaves the
+file alone.
 
+Configuration goes in `.env.local`, which the dev server loads automatically
+(never commit it). A query needs three variables, and none has a fallback:
+
+<!-- guide-check: quick-start-settings -->
 ```bash
 MODEL_API_KEY=<your model API key>
+RATE_LIMIT_SECRET=<generated: openssl rand -base64 32>
+SOCRATA_MCP_URL=<your Socrata MCP endpoint>
 ```
+
+`SOCRATA_MCP_URL` is the address of a Socrata MCP server, ending in `/mcp`; you
+can [run your own](https://github.com/npstorey/socrata-mcp-server). The first
+question also needs the person asking to agree to where it goes. With these three
+variables, do both from the command line:
+[the first-query check](docs/instance-setup.md#53-the-first-query-check) has the
+commands. No page can send a question yet; what one needs is in
+[Usable, not just built](docs/deploy.md#usable-not-just-built), and the site then
+asks for the agreement itself.
 
 `MODEL_API_BASE_URL` points the app at any endpoint, and `MODEL_API_KIND` says
 which wire dialect it speaks — OpenAI-compatible by default, or deployment-routed.
-The key stays in `MODEL_API_KEY` either way; `OPENROUTER_API_KEY` is that
-variable's prior-era name and is still read. Pointing an instance at your own
-endpoint also means declaring its model list — see
+The key stays in `MODEL_API_KEY` either way. A key under that variable's
+prior-era name, `OPENROUTER_API_KEY`, is still read, but only when the file has no
+`MODEL_API_KEY` line: an empty `MODEL_API_KEY=` counts as set and wins, so delete
+that line if you use the old name. Pointing an instance at your own endpoint also
+means declaring its model list — see
 [`docs/instance-setup.md`](docs/instance-setup.md#5-point-the-instance-at-a-model-endpoint).
 Publishing records
 additionally needs a database, object storage, sign-in, and a signing key —
@@ -77,15 +96,19 @@ the **presence** of every variable the app reads — printing no value, ever —
 and tiers each one against your instance's drivers:
 
 ```bash
-node scripts/preflight-env.mjs
+node --env-file=.env.local scripts/preflight-env.mjs
 ```
 
-A fresh checkout **fails** the preflight by design: the FAIL list is the
+Without `--env-file` it checks the shell's own environment, and does not see that
+file. (The compose stack takes an environment file of its own; see the reference
+below.) A fresh checkout **fails** the preflight by design: the FAIL list is the
 remaining go-to-production to-do list, not a broken install. The tier-by-tier
 reference is
 [`docs/deploy.md`](docs/deploy.md#environment-reference-tier-by-tier).
 
 Other useful scripts: `npm test` (unit tests), `npm run lint`, `npm run build`.
+`npm test` needs Node 24. On Node 22 three tests fail, all three of code that runs
+in a browser; on Node 24 they pass.
 
 ## Self-hosting
 

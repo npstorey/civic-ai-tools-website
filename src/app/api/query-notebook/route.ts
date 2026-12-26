@@ -20,8 +20,7 @@
 import { NextRequest } from 'next/server';
 import { headers } from 'next/headers';
 import { randomUUID } from 'node:crypto';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { getServerSession } from '@/lib/server-session';
 import { consumeRateLimit, getMissingRateLimitSecretError, isRateLimited } from '@/lib/rate-limit';
 import { mcpToolsFor, offeredMcpTools, toolSourcesSelection } from '@/lib/mcp/tools';
 import { callMcpTool, startRunServerReads, withReportedKeys } from '@/lib/mcp/client';
@@ -133,7 +132,7 @@ export async function POST(request: NextRequest) {
   // "Sign-in prerequisite"). A request with no session is refused 401 here:
   // after the executor-off refusal above, and before the body is read, before
   // any model call, before the sandbox and before the rate limiter.
-  const session = await getServerSession(authOptions);
+  const session = await getServerSession();
   if (!session?.user?.id) {
     return new Response(
       JSON.stringify({ error: 'Authentication required' }),

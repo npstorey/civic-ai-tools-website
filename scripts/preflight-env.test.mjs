@@ -1484,6 +1484,8 @@ test('#337: evaluateQuerySurfaces is pure and callable directly', () => {
     { canonicalName: 'GITHUB_CLIENT_ID', present: true },
     { canonicalName: 'GITHUB_CLIENT_SECRET', present: true },
     { canonicalName: 'MODEL_API_KEY', present: false },
+    { canonicalName: 'RATE_LIMIT_SECRET', present: true },
+    { canonicalName: 'SOCRATA_MCP_URL', present: true },
   ];
   const surfaces = evaluateQuerySurfaces({ SERVE_MARKETING: '1' }, rows);
   assert.deepEqual(
@@ -1495,6 +1497,18 @@ test('#337: evaluateQuerySurfaces is pure and callable directly', () => {
       ['query', false],
     ],
   );
+});
+
+test('#892: a query is reported blocked when any one of its three variables is unset, and the line names all three', () => {
+  const needed = ['MODEL_API_KEY', 'RATE_LIMIT_SECRET', 'SOCRATA_MCP_URL'];
+  const queryOf = (env) => evaluateEnv(env).querySurfaces.find((s) => s.key === 'query').reachable;
+  assert.equal(queryOf(envWithAllRequired()), true);
+  for (const name of needed) {
+    const env = envWithAllRequired();
+    delete env[name];
+    assert.equal(queryOf(env), false, `${name} unset, and the query surface still reads reachable`);
+    assert.ok(QUERY_SURFACE_DESCRIPTIONS.query.includes(name), `the line does not name ${name}`);
+  }
 });
 
 test('#337: the deploy.md table quotes the report\'s query-surface wording verbatim', () => {
@@ -1550,6 +1564,85 @@ test('#617 P3: the hosted-source variables are not applicable where the sandbox 
   const result = evaluateEnv({ ...envWithAllRequired(), EXECUTOR_DRIVER: 'container', NYC_CHARTER_HOSTING: 'on' });
   for (const name of HOSTED_SOURCE_ONLY) assert.ok(result.notApplicable.includes(name), `${name} is applicable under the container driver`);
   assert.deepEqual(result.valueErrors, [], 'a not-applicable variable was validated');
+});
+
+// --- #892: a hosted-source switch on without the credentials it needs ---------
+
+const SANDBOX_AUTH = ['VERCEL_TOKEN', 'VERCEL_TEAM_ID', 'VERCEL_PROJECT_ID'];
+/** A complete environment under the container executor, which the compose stack selects. */
+const containerEnv = (extra = {}) => ({ ...envWithAllRequired(), EXECUTOR_DRIVER: 'container', ...extra });
+
+test('#892: under the container executor, a hosted-source switch on without its credentials fails, naming the switch and each missing name', () => {
+  assert.equal(evaluateEnv(containerEnv()).ok, true, 'the environment is complete before a switch is set');
+  const own = { NYC_CHARTER_HOSTING: [], NYC_CHECKBOOK_HOSTING: [], NYS_LEGISLATION_HOSTING: ['NYS_LEGISLATION_API_KEY'] };
+  for (const [name, key] of Object.entries(own)) {
+    const result = evaluateEnv(containerEnv({ [name]: ' sandbox ' }));
+    const missing = ['SOURCE_BRIDGE_SECRET', ...key, ...SANDBOX_AUTH];
+    assert.equal(result.ok, false, name);
+    assert.deepEqual(result.hostedSourceErrors, [{ switch: name, missing }]);
+    const report = renderReport(result);
+    assert.match(report, /RESULT: FAIL — a hosted source is on without the credentials it needs\./);
+    assert.ok(report.includes(`- ${name}: missing ${missing.join(', ')}`), report);
+  }
+});
+
+test('#892: under the container executor, a hosted source passes with the platform\'s token or all three VERCEL_ names', () => {
+  const secret = { NYC_CHECKBOOK_HOSTING: 'sandbox', SOURCE_BRIDGE_SECRET: 'present' };
+  const triple = Object.fromEntries(SANDBOX_AUTH.map((name) => [name, 'present']));
+  assert.equal(evaluateEnv(containerEnv({ ...secret, ...triple })).ok, true);
+  assert.equal(evaluateEnv(containerEnv({ ...secret, VERCEL_OIDC_TOKEN: 'present' })).ok, true);
+  const partial = evaluateEnv(containerEnv({ ...secret, ...triple, VERCEL_TEAM_ID: '' }));
+  assert.deepEqual(partial.hostedSourceErrors, [{ switch: 'NYC_CHECKBOOK_HOSTING', missing: ['VERCEL_TEAM_ID'] }]);
+});
+
+test('#892: under the container executor, the platform\'s environment name is not a sign-in: an operator can set it anywhere', () => {
+  const secret = { NYC_CHECKBOOK_HOSTING: 'sandbox', SOURCE_BRIDGE_SECRET: 'present' };
+  for (const name of ['VERCEL_ENV', 'VERCEL_TARGET_ENV']) {
+    const result = evaluateEnv(containerEnv({ ...secret, [name]: 'production' }));
+    assert.equal(result.ok, false, `${name} alone passed`);
+    assert.deepEqual(result.hostedSourceErrors, [{ switch: 'NYC_CHECKBOOK_HOSTING', missing: SANDBOX_AUTH }]);
+    assert.ok(renderReport(result).includes(`- NYC_CHECKBOOK_HOSTING: missing ${SANDBOX_AUTH.join(', ')}`), name);
+  }
+});
+
+test('#892: under the none and lambda executors, a hosted source with no sandbox sign-in passes with the note, and still needs its secret', () => {
+  const profiles = [{ EXECUTOR_DRIVER: 'none' }, { EXECUTOR_DRIVER: 'lambda', EXECUTOR_LAMBDA_FUNCTION: 'present' }];
+  for (const profile of profiles) {
+    const env = { ...envWithAllRequired(), ...profile, NYC_CHARTER_HOSTING: 'sandbox' };
+    const noted = evaluateEnv({ ...env, SOURCE_BRIDGE_SECRET: 'present' });
+    assert.deepEqual(noted.hostedSourceErrors, [], profile.EXECUTOR_DRIVER);
+    assert.equal(noted.ok, true, profile.EXECUTOR_DRIVER);
+    const report = renderReport(noted);
+    assert.match(report, /RESULT: PASS/);
+    assert.match(report, /NOTE: a hosted source is on, and no sandbox sign-in is visible here/);
+    const without = evaluateEnv(env);
+    assert.equal(without.ok, false, profile.EXECUTOR_DRIVER);
+    assert.deepEqual(without.hostedSourceErrors, [{ switch: 'NYC_CHARTER_HOSTING', missing: ['SOURCE_BRIDGE_SECRET'] }]);
+  }
+});
+
+test('#892: under the default executor the missing secret names its switch, and sandbox sign-in is a note, since the platform may supply it', () => {
+  const without = evaluateEnv({ ...envWithAllRequired(), NYS_LEGISLATION_HOSTING: 'sandbox' });
+  assert.equal(without.ok, false);
+  assert.deepEqual(without.hostedSourceErrors, [
+    { switch: 'NYS_LEGISLATION_HOSTING', missing: ['SOURCE_BRIDGE_SECRET', 'NYS_LEGISLATION_API_KEY'] },
+  ]);
+  const env = { ...envWithAllRequired(), NYC_CHARTER_HOSTING: 'sandbox', SOURCE_BRIDGE_SECRET: 'present' };
+  const noted = evaluateEnv(env);
+  assert.equal(noted.ok, true);
+  assert.match(renderReport(noted), /NOTE: a hosted source is on, and no sandbox sign-in is visible here/);
+  const signedIn = evaluateEnv({ ...env, VERCEL_ENV: 'production' });
+  assert.doesNotMatch(renderReport(signedIn), /no sandbox sign-in is visible here/);
+  assert.doesNotMatch(renderReport(evaluateEnv(envWithAllRequired())), /hosted source is on/);
+});
+
+test('#892: the hosted-source lines print names, never a value', () => {
+  const sentinel = 'value-SENTINEL-DO-NOT-LEAK';
+  const result = evaluateEnv(containerEnv({ NYS_LEGISLATION_HOSTING: 'sandbox', SOURCE_BRIDGE_SECRET: sentinel, VERCEL_TOKEN: sentinel }));
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.hostedSourceErrors[0].missing, ['NYS_LEGISLATION_API_KEY', 'VERCEL_TEAM_ID', 'VERCEL_PROJECT_ID']);
+  assert.ok(!renderReport(result).includes(sentinel));
+  assert.ok(!JSON.stringify(result).includes(sentinel));
 });
 
 // LAYOUT-WEB W4 P3 (F2): since W4 P2 the URL form of the answer layout is read

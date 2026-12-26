@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { getServerSession } from '@/lib/server-session';
 import { db } from '@/lib/db';
 import { evidenceRecords, attestationNodes, users } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
@@ -42,7 +41,7 @@ export async function POST(
 ) {
   const { slug } = await params;
 
-  const session = await getServerSession(authOptions);
+  const session = await getServerSession();
   if (!session?.user?.id) {
     return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
   }

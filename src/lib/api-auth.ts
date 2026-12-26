@@ -1,8 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { NextRequest } from 'next/server';
-import { getServerSession } from 'next-auth';
 import { eq } from 'drizzle-orm';
-import { authOptions } from '@/lib/auth';
+import { getServerSession } from '@/lib/server-session';
 import { db } from '@/lib/db';
 import { apiTokens, users } from '@/lib/db/schema';
 import { isTrustedRequestOrigin } from '@/lib/allowed-origins';
@@ -167,7 +166,7 @@ async function resolveBearer(raw: string): Promise<AuthResult | null> {
 }
 
 async function resolveCookie(): Promise<AuthResult | null> {
-  const session = await getServerSession(authOptions);
+  const session = await getServerSession();
   if (!session?.user?.id) return null;
   const githubId = session.user.id;
   const dbUser = await db
