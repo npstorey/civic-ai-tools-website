@@ -185,7 +185,10 @@ retired the variable outright; see
 history.
 
 Check the wiring with the presence-only preflight (no values are read or
-printed): `node scripts/preflight-env.mjs`.
+printed): `node --env-file=.env.local scripts/preflight-env.mjs`. That is for
+an instance you run from the checkout. The compose stack has an environment
+file of its own, and its preflight command is in
+[deploy.md's environment reference](deploy.md#environment-reference-tier-by-tier).
 
 **Chrome branding is a separate, lighter set.** The table above covers
 everything that names your instance *inside an emitted record package* —
@@ -268,6 +271,7 @@ model this instance calls is one you declared:
 
 An example, with placeholder deployment names — substitute your own:
 
+<!-- guide-check: catalog-example -->
 ```json
 [
   {
@@ -385,21 +389,41 @@ mechanisms — see ["Usable, not just
 built"](deploy.md#usable-not-just-built) in the deploy guide before
 concluding either one is broken.
 
+No question is sent anywhere until the person asking has agreed to where it
+goes. In a browser the site asks; here, step 3 shows you the statement and step
+4 agrees to it, turning on the Socrata source. `/privacy` shows the same
+statement in prose. Run the steps from the checkout, one at a time (on the
+compose path, step 1 is
+[the compose stack's own command](deploy.md#environment-reference-tier-by-tier)).
+
+<!-- guide-check: first-query -->
 ```bash
 # 1. Presence — and one comparison. No value is ever printed; MODEL_API_BASE_URL
 #    is the sole value read, and only to ask whether it is the built-in default,
 #    because any other endpoint needs a MODEL_CATALOG.
-node scripts/preflight-env.mjs
+node --env-file=.env.local scripts/preflight-env.mjs
 
 # 2. The catalog parsed, and the models this instance now offers.
 #    A 503 here means the catalog could not be read; the body names the variable.
 curl -s http://127.0.0.1:3000/api/models
 
-# 3. One real query, against a model id from step 2.
-curl -s -X POST http://127.0.0.1:3000/api/compare \
+# 3. Where a question goes on this instance. Read it: step 4 agrees to it.
+curl -s http://127.0.0.1:3000/api/flows | tee flows.json
+
+# 4. Agree, and turn the Socrata source on. The version sent is the SHA-256
+#    of the statement step 3 printed.
+curl -s -c consent.cookies -X PUT http://127.0.0.1:3000/api/sources/consent \
+  -H 'Content-Type: application/json' \
+  -d "{\"states\":{\"socrata\":\"on\"},\"flowsVersion\":\"$(openssl dgst -sha256 -r flows.json | cut -d' ' -f1)\"}"
+
+# 5. One real query, against a model id from step 2, with that consent.
+curl -s -b consent.cookies -X POST http://127.0.0.1:3000/api/compare \
   -H 'Content-Type: application/json' \
   -d '{"query":"test","model":"<an id from step 2>"}'
 ```
+
+Step 4 answers `"inForce":true`. `flows.json` and `consent.cookies` are yours to
+delete when you are done.
 
 What the failures mean:
 
@@ -407,6 +431,10 @@ What the failures mean:
 | --- | --- |
 | `400` naming the model you asked for | That id is not in this instance's catalog. Both comparison routes and `/api/query-notebook` refuse an id the catalog does not describe, before any upstream call — so a typo costs no tokens and reaches no record. (The refusal lists the ids it does accept, which includes any `selectable: false` entries `/api/models` does not show.) |
 | `503` with `code: "model_not_configured"` | The environment cannot describe a usable endpoint — no key, or a dialect missing a setting it requires. The message names the variable at fault, no upstream call was made, and nothing was charged against the day's request budget. |
+| `503` with `code: "rate_limit_not_configured"` or `"mcp_not_configured"` | `RATE_LIMIT_SECRET` or `SOCRATA_MCP_URL` is not set. The message names it, and no upstream call was made. |
+| `403` with `code: "consent_required"` | The request carried no agreement to where the question goes. Run steps 3 and 4, and send the cookie with `-b consent.cookies`. |
+| `403` with `code: "no_sources_on"` | The agreement is there, and every source in it is off or set to ask first. A `curl` run cannot stop to ask, so step 4 sets the source to `on`. |
+| `409` with `code: "flows_version_stale"` on step 4 | The statement changed after step 3 read it. Run step 3 again, read it, and repeat step 4. |
 | `502` with `code: "model_auth_rejected"` | The endpoint refused the key — it exists and is wrong for this endpoint. |
 | `502` with `code: "model_rate_limited"` | The **endpoint** is rate-limiting this server. Not the app's own per-day limiter, which answers `429` with `Rate limit exceeded`. Under deployment routing, quota is per-model and per-region, so this points at one deployment's pool rather than at the whole resource. |
 | A `404`-ish or "deployment not found" error from the endpoint | `endpointModel` does not name a deployment on that resource. This is the failure mode nobody here has seen — see §5.5. |
@@ -435,13 +463,14 @@ a mislabelled deployment looks like.
 But it cannot appear on the check above. The warning is emitted while the loop
 records a span (`responseModelAttributes` in
 `src/lib/model-loop/run-tool-loop.ts`, called only from inside the
-span-recording branches), and `/api/compare` builds no trace at all —
-`grep -c trace src/app/api/compare/route.ts` returns `0`. Use the streaming
-route instead, which takes the same body and builds a trace:
+span-recording branches), and `/api/compare` builds no trace at all. Use the
+streaming route instead, which takes the same body and builds a trace:
 
+<!-- guide-check: first-query-stream -->
 ```bash
-# Same fields as step 3; SSE rather than one JSON body. Watch the server log.
-curl -N -X POST http://127.0.0.1:3000/api/compare-stream \
+# Same fields and consent as step 5; SSE rather than one JSON body. Watch the
+# server log.
+curl -N -b consent.cookies -X POST http://127.0.0.1:3000/api/compare-stream \
   -H 'Content-Type: application/json' \
   -d '{"query":"test","model":"<an id from step 2>"}'
 ```

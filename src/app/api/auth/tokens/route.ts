@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
 import { and, desc, eq, isNull } from 'drizzle-orm';
-import { authOptions } from '@/lib/auth';
+import { getServerSession } from '@/lib/server-session';
 import { db } from '@/lib/db';
 import { apiTokens, users } from '@/lib/db/schema';
 
@@ -14,7 +13,7 @@ import { apiTokens, users } from '@/lib/db/schema';
  * here.
  */
 export async function GET() {
-  const session = await getServerSession(authOptions);
+  const session = await getServerSession();
   if (!session?.user?.id) {
     return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
   }

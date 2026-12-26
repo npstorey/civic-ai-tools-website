@@ -61,7 +61,8 @@ You need:
   pointed at OpenRouter unless you say otherwise) and a deployment-routed
   one. `MODEL_API_BASE_URL` selects the endpoint and `MODEL_API_KIND`
   selects the dialect; the key stays in `MODEL_API_KEY` either way, and
-  `OPENROUTER_API_KEY` is that variable's prior-era name, still read.
+  `OPENROUTER_API_KEY` is that variable's prior-era name, read only when
+  `MODEL_API_KEY` is not set at all.
   Without a key the app starts and serves pages, but every query
   fails fast with an operator-actionable error (shown
   [below](#the-model-seam)).
@@ -89,9 +90,11 @@ instance-configuration knob is tracked in [#221].
 > the rate limiter. Sign-in on your instance requires your own
 > OAuth application — a GitHub OAuth app or any standard OIDC provider —
 > plus `NEXTAUTH_SECRET` and `NEXTAUTH_URL`. None of that blocks the
-> quick bring-up below, but until it is configured your instance's core
-> feature is visible and not usable. Full setup is in
-> [Sign-in configuration](#sign-in-configuration); plan for it.
+> quick bring-up below: every page loads without it. Until a provider is
+> configured, `/ask` shows a panel in place of the form: *"This instance has
+> no sign-in provider configured, so there is no way to sign in here yet."*
+> Full setup is in [Sign-in configuration](#sign-in-configuration); plan
+> for it.
 
 No signing key material is needed to start. A first instance runs in the
 **unsigned tier** by design, which is where we begin.
@@ -100,11 +103,14 @@ No signing key material is needed to start. A first instance runs in the
 
 The compose file wires the whole self-hosted profile: the app
 (`DB_DRIVER=node-postgres`, `BLOB_DRIVER=s3`, `EXECUTOR_DRIVER=container`),
-Postgres 17, MinIO with a one-shot bucket-init, a one-shot migration
-runner, and a scheduler sidecar. Every value baked into the file is a
-neutral local-development placeholder; your own values arrive by
-environment file later.
+PostgreSQL 17, an S3-compatible object store with a one-shot bucket-init,
+a one-shot migration runner, and a scheduler sidecar. Every value baked
+into the file is a neutral local-development placeholder; your own values
+arrive by environment file later. The object store is a community build of
+MinIO, and any S3-compatible store works in its place
+([The store the compose file starts](#the-store-the-compose-file-starts)).
 
+<!-- guide-check: bring-up -->
 ```bash
 git clone https://github.com/npstorey/civic-ai-tools-website.git
 cd civic-ai-tools-website
@@ -143,12 +149,14 @@ What you will see, and why it is correct:
   failure: analyses run, packages can be produced and inspected, and
   signing is a deliberate later step
   ([Instance identity and signing](#instance-identity-and-signing-go-to-production)).
-- Queries fail until you supply a model key and a data-source endpoint
-  (next step), with an error that names the missing variable
-  (`MODEL_API_KEY` / `SOCRATA_MCP_URL` — neither has a fallback).
+- Queries fail until you supply a model key, a rate-limit secret and a
+  data-source endpoint (next step), with an error that names the first
+  missing variable (`MODEL_API_KEY`, `RATE_LIMIT_SECRET`,
+  `SOCRATA_MCP_URL` — none has a fallback).
 
 Verify the bring-up:
 
+<!-- guide-check: verify-bring-up -->
 ```bash
 # Unsigned tier, reported truthfully:
 curl -s http://127.0.0.1:3000/api/records/signing-status
@@ -176,6 +184,7 @@ Both paths are the same handler, so they answer identically; use the
 alternate where a platform fixes its probe at the root and offers no
 setting to move it. Either returns `200` with `{"status":"ok"}`.
 
+<!-- guide-check: health-probe -->
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3000/api/health
 # → 200
@@ -259,15 +268,19 @@ the named arguments listed in the compose file's `build.args`.
 A minimal first environment file (placeholders — substitute your own,
 and never commit this file):
 
+<!-- guide-check: first-environment-file -->
 ```bash
-# Model access — required for every query. `OPENROUTER_API_KEY` is this
-# variable's prior-era name and still works; set one, not both.
+# Model access — required for every query. A key under this variable's
+# prior-era name, `OPENROUTER_API_KEY`, still works, but only when the file
+# has no MODEL_API_KEY line: an empty `MODEL_API_KEY=` counts as set and
+# wins, and every query is then refused. Keep one of the two lines.
 MODEL_API_KEY=<your-model-api-key>
 
 # Primary data source — required for every data query; no fallback. Set
-# it to the Socrata MCP deployment this instance should query. Pointing
-# it at another operator's endpoint means your users' queries route
-# through that host's infrastructure, not yours.
+# it to the Socrata MCP deployment this instance should query; "Run your
+# own Socrata connector", below, starts one. Pointing it at another
+# operator's endpoint means your users' queries route through that host's
+# infrastructure, not yours.
 SOCRATA_MCP_URL=<your-socrata-mcp-endpoint>
 
 # Rate limiting — required for every query; no fallback. The per-day
@@ -276,10 +289,12 @@ SOCRATA_MCP_URL=<your-socrata-mcp-endpoint>
 RATE_LIMIT_SECRET=<generated: openssl rand -base64 32>
 
 # Real credentials replacing the compose file's placeholders. The S3
-# pair is both the app's access key AND MinIO's root user/password —
+# pair is both the app's access key AND the store's root user/password —
 # docker-compose.yml wires one to the other — so leaving them unset
-# runs your object store on values published in this repository.
-POSTGRES_PASSWORD=<generated>
+# runs your object store on values published in this repository. Keep the
+# database password to letters and digits: it goes into a database address
+# as it stands, and a "/" in it breaks that address.
+POSTGRES_PASSWORD=<generated: openssl rand -hex 32>
 S3_ACCESS_KEY_ID=<generated>
 S3_SECRET_ACCESS_KEY=<generated>
 
@@ -359,12 +374,13 @@ one command rather than two.
 > free — and the same applies to any later `POSTGRES_*` change: those
 > values take effect at volume initialization, never on restart.
 >
-> `down -v` discards MinIO's volume alongside Postgres's, which makes
-> this the clean moment to move `S3_ACCESS_KEY_ID` /
-> `S3_SECRET_ACCESS_KEY` off their placeholders too: MinIO takes that
+> `down -v` discards the object store's volume alongside Postgres's, which
+> makes this the clean moment to move `S3_ACCESS_KEY_ID` /
+> `S3_SECRET_ACCESS_KEY` off their placeholders too: the store takes that
 > pair as its root credentials, and starting from an empty store beats
 > reasoning about rotating them against an initialized one.
 
+<!-- guide-check: own-settings -->
 ```bash
 docker compose down -v   # discard the placeholder-initialized volumes
 docker compose --env-file /path/to/your.env up -d
@@ -375,6 +391,80 @@ in a secret manager and injecting them at start time (for example the
 1Password CLI: `op run --env-file=<file> -- docker compose up`, with
 `op://` references in the file). That is one operator convention, not a
 product requirement — any equivalent works.
+
+### Run your own Socrata connector
+
+`SOCRATA_MCP_URL` names a Socrata MCP server. You can run your own beside
+the stack: [`socrata-mcp-server`](https://github.com/npstorey/socrata-mcp-server)
+builds as one image and serves `/mcp`, with a health route at `/healthz`,
+on port 8000.
+
+**The server has no sign-in of its own.** Anything that can reach its port
+can query portals through it, so keep it on a private network. The commands
+below put it on the compose stack's network and publish no port, so the app
+reaches it and nothing outside the stack does.
+
+With the stack up, from the website checkout:
+
+<!-- guide-check: connector -->
+```bash
+git clone https://github.com/npstorey/socrata-mcp-server.git ../socrata-mcp-server
+docker build -t socrata-mcp-server ../socrata-mcp-server
+docker run -d --name socrata-connector --restart unless-stopped \
+  --network civic-ai-tools-website_default \
+  -e DATA_PORTAL_URL=https://<your portal host> \
+  socrata-mcp-server
+```
+
+Compose names the network after the directory the stack was started from;
+`docker network ls` lists it if yours differs.
+
+`DATA_PORTAL_URL` is the portal that answers a call naming none. An
+instance built around one portal gives the app the same portal as its
+default, as a bare host, and can lock itself to it. In your environment
+file:
+
+<!-- guide-check: connector-settings -->
+```bash
+SOCRATA_MCP_URL=http://socrata-connector:8000/mcp
+SITE_DEFAULT_PORTAL=<your portal host>
+SITE_PORTAL_LOCKED=1
+```
+
+An instance that queries several portals leaves out all three portal
+settings (`DATA_PORTAL_URL`, `SITE_DEFAULT_PORTAL` and
+`SITE_PORTAL_LOCKED`). The connector then refuses a call that names no
+portal, which includes every search. What the lock governs is in the
+`SITE_PORTAL_LOCKED` row of the
+[environment reference](#environment-reference-tier-by-tier).
+
+**The address is the same on Linux and on macOS**, because both containers
+are on one network: `http://socrata-connector:8000/mcp`. This repository's
+self-hosting workflow checks it on Linux; it has not been run on macOS. A
+connector you start on the host itself, with no container, is a different
+case. On macOS, Docker Desktop's name for the host is
+`host.docker.internal`, so the app's address for it is
+`http://host.docker.internal:8000/mcp`; Docker Engine on Linux does not
+define that name by default. That case has not been run at all.
+
+Check that the app's container reaches the connector, then start the stack
+again with the new settings. The connector takes a few seconds to start. Until
+then the check fails with `TypeError: fetch failed` and, under it,
+`ECONNREFUSED`: run it again.
+
+<!-- guide-check: connector-reach -->
+```bash
+docker compose exec app node -e "fetch('http://socrata-connector:8000/healthz').then((r) => console.log(r.status))"
+# → 200
+docker compose --env-file /path/to/your.env up -d --build
+```
+
+If the app sends its outbound traffic through a proxy, add
+`socrata-connector` to the app's `NO_PROXY`
+([Loopback is always exempt](#loopback-is-always-exempt)). Before
+`docker compose down`, remove the connector with
+`docker rm -f socrata-connector`: compose does not manage it, and it holds
+the stack's network open.
 
 ### Security note: the executor's socket mount
 
@@ -583,10 +673,10 @@ you nothing about the other two.
 
 | Surface | What gates it | Variable | What you see when it's missing |
 | --- | --- | --- | --- |
-| `/explore` | An unnamed host takes the `app` role, and that role withholds the marketing route group (`resolveHostRole`, `src/lib/host-routing.ts:394`; withheld by `decidePathAction`, `:503`) | `SERVE_MARKETING` | `404` |
-| `/` | Same host-role gate; the `app` role redirects root to `/ask` instead of serving the marketing home page (`decidePathAction`, `src/lib/host-routing.ts:501`, returning `APP_ROOT_ACTION`, defined at `:200`) | `SERVE_MARKETING` | `307` redirect to `/ask` |
-| `/ask` and the executed-notebook path behind it | No session, and no OAuth provider configured to start one (`src/app/(app)/ask/AskSignInPanel.tsx:112-116`) | An auth provider — the GitHub pair or the OIDC triple (see [Sign-in configuration](#sign-in-configuration)) | *"This instance has no sign-in provider configured, so there is no way to sign in here yet."* |
-| Any query | No model credential (`src/lib/streaming.ts:244`) | `MODEL_API_KEY` | *"This server has no API key configured for the AI provider, so queries can't run…"* |
+| `/explore` | An unnamed host takes the `app` role, and that role withholds the marketing route group (`resolveHostRole` and `decidePathAction`, `src/lib/host-routing.ts`) | `SERVE_MARKETING` | `404` |
+| `/` | Same host-role gate; the `app` role redirects root to `/ask` instead of serving the marketing home page (`decidePathAction`, returning `APP_ROOT_ACTION`, `src/lib/host-routing.ts`) | `SERVE_MARKETING` | `307` redirect to `/ask` |
+| `/ask` and the executed-notebook path behind it | No session, and no OAuth provider configured to start one (`src/app/(app)/ask/AskSignInPanel.tsx`) | An auth provider — the GitHub pair or the OIDC triple (see [Sign-in configuration](#sign-in-configuration)) | *"This instance has no sign-in provider configured, so there is no way to sign in here yet."* |
+| Any query | One of three settings is missing: the model credential, the rate-limit secret or the data source's address. They are checked in that order | `MODEL_API_KEY`, `RATE_LIMIT_SECRET`, `SOCRATA_MCP_URL` | A `503` that names the missing variable. With no model key: *"This server has no API key configured for the AI provider, so queries can't run…"* |
 
 The two query surfaces are gated by different mechanisms — `/explore` by
 routing, `/ask` by a session — which is the fact worth internalizing: an
@@ -603,7 +693,11 @@ does not fail on an absent optional variable):
 - `/explore` — reachable on an unnamed host only if `SERVE_MARKETING` is set (unset: 404)
 - `/` — reachable on an unnamed host only if `SERVE_MARKETING` is set (unset: redirects to `/ask`)
 - `/ask` and the executed-notebook path — reachable only with a sign-in provider configured (none: the sign-in panel with no provider)
-- any query — reachable only with `MODEL_API_KEY` set (unset: the no-key error)
+- any query — reachable only with `MODEL_API_KEY`, `RATE_LIMIT_SECRET` and `SOCRATA_MCP_URL` set (any one unset: a 503 that names it)
+
+One more gate applies to every query and is not a setting: the reader has to
+have agreed to where a question goes. [Before the first
+query](#before-the-first-query) shows how.
 
 ## The three driver decisions
 
@@ -1041,7 +1135,7 @@ selects the endpoint — under the default dialect any OpenAI-compatible
 chat-completions endpoint, and under `azure-openai` the resource endpoint.
 `MODEL_API_KEY` is the credential in every case; `OPENROUTER_API_KEY` is
 its prior-era name and is still read, canonical winning whenever it is
-defined.
+defined, empty included.
 
 Against any endpoint other than the built-in default the instance also
 requires a **model catalog** (`MODEL_CATALOG`, or `MODEL_CATALOG_PATH` for
@@ -1084,9 +1178,10 @@ errors** — there is no silent hang to diagnose. Recognize them:
   > server; whichever endpoint MODEL_API_BASE_URL names reads its key from
   > it.
 
-  and the page shows: *"This server has no API key configured for the AI
-  provider, so queries can't run. If you operate this instance, set MODEL_API_KEY
-  in the server environment and restart."*
+  (An empty `MODEL_API_KEY=` line gives this message even when
+  `OPENROUTER_API_KEY` holds a key.) The page shows: *"This server has no API
+  key configured for the AI provider, so queries can't run. If you operate this
+  instance, set MODEL_API_KEY in the server environment and restart."*
 
 - Key present but refused upstream (HTTP 401/403 from the endpoint) —
   the page shows: *"The AI provider rejected this server's API key,
@@ -1105,10 +1200,11 @@ errors** — there is no silent hang to diagnose. Recognize them:
   names the wire dialect on this one, because quota on a deployment-routed
   endpoint is per-model and per-region.
 
-All three are reproducible from the command line against a running stack.
+The first is reproducible from the command line against a running stack.
 Use a model id this instance actually offers — `GET /api/models` lists
 them, and on the built-in catalog `anthropic/claude-haiku-5.5` is the first:
 
+<!-- guide-check: query-without-key -->
 ```bash
 curl -s -X POST http://127.0.0.1:3000/api/compare \
   -H 'Content-Type: application/json' \
@@ -1116,23 +1212,53 @@ curl -s -X POST http://127.0.0.1:3000/api/compare \
 ```
 
 With no key configured this returns HTTP 503 carrying the
-`model_not_configured` message above as JSON. With a key the endpoint
-refuses, it returns HTTP 502 and the raw upstream rejection:
+`model_not_configured` message above as JSON. With a key set, the same
+command stops at the next thing missing: a 503 naming `RATE_LIMIT_SECRET`,
+then a 503 naming `SOCRATA_MCP_URL`, then a 403 with
+`"code":"consent_required"`, which is the next section.
 
-```json
-{"error":"401 User not found.","code":"model_auth_rejected"}
+### Before the first query
+
+No question is sent anywhere until the person asking has agreed to where it
+goes. In a browser the site asks. From the command line it takes three
+steps: read the statement, agree to it, then ask with the cookie that holds
+the answer. `/privacy` on your instance shows the same statement in prose.
+
+<!-- guide-check: agree-and-ask -->
+```bash
+# 1. Where a question goes on this instance. Read it: step 2 agrees to it.
+curl -s http://127.0.0.1:3000/api/flows | tee flows.json
+
+# 2. Agree, and turn the Socrata source on. The version sent is the SHA-256
+#    of the statement step 1 printed.
+curl -s -c consent.cookies -X PUT http://127.0.0.1:3000/api/sources/consent \
+  -H 'Content-Type: application/json' \
+  -d "{\"states\":{\"socrata\":\"on\"},\"flowsVersion\":\"$(openssl dgst -sha256 -r flows.json | cut -d' ' -f1)\"}"
+
+# 3. Ask, with the consent step 2 stored.
+curl -s -b consent.cookies -X POST http://127.0.0.1:3000/api/compare \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"test","model":"<an id from /api/models>"}'
 ```
 
-— which is also what appears in server logs and API responses. The text
-after the status code is the upstream endpoint's own message and varies
-(a malformed key value, for example, yields
-`401 Missing Authentication header`).
+- Step 2 answers `"inForce":true`. A `409` with
+  `"code":"flows_version_stale"` means the statement changed after step 1:
+  run step 1 again.
+- The source is turned `on`, not `ask-first`, because this route cannot stop
+  to ask. With every source on Ask first, the query answers 403 with
+  `"code":"no_sources_on"`.
+- `flows.json` and `consent.cookies` are yours to delete.
 
-Those two are the only typed cases: the classifier maps a missing
-credential and an upstream 401/403, and everything else — including a
-model id the endpoint does not recognize — falls through to a plain
-HTTP 500 carrying the raw message. Hence the id above; a stale one turns
-this reproduction into a different error than the one you came to see.
+With a key the endpoint refuses, step 3 returns HTTP 502 with
+`"code":"model_auth_rejected"` and the sentence the page shows, above. The
+endpoint's own words (`401 User not found.`, say) are not in the response;
+the server log has the status.
+
+An endpoint that is limiting this server answers the same way with
+`"code":"model_rate_limited"`. A model id this instance does not offer is a
+`400` that lists the ids it accepts, before anything is sent. Any other
+failure from the endpoint, an id it does not recognize among them, is a
+plain HTTP 500 carrying its message.
 
 ### Hosted sources
 
@@ -1142,6 +1268,10 @@ server that speaks stdio only. The router (`@typedstandards/civic-typed-router`)
 pins three, each published by BetaNYC, by version together with the
 commit the registry states for that version. Each is off unless its own
 switch is `sandbox`.
+
+**Hosted sources need the managed platform**: each runs in a Vercel
+Sandbox, and the compose stack in this guide passes the app neither their
+switches nor the credentials they need.
 
 | Source | Pinned package | Switch | The one host its sandbox may reach | Key | First creation, then a resume |
 |---|---|---|---|---|---|
@@ -1383,12 +1513,19 @@ the deployment.
 - Hosting a source needs Vercel Sandbox, with the same authentication as the
   `vercel-sandbox` executor: OIDC on the platform, the
   `VERCEL_TOKEN`/`VERCEL_TEAM_ID`/`VERCEL_PROJECT_ID` trio off it.
-- The preflight therefore checks the two variables only under the
-  `vercel-sandbox` executor profile, where that authentication is delivered.
-  On other profiles it does not check them.
+- The preflight fails, under every executor, when a switch is `sandbox` and
+  `SOURCE_BRIDGE_SECRET` or the source's own key is missing: it names the
+  switch and the missing variables, never a value.
+- A missing sandbox sign-in fails the preflight under the `container`
+  executor only. There, `VERCEL_OIDC_TOKEN` or all three trio variables count
+  as signed in, and `VERCEL_ENV` alone does not. Under every other executor it
+  is a note: the instance may run on the platform, which supplies that token
+  at run time, and an operator's shell does not show it.
+- A switch set to any other value is refused under the `vercel-sandbox`
+  executor only.
 - A compose instance cannot host a source as its compose file stands: the
-  compose file delivers neither the two variables nor the sandbox
-  authentication.
+  compose file delivers neither the switches, `SOURCE_BRIDGE_SECRET` and the
+  legislation key, nor the sandbox authentication.
 
 ## Environment reference, tier by tier
 
@@ -1424,8 +1561,7 @@ the built-in endpoint); a stand-in would tier the catalog rows wrongly.
 By the same token a PASS says nothing about the values it never read:
 `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` pass on a placeholder
 exactly as they pass on a real credential (see the tier notes below).
-From the checkout, with your own env-file values also in the
-environment (exported, or through your secret-manager wrapper):
+From the checkout, reading the environment file you hand to compose:
 
 ```bash
 DB_DRIVER=node-postgres BLOB_DRIVER=s3 EXECUTOR_DRIVER=container \
@@ -1433,19 +1569,26 @@ DATABASE_URL=wired-by-compose \
 S3_BUCKET=wired-by-compose \
 S3_ACCESS_KEY_ID=wired-by-compose \
 S3_SECRET_ACCESS_KEY=wired-by-compose \
-node scripts/preflight-env.mjs
+node --env-file=/path/to/your.env scripts/preflight-env.mjs
 ```
+
+(With the values already in the environment, through your secret-manager
+wrapper for one, leave `--env-file` out.) This is the compose file's
+environment file, not `.env.local`: that name is what the app reads by
+itself when you run it from a checkout with no container, and its
+preflight is `node --env-file=.env.local scripts/preflight-env.mjs`.
 
 The report then opens with the resolved profile and drops what that
 profile never reads:
 
 ```
-  PROFILE: db=node-postgres  blob=s3  executor=container
-  (5 variable(s) not applicable to this profile — omitted)
+  PROFILE: db=node-postgres  blob=s3  executor=container  model=openai-compatible
+  (10 variable(s) not applicable to this profile — omitted)
 ```
 
-(the five: `BLOB_READ_WRITE_TOKEN`, `SANDBOX_SNAPSHOT_ID`, and the three
-`VERCEL_*` sandbox-auth variables). Exit code `0` means every required
+(the ten: `BLOB_READ_WRITE_TOKEN`, `SANDBOX_SNAPSHOT_ID`, the three
+`VERCEL_*` sandbox-auth variables, and the five the
+[hosted sources](#hosted-sources) read). Exit code `0` means every required
 variable for the profile is present; `1` otherwise. Run with the
 stand-ins alone, it exits `1` naming exactly the fourteen operator-supplied
 variables — `MODEL_API_KEY`, `SOCRATA_MCP_URL`, `RATE_LIMIT_SECRET`, `PUBLISHER_SIGNING_KEY`,
@@ -1479,11 +1622,11 @@ is not the same as handled, and the group splits two ways:
 **The object-store credentials are the one pair here that is a security
 decision, not a convenience.** Their defaults are placeholders published
 in this repository, and the compose file hands the same two values to
-MinIO as its root user and password — so they are simultaneously the
+the store as its root user and password — so they are simultaneously the
 app's access key and the object store's administrator login. An instance
 that never sets them is serving record storage on credentials anyone
 can read out of the repo: full administrative access for anything that
-can reach the MinIO port. Set them in your env file (the template above
+can reach the store's port. Set them in your env file (the template above
 does) before that port is reachable by anything you do not control, and
 prefer setting them before first bring-up — see the volume-reset note in
 [Supplying your environment](#supplying-your-environment).
@@ -1498,7 +1641,7 @@ platform provides a role; see
 
 | Variable | Absent means |
 | --- | --- |
-| `MODEL_API_KEY` | Every query fails fast with the typed error above. No fallback. Its prior-era name `OPENROUTER_API_KEY` still satisfies it. |
+| `MODEL_API_KEY` | Every query fails fast with the typed error above. No fallback. Its prior-era name `OPENROUTER_API_KEY` satisfies it only when `MODEL_API_KEY` is not set at all, not even to an empty value. |
 | `MODEL_CATALOG` / `MODEL_CATALOG_PATH` | Only when `MODEL_API_BASE_URL` names something other than the built-in endpoint, or `MODEL_API_KIND=azure-openai`: the instance refuses rather than trusting a model list written for a different endpoint. Under the built-in endpoint, absence is the configured state. |
 | `RATE_LIMIT_SECRET` | Every query refuses, and so does the allowance read behind the request-limit banner (`/api/rate-limit`): a 503 (on `/api/compare-stream`, an error event per panel) with `code: "rate_limit_not_configured"` and a message naming this variable, before anything is counted, before any data source is asked and before any model call. `POST /api/query-notebook` under `EXECUTOR_DRIVER=none` still answers its 501 first. No fallback, and no key is ever derived from a default. **What it protects:** the per-day counter is stored under `rate:<segment>:<date>`, where the segment is HMAC-SHA256 of the reader's address (anonymous) or account id (signed in) under a day key, and the day key is HMAC-SHA256 of this secret and the date. No stored key carries the address or the account id, and a reader's segment changes every day, so a key read out of the counter store is no lasting handle on a reader. **The trade, stated:** anyone holding this secret can re-derive which stored key belongs to a given address on a given day; rotating it mid-day restarts that day's counts, because every key changes; and counter keys stored before this version, which carry the address or account id as written, are not rewritten but expire within 48 hours, the counter's own expiry (the in-process fallback store does not outlive the restart a deploy makes). Generate it once and set it through a pipe (`openssl rand -base64 32 \| vercel env add RATE_LIMIT_SECRET <environment>`), never on a command line. Environments that share one counter store share counts only when they share this value. Preflight checks presence only. It is never logged and appears in no record. |
 | `SOCRATA_MCP_URL` | Every data query refuses with a typed error naming this variable. No fallback — this used to default to the project's hosted endpoint, which silently routed an unconfigured instance's queries through infrastructure it does not operate. Set it to the Socrata MCP deployment this instance should query. Pointing it at another operator's endpoint (the project's hosted one included) is a real choice, but understand what it means: your users' queries route through that host's infrastructure, not yours. **What it makes a signed record say:** for a run this instance makes (`captureMethod: "chat-flow-stream"`), the value exactly as set (not normalised: a bare host stays a bare host, with no `/mcp` appended) is the Socrata source agent's `civic:serverUrl` in the provenance graph, and under the datHere profile the `socrata` entry of `extensions["org.civicaitools.environment"].mcpServers`. All three MCP addresses are recorded as configured, so a deployment that points one at a container-internal name (a sibling service reached as `http://socrata-mcp:8000`, say) publishes that name in its signed records. A record of a run made elsewhere (a `claude-code-*` capture) takes no address from this instance's configuration. The addresses are the ones the RUN had: each query route writes them onto its trace (`analysis.mcp_servers`) when it runs, and the record states those, so a record published after a configuration change still names the values its run used (#495; a trace made before that change carried no such list, and its record names the values configured when it is packaged). |
@@ -1513,9 +1656,9 @@ doesn't):
 | `DATA_COMMONS_MCP_URL` + `DATA_COMMONS_API_KEY` | The Data Commons data source — its tool calls fail without the key (the hosted endpoint mandates it). `DC_API_KEY` is the separate key passed into *executed notebooks* for their own Data Commons requests. **What the address makes a signed record say:** for a run this instance makes, the value as set, or when unset the coded default (Google's public endpoint, in `src/lib/mcp/registry.ts`), is the `data-commons` entry of the datHere `mcpServers` list on every record, and the Data Commons agent's `civic:serverUrl` on a record whose run called a Data Commons tool. The record's `dataSources` entry for Data Commons keeps the packaging library's fixed portal value, that same public endpoint, whatever this is set to. The key is never recorded. |
 | `BOSTON_OPENCONTEXT_MCP_URL` | The Boston OpenContext data source, which is opt-in. There is no coded default: unset (empty or whitespace-only counts as unset), the source is absent from every run — the model is not offered its six `boston_opencontext__ckan__` tools, the system prompt carries none of its guidance (no Boston OpenContext block, preamble entry, citation instruction or line in the one-portal section), no request is sent to it, and no record lists it. A call to one of its tools anyway, such as a replay of a record that used them, is refused before anything is sent and recorded as a rejected call (`not_configured`). The public endpoint at `data-mcp.boston.gov` refuses every request that carries no bearer token, and this app sends none, so set this only to an OpenContext deployment that answers without one. **What it makes a signed record say:** set, for a run this instance makes, the value as set is the `boston-opencontext` entry of the datHere `mcpServers` list on every record, and the Boston OpenContext agent's `civic:serverUrl` on a record whose run called one of its tools; unset, the list has no `boston-opencontext` entry. |
 | `CKAN_MCP_URL` | The hosted CKAN server, opt-in (router 0.12.0). It offers seven tools of its own, and each call names a portal in `server_url`: `ckan__ckan_package_search`, `ckan__ckan_find_relevant_datasets`, `ckan__ckan_package_show`, `ckan__ckan_list_resources`, `ckan__ckan_datastore_search`, `ckan__ckan_datastore_search_sql` and `ckan__ckan_status_show`. The Analyze Boston pack that router 0.11.0 offered over it is retired. There is no coded default: unset (empty or whitespace-only counts as unset), the server is offered to no run — the model is offered none of its tools, the system prompt carries no CKAN block, no request is sent to the server, and the flows statement has no CKAN row. A record made from then on states no row for it: its signed `sourcesOffered` holds only the sources the run showed the AI. Records made before that rule, under router 0.11.0 or later, state `ckan-server` as `not-configured` there and keep it (those made under 0.11.0 also state the pack, `boston-ckan`). A call to one of its tools anyway, such as a replay, is refused before anything is sent and recorded as a rejected call (`not_configured`), and the model is told this variable is not set; so is a call under the retired pack's names (`boston__ckan_…`). Set, the CKAN source has one row in the flows statement and one consent state; a reader who turns it Off has its calls refused `not_offered`. The server refuses a call that names a host its operator has not listed; this site keeps no copy of that list, and a refusal is recorded as a rejected call. For the seven tools this site offers, a call that names a listed host can still reach another host: the API host the server uses for three listed portals, or another listed host a redirect passes the request to (the server's `PIN.md`, "Outbound hosts"). `ckan_datastore_search_sql` is held to one statement that begins with `SELECT` or `WITH`, with no second statement after a semicolon outside a quoted literal, read as PostgreSQL reads its quoting forms (the check does not establish that the statement only reads: a data-modifying `WITH` or a `SELECT … INTO` passes it); a call outside it is refused before it is sent and recorded as a rejected call. `ckan_list_resources`' `check_source_portal` argument is withheld: it is not offered, and a call that carries it is sent without it. **The one-portal switch (`SITE_PORTAL_LOCKED`) covers Socrata portals, not CKAN calls:** an instance locked to a Socrata portal still offers the CKAN source when this is set. **What it makes a signed record say:** set, for a run this instance makes, the value as set is the `ckan-server` entry of the datHere `mcpServers` list on every record; a CKAN call is attributed to the CKAN server (`civic:sourceId` and `civic:serverId` are the server's), and the record's `dataSources[]` carry one `ckan` entry per portal the run's accepted calls named, in the order first named, each `portalUrl` the portal as the call named it (harness 0.15.0's `portalArgument`); a rejected call adds none. Unset, the list has no `ckan-server` entry. |
-| `NYC_CHARTER_HOSTING` | The hosted NYC Charter, Laws and Rules source, which is opt-in ([Hosted sources](#hosted-sources)). Only `sandbox` (trimmed) switches it on: the app runs the pinned package in a Vercel Sandbox it creates and offers the model its five `nyc_charter__` tools. Unset, the source is absent from every run: no tools, no guidance, no request, no sandbox. A call to one of its tools anyway, such as a replay, is refused before anything is sent and recorded as a rejected call (`not_configured`), naming this variable. Any other value leaves it off, and the preflight refuses the value, naming the variable and `sandbox`. Checked by the preflight only under the `vercel-sandbox` executor profile. **What it makes a signed record say, with it unset:** nothing about this source; a record's `sourcesOffered` holds only the sources the run showed the AI. **With it set,** for a run that showed it: a `sourcesOffered` row for `nyc-charter`, the package by purl in `mcpServers`, and its pinned version (`0.3.1+b784cb763ec0`) in `components[]` ([Hosted sources](#hosted-sources)). |
-| `NYC_CHECKBOOK_HOSTING` | The hosted NYC Checkbook source, which is opt-in ([Hosted sources](#hosted-sources)). Only `sandbox` (trimmed) switches it on: the app runs the pinned package in a Vercel Sandbox it creates, allowed to reach `www.checkbooknyc.com` only, and offers the model its ten `nyc_checkbook__` tools. Unset, the source is absent from every run: no tools, no guidance, no request, no sandbox. A call to one of its tools anyway is refused before anything is sent and recorded as a rejected call (`not_configured`), naming this variable. Any other value leaves it off, and the preflight refuses the value. Checked by the preflight only under the `vercel-sandbox` executor profile. A reader's first consent takes it as Ask first. **What it makes a signed record say, with it unset:** nothing about this source. **With it set,** for a run that showed it: a `sourcesOffered` row for `nyc-checkbook`, the package by purl in `mcpServers`, and its pinned version (`1.6.3+f013a276e37e`) in `components[]`. |
-| `NYS_LEGISLATION_HOSTING` | The hosted NYS Open Legislation source, which is opt-in ([Hosted sources](#hosted-sources)). Only `sandbox` (trimmed) switches it on, and only with `NYS_LEGISLATION_API_KEY` set: the app runs the pinned package in a Vercel Sandbox it creates, allowed to reach `legislation.nysenate.gov` only, and offers the model its 24 `nys_legislation__` tools. Unset, or set with the key unset, the source is absent from every run, and a call to one of its tools is refused naming the switch (or, with the switch set, the key). Any other value leaves it off, and the preflight refuses the value. Checked by the preflight only under the `vercel-sandbox` executor profile. A reader's first consent takes it as Ask first. **What it makes a signed record say, with it unset:** nothing about this source. **With it set and the key set,** for a run that showed it: a `sourcesOffered` row for `nys-legislation`, the package by purl in `mcpServers`, and `2.4.0+cc069c46d52b` in `components[]`. |
+| `NYC_CHARTER_HOSTING` | The hosted NYC Charter, Laws and Rules source, which is opt-in ([Hosted sources](#hosted-sources)). Only `sandbox` (trimmed) switches it on: the app runs the pinned package in a Vercel Sandbox it creates and offers the model its five `nyc_charter__` tools. Unset, the source is absent from every run: no tools, no guidance, no request, no sandbox. A call to one of its tools anyway, such as a replay, is refused before anything is sent and recorded as a rejected call (`not_configured`), naming this variable. Any other value leaves it off, and the preflight refuses the value under the `vercel-sandbox` executor profile, naming the variable and `sandbox`. Switched on without the credentials it needs, it fails the preflight ([what counts as missing](#hosted-sources)). **What it makes a signed record say, with it unset:** nothing about this source; a record's `sourcesOffered` holds only the sources the run showed the AI. **With it set,** for a run that showed it: a `sourcesOffered` row for `nyc-charter`, the package by purl in `mcpServers`, and its pinned version (`0.3.1+b784cb763ec0`) in `components[]` ([Hosted sources](#hosted-sources)). |
+| `NYC_CHECKBOOK_HOSTING` | The hosted NYC Checkbook source, which is opt-in ([Hosted sources](#hosted-sources)). Only `sandbox` (trimmed) switches it on: the app runs the pinned package in a Vercel Sandbox it creates, allowed to reach `www.checkbooknyc.com` only, and offers the model its ten `nyc_checkbook__` tools. Unset, the source is absent from every run: no tools, no guidance, no request, no sandbox. A call to one of its tools anyway is refused before anything is sent and recorded as a rejected call (`not_configured`), naming this variable. Any other value leaves it off, and the preflight refuses the value under the `vercel-sandbox` executor profile. Switched on without the credentials it needs, it fails the preflight ([what counts as missing](#hosted-sources)). A reader's first consent takes it as Ask first. **What it makes a signed record say, with it unset:** nothing about this source. **With it set,** for a run that showed it: a `sourcesOffered` row for `nyc-checkbook`, the package by purl in `mcpServers`, and its pinned version (`1.6.3+f013a276e37e`) in `components[]`. |
+| `NYS_LEGISLATION_HOSTING` | The hosted NYS Open Legislation source, which is opt-in ([Hosted sources](#hosted-sources)). Only `sandbox` (trimmed) switches it on, and only with `NYS_LEGISLATION_API_KEY` set: the app runs the pinned package in a Vercel Sandbox it creates, allowed to reach `legislation.nysenate.gov` only, and offers the model its 24 `nys_legislation__` tools. Unset, or set with the key unset, the source is absent from every run, and a call to one of its tools is refused naming the switch (or, with the switch set, the key). Any other value leaves it off, and the preflight refuses the value under the `vercel-sandbox` executor profile. Switched on without the credentials it needs, it fails the preflight ([what counts as missing](#hosted-sources)). A reader's first consent takes it as Ask first. **What it makes a signed record say, with it unset:** nothing about this source. **With it set and the key set,** for a run that showed it: a `sourcesOffered` row for `nys-legislation`, the package by purl in `mcpServers`, and `2.4.0+cc069c46d52b` in `components[]`. |
 | `NYS_LEGISLATION_API_KEY` | The key State legislation's server sends to the New York State Senate's Open Legislation API (registered at the Senate's page). Required when `NYS_LEGISLATION_HOSTING=sandbox`, and read by the preflight for presence only; unread otherwise. It goes into that one source's sandbox environment when the sandbox is created, beside the bridge token, and the server sends it in the request URL of every call to `legislation.nysenate.gov`. It is never logged, hashed or recorded. With the switch set and the key unset the source is not configured, and one log line names this variable. Set it through a pipe, never on a command line, once for all preview branches (the preview sandbox is shared). Changing it means deleting that source's sandbox ([Hosted sources](#hosted-sources)). |
 | `SOURCE_BRIDGE_SECRET` | The instance secret each hosted source's bridge token derives from (HMAC-SHA256 of the sandbox's name). Required when any hosted source's switch (`NYC_CHARTER_HOSTING`, `NYC_CHECKBOOK_HOSTING`, `NYS_LEGISLATION_HOSTING`) is `sandbox`; unread otherwise. Set it through a pipe (`openssl rand -hex 32 \| vercel env add SOURCE_BRIDGE_SECRET <environment>`), never on a command line, and use a different one per environment. It is never logged and appears in no record. Rotating it means deleting each hosted source's sandbox ([Hosted sources](#hosted-sources)). |
 | `CRON_SECRET` | The scheduled blob-GC endpoint rejects every caller with 401 — orphaned uploads are never swept. Set the same value on the app and the scheduler. |
@@ -1629,7 +1772,7 @@ deployment now sets them explicitly like any other instance.
 | Variable | Meaning | Unset |
 | --- | --- | --- |
 | `SITE_BRAND_NAME` | Display name in chrome: the header wordmark, the page `<title>`s, and the "… Analysis package" citation labels. Prose *about* the reference project (the About/Project pages) is content, not chrome, and does not follow this variable. | Page titles drop their brand suffix, citations name no publisher, and the header wordmark reads "Home" — a navigation label, not a name. |
-| `SITE_BRAND_ACCENT` | Accent color as `#rgb`/`#rrggbb`. Overrides the accent tokens (`--accent` and companions in `src/app/globals.css`) via one inline style on `<html>`; every accent-colored surface follows. The darker hover and lighter fill companions are derived from this one value. Invalid values are ignored — the stylesheet default renders. Semantic status colors (success green, caution amber, error red) are governed by `docs/design-principles.md` and are deliberately NOT themable. | The stylesheet default renders (`#103FEF`). A palette is not an identity claim, so this one still has a default. |
+| `SITE_BRAND_ACCENT` | Accent color as `#rgb`/`#rrggbb`. Quote it in an environment file (`SITE_BRAND_ACCENT="#0a7a5a"`): there, `#` starts a comment, and the unquoted value can arrive empty. Overrides the accent tokens (`--accent` and companions in `src/app/globals.css`) via one inline style on `<html>`; every accent-colored surface follows. The darker hover and lighter fill companions are derived from this one value. Invalid values are ignored — the stylesheet default renders. Semantic status colors (success green, caution amber, error red) are governed by `docs/design-principles.md` and are deliberately NOT themable. | The stylesheet default renders (`#103FEF`). A palette is not an identity claim, so this one still has a default. |
 | `SITE_BRAND_TAGLINE` | The footer's first identity line, and the default page description. | No tagline line, and no `<meta name="description">` default. |
 | `SITE_BRAND_ATTRIBUTION` | The footer's attribution line, as plain text — who runs this deployment. | No attribution line at all. |
 | `SITE_BRAND_REPO_URL` | Where the footer's "GitHub" link points — *your* source repository. | No repo link. It is a contribution funnel, and sending your users into another project's issue tracker helps nobody. |
@@ -1723,10 +1866,12 @@ Two variables choose a page-analytics service. Both are read at build.
 **Unset means none.** With neither set, the root layout renders no
 analytics tag, and no reader's browser is asked to contact any analytics
 service. Set both or neither. One without the other renders nothing, and so
-does a service outside the two above. Preflight
-(`node scripts/preflight-env.mjs`) names either problem: an unknown service
-fails the run, naming the variable and the accepted values without printing
-what was set, and half of the pair is reported as an incomplete group.
+does a service outside the two above. Preflight, run with the command for
+your setup under
+[Environment reference, tier by tier](#environment-reference-tier-by-tier),
+names either problem: an unknown service fails the run, naming the variable
+and the accepted values without printing what was set, and half of the pair
+is reported as an incomplete group.
 Empty counts as unset for both names.
 
 **What each renders**, on every page the root layout renders, loaded once
@@ -1824,6 +1969,13 @@ Sign-in is what unlocks the executed-notebook feature, the publisher
 dashboard, and the higher authenticated rate limit. It needs three
 things: a session secret, your public origin, and at least one OAuth
 provider you register yourself.
+
+What a reader sees while one is missing: with no provider, `/ask` shows a
+panel that says there is no way to sign in here yet. With a provider and no
+`NEXTAUTH_SECRET`, the button is there and signing in fails: the sign-in
+library's own addresses under `/api/auth/` (`signin`, `callback`, `session`
+and the like) answer `500`, *"There is a problem with the server
+configuration."* The rest of the site works either way.
 
 Always:
 
@@ -2071,8 +2223,15 @@ resolved from your `--env-file`, so `docker compose --env-file … up -d
 ## Database and migrations
 
 Schema migrations are ordinary [Drizzle](https://orm.drizzle.team)
-numbered SQL under [`drizzle/`](../drizzle/). Three application paths,
-same files:
+numbered SQL under [`drizzle/`](../drizzle/).
+
+**Use PostgreSQL 17 and start from an empty database.** That is the version
+the compose file runs. PostgreSQL 16 is not supported: there the migration
+command exits non-zero and creates none of the app's tables. A database
+that an earlier version of this app migrated, and that stops at `0013`,
+needs a step first ([below](#a-database-that-stops-at-0013)).
+
+Three application paths, same files:
 
 - **Compose path (automatic).** Every `docker compose up` runs the
   one-shot `migrate` service — `drizzle-kit migrate` against the stack's
@@ -2083,9 +2242,11 @@ same files:
 
 - **Direct path (fork operators, external databases).** From the
   checkout — after a one-time `npm install`, so the repository-pinned
-  `drizzle-kit` is what executes — with `DATABASE_URL` pointing at your
-  database:
+  `drizzle-kit` is what executes — set `DATABASE_URL` in the shell to your
+  database's address (`postgres://<user>:<password>@<host>:5432/<database>`)
+  and run:
 
+  <!-- guide-check: migrate-direct -->
   ```bash
   npx drizzle-kit migrate
   ```
@@ -2171,12 +2332,37 @@ them:
   default to `'public'`. Idempotent (`WHERE`-guarded updates — a second
   run matches zero rows).
 
-They are two files **necessarily**: PostgreSQL's
-`ALTER TYPE … ADD VALUE` cannot have its new label *used* in the same
-transaction that adds it, and each migration file runs as its own
-transaction. Do not merge or reorder them. The legacy labels stay
-declared in the enum forever (Postgres cannot drop an enum value without
-a type rebuild, which was declined) — seeing four labels is correct.
+Two files are not two transactions. PostgreSQL's `ALTER TYPE … ADD VALUE`
+cannot have its new label *used* in the same transaction that adds it, and
+`drizzle-kit migrate` runs every pending file in **one** transaction. An
+empty PostgreSQL 17 database takes all of them in one run, because the type
+itself is created in that same transaction. A database that already has the
+type and is missing both files does not; the steps are below. Do not merge
+or reorder the two files. The legacy labels stay declared in the enum
+forever (Postgres cannot drop an enum value without a type rebuild, which
+was declined) — seeing four labels is correct.
+
+#### A database that stops at `0013`
+
+`npx drizzle-kit migrate` on it exits non-zero and changes nothing. Apply
+`0014` on its own first, so that its labels are committed, then run the
+migration command. Back the database up before you start. `DATABASE_URL` is
+that database's address, and `psql` is PostgreSQL's own client. On the compose
+stack, run both commands on the host, from the checkout, with `psql` and this
+repository's packages (`npm ci`) installed there and the `postgres` service
+up. Seen from the host its address is
+`postgres://civic:<your POSTGRES_PASSWORD>@127.0.0.1:5432/civic`, or the port
+in `POSTGRES_PORT` if you set one:
+
+<!-- guide-check: migrate-from-0013 -->
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f drizzle/0014_add_sealed_public_visibility.sql
+npx drizzle-kit migrate
+```
+
+The second command runs `0014` again with the rest, which changes nothing:
+it adds a label only where the label is missing. A database that stops at
+`0012` has the type too, so the same steps apply; that case was not run.
 
 Verify after migrating — do not trust a tool's exit status alone:
 
@@ -2862,10 +3048,24 @@ object's key on every read. Keep its last path segment equal to
 records exist: a stored URL outside the current base is fetched over
 plain HTTP instead of through the S3 API.
 
+### The store the compose file starts
+
+The compose file's `minio` service runs a community build of MinIO, which
+its maintainers now publish as Silo (`pgsty/silo`, before August 2026
+`pgsty/minio`), with that project's own client (`pgsty/mc`) in
+`minio-init`; any S3-compatible store works in its place. Both images are
+pinned by dated tag and digest in `docker-compose.yml`: move the two
+together.
+
+The service keeps its `minio` name, command, variables, health check and
+data path. **An existing `miniodata` volume, written by the `minio/minio`
+image this file used before, was not tested with the new image.** Copy
+the volume before you start the stack on it.
+
 ### Credentials: a key pair or the SDK's default chain
 
 **Both keys set:** every request signs with that pair. This is the
-compose stack's path, which hands the same pair to MinIO as its root
+compose stack's path, which hands the same pair to its store as the root
 user, and nothing about it has changed.
 
 **Neither key set:** the driver builds its S3 client with no
@@ -3001,6 +3201,7 @@ op run --env-file=<your-env-file> -- node scripts/rehearse-storage-s3.mjs
 
 Or with the environment already exported, plainly:
 
+<!-- guide-check: rehearse-store -->
 ```bash
 node scripts/rehearse-storage-s3.mjs
 ```
@@ -3046,11 +3247,11 @@ and the run ends `RESULT: FAIL — 2/4 leg(s) failed (runId=…)`. With the
 flag, a bucket that still serves anonymous reads fails them the same
 way.
 
-The same harness validates the compose stack's own MinIO (loopback
+The same harness validates the compose stack's own store (loopback
 endpoint, compose placeholder values), and the file's header comment
-carries a fully disposable MinIO self-verification recipe. Note the
-recipe binds `127.0.0.1:9000` — the same port the compose stack's MinIO
-publishes — so stop the stack first or change the port.
+carries a disposable self-verification recipe. The recipe binds
+`127.0.0.1:9000` — the same port the compose stack's store publishes — so
+stop the stack first or change the port.
 
 ## Scheduler and background jobs
 

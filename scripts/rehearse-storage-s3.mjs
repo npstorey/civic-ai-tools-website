@@ -60,16 +60,21 @@
  *
  *   op run --env-file=<file> -- node scripts/rehearse-storage-s3.mjs
  *
- * Self-verification against a disposable local MinIO (obviously fake,
- * local-only creds — the fixture convention of src/lib/storage/s3.test.ts):
+ * Self-verification against a disposable local store (obviously fake,
+ * local-only creds — the fixture convention of src/lib/storage/s3.test.ts).
+ * The two images are the ones docker-compose.yml pins, builds of MinIO and of
+ * its client; a test holds the pins equal:
  *
  *   docker network create s5-rehearsal-net
  *   docker run -d --name s5-rehearsal-minio --network s5-rehearsal-net \
  *     -p 127.0.0.1:9000:9000 \
  *     -e MINIO_ROOT_USER=minio-local-admin \
  *     -e MINIO_ROOT_PASSWORD=minio-local-admin-secret \
- *     -v s5-rehearsal-minio-data:/data minio/minio server /data
- *   docker run --rm --network s5-rehearsal-net --entrypoint sh minio/mc -c '\
+ *     -v s5-rehearsal-minio-data:/data \
+ *     pgsty/silo:RELEASE.2026-12-16T00-00-00Z@sha256:e4c99e238f95c277084ff4ea3d1767cda5cd53739d1405d86f5bb6cfa5022d8f \
+ *     server /data
+ *   docker run --rm --network s5-rehearsal-net --entrypoint sh \
+ *     pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080 -c '\
  *     mc alias set local http://s5-rehearsal-minio:9000 \
  *       minio-local-admin minio-local-admin-secret && \
  *     mc mb local/evidence-rehearsal && \
@@ -81,7 +86,8 @@
  *
  * The private mode, against a second bucket with no anonymous policy:
  *
- *   docker run --rm --network s5-rehearsal-net --entrypoint sh minio/mc -c '\
+ *   docker run --rm --network s5-rehearsal-net --entrypoint sh \
+ *     pgsty/mc:RELEASE.2026-12-16T00-00-00Z@sha256:6dbd022bd3c11bad8242646240b8fcd28f6facc1121b3616f6d0a49771f05080 -c '\
  *     mc alias set local http://s5-rehearsal-minio:9000 \
  *       minio-local-admin minio-local-admin-secret && \
  *     mc mb local/evidence-rehearsal-private'

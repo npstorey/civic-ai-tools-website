@@ -1,7 +1,6 @@
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { getServerSession } from '@/lib/server-session';
 import { db } from '@/lib/db';
 import { apiTokens, evidenceRecords, attestationPackages, users } from '@/lib/db/schema';
 import { eq, asc, desc, and, ne, isNull, inArray, sql } from 'drizzle-orm';
@@ -45,7 +44,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   // `?page=` is the first tab's page, beside it (UX-2 P4a).
   const params = await searchParams;
   const initialTab = params?.tab === 'sources' ? 'sources' : 'evidence';
-  const session = await getServerSession(authOptions);
+  const session = await getServerSession();
   if (!session?.user?.id) {
     redirect('/');
   }

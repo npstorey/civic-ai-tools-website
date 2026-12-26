@@ -1,6 +1,5 @@
 import { NextRequest } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { getServerSession } from '@/lib/server-session';
 import { queryWithoutMcpStreaming, queryWithMcpStreaming, type StreamCallbacks, type ProgressOpts } from '@/lib/openrouter-streaming';
 import { mcpToolsFor, offeredMcpTools, toolSourcesSelection } from '@/lib/mcp/tools';
 import { callMcpTool, startRunServerReads, withReportedKeys } from '@/lib/mcp/client';
@@ -212,7 +211,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Get session and identifier for rate limiting
-    const session = await getServerSession(authOptions);
+    const session = await getServerSession();
     const headersList = await headers();
     const forwardedFor = headersList.get('x-forwarded-for');
     const ip = forwardedFor?.split(',')[0] || 'unknown';

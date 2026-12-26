@@ -1,9 +1,8 @@
 import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { errorLogFacts } from '@/lib/streaming';
-import { getServerSession } from 'next-auth';
 import { canReadRecord } from '@/lib/evidence/sealed-access';
-import { authOptions } from '@/lib/auth';
+import { getServerSession } from '@/lib/server-session';
 import { db } from '@/lib/db';
 import { evidenceRecords, attestationPackages, users } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
@@ -149,7 +148,7 @@ export async function POST(
 ) {
   const { slug } = await params;
 
-  const session = await getServerSession(authOptions);
+  const session = await getServerSession();
   if (!session?.user?.id) {
     return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
   }

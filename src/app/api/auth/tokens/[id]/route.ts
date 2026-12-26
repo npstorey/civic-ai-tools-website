@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
 import { and, eq, isNull } from 'drizzle-orm';
-import { authOptions } from '@/lib/auth';
+import { getServerSession } from '@/lib/server-session';
 import { db } from '@/lib/db';
 import { apiTokens, users } from '@/lib/db/schema';
 import { isSameOrigin } from '@/lib/api-auth';
@@ -21,7 +20,7 @@ export async function DELETE(
     return NextResponse.json({ error: 'Forbidden (cross-origin)' }, { status: 403 });
   }
 
-  const session = await getServerSession(authOptions);
+  const session = await getServerSession();
   if (!session?.user?.id) {
     return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
   }

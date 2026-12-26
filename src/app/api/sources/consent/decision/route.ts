@@ -1,5 +1,4 @@
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { getServerSession } from '@/lib/server-session';
 import { answerConsentDecision, decisionStoreFromEnv, type DecisionSession } from '@/lib/sources/decision';
 import { sourceRoutingMode } from '@/lib/mcp/source-routing-mode';
 
@@ -44,7 +43,7 @@ import { sourceRoutingMode } from '@/lib/mcp/source-routing-mode';
  * (`host-routing.ts`), as the consent endpoint beside it does.
  */
 export async function POST(request: Request): Promise<Response> {
-  const session = (await getServerSession(authOptions)) as DecisionSession | null;
+  const session = (await getServerSession()) as DecisionSession | null;
   return answerConsentDecision(request, session);
 }
 

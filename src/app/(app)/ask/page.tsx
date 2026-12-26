@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { getServerSession } from '@/lib/server-session';
 import { buildProviders } from '@/lib/auth-providers';
 import { toSignInOptions } from '@/lib/auth-provider-options';
 import {
@@ -95,7 +94,7 @@ interface AskPageProps {
 }
 
 export default async function AskPage({ searchParams }: AskPageProps) {
-  const session = await getServerSession(authOptions);
+  const session = await getServerSession();
 
   if (!session?.user) {
     const options = toSignInOptions(buildProviders());

@@ -8,8 +8,7 @@ import {
   summaryDraftTokenLimit,
   type ModelIdentity,
 } from '@/lib/model-catalog';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { getServerSession } from '@/lib/server-session';
 import { baseConsentInForce } from '@/lib/sources/consent-gate';
 import {
   rejectedRequestCount,
@@ -58,7 +57,7 @@ type ToolCallSummary = SummarySourceInput;
  *   summary.
  */
 export async function POST(request: NextRequest) {
-  const session = await getServerSession(authOptions);
+  const session = await getServerSession();
   if (!session?.user?.id) {
     return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
   }
