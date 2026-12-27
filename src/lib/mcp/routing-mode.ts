@@ -5,9 +5,10 @@
  *   - `all-sources`, the default, also when unset: the first request carries
  *     the guidance and the tools of every source the run is offered. This is
  *     what every run sent before the variable existed, byte for byte.
- *   - `in-loop`: the first request carries the directory and one tool,
- *     `load_source`; a source's guidance and tools arrive on the request
- *     after the model loads it.
+ *   - `in-loop`: the first request carries the directory and the tool
+ *     `load_source`, with `find_source` beside it where the directory lists
+ *     fewer sources than the run can search; a source's guidance and tools
+ *     arrive on the request after the model loads it.
  *
  * A THIRD VALUE RUNS AS `all-sources`. The preflight refuses one, naming the
  * variable and both values (`scripts/preflight-env.mjs`, `allowedValues`),
@@ -447,8 +448,9 @@ export interface InLoopRoutingConfiguration {
 
 /**
  * The options an in-loop run is given (#644 W1): the directory as its first
- * system prompt, `load_source` as its one tool, the load step, and a
- * transport bound to what the model has loaded.
+ * system prompt, `load_source` as its tool, with `find_source` beside it where
+ * the directory lists fewer sources than the run can search, the load step,
+ * and a transport bound to what the model has loaded.
  *
  * A LOAD (`loadStep.load`):
  *   - an alias naming no source of the directory set (unknown, Off, or not
@@ -467,7 +469,7 @@ export interface InLoopRoutingConfiguration {
  *     read again mid-run. Another run of the same reader holds its own mark;
  *   - an On source is `loaded`: the next request's system prompt is the
  *     in-loop prompt over the loaded set, then the lock section, and its
- *     tools are `load_source` and the loaded sources' tools; a second load
+ *     tools are the first request's and the loaded sources' tools; a second load
  *     recomposes over the union; a repeated load of a loaded source
  *     recomposes nothing and is `loaded`.
  * Nothing in a load contacts a source but the composition itself: loading
