@@ -29,10 +29,10 @@ honour the variables and which do not.
 
 ## A undici bump is a RE-READ, not a re-run
 
-The rule and the measurement it rests on are stated once, in `CLAUDE.md`'s Rules: the bullet
+The rule and the measurement it rests on are stated once, in `docs/agent-guide.md`'s Rules: the bullet
 **"A port of a library's internals is pinned to that library's version, and its agreement test is
-RE-READ on a bump, not merely re-run"** and the comment beneath it (`CLAUDE.md:258-277` when this
-was written). Read it there. This file loads when `package.json` or `package-lock.json` is opened,
+RE-READ on a bump, not merely re-run"** and the incident beneath it. `CLAUDE.md` carries only its
+one-line form. Read it in the guide. This file loads when `package.json` or `package-lock.json` is opened,
 where a bump is written, and adds only what that passage does not carry:
 
 - **The pin is exact.** `undici` is pinned in `package.json` at `6.29.2`, not a range, which is
@@ -48,7 +48,7 @@ where a bump is written, and adds only what that passage does not carry:
      `node_modules/undici/lib/dispatcher/env-http-proxy-agent.js`.
   2. Extend the case table for anything the new version decides that the old one did not.
   3. Then run the suite.
-- **The `*` property can be lost from this side too.** `CLAUDE.md` says why `*` survives. It is a
+- **The `*` property can be lost from this side too.** `docs/agent-guide.md` says why `*` survives. It is a
   property of how this application composes the list (`DEFAULT_NO_PROXY_HOSTS` prepended), so a
   change to that composition can lose it as surely as a bump can. Re-read the `*` note in
   `shouldProxyDestination`'s own comment on either change.
@@ -56,7 +56,7 @@ where a bump is written, and adds only what that passage does not carry:
 <!-- #483 landed as PR #500. Its GO recorded what was checked at the source rather than from the
      implementer's report: the port against the installed undici (the three methods above), and
      the agreement table read for its two-way control. The measurement stays beside the rule in
-     `CLAUDE.md` because a constraint handed on without the measurement that made it true does not
+     `docs/agent-guide.md` because a constraint handed on without the measurement that made it true does not
      survive two sessions; this file once carried a second copy of both (#512). -->
 
 ## The other two standing facts
