@@ -46,8 +46,8 @@ export default async function AboutPage() {
         <h2 style={sectionHeading}>What&apos;s in the project</h2>
         <p style={prose}>
           {/* P10-40 (C1 = A), with P10-11 read from the statement. */}
-          {sourcesSentence(statement.sources)} The <Link href="/directory">directory</Link> lists many more
-          connectors for civic data. The{' '}
+          {sourcesSentence(statement.sources)} The <Link href="/directory">directory</Link> lists other
+          connectors and open data portals for civic data. The{' '}
           <a href="https://github.com/npstorey/civic-ai-tools" target="_blank" rel="noopener noreferrer">
             civic-ai-tools starter project
           </a>{' '}
