@@ -9,7 +9,7 @@ import {
   buildCommitmentView,
   COMMITMENT_NAMESPACE_KEY,
 } from '@/lib/evidence/commitment';
-import { canReadRecord } from '@/lib/evidence/sealed-access';
+import { canReadRecord, isSealedRecord } from '@/lib/evidence/sealed-access';
 // Instance-identity config (ADR-0020): the cell-0 reader affordance carries
 // this instance's detail URL, host label, and trust-registry pointer — the
 // same values the embedded commitment view resolves. No identity defaults
@@ -225,11 +225,15 @@ export async function GET(
 
   // Inject commitment view at notebook root metadata (spec §8.8.2), carrying the
   // signed lifecycle attestation chain (#119 P3) for offline #10 resolution.
+  // A sealed record's view is the redacted one, as the commitment route serves
+  // it (#567): no location, title or summary, under either sealed label.
   const lifecycleAttestations = record.basePackageHash
     ? await loadCarriedLifecycleAttestations(record.basePackageHash)
     : [];
   const metadata = (notebook.metadata as Record<string, unknown>) ?? {};
-  metadata[COMMITMENT_NAMESPACE_KEY] = buildCommitmentView(record, creator, pkg, lifecycleAttestations);
+  metadata[COMMITMENT_NAMESPACE_KEY] = buildCommitmentView(record, creator, pkg, lifecycleAttestations, {
+    redactContentSurface: isSealedRecord(record),
+  });
   notebook.metadata = metadata;
 
   // Prepend cell-0 reader-affordance table (spec §8.8.4)

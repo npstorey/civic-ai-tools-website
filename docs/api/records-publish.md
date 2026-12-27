@@ -214,7 +214,8 @@ stored notebook with two enrichments applied:
    field set: `protocolVersion`, `packageHash`, `packageUrl`,
    `captureMethod`, `signature`, `signerIdentity`, optional RFC 3161 token
    + Rekor entry + inclusion proof, `trustRegistryUrl`, `subjectTitle`,
-   `subjectSummary`).
+   `subjectSummary`). For a sealed record the view omits `packageUrl`,
+   `subjectTitle` and `subjectSummary`, as the commitment endpoint does.
 
    Both the namespace and the version key are **dual-era** (Appendix J):
 
