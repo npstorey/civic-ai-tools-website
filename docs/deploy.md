@@ -262,8 +262,11 @@ document names one because one is what the measurement found.
 
 Put your values in one file of `KEY=value` lines and hand it to compose;
 that single file feeds both the running container and the image build.
-No environment file enters the build *context* — the build reads only
-the named arguments listed in the compose file's `build.args`.
+Keep that file outside the checkout; `/path/to/your.env` in the
+commands below stands for it. No environment file enters the build
+*context*: `.dockerignore` leaves out every file whose name ends in
+`.env`, and the `.env.*` files at the root of the checkout. The build
+reads only the named arguments listed in the compose file's `build.args`.
 
 A minimal first environment file (placeholders — substitute your own,
 and never commit this file):
