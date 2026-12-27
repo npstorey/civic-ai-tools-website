@@ -99,21 +99,21 @@ export async function getDirectoryData(): Promise<DirectoryData> {
 
 // Human-readable labels for domains
 export const DOMAIN_LABELS: Record<CivicDomain, string> = {
-  'open-data-portals': 'Open Data Portals',
-  'census-demographics': 'Census & Demographics',
-  'legislation-legal': 'Legislation & Legal',
-  'elections-campaign-finance': 'Elections & Campaign Finance',
-  'health-public-health': 'Health & Public Health',
-  'economic-financial': 'Economic & Financial',
-  'government-contracting': 'Government Contracting',
-  'geospatial-gis': 'Geospatial / GIS',
-  'weather-environment': 'Weather & Environment',
+  'open-data-portals': 'Open data portals',
+  'census-demographics': 'Census and demographics',
+  'legislation-legal': 'Legislation and legal',
+  'elections-campaign-finance': 'Elections and campaign finance',
+  'health-public-health': 'Health and public health',
+  'economic-financial': 'Economic and financial',
+  'government-contracting': 'Government contracting',
+  'geospatial-gis': 'Geospatial and GIS',
+  'weather-environment': 'Weather and environment',
   'education': 'Education',
   'transportation': 'Transportation',
-  'international-government': 'International Government',
-  'framework-multi-portal': 'Framework / Multi-Portal',
-  'civic-adjacent': 'Civic-Adjacent',
-  'federal-government': 'Federal Government',
+  'international-government': 'International government',
+  'framework-multi-portal': 'Frameworks and multi-portal',
+  'civic-adjacent': 'Civic-adjacent',
+  'federal-government': 'Federal government',
 };
 
 export const DATA_PLATFORM_LABELS: Record<DataPlatform, string> = {
@@ -129,6 +129,6 @@ export const GOVERNMENT_LEVEL_LABELS: Record<GovernmentLevel, string> = {
   state: 'State',
   federal: 'Federal',
   international: 'International',
-  global: 'Global',
-  multi: 'Multi-level',
+  global: 'Worldwide',
+  multi: 'More than one level',
 };

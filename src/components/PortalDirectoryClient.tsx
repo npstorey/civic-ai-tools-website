@@ -3,6 +3,7 @@
 import { useState, useMemo, useCallback } from 'react';
 import { Disclosure } from '@/components/ui/Disclosure';
 import FilterDropdown from '@/components/directory/FilterDropdown';
+import { AskWithSourceLink, FilterCheckbox, SITE_SOURCES_ONLY, SiteSourceBadge, type SourceActionHref } from '@/components/DirectoryClient';
 import { useSearchParams, useRouter } from 'next/navigation';
 import type { PortalEntry } from '@/lib/mcp/portal-data';
 import { prose } from '@/styles/page-styles';
@@ -55,9 +56,17 @@ type PortalSortOption = 'name' | 'datasets' | 'country' | 'ownerType';
 
 const SORT_LABELS: Record<PortalSortOption, string> = {
   name: 'Name A-Z',
-  datasets: 'Dataset Count',
+  datasets: 'Dataset count',
   country: 'Country A-Z',
-  ownerType: 'Owner Type',
+  ownerType: 'Owner type',
+};
+
+/** A level's words (S7 W2, D2). The filter, the address and the CSV keep the value. */
+const LEVEL_LABELS: Readonly<Record<string, string>> = {
+  local: 'Local',
+  state: 'State or region',
+  federal: 'National',
+  international: 'International',
 };
 
 // --- Platform badge ---
@@ -108,11 +117,17 @@ const tdStyle: CSSProperties = {
 
 export default function PortalDirectoryClient({
   portals,
+  portalSources,
+  actionHref,
 }: {
   portals: PortalEntry[];
+  /** Portal row id → the offered source fixed to that portal: the rows that carry the mark. */
+  portalSources: Readonly<Record<string, string>>;
+  actionHref: SourceActionHref;
 }) {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const hasSiteSources = useMemo(() => portals.some((p) => portalSources[p.id]), [portals, portalSources]);
 
   const initialQ = searchParams.get('q') || '';
   const initialPlatform = searchParams.get('platform') || '';
@@ -123,6 +138,8 @@ export default function PortalDirectoryClient({
   const initialPage = parseInt(searchParams.get('page') || '1', 10) || 1;
   const initialPageSize = parseInt(searchParams.get('pageSize') || '', 10) || DEFAULT_PAGE_SIZE;
 
+  const initialSite = searchParams.get('site') === 'true';
+
   const [query, setQuery] = useState(initialQ);
   const [platformFilter, setPlatformFilter] = useState(initialPlatform);
   const [countryFilter, setCountryFilter] = useState(initialCountry);
@@ -131,6 +148,9 @@ export default function PortalDirectoryClient({
   const [sortBy, setSortBy] = useState<PortalSortOption>(initialSort);
   const [page, setPage] = useState(initialPage);
   const [pageSize, setPageSize] = useState(initialPageSize);
+  const [siteOnlyChosen, setSiteOnly] = useState(initialSite);
+  // With no marked row there is no checkbox, so an address that asks for it filters nothing.
+  const siteOnly = siteOnlyChosen && hasSiteSources;
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   // Platform counts (from full array, not filtered)
@@ -168,16 +188,17 @@ export default function PortalDirectoryClient({
         ownerType: key === 'ownerType' ? value : ownerTypeFilter,
         sort: key === 'sort' ? value : sortBy,
         pageSize: pageSize.toString(),
+        site: key === 'site' ? value : siteOnly ? 'true' : '',
       };
       updateUrl(params);
     },
-    [query, platformFilter, countryFilter, govLevelFilter, ownerTypeFilter, sortBy, pageSize, updateUrl]
+    [query, platformFilter, countryFilter, govLevelFilter, ownerTypeFilter, sortBy, pageSize, siteOnly, updateUrl]
   );
 
   // Filter dropdown options
   const platformOptions = useMemo(
     () => [
-      { value: '', label: 'All Platforms' },
+      { value: '', label: 'All platforms' },
       { value: 'socrata', label: `Socrata (${socrataCount.toLocaleString()})` },
       { value: 'ckan', label: `CKAN (${ckanCount.toLocaleString()})` },
     ],
@@ -190,7 +211,7 @@ export default function PortalDirectoryClient({
       if (p.country_name) counts[p.country_name] = (counts[p.country_name] || 0) + 1;
     }
     return [
-      { value: '', label: 'All Countries' },
+      { value: '', label: 'All countries' },
       ...Object.entries(counts)
         .sort((a, b) => b[1] - a[1])
         .map(([name, count]) => ({ value: name, label: `${name} (${count})` })),
@@ -204,12 +225,12 @@ export default function PortalDirectoryClient({
         counts[p.government_level] = (counts[p.government_level] || 0) + 1;
     }
     return [
-      { value: '', label: 'All Levels' },
+      { value: '', label: 'All levels' },
       ...Object.entries(counts)
         .sort((a, b) => b[1] - a[1])
         .map(([level, count]) => ({
           value: level,
-          label: `${level.charAt(0).toUpperCase() + level.slice(1)} (${count})`,
+          label: `${LEVEL_LABELS[level] ?? level.charAt(0).toUpperCase() + level.slice(1)} (${count})`,
         })),
     ];
   }, [portals]);
@@ -220,7 +241,7 @@ export default function PortalDirectoryClient({
       if (p.owner_type) counts[p.owner_type] = (counts[p.owner_type] || 0) + 1;
     }
     return [
-      { value: '', label: 'All Owner Types' },
+      { value: '', label: 'All owner types' },
       ...Object.entries(counts)
         .sort((a, b) => b[1] - a[1])
         .map(([type, count]) => ({ value: type, label: `${type} (${count})` })),
@@ -247,7 +268,9 @@ export default function PortalDirectoryClient({
     if (govLevelFilter)
       result = result.filter((p) => p.government_level === govLevelFilter);
     if (ownerTypeFilter) result = result.filter((p) => p.owner_type === ownerTypeFilter);
+    if (siteOnly) result = result.filter((p) => portalSources[p.id]);
 
+    // The order is the reader's choice; a mark moves no row.
     result = [...result].sort((a, b) => {
       switch (sortBy) {
         case 'name':
@@ -267,7 +290,7 @@ export default function PortalDirectoryClient({
     });
 
     return result;
-  }, [portals, query, platformFilter, countryFilter, govLevelFilter, ownerTypeFilter, sortBy]);
+  }, [portals, portalSources, query, platformFilter, countryFilter, govLevelFilter, ownerTypeFilter, siteOnly, sortBy]);
 
   // Pagination
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -288,6 +311,7 @@ export default function PortalDirectoryClient({
       sort: sortBy,
       page: newPage.toString(),
       pageSize: pageSize.toString(),
+      site: siteOnly ? 'true' : '',
     };
     updateUrl(params);
   };
@@ -303,6 +327,7 @@ export default function PortalDirectoryClient({
       ownerType: ownerTypeFilter,
       sort: sortBy,
       pageSize: newSize.toString(),
+      site: siteOnly ? 'true' : '',
     };
     updateUrl(params);
   };
@@ -313,6 +338,7 @@ export default function PortalDirectoryClient({
     setCountryFilter('');
     setGovLevelFilter('');
     setOwnerTypeFilter('');
+    setSiteOnly(false);
     setSortBy('name');
     setPage(1);
     setPageSize(DEFAULT_PAGE_SIZE);
@@ -320,7 +346,7 @@ export default function PortalDirectoryClient({
   };
 
   const hasFilters =
-    query || platformFilter || countryFilter || govLevelFilter || ownerTypeFilter;
+    query || platformFilter || countryFilter || govLevelFilter || ownerTypeFilter || siteOnly;
 
   return (
     <div>
@@ -332,7 +358,7 @@ export default function PortalDirectoryClient({
           {ckanCount.toLocaleString()} CKAN
         </p>
         <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: 0 }}>
-          MCP compatibility: Socrata portals work with socrata-mcp-server and odp-mcp
+          MCP compatibility: Socrata portals work with socrata-mcp-server
           &middot; CKAN portals work with ckan-mcp-server (ondata)
         </p>
       </div>
@@ -378,25 +404,25 @@ export default function PortalDirectoryClient({
           }}
         >
           <FilterDropdown
-            label="All Platforms"
+            label="All platforms"
             value={platformFilter}
             options={platformOptions}
             onChange={(v) => setFilter('platform', v, setPlatformFilter)}
           />
           <FilterDropdown
-            label="All Countries"
+            label="All countries"
             value={countryFilter}
             options={countryOptions}
             onChange={(v) => setFilter('country', v, setCountryFilter)}
           />
           <FilterDropdown
-            label="All Levels"
+            label="All levels"
             value={govLevelFilter}
             options={govLevelOptions}
             onChange={(v) => setFilter('govLevel', v, setGovLevelFilter)}
           />
           <FilterDropdown
-            label="All Owner Types"
+            label="All owner types"
             value={ownerTypeFilter}
             options={ownerTypeOptions}
             onChange={(v) => setFilter('ownerType', v, setOwnerTypeFilter)}
@@ -413,6 +439,13 @@ export default function PortalDirectoryClient({
               setFilter('sort', v, () => {});
             }}
           />
+          {hasSiteSources && (
+            <FilterCheckbox
+              label={SITE_SOURCES_ONLY}
+              checked={siteOnly}
+              onChange={(checked) => setFilter('site', checked ? 'true' : '', () => setSiteOnly(checked))}
+            />
+          )}
           {hasFilters && (
             <button
               onClick={clearFilters}
@@ -525,6 +558,12 @@ export default function PortalDirectoryClient({
                       >
                         {portal.name || portal.id}
                       </a>
+                      {portalSources[portal.id] && (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginTop: '6px' }}>
+                          <SiteSourceBadge />
+                          <AskWithSourceLink href={actionHref(portalSources[portal.id])} />
+                        </div>
+                      )}
                     </td>
                     <td data-label="Platform" style={tdStyle}>
                       <PlatformBadge platform={portal.platform} />

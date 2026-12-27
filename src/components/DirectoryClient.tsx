@@ -3,7 +3,6 @@
 import { useState, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { useSession } from 'next-auth/react';
 import {
   McpServerEntry,
   CivicDomain,
@@ -17,10 +16,7 @@ import {
 import { prose } from '@/styles/page-styles';
 import { Disclosure } from '@/components/ui/Disclosure';
 import FilterDropdown from '@/components/directory/FilterDropdown';
-import { useHostLinks } from '@/components/HostLinksProvider';
-import { useCrossHostSession } from '@/hooks/useCrossHostSession';
 import { offeredSourceFor } from '@/lib/directory-source-map';
-import type { SessionAffordanceTarget } from '@/lib/allowed-origins';
 
 const SUGGEST_SERVER_URL =
   'https://github.com/npstorey/civic-ai-tools/issues/new?template=suggest-server.yml&labels=directory-submission';
@@ -82,43 +78,33 @@ type SortOption = 'name' | 'dateAdded' | 'governmentLevel' | 'category';
 
 const SORT_LABELS: Record<SortOption, string> = {
   name: 'Name A-Z',
-  dateAdded: 'Recently Added',
-  governmentLevel: 'Government Level',
+  dateAdded: 'Recently added',
+  governmentLevel: 'Government level',
   category: 'Category',
 };
 
 // --- Component ---
 
-/** What a row needs to link "Ask with this source" (UX-2 P6 + P10, item 7; 0d items 1 and 9). */
-export interface RowActionTargets {
-  /** The sources this instance's statement offers, read by the directory page at its render. */
-  offeredSourceIds?: readonly string[];
-  /** The app host's session probe on a full split topology (`resolveSessionAffordance`), else null. */
-  sessionProbe?: SessionAffordanceTarget | null;
-  /** Where Ask lives (`resolveAskHref`): `/ask`, or the app origin's `/ask` on a split topology. */
-  askHref?: string;
-}
+/** Where a source's "Ask with this source" leads. `DirectoryWrapper` builds the one both tabs use. */
+export type SourceActionHref = (sourceId: string) => string;
 
 export default function DirectoryClient({
   servers,
   portalCounts,
-  offeredSourceIds = [],
-  sessionProbe = null,
-  askHref = '/ask',
-}: { servers: McpServerEntry[]; portalCounts?: { socrata: number; ckan: number; total: number } } & RowActionTargets) {
+  offeredSourceIds,
+  actionHref,
+}: {
+  servers: McpServerEntry[];
+  portalCounts?: { socrata: number; ckan: number; total: number };
+  /** The sources this instance's statement offers, read by the directory page at its render. */
+  offeredSourceIds: readonly string[];
+  actionHref: SourceActionHref;
+}) {
   const searchParams = useSearchParams();
   const router = useRouter();
 
-  // "Ask with this source" (C5 = (b), G0-8, X27; PQ4 = (a), 0d item 1). Signed in (a local session, or the Header's
-  // probe of the app host reporting one) it opens /ask with the source; otherwise the home page with it. While the
-  // probe is pending, or after it fails, the row links the home page.
-  const { data: session } = useSession();
-  const { marketingOrigin } = useHostLinks();
-  const probedIn = useCrossHostSession(sessionProbe?.statusUrl ?? null, !session);
-  const signedIn = Boolean(session) || probedIn;
-  const actionHref = (sourceId: string) =>
-    signedIn ? `${askHref}?source=${encodeURIComponent(sourceId)}` : `${marketingOrigin ?? ''}/?source=${encodeURIComponent(sourceId)}`;
   const siteSourceOf = useCallback((server: McpServerEntry) => offeredSourceFor(server.id, offeredSourceIds), [offeredSourceIds]);
+  const hasSiteSources = useMemo(() => servers.some((s) => siteSourceOf(s) !== null), [servers, siteSourceOf]);
 
   // Read initial state from URL
   const initialQ = searchParams.get('q') || '';
@@ -128,6 +114,7 @@ export default function DirectoryClient({
   const initialOfficial = searchParams.get('official') === 'true';
   const initialPlatform = searchParams.get('platform') || '';
   const initialSort = (searchParams.get('sort') as SortOption) || 'name';
+  const initialSite = searchParams.get('site') === 'true';
 
   const [query, setQuery] = useState(initialQ);
   const [domainFilter, setDomainFilter] = useState(initialDomain);
@@ -136,6 +123,9 @@ export default function DirectoryClient({
   const [officialOnly, setOfficialOnly] = useState(initialOfficial);
   const [platformFilter, setPlatformFilter] = useState(initialPlatform);
   const [sortBy, setSortBy] = useState<SortOption>(initialSort);
+  const [siteOnlyChosen, setSiteOnly] = useState(initialSite);
+  // With no source of this site's in the list there is no checkbox, so an address that asks for it filters nothing.
+  const siteOnly = siteOnlyChosen && hasSiteSources;
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   // Sync URL params
@@ -162,10 +152,11 @@ export default function DirectoryClient({
         official: key === 'official' ? value : officialOnly ? 'true' : '',
         platform: key === 'platform' ? value : platformFilter,
         sort: key === 'sort' ? value : sortBy,
+        site: key === 'site' ? value : siteOnly ? 'true' : '',
       };
       updateUrl(params);
     },
-    [query, domainFilter, levelFilter, transportFilter, officialOnly, platformFilter, sortBy, updateUrl]
+    [query, domainFilter, levelFilter, transportFilter, officialOnly, platformFilter, sortBy, siteOnly, updateUrl]
   );
 
   // Compute available domain options with counts
@@ -177,7 +168,7 @@ export default function DirectoryClient({
       }
     }
     return [
-      { value: '', label: 'All Domains' },
+      { value: '', label: 'All domains' },
       ...Object.entries(counts)
         .sort((a, b) => b[1] - a[1])
         .map(([domain, count]) => ({
@@ -220,6 +211,9 @@ export default function DirectoryClient({
     if (officialOnly) {
       result = result.filter((s) => s.verificationStatus === 'official');
     }
+    if (siteOnly) {
+      result = result.filter((s) => siteSourceOf(s) !== null);
+    }
 
     // This site's own sources first (D-14 (i)): the rows that carry the action, never the index's `included` flag.
     result = [...result].sort((a, b) => {
@@ -242,7 +236,7 @@ export default function DirectoryClient({
     });
 
     return result;
-  }, [servers, query, domainFilter, levelFilter, transportFilter, platformFilter, officialOnly, sortBy, siteSourceOf]);
+  }, [servers, query, domainFilter, levelFilter, transportFilter, platformFilter, officialOnly, siteOnly, sortBy, siteSourceOf]);
 
   const clearFilters = () => {
     setQuery('');
@@ -251,11 +245,12 @@ export default function DirectoryClient({
     setTransportFilter('');
     setPlatformFilter('');
     setOfficialOnly(false);
+    setSiteOnly(false);
     setSortBy('name');
     router.replace('/directory', { scroll: false });
   };
 
-  const hasFilters = query || domainFilter || levelFilter || transportFilter || platformFilter || officialOnly;
+  const hasFilters = query || domainFilter || levelFilter || transportFilter || platformFilter || officialOnly || siteOnly;
 
   return (
     <div>
@@ -352,16 +347,16 @@ export default function DirectoryClient({
           }}
         >
           <FilterDropdown
-            label="All Domains"
+            label="All domains"
             value={domainFilter}
             options={domainOptions}
             onChange={(v) => setFilter('domain', v, setDomainFilter)}
           />
           <FilterDropdown
-            label="All Levels"
+            label="All levels"
             value={levelFilter}
             options={[
-              { value: '', label: 'All Levels' },
+              { value: '', label: 'All levels' },
               ...(['local', 'state', 'federal', 'international', 'global', 'multi'] as GovernmentLevel[]).map(
                 (g) => ({ value: g, label: GOVERNMENT_LEVEL_LABELS[g] })
               ),
@@ -369,10 +364,10 @@ export default function DirectoryClient({
             onChange={(v) => setFilter('level', v, setLevelFilter)}
           />
           <FilterDropdown
-            label="All Transports"
+            label="All transports"
             value={transportFilter}
             options={[
-              { value: '', label: 'All Transports' },
+              { value: '', label: 'All transports' },
               { value: 'stdio', label: 'stdio' },
               { value: 'http', label: 'HTTP' },
               { value: 'sse', label: 'SSE' },
@@ -380,10 +375,10 @@ export default function DirectoryClient({
             onChange={(v) => setFilter('transport', v, setTransportFilter)}
           />
           <FilterDropdown
-            label="All Platforms"
+            label="All platforms"
             value={platformFilter}
             options={[
-              { value: '', label: 'All Platforms' },
+              { value: '', label: 'All platforms' },
               ...(['socrata', 'ckan', 'arcgis', 'data-commons', 'custom-api'] as DataPlatform[]).map(
                 (p) => ({ value: p, label: DATA_PLATFORM_LABELS[p] })
               ),
@@ -400,29 +395,18 @@ export default function DirectoryClient({
             }}
           />
 
-          {/* Official only */}
-          <label
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              fontSize: '14px',
-              color: 'var(--text-secondary)',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={officialOnly}
-              onChange={(e) => {
-                setOfficialOnly(e.target.checked);
-                setFilter('official', e.target.checked ? 'true' : '', () => {});
-              }}
-              style={{ cursor: 'pointer' }}
+          <FilterCheckbox
+            label="Official only"
+            checked={officialOnly}
+            onChange={(checked) => setFilter('official', checked ? 'true' : '', () => setOfficialOnly(checked))}
+          />
+          {hasSiteSources && (
+            <FilterCheckbox
+              label={SITE_SOURCES_ONLY}
+              checked={siteOnly}
+              onChange={(checked) => setFilter('site', checked ? 'true' : '', () => setSiteOnly(checked))}
             />
-            Official only
-          </label>
+          )}
 
           {hasFilters && (
             <button
@@ -581,7 +565,7 @@ function ServerCard({
   server: McpServerEntry;
   /** The offered source this entry is (D-14 (i), item 7), or null. */
   siteSource: string | null;
-  actionHref: (sourceId: string) => string;
+  actionHref: SourceActionHref;
 }) {
   const profileUrl = buildGitHubProfileUrl(server.maintainer);
 
@@ -609,7 +593,7 @@ function ServerCard({
           >
             {server.name}
           </a>
-          {siteSource && <Badge color="var(--accent)" bg="rgba(var(--accent-rgb), 0.1)">{"This site's data source"}</Badge>}
+          {siteSource && <SiteSourceBadge />}
           {server.verificationStatus === 'official' && (
             <Badge color="var(--success)" bg="rgba(var(--success-rgb), 0.1)">Official</Badge>
           )}
@@ -685,26 +669,7 @@ function ServerCard({
 
       {/* Action links */}
       <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'baseline', marginTop: 'auto', paddingTop: '4px' }}>
-        {/* C5 = (b), X27: the one in-app action, on this site's own sources only. UX-2-FIX P3, D4 = A: set apart from
-            the new-tab links beside it by its look, a small outlined button-shaped link. */}
-        {siteSource && (
-          <Link
-            href={actionHref(siteSource)}
-            className="directory-row-action"
-            style={{
-              display: 'inline-block',
-              fontSize: '12px',
-              fontWeight: 600,
-              color: 'var(--accent)',
-              textDecoration: 'none',
-              border: '1px solid var(--accent)',
-              borderRadius: '4px',
-              padding: '4px 10px',
-            }}
-          >
-            Ask with this source
-          </Link>
-        )}
+        {siteSource && <AskWithSourceLink href={actionHref(siteSource)} />}
         <ActionLink href={server.repoUrl} label="GitHub" />
         {server.docsUrl && <ActionLink href={server.docsUrl} label="Docs" />}
         {server.npmPackage && (
@@ -744,6 +709,70 @@ function Badge({
     >
       {children}
     </span>
+  );
+}
+
+/** The mark of a row that is one of this site's sources, on both tabs. */
+export function SiteSourceBadge() {
+  return <Badge color="var(--accent)" bg="rgba(var(--accent-rgb), 0.1)">{"This site's data source"}</Badge>;
+}
+
+/** C5 = (b), X27: the one in-app action, on this site's own sources only, on both tabs. UX-2-FIX P3, D4 = A: set apart
+ *  from the new-tab links beside it by its look, a small outlined button-shaped link. */
+export function AskWithSourceLink({ href }: { href: string }) {
+  return (
+    <Link
+      href={href}
+      className="directory-row-action"
+      style={{
+        display: 'inline-block',
+        fontSize: '12px',
+        fontWeight: 600,
+        color: 'var(--accent)',
+        textDecoration: 'none',
+        border: '1px solid var(--accent)',
+        borderRadius: '4px',
+        padding: '4px 10px',
+      }}
+    >
+      Ask with this source
+    </Link>
+  );
+}
+
+/** The words of the checkbox that keeps only this site's sources, on both tabs (S7 W2, D1). */
+export const SITE_SOURCES_ONLY = "This site's data sources only";
+
+/** A checkbox in either tab's filter row. */
+export function FilterCheckbox({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '6px',
+        fontSize: '14px',
+        color: 'var(--text-secondary)',
+        cursor: 'pointer',
+        whiteSpace: 'nowrap',
+      }}
+    >
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        style={{ cursor: 'pointer' }}
+      />
+      {label}
+    </label>
   );
 }
 
