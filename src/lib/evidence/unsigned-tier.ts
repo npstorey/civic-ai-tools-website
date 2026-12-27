@@ -24,7 +24,8 @@
 //
 // Everything here is PURE over an env-shaped record (default `process.env`,
 // read at call time) so the decisions are unit-testable without touching the
-// process environment. No values are ever read beyond presence.
+// process environment. No values are read beyond presence, except that the two
+// signer variables are compared with the compose file's local default.
 //
 // SIGNING IS A PAIR. Custody is `PUBLISHER_SIGNING_KEY`; identity is
 // `PUBLISHER_KEY_ID` — the kid a verifier uses to look this instance's public
@@ -50,13 +51,15 @@
 // platform agent, and those used to default to the reference deployment's
 // values. A signing pair with no declared identity is refused
 // (`instance_identity_missing`, naming the exact missing variables) rather
-// than signed under someone else's name.
+// than signed under someone else's name. A signer variable still at the
+// compose file's local default (`LOCAL_DEFAULT_SIGNER`) is not declared either:
+// the signing identity must be set by the operator.
 
 // Identity is the THIRD leg of go-to-production (#258, portability-audit
 // findings A1/A2): custody (key) + declared kid + declared instance
 // identity. The required-variable list lives beside the getters it governs
 // (site-config.ts) so the two cannot drift.
-import { INSTANCE_IDENTITY_REQUIRED_SUFFIXES } from '../site-config.ts';
+import { INSTANCE_IDENTITY_REQUIRED_SUFFIXES, LOCAL_DEFAULT_SIGNER } from '../site-config.ts';
 import {
   canonicalEnvName,
   lookupPublisherEnv,
@@ -88,21 +91,39 @@ export function isSigningKeyIdConfigured(env: EnvLike = process.env): boolean {
 }
 
 /**
- * Whether this instance can sign — the producer-tier discriminator (ADR-0020
- * §B: unsigned dev → per-instance signed). Requires BOTH halves: key custody
- * AND a configured kid. A half-configured instance is `false` here, i.e. it
- * is treated as not configured rather than as a partial success — it must not
- * pass any gate that a fully-signed instance passes.
+ * The signer variables that still hold the compose file's local default, by
+ * canonical name. Compared trimmed, under whichever spelling answered.
  */
-export function isSigningConfigured(env: EnvLike = process.env): boolean {
+export function localDefaultSignerVars(env: EnvLike = process.env): string[] {
+  return INSTANCE_IDENTITY_REQUIRED_SUFFIXES.filter((suffix) => {
+    const local = LOCAL_DEFAULT_SIGNER[suffix];
+    return local !== undefined && lookupPublisherEnv(suffix, env).value?.trim() === local;
+  }).map(canonicalEnvName);
+}
+
+/** Both halves of the signing pair: key custody and a declared kid. */
+function isSigningPairConfigured(env: EnvLike): boolean {
   return isSigningKeyConfigured(env) && isSigningKeyIdConfigured(env);
 }
 
 /**
- * The instance-identity variables (site-config.ts) NOT set in `env` — empty
- * when the identity is fully declared. Presence-only, like everything here,
- * and two-name aware: a variable set under EITHER accepted spelling counts as
- * present, while a MISSING one is reported under its canonical name (naming
+ * Whether this instance can sign — the producer-tier discriminator (ADR-0020
+ * §B: unsigned dev → per-instance signed). Requires BOTH halves: key custody
+ * AND a configured kid. A half-configured instance is `false` here, i.e. it
+ * is treated as not configured rather than as a partial success — it must not
+ * pass any gate that a fully-signed instance passes. Nor does an instance
+ * whose signer is still the compose file's local default: it signs nothing.
+ */
+export function isSigningConfigured(env: EnvLike = process.env): boolean {
+  return isSigningPairConfigured(env) && localDefaultSignerVars(env).length === 0;
+}
+
+/**
+ * The instance-identity variables (site-config.ts) NOT declared in `env` —
+ * empty when the identity is fully declared. A variable is undeclared when it
+ * is absent or still holds the compose file's local default. Two-name aware:
+ * a variable set under EITHER accepted spelling counts as present, while a
+ * MISSING one is reported under its canonical name (naming
  * the prior-era spelling in a refusal would tell an operator to set the name
  * this settlement is retiring).
  * A signing instance without these would emit another deployment's identity
@@ -110,8 +131,11 @@ export function isSigningConfigured(env: EnvLike = process.env): boolean {
  * non-empty result, naming exactly these variables.
  */
 export function missingInstanceIdentityVars(env: EnvLike = process.env): string[] {
+  const atLocalDefault = localDefaultSignerVars(env);
   return INSTANCE_IDENTITY_REQUIRED_SUFFIXES.filter(
-    (suffix) => !isPresent(lookupPublisherEnv(suffix, env).value),
+    (suffix) =>
+      !isPresent(lookupPublisherEnv(suffix, env).value) ||
+      atLocalDefault.includes(canonicalEnvName(suffix)),
   ).map(canonicalEnvName);
 }
 
@@ -151,21 +175,28 @@ export interface SealCommitGateRefusal {
  *     instance never declared, and there is no coded default to fill them
  *     with — the reference deployment's values were removed from the runtime
  *     path precisely so they cannot be substituted here. The refusal names
- *     EXACTLY the missing variables.
+ *     EXACTLY the missing variables, and says so when one is missing because
+ *     it still holds the compose file's local default.
  */
 export function evaluateSealCommitGate(
   env: EnvLike = process.env,
 ): SealCommitGateRefusal | null {
-  if (isSigningConfigured(env)) {
+  if (isSigningPairConfigured(env)) {
     const missing = missingInstanceIdentityVars(env);
     if (missing.length === 0) return null;
+    const atLocalDefault = localDefaultSignerVars(env);
     return {
       status: 500,
       body: {
         error:
           'This instance can sign but has not declared its identity: ' +
           `${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} not ` +
-          'set in this environment. Sealing and publishing are refused ' +
+          'set in this environment. ' +
+          (atLocalDefault.length === 0
+            ? ''
+            : `(${atLocalDefault.join(', ')} still ${atLocalDefault.length === 1 ? 'holds' : 'hold'} ` +
+              'the local default docker-compose.yml supplies, which counts as not set.) ') +
+          'Sealing and publishing are refused ' +
           'rather than emitted under an identity this instance never ' +
           'configured — signed output naming an origin, signer, or trust ' +
           'registry that is not yours misattributes the publisher and ' +
@@ -270,7 +301,7 @@ export type UnsignedIndicatorReason =
 export function resolveUnsignedIndicator(
   env: EnvLike = process.env,
 ): UnsignedIndicatorReason | null {
-  if (isSigningConfigured(env)) {
+  if (isSigningPairConfigured(env)) {
     return isInstanceIdentityConfigured(env) ? null : 'identity_missing';
   }
   if (isSigningKeyConfigured(env)) return 'no_key_id';

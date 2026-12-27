@@ -141,8 +141,10 @@ origin, its envelope signer claim, its platform agent, its trust-registry
 URLs — and none of those has a coded default either. With the signing pair
 set but the identity set below incomplete, every seal/publish attempt is
 refused with `instance_identity_missing`, naming exactly the missing
-variables, and the same site-wide banner shows. The refusal exists for the
-same reason as the kid refusal: an instance that emitted an origin, signer,
+variables, and the same site-wide banner shows. The compose stack's local
+defaults for `PUBLISHER_SIGNER_IDENTIFIER` and `PUBLISHER_SIGNER_DISPLAY_NAME`
+count as missing: they let a local stack run, and name nobody. The refusal
+exists for the same reason as the kid refusal: an instance that emitted an origin, signer,
 or registry it never configured would misattribute the publisher and fail
 verification. An instance that has configured *nothing* (no key, no
 identity) is simply the unsigned tier — and its unsigned surfaces

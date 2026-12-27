@@ -1564,6 +1564,8 @@ the built-in endpoint); a stand-in would tier the catalog rows wrongly.
 By the same token a PASS says nothing about the values it never read:
 `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` pass on a placeholder
 exactly as they pass on a real credential (see the tier notes below).
+The signer identifier and display name are compared too: the compose
+file's own local default for either one fails the run.
 From the checkout, reading the environment file you hand to compose:
 
 ```bash
@@ -2907,7 +2909,9 @@ Two facts worth restating from the deploy side:
   than sign under an undeclared key id; one with the pair but an
   incomplete identity set refuses (`instance_identity_missing`, naming
   the exact missing variables) rather than emit signed output under an
-  identity it never configured.
+  identity it never configured. The compose file gives the signer
+  identifier and display name a local default, and a variable still
+  holding it counts as missing: set your own.
 - `PUBLISHER_SIGNING_KEY` is the most sensitive value your instance
   holds. Keep it in your secret manager; never commit it, paste it into
   an agent session, or bake it into an image.

@@ -631,11 +631,15 @@ export const ENV_SPEC = [
   //     (`instance_identity_missing`). They travel with the signing pair —
   //     the "Record signing" group below carries the relationship. The
   //     remaining five are per-item overrides that DERIVE from the origin
-  //     (host, registry URLs, agent URL) or the host (agent id). ---
+  //     (host, registry URLs, agent URL) or the host (agent id).
+  //     `localDefault` is the value docker-compose.yml supplies for a signer
+  //     variable the operator leaves out. The app refuses to sign under it
+  //     (LOCAL_DEFAULT_SIGNER in src/lib/site-config.ts), so a run that finds
+  //     it fails here. Compared, never echoed. ---
   { name: 'PUBLISHER_SITE_ORIGIN', priorEraName: 'EVIDENCE_SITE_ORIGIN', tier: 'required', purpose: 'Instance origin — required to sign; registry URLs, platform-agent URL, notebook/bundle attribution links derive from it' },
   { name: 'PUBLISHER_SIGNER_BINDING_TIER', priorEraName: 'EVIDENCE_SIGNER_BINDING_TIER', tier: 'required', purpose: 'Envelope signer claim: bindingTier — required to sign; must match the registry entry (check #14)' },
-  { name: 'PUBLISHER_SIGNER_IDENTIFIER', priorEraName: 'EVIDENCE_SIGNER_IDENTIFIER', tier: 'required', purpose: 'Envelope signer claim: identifier — required to sign; must match the registry entry (check #14)' },
-  { name: 'PUBLISHER_SIGNER_DISPLAY_NAME', priorEraName: 'EVIDENCE_SIGNER_DISPLAY_NAME', tier: 'required', purpose: 'Envelope signer claim: displayName — required to sign; must match the registry entry (check #14)' },
+  { name: 'PUBLISHER_SIGNER_IDENTIFIER', priorEraName: 'EVIDENCE_SIGNER_IDENTIFIER', tier: 'required', localDefault: 'platform:local-instance', purpose: 'Envelope signer claim: identifier — required to sign; must match the registry entry (check #14)' },
+  { name: 'PUBLISHER_SIGNER_DISPLAY_NAME', priorEraName: 'EVIDENCE_SIGNER_DISPLAY_NAME', tier: 'required', localDefault: 'Local Instance', purpose: 'Envelope signer claim: displayName — required to sign; must match the registry entry (check #14)' },
   { name: 'PUBLISHER_PLATFORM_AGENT_TITLE', priorEraName: 'EVIDENCE_PLATFORM_AGENT_TITLE', tier: 'required', purpose: 'PROV platform-agent title + notebook attribution display name — required to sign' },
   { name: 'PUBLISHER_PUBLICATION_HOST', priorEraName: 'EVIDENCE_PUBLICATION_HOST', tier: 'optional', purpose: 'Host label override on publishes-attestations, datHere environment.host, notebook/skill-text host mentions (derives from the origin)', hasFallback: true },
   { name: 'PUBLISHER_TRUST_REGISTRY_CANONICAL_URL', priorEraName: 'EVIDENCE_TRUST_REGISTRY_CANONICAL_URL', tier: 'optional', purpose: 'Sidecar trustRegistryUrl override (defaults to origin + well-known path)', hasFallback: true },
@@ -1295,6 +1299,13 @@ export function evaluateEnv(env, spec = ENV_SPEC) {
     .filter((s) => s.allowedValues && isPresent(env[s.name]) && !s.allowedValues.includes(env[s.name].trim()))
     .map((s) => ({ name: s.name, allowed: [...s.allowedValues] }));
   const hosted = evaluateHostedSources(env, drivers);
+  // A signer variable still at the compose file's local default, by the name
+  // that answered. Trimmed, as the app compares it.
+  const localDefaultErrors = applicable
+    .filter((s) => s.localDefault)
+    .map((s) => ({ resolved: resolveEnvName(s, env), localDefault: s.localDefault }))
+    .filter(({ resolved, localDefault }) => typeof resolved.raw === 'string' && resolved.raw.trim() === localDefault)
+    .map(({ resolved }) => resolved.name);
 
   return {
     rows,
@@ -1313,9 +1324,10 @@ export function evaluateEnv(env, spec = ENV_SPEC) {
     notApplicable: notApplicable.map((s) => s.name),
     driverErrors,
     valueErrors,
+    localDefaultErrors,
     hostedSourceErrors: hosted.errors,
     hostedSignInUnseen: hosted.signInUnseen,
-    ok: missingRequired.length === 0 && driverErrors.length === 0 && valueErrors.length === 0 && hosted.errors.length === 0,
+    ok: missingRequired.length === 0 && driverErrors.length === 0 && valueErrors.length === 0 && localDefaultErrors.length === 0 && hosted.errors.length === 0,
   };
 }
 
@@ -1370,6 +1382,8 @@ export function renderReport(result) {
     lines.push('  RESULT: FAIL — unrecognized driver selection.');
   } else if (result.valueErrors && result.valueErrors.length > 0) {
     lines.push('  RESULT: FAIL — a variable is set to a value it does not take.');
+  } else if (result.localDefaultErrors && result.localDefaultErrors.length > 0) {
+    lines.push("  RESULT: FAIL — the signer identity is still the compose file's local default.");
   } else {
     lines.push('  RESULT: FAIL — a hosted source is on without the credentials it needs.');
   }
@@ -1380,6 +1394,11 @@ export function renderReport(result) {
     for (const { name, allowed } of result.valueErrors) {
       lines.push(`            - ${name} (expected unset, or one of: ${allowed.join(', ')})`);
     }
+  }
+  // The signing identity must be set. Names only.
+  if (result.localDefaultErrors && result.localDefaultErrors.length > 0) {
+    lines.push(`  ERROR: ${result.localDefaultErrors.length} signer variable(s) still at the compose file's local default, which the app does not sign under. Set your own:`);
+    for (const name of result.localDefaultErrors) lines.push(`            - ${name}`);
   }
   // A hosted source switched on without its credentials (#892). Names only.
   if (result.hostedSourceErrors && result.hostedSourceErrors.length > 0) {
