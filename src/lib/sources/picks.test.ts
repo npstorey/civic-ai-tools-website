@@ -102,7 +102,7 @@ test('A8: entries that are not strings, repeats and ids the manifest does not ho
 test('task 7: the run\'s set is the picks that are configured and not Off, in manifest order; a pick never adds a source', () => {
   const { pickedRunOf } = need();
   // The decoys: Data Commons (On, configured, unpicked), NYC Checkbook (Off, picked), Boston (not configured, picked).
-  const run = pickedRunOf(['nyc-record', 'nyc-checkbook', 'boston-opencontext', 'socrata'], configured, enforced, true);
+  const run = pickedRunOf(['nyc-record', 'nyc-checkbook', 'boston-opencontext', 'socrata'], configured, enforced, true, 'in-loop');
   assert.deepEqual(run.survivors, ['socrata', 'nyc-record']);
   assert.deepEqual(run.selection, ['socrata']);
   assert.equal(run.usable, true);
@@ -114,17 +114,17 @@ test('task 7: the run\'s set is the picks that are configured and not Off, in ma
 
 test('A6: a run that cannot pause, whose surviving picks are all Ask first, is not usable; one that can pause is', () => {
   const { pickedRunOf } = need();
-  assert.equal(pickedRunOf(['nyc-record'], configured, enforced, false).usable, false);
-  assert.equal(pickedRunOf(['nyc-record'], configured, enforced, true).usable, true);
+  assert.equal(pickedRunOf(['nyc-record'], configured, enforced, false, 'in-loop').usable, false);
+  assert.equal(pickedRunOf(['nyc-record'], configured, enforced, true, 'in-loop').usable, true);
   // A source with no stored state is Ask first (D6).
-  assert.deepEqual(pickedRunOf(['nys-legislation'], configured, enforced, false).survivors, ['nys-legislation']);
-  assert.equal(pickedRunOf(['nys-legislation'], configured, enforced, false).usable, false);
+  assert.deepEqual(pickedRunOf(['nys-legislation'], configured, enforced, false, 'in-loop').survivors, ['nys-legislation']);
+  assert.equal(pickedRunOf(['nys-legislation'], configured, enforced, false, 'in-loop').usable, false);
 });
 
 test('task 7: no surviving pick is not usable, whatever the run can do', () => {
   const { pickedRunOf } = need();
   for (const ids of [[], ['nyc-checkbook'], ['boston-opencontext'], ['nyc-checkbook', 'boston-opencontext']]) {
-    const run = pickedRunOf(ids, configured, enforced, true);
+    const run = pickedRunOf(ids, configured, enforced, true, 'in-loop');
     assert.deepEqual(run.survivors, [], JSON.stringify(ids));
     assert.equal(run.usable, false, JSON.stringify(ids));
   }
@@ -132,7 +132,7 @@ test('task 7: no surviving pick is not usable, whatever the run can do', () => {
 
 test('B8: the reasons keep not-selected for an allowed source not picked; reader-off and not-consented as today', () => {
   const { pickedRunOf } = need();
-  const run = pickedRunOf(['socrata', 'nyc-record', 'nyc-checkbook'], configured, enforced, true);
+  const run = pickedRunOf(['socrata', 'nyc-record', 'nyc-checkbook'], configured, enforced, true, 'in-loop');
   const offered = [
     { sourceId: 'socrata', alias: 'socrata', reason: 'selected' },
     { sourceId: 'data-commons', alias: 'data_commons', reason: 'not-selected' },

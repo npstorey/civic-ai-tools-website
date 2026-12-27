@@ -4,8 +4,8 @@
 // read of the file in it):
 //   - B1-file, the load: the app's loader loads the file under the pinned router, 100 entries, `nyc-record-server`
 //     held;
-//   - B1-file, byte-identical: the bytes kept here are the tag's (raw SHA-256 `e6b10e23…`, 325,424 bytes), and the
-//     router's `canonicalJson` of them hashes to the tag's `.sha256` (`78457cdb…`);
+//   - B1-file, byte-identical: the bytes kept here are the tag's (raw SHA-256 `c5927a85…`, 331,367 bytes), and the
+//     router's `canonicalJson` of them hashes to the tag's `.sha256` (`468ab2da…`);
 //   - B1-file, fail closed: one changed byte fails the check, with the typed error and the reader-facing words only;
 //   - the seam's removal (S6 B3, B3 contract r2 §4): the app admits every entry of the file the loader did not hold,
 //     99, in the file's order, `nyc-record-server` held; on two configurations (every source configured; production's
@@ -48,16 +48,16 @@ test('B1-file, the load: the app\'s loader loads the file under the pinned route
   assert.equal(loaded.total, 100);
   assert.equal(loaded.manifest.length, 100);
   assert.deepEqual(loaded.held.map((entry) => entry.sourceId), ['nyc-record-server']);
-  assert.deepEqual(loaded.reference, { id: 'civic', version: '2026-12-20.1+78457cdb578e', hash: INVENTORY_FILE.canonicalSha256 });
+  assert.deepEqual(loaded.reference, { id: 'civic', version: '2026-12-27.1+468ab2dae040', hash: INVENTORY_FILE.canonicalSha256 });
 });
 
 test('B1-file, byte-identical: the bytes kept here are the tag\'s, raw and canonical', () => {
   const bytes = fs.readFileSync(FILE);
-  assert.equal(bytes.length, 325424);
+  assert.equal(bytes.length, 331367);
   assert.equal(createHash('sha256').update(bytes).digest('hex'), INVENTORY_FILE.rawSha256);
-  assert.equal(INVENTORY_FILE.rawSha256, 'e6b10e2372b85ab70701279534334e9fb1ed0efee016f9c6a87f9753aeaa57bb');
+  assert.equal(INVENTORY_FILE.rawSha256, 'c5927a85f79f6bab9fad60939e8fd79eb1d539842f6120175d65310dca18e27c');
   assert.equal(sha256Hex(canonicalJson(JSON.parse(bytes.toString('utf8')))), INVENTORY_FILE.canonicalSha256);
-  assert.equal(INVENTORY_FILE.canonicalSha256, '78457cdb578e8217352d587d8cf3391e547014c91335c0cdca95bf4296bb67c1');
+  assert.equal(INVENTORY_FILE.canonicalSha256, '468ab2dae040e45b3f139186eef93c4fad65f07f6880c4b80899ad2ec18a868e');
 });
 
 test('B1-file, fail closed: one changed byte fails the check at load, with the typed error and the reader-facing words only', () => {
@@ -142,7 +142,7 @@ test('the seam\'s removal: the app admits the file\'s 99 entries the loader did 
   assert.equal(loaded.admitted.some((entry) => entry.sourceId === 'nyc-record-server'), false, 'the app admits a held entry');
   assert.equal(admittedSources(loaded.manifest, [...ids, 'nyc-record-server']).some((entry) => entry.sourceId === 'nyc-record-server'), false, 'a test\'s narrowing admits a held entry');
   // The file is unchanged: the same bytes, the same reference.
-  assert.deepEqual(loaded.reference, { id: 'civic', version: '2026-12-20.1+78457cdb578e', hash: INVENTORY_FILE.canonicalSha256 });
+  assert.deepEqual(loaded.reference, { id: 'civic', version: '2026-12-27.1+468ab2dae040', hash: INVENTORY_FILE.canonicalSha256 });
 });
 
 test('with the real file: every source configured offers all 99; production\'s set offers 98, every one but Boston OpenContext', () => {

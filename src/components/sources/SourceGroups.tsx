@@ -21,9 +21,9 @@
 
 import { useState, type ReactNode } from 'react';
 import type { FlowsSource } from '@/lib/flows/statement';
-import { GROUP_TEXT, PLACE_FILTER_TEXT, type GroupCounts } from '@/lib/sources/copy';
+import { GROUP_TEXT, PLACE_FILTER_TEXT, TOPIC_FILTER_TEXT, type GroupCounts } from '@/lib/sources/copy';
 import { readerBlocks, type ReaderBlock } from '@/lib/sources/reader-groups';
-import { PLACE_CHOICES, type PlaceChoice } from '@/lib/sources/source-search';
+import { ALL_TOPICS, PLACE_CHOICES, type PlaceChoice, type TopicChoice } from '@/lib/sources/source-search';
 import { EnableDisableButtons, groupOutcome, refusedLine, useLineId, type ConfirmedChange } from './SourceStateControl';
 import { canPauseToAsk, type ConsentSnapshot, type SourceStateValue } from './useSourceConsent';
 
@@ -82,6 +82,30 @@ export function PlaceFilter({ value, onChange }: { value: PlaceChoice; onChange:
         </button>
       ))}
     </div>
+  );
+}
+
+/**
+ * The topic filter (S7 W1, npstorey/civic-ai-tools#371): one native menu under the place filter, in Settings and the
+ * picker, "All topics" first and then `topics` (`topicsOffered`). The surfaces show it above twelve sources only, and
+ * only when they hold the sources' categories (`/api/sources/picker`); a topic lists its sources flat, as a place does.
+ */
+export function TopicFilter({ topics, value, onChange }: { topics: readonly TopicChoice[]; value: string; onChange: (topic: string) => void }) {
+  return (
+    <select
+      aria-label={TOPIC_FILTER_TEXT.label}
+      data-part="topic-filter"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      style={{ display: 'block', maxWidth: '100%', padding: '6px 10px', fontSize: '14px', fontFamily: 'inherit', color: 'var(--text-primary)', backgroundColor: 'var(--white)', border: '1px solid var(--border-color)', borderRadius: '6px', margin: '0 0 6px' }}
+    >
+      <option value={ALL_TOPICS}>{TOPIC_FILTER_TEXT.all}</option>
+      {topics.map(({ topic, name }) => (
+        <option key={topic} value={topic}>
+          {name}
+        </option>
+      ))}
+    </select>
   );
 }
 

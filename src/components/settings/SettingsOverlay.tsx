@@ -30,7 +30,11 @@
  * (S4 W4 fix round 2, K2-L = a) whenever a consent is in force, signed
  * in or out, as the panel offers it (item 40's one withdraw sentence points
  * every reader here). Before a consent the controls are live and hold pending
- * states, as the panel's do (R9 P2).
+ * states, as the panel's do (R9 P2). Above twelve sources, two filters under
+ * the search: the place (S6 B3-1) and the topic (S7 W1,
+ * npstorey/civic-ai-tools#371). The topics are read from `/api/sources/picker`
+ * when the tab opens; until that read answers, and when it fails, there is no
+ * topic filter and the rest of the tab works the same.
  *
  * ABOUT THESE SETTINGS (items 6-7). `PANEL_LEAD`, then S11 (S4 W2a, C2 = B),
  * item 43's words for this instance (new constants; `KEPT_*` stay the
@@ -43,7 +47,8 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Tabs } from '@/components/ui/Tabs';
 import ConsentNotices from '@/components/sources/ConsentNotices';
 import LocalOnlyOffer from '@/components/sources/LocalOnlyOffer';
-import SourceGroups, { PlaceFilter } from '@/components/sources/SourceGroups';
+import { loadPickerEntries, usePickerEntries } from '@/components/composer/picks/entries';
+import SourceGroups, { PlaceFilter, TopicFilter } from '@/components/sources/SourceGroups';
 import SourceRow from '@/components/sources/SourceRow';
 import { groupOutcome, refusedLine, type ConfirmedChange, type SourceStateControlProps } from '@/components/sources/SourceStateControl';
 import { ownSources, panelStates, useSourceConsent, type SourceStateValue } from '@/components/sources/useSourceConsent';
@@ -63,7 +68,7 @@ import {
 } from '@/lib/sources/copy';
 import { groupOf, readerBlocks } from '@/lib/sources/reader-groups';
 import { readerSourceName, sourceRowLines } from '@/lib/sources/source-name';
-import { atPlace, matchingSources, placeFilterShown, type PlaceChoice } from '@/lib/sources/source-search';
+import { ALL_TOPICS, atPlace, coversManyTopics, matchingSources, namedFirst, onTopic, placeFilterShown, topicsOffered, type PlaceChoice } from '@/lib/sources/source-search';
 import { friendlyStreamError } from '@/lib/streaming';
 import { useHostLinks } from '@/components/HostLinksProvider';
 import { HARNESS_SENTENCE, WHY_THESE_MODELS } from '@/components/composer/copy';
@@ -120,11 +125,23 @@ function DataSources() {
   // S6 B3-1 (card 1 = A): the search also reads each source's place names, and above twelve sources a place choice
   // narrows the list to one level. Either one lists the matching rows flat, under the count line.
   const [place, setPlace] = useState<PlaceChoice>('all');
-  const searchable = sources.map((source) => ({ sourceId: source.sourceId, name: readerSourceName(source), what: sourceRowLines(source).what, placeNames: source.place?.names, source }));
+  // S7 W1 (npstorey/civic-ai-tools#371): each source's categories, from the picker's read, made when the tab opens.
+  const [topic, setTopic] = useState<string>(ALL_TOPICS);
+  const served = usePickerEntries();
+  useEffect(() => {
+    void loadPickerEntries();
+  }, []);
+  const categoriesById = new Map((served?.entries ?? []).map((entry) => [entry.sourceId, entry.categories]));
+  const searchable = sources.map((source) => ({ sourceId: source.sourceId, name: readerSourceName(source), what: sourceRowLines(source).what, placeNames: source.place?.names, categories: categoriesById.get(source.sourceId), source }));
   const placeShown = placeFilterShown(searchable.length);
   const placeChoice: PlaceChoice = placeShown ? place : 'all';
-  const shown = matchingSources(searchable, query).filter((s) => atPlace(s.source.place?.level, placeChoice));
-  const narrowed = query.trim() !== '' || placeChoice !== 'all';
+  // Topic, place and words apply together; the sources that name the topic come before the general ones, which say
+  // they cover many topics. A topic no longer offered is "All topics".
+  const topics = placeShown ? topicsOffered(searchable.map((s) => s.categories)) : [];
+  const topicChoice = topics.some((choice) => choice.topic === topic) ? topic : ALL_TOPICS;
+  const kept = matchingSources(searchable, query).filter((s) => atPlace(s.source.place?.level, placeChoice) && onTopic(s.categories, topicChoice));
+  const shown = namedFirst(kept, topicChoice, (s) => s.categories);
+  const narrowed = query.trim() !== '' || placeChoice !== 'all' || topicChoice !== ALL_TOPICS;
   // S4 W2a: the groups, the sources set on their own (the mark), and one row builder for the groups and the search.
   const blocks = readerBlocks(sources);
   const grouped = new Set(blocks.flatMap((block) => (block.kind === 'group' ? block.members.map((m) => m.sourceId) : [])));
@@ -144,7 +161,8 @@ function DataSources() {
       // The consent's own date line above carries the date (as the dashboard's tab did).
       sinceLine: false,
     };
-    return <SourceRow key={source.sourceId} source={source} control={control} consent={consent} marked={marked} />;
+    const general = topicChoice !== ALL_TOPICS && coversManyTopics(categoriesById.get(source.sourceId));
+    return <SourceRow key={source.sourceId} source={source} control={control} consent={consent} marked={marked} coversManyTopics={general} />;
   };
   const lead = inForce ? '' : panelLeadBeforeConsent({ on: count('on'), askFirst: count('ask-first'), off: count('off') });
   // "Ask with this source" lands here as `/settings?source=<id>` (UX-2 P6 + P10, item 7; 0d item 9). The list marks the
@@ -270,6 +288,7 @@ function DataSources() {
         style={{ width: '100%', boxSizing: 'border-box', padding: '6px 10px', fontSize: '14px', border: '1px solid var(--border-color)', borderRadius: '6px', margin: '0 0 6px' }}
       />
       {placeShown && <PlaceFilter value={placeChoice} onChange={setPlace} />}
+      {topics.length > 0 && <TopicFilter topics={topics} value={topicChoice} onChange={setTopic} />}
       {narrowed && (
         <p role="status" style={{ margin: '0 0 6px', fontSize: '13px', color: 'var(--text-secondary)' }}>
           {sourcesShownLine(shown.length, searchable.length)}

@@ -205,6 +205,39 @@ export const PLACE_FILTER_TEXT = {
   },
 } as const;
 
+/**
+ * S7 W1 (npstorey/civic-ai-tools#371), the topic filter's words in Settings and the picker, as the owner ruled them: the
+ * menu's accessible name, its first choice, the label of a source that covers many topics, and each topic's name, keyed
+ * by the inventory's category code.
+ */
+export const TOPIC_FILTER_TEXT = {
+  label: 'Filter data sources by topic',
+  all: 'All topics',
+  general: 'Covers many topics',
+  names: {
+    '311-service-requests': '311 service requests',
+    'budget-finance': 'Budget and finance',
+    demographics: 'Demographics',
+    'economy-labor': 'Economy and labor',
+    education: 'Education',
+    elections: 'Elections',
+    environment: 'Environment',
+    'government-operations': 'Government operations',
+    health: 'Health',
+    housing: 'Housing',
+    inspections: 'Inspections',
+    'law-rules': 'Laws and rules',
+    legislation: 'Legislation',
+    'payroll-workforce': 'Payroll and workforce',
+    'permits-licensing': 'Permits and licensing',
+    'property-land': 'Property and land',
+    'public-notices': 'Public notices',
+    'public-safety': 'Public safety',
+    'spending-contracts': 'Spending and contracts',
+    transportation: 'Transportation',
+  },
+} as const;
+
 /** Item 24: how many of the configured sources a search leaves. */
 export function sourcesShownLine(shown: number, total: number): string {
   return `${shown} of ${total} sources shown`;

@@ -249,6 +249,7 @@ const { _resetDefaultModelClientForTests } = await import('../../lib/model-clien
 _resetDefaultModelClientForTests();
 const router = await import('@typedstandards/civic-typed-router');
 const { readMcpEnvFromProcess } = await import('../../lib/mcp/registry.ts');
+const { INVENTORY_FILE } = await import('../../lib/mcp/inventory.ts');
 const { buildEvidencePackage } = await import('../../lib/evidence/packager.ts');
 const { friendlyStreamError } = await import('../../lib/streaming.ts');
 const { chooserFromTrace, chooserFromPackage, chooserLines } = await import('../../lib/flows/source-chooser.ts');
@@ -467,8 +468,9 @@ test('W1-1 decoy: the Auto runs still read directory-set 1, and their first requ
  */
 function autoBytes(): string {
   // The inventory's version is a date (`2026-11-18.1` since router 0.12.0, CKAN-2-WEB P1): it is held apart before the
-  // run date is, so a run on the day an inventory was published normalizes the same as a run on any other day.
-  const normal = (text: string) => text.split(MCP_ORIGIN).join('MCP').split(MODEL_ORIGIN).join('MODEL').split(router.CIVIC_INVENTORY.version).join('INVENTORY_VERSION').split(today()).join('TODAY');
+  // run date is, so a run on the day an inventory was published normalizes the same as a run on any other day. It is the
+  // version of the file the app loads (S7 W1), which is the one a run states, not the installed router's own.
+  const normal = (text: string) => text.split(MCP_ORIGIN).join('MCP').split(MODEL_ORIGIN).join('MODEL').split(INVENTORY_FILE.version).join('INVENTORY_VERSION').split(today()).join('TODAY');
   const root = rootAttributes(traceOf(AUTO_STREAM));
   delete root['analysis.flows_statement'];
   return normal(JSON.stringify({ requests: AUTO_STREAM.requests.map((r) => r.raw), root }));
@@ -492,8 +494,10 @@ function autoBytes(): string {
  *  Commons' three tools with the inventory that states them, the preamble's Data Commons line and the Data Commons
  *  guidance; 0.13.2 with those facts set back reproduces `d08501c6…`. S6 B2-5 (hub ADR-0041) moved them by the
  *  `sourcesOffered` rows alone, now the sources shown, each with `listedBy`, written at the root's end (`98959ccd…`
- *  before). S6 B3 does not move them. */
-const AUTO_BYTES_SHA256 = '01381ed19f7842620db6883d866a07499f2278a60b05b39bc05e11860c9673c2';
+ *  before). S6 B3 does not move them. S7 W1 (the inventory file `2026-12-27.1`, npstorey/civic-ai-tools#371) moved them
+ *  by the inventory reference and the two hashes over it (the definition and the routing configuration); with those set
+ *  back, `01381ed1…` returns. No model request moved. */
+const AUTO_BYTES_SHA256 = '2ef3fdf2612e3b2bead836e6d334c1f38fc5905da4aa11d0600b5f1a6f39805d';
 
 test('W1-1 pin (decoy): an Auto run\'s request and record bytes do not move', () => {
   assert.equal(sha(autoBytes()), AUTO_BYTES_SHA256);

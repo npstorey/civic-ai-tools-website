@@ -391,7 +391,7 @@ export const ENV_SPEC = [
   // NYC_CHARTER_HOSTING's is. The running app treats a value outside it as
   // unset (`all-sources`) and logs one line naming the variable; the
   // preflight refuses it, naming both values (`src/lib/mcp/routing-mode.ts`).
-  { name: 'SOURCE_ROUTING', tier: 'optional', purpose: "How a question's data sources reach the model: 'all-sources' (the default) sends every offered source's guidance and tools on the first request; 'in-loop' sends a directory and one tool, load_source, and a source's guidance and tools after the model loads it. Any other value is refused", allowedValues: ['all-sources', 'in-loop'], hasFallback: true },
+  { name: 'SOURCE_ROUTING', tier: 'optional', purpose: "How a question's data sources reach the model: 'all-sources' (the default) sends every offered source's guidance and tools on the first request; 'in-loop' sends a directory and the tool load_source, with find_source beside it when a first step narrowed the list, and a source's guidance and tools after the model loads it. Any other value is refused", allowedValues: ['all-sources', 'in-loop'], hasFallback: true },
 
   // --- Record publish + verify (the demo centerpiece: publish → badge) ---
   { name: 'DATABASE_URL', tier: 'required', purpose: 'Record DB — publish + dashboard + detail page' },
