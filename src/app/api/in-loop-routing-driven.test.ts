@@ -493,14 +493,18 @@ const ROUTER_VERSION = (JSON.parse(fs.readFileSync(path.join(process.cwd(), 'nod
 
 /**
  * S2-B W4: the inventory an in-loop run was routed against, in the record's form (ADR-0033 amendment 3):
- * the installed router's `CIVIC_INVENTORY`, its `version` in build-metadata form `<version>+<hash12>`, computed
- * here from the package, never typed. The definition's components name it by `id` and that `version`.
+ * the inventory file the app loads, its `version` in build-metadata form `<version>+<hash12>`, computed here from
+ * the file's bytes with the router's own hash, never typed. The definition's components name it by `id` and that
+ * `version`. Not the installed router's own list (`CIVIC_INVENTORY`), which states an earlier version (S7 W1,
+ * npstorey/civic-ai-tools#371).
  */
 const { CIVIC_INVENTORY } = router;
+const INVENTORY_DOCUMENT = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/lib/mcp/inventory/civic-inventory.2026-12-27.1.json'), 'utf8')) as { id: string; version: string; entries: Array<{ sourceId: string }> };
+const INVENTORY_HASH = router.sha256Hex(router.canonicalJson(INVENTORY_DOCUMENT));
 const INVENTORY_REFERENCE = {
-  id: CIVIC_INVENTORY.id,
-  version: `${CIVIC_INVENTORY.version}+${CIVIC_INVENTORY.hash.slice(0, 12)}`,
-  hash: CIVIC_INVENTORY.hash,
+  id: INVENTORY_DOCUMENT.id,
+  version: `${INVENTORY_DOCUMENT.version}+${INVENTORY_HASH.slice(0, 12)}`,
+  hash: INVENTORY_HASH,
 };
 const INVENTORY_COMPONENT = { id: INVENTORY_REFERENCE.id, version: INVENTORY_REFERENCE.version };
 
@@ -859,7 +863,7 @@ for (const [label, which] of [[`portal ${OTHER_PORTAL}`, 3], [`dataset_id ${OTHE
 const harness = await import('@typedstandards/civic-typed-harness');
 // S6 B1, rider 2 (R1 = (i), the seat's 7825563527): the reference names the file the app loads, and `total` counts its
 // entries, read here from the file itself, never from the router's code list of eight.
-const INVENTORY_FILE_ENTRIES = (JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/lib/mcp/inventory/civic-inventory.2026-12-20.1.json'), 'utf8')) as { entries: Array<{ sourceId: string }> }).entries;
+const INVENTORY_FILE_ENTRIES = INVENTORY_DOCUMENT.entries;
 const INVENTORY_FILE_TOTAL = INVENTORY_FILE_ENTRIES.length;
 // S6 B3's fix leg (the seat's 7868946812) made `total` the entries admitted, eight under this file's `admitTheEight()`;
 // its second fix leg (7869439142) made it the length of the list the run was given, the four of `DIRECTORY_IDS`. Leg D
@@ -912,7 +916,7 @@ test('S2-B W4: the record packaged from the in-loop run states composition.consi
   const { pkg } = packageOf(IN_LOOP);
   const composition = pkg.extensions?.['org.civicaitools.composition'] as Json;
   assert.deepEqual(composition.considered, EXPECTED_CONSIDERED);
-  assert.equal((composition.considered as { inventory: { version: string } }).inventory.version, `${CIVIC_INVENTORY.version}+${CIVIC_INVENTORY.hash.slice(0, 12)}`);
+  assert.equal((composition.considered as { inventory: { version: string } }).inventory.version, INVENTORY_REFERENCE.version);
   // Last but for the routing configuration, which S3-B W2 writes after it (ADR-0033 amendment 5).
   assert.deepEqual(Object.keys(composition).slice(-2), ['considered', 'routingConfiguration']);
   assert.deepEqual(JSON.parse(rootAttributes(traceOf(IN_LOOP))['analysis.considered'] ?? 'null'), composition.considered);
@@ -929,7 +933,7 @@ function seamOfferedProblems(offered: ReadonlyArray<{ sourceId: string; reason?:
 test('S6 B1 rider 2: one record built under the seam with the real file: the reference names the file, total is 100 (S6 B3 leg D: not the eight admitted nor the four given), listed the four, sourcesOffered the seam\'s sources only', () => {
   const composition = packageOf(IN_LOOP).pkg.extensions?.['org.civicaitools.composition'] as Json;
   const considered = composition.considered as typeof EXPECTED_CONSIDERED;
-  assert.deepEqual(considered.inventory, { id: 'civic', version: '2026-12-20.1+78457cdb578e', hash: '78457cdb578e8217352d587d8cf3391e547014c91335c0cdca95bf4296bb67c1' });
+  assert.deepEqual(considered.inventory, { id: 'civic', version: '2026-12-27.1+468ab2dae040', hash: '468ab2dae040e45b3f139186eef93c4fad65f07f6880c4b80899ad2ec18a868e' });
   assert.equal(considered.total, 100);
   assert.equal(considered.listed, DIRECTORY_IDS.length);
   const offered = composition.sourcesOffered as Array<{ sourceId: string; alias: string; reason: string }>;

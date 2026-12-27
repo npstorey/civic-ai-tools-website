@@ -387,7 +387,9 @@ async function measure(run: SettingRun, env: Record<string, string> = {}): Promi
  *  Data Commons words, so only its record moves, by the version and the tools with the inventory that states them.
  *  0.13.2 with those facts set back reproduces every value before; `delivered` does not move. Re-pinned at S6 B2-5
  *  (hub ADR-0041): each `record` moves by its `sourcesOffered` rows, now the sources shown, each with `listedBy`, and by
- *  the profile it declares, `civicaitools-v2`; no request, prompt or delivered answer moves. S6 B3 moves none of them. */
+ *  the profile it declares, `civicaitools-v2`; no request, prompt or delivered answer moves. S6 B3 moves none of them.
+ *  S7 W1 (the inventory file `2026-12-27.1`, npstorey/civic-ai-tools#371) moved the in-loop `record` alone, by the
+ *  inventory reference it states; with the reference set back every value before returns. */
 const PINS: Record<string, Measured> = {
   'auto, all sources': {
     requests: 2,
@@ -403,7 +405,7 @@ const PINS: Record<string, Measured> = {
     systemPrompts: '4efb58fbc773c14a1a2df5d85c40267566c7b4ccd1ef7c5309fac9fe4ba9c162',
     bodies: '7d66fb6207871619d1a07f65f4234d58afe11dc93c5cf52e74e8bc85ba6963c5',
     delivered: '808b91f21a8d3800d5141fd8f2d6feec85fe134231d2f2415caac4a8eebd44ec',
-    record: 'f027f3322085ab6f622ed872ff26af45786aebf6fa415bbaa93cb53265051ed9',
+    record: '8b3a956c5d32a3e22cc733dbd32d3e841478f2960d18f145254998bd8de7b1ae',
   },
   'map format': {
     requests: 4,
