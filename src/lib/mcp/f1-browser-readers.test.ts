@@ -130,7 +130,7 @@ for (const c of cases) {
   });
 }
 
-test('F1: an alias the site does not list now, whose record says it loaded, reads B3-L30; one the record does not say loaded keeps today\'s line', () => {
+test('F1: an alias the site does not list now, whose record says it loaded, reads B3-L30; one the record does not say loaded reads that nothing loaded', () => {
   const render = (loadOutcome: string) => {
     const cell = renderDiscoverySummaryCell([{ name: 'load_source', args: { alias: 'a_source_since_removed' }, operationType: 'load_source', loadOutcome }] as never);
     return (Array.isArray(cell?.source) ? cell!.source.join('') : String(cell?.source ?? '')).split('### Sources loaded')[1] ?? '';
@@ -138,7 +138,7 @@ test('F1: an alias the site does not list now, whose record says it loaded, read
   const loaded = render('loaded');
   assert.match(loaded, /- a source this site does not list now: loaded/, loaded);
   assert.ok(!loaded.includes('a_source_since_removed'), 'the alias the site does not list is echoed');
-  assert.match(render('not-offered'), /- a request that named no source of the directory: nothing loaded/);
+  assert.match(render('not-offered'), /- a request that named no source on this site's list: nothing loaded/);
 });
 
 function escape(text: string): string {

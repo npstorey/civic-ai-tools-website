@@ -3,17 +3,18 @@
 //
 // THE RULE. An entry maps to a source when it is that source's server or package, or the entry the router keeps for it
 // (`nyc-record` keeps `nyc-record-mcp`, the retired package's entry). One explicit table; every value a manifest
-// `sourceId` at the router this codebase pins; every key an entry of the checked-in snapshot or of a stated list of
-// entries found only in the live index. `offeredSourceFor` returns the row's source only when the instance offers it.
+// `sourceId` at the router this codebase pins; every key an entry of the checked-in snapshot, a
+// whole copy of the hub's index. `offeredSourceFor` returns the row's source only when the instance offers it.
 //
-// WHAT MAKES IT ABLE TO FAIL. The table is compared whole with the ruled one, so a missing row (the two the snapshot
-// lacks) or an extra one (`boston-core-mcp`, another maintainer's server, or `ckan-mcp-server`, hub #329's) is red;
+// WHAT MAKES IT ABLE TO FAIL. The table is compared whole with the ruled one, so a missing row
+// or an extra one (`boston-core-mcp`, another maintainer's server, or `ckan-mcp-server`, hub #329's) is red;
 // `offeredSourceFor` is driven on an entry mapped to a source the instance does not offer.
 //
 // BLIND SPOTS, stated. `ckan-server` and `boston-ckan` are sources the action does not reach (0d item 2): both are
 // manifest `sourceId`s from router 0.11.0 and no entry maps to either; the `ckan-mcp-server` row and its badge are hub
-// #329's (OA-941 = A, `CKAN_MCP_URL` unset), and `boston-ckan` has no directory entry. Keys found only in the
-// live index (`LIVE_ONLY`) are checked against that list, not against the hub's file, which this test does not fetch.
+// #329's (OA-941 = A, `CKAN_MCP_URL` unset), and `boston-ckan` has no directory entry. The hub's file is not
+// fetched: that the snapshot is a copy of it was checked when it was copied. The portals tab's join
+// (`offeredPortalSources`) is driven in `src/components/directory-site-sources.test.ts`.
 //
 // Run with: npm test
 
@@ -38,8 +39,6 @@ const RULED: Record<string, string> = {
   'nyc-record-mcp': 'nyc-record',
   opencontext: 'boston-opencontext',
 };
-/** Keys the live index holds and the snapshot does not (hub `1d97e0e`, 74 entries; snapshot 69). */
-const LIVE_ONLY = ['nyc-checkbook-mcp', 'nys-openlegislation-mcp', 'opencontext'];
 /** Sources the action does not reach (0d item 2; hub #329, OA-941 = A): the test's stated blind spot. */
 const NOT_REACHED = ['ckan-server', 'boston-ckan'];
 
@@ -55,12 +54,11 @@ test('every value is a manifest sourceId at the pinned router, and no value is a
   assert.deepEqual(values.filter((v) => NOT_REACHED.includes(v)), []);
 });
 
-test('every key is a snapshot entry or on the stated live-only list; boston-core-mcp and ckan-mcp-server map to nothing', () => {
+test('every key is a snapshot entry; boston-core-mcp and ckan-mcp-server map to nothing', () => {
   const snapshot = new Set(SNAPSHOT.map((e) => e.id));
   const keys = Object.keys(DIRECTORY_SOURCE_MAP);
   assert.ok(keys.length > 0, 'the table is empty');
-  assert.deepEqual(keys.filter((k) => !snapshot.has(k) && !LIVE_ONLY.includes(k)), []);
-  assert.deepEqual(LIVE_ONLY.filter((k) => snapshot.has(k)), [], 'premise: the live-only keys are not in the snapshot');
+  assert.deepEqual(keys.filter((k) => !snapshot.has(k)), []);
   assert.equal(DIRECTORY_SOURCE_MAP['boston-core-mcp'], undefined);
   assert.equal(DIRECTORY_SOURCE_MAP['ckan-mcp-server'], undefined);
 });

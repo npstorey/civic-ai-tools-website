@@ -110,7 +110,8 @@ test('the load step: the notebook states a load as a note, never a fetch cell or
   assert.match(discovery, /`search`/);
   assert.match(note, /- `socrata`: loaded/);
   assert.match(note, /- `boston_opencontext`: not used, set to Ask first/);
-  assert.match(note, /- a request that named no source of the directory: nothing loaded/);
+  assert.ok(note.includes("The analysis loaded data sources from this site's list before calling their tools."), note);
+  assert.match(note, /- a request that named no source on this site's list: nothing loaded/);
   assert.ok(!text.includes('injected'), 'an unknown alias was echoed into the notebook');
 
   // A run with no load renders the cell it rendered before loads existed.

@@ -8,6 +8,8 @@ import { directorySourceNote } from '@/lib/content-source';
 import { buildFlowsStatement } from '@/lib/flows/statement';
 import { resolveSessionAffordance } from '@/lib/allowed-origins';
 import { resolveAskHref } from '@/lib/host-routing';
+import { offeredPortalSources } from '@/lib/directory-source-map';
+import { loadedInventory } from '@/lib/mcp/inventory';
 
 // The counts are read from the data this page renders, not typed in: "65+"
 // and "2,000+" had gone stale (74 servers, 1,960 portals on 2026-10-10).
@@ -30,6 +32,8 @@ export default async function DirectoryPage() {
   // statement when the page renders (at build, then on each revalidation), and where a signed-in row links: the app
   // host's session probe and Ask's address, as the root layout resolves them for the Header.
   const offeredSourceIds = statement.sources.map((source) => source.sourceId);
+  // The portals tab gets the pairs it marks (portal, source), not the inventory's entries.
+  const portalSources = offeredPortalSources(loadedInventory().document.entries, offeredSourceIds);
   const sessionProbe = resolveSessionAffordance(process.env);
   const askHref = resolveAskHref(process.env);
 
@@ -47,6 +51,7 @@ export default async function DirectoryPage() {
         portalCounts={portalCounts}
         sourceNote={sourceNote}
         offeredSourceIds={offeredSourceIds}
+        portalSources={portalSources}
         sessionProbe={sessionProbe}
         askHref={askHref}
       />

@@ -1471,7 +1471,7 @@ function loadNoteLines(loads: readonly PhaseAToolCall[]): string[] {
   const lines = [
     '### Sources loaded',
     '',
-    "The analysis loaded data sources from this site's directory before calling their tools. " +
+    "The analysis loaded data sources from this site's list before calling their tools. " +
       'A load sends no data request, so nothing is re-run for it here.',
     '',
   ];
@@ -1482,7 +1482,7 @@ function loadNoteLines(loads: readonly PhaseAToolCall[]): string[] {
       CIVIC_MANIFEST.some((entry) => entry.alias === alias) || sourceMap().sourceOfAlias(alias) !== undefined || RETIRED_PACKS.some((pack) => pack.alias === alias)
     );
     if (!known) {
-      lines.push(load.loadOutcome === 'loaded' ? '- a source this site does not list now: loaded' : '- a request that named no source of the directory: nothing loaded');
+      lines.push(load.loadOutcome === 'loaded' ? '- a source this site does not list now: loaded' : "- a request that named no source on this site's list: nothing loaded");
       continue;
     }
     const outcome =
