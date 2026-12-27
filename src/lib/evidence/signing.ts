@@ -29,7 +29,7 @@ import {
   type SignerIdentity,
 } from '@typedstandards/produce-core';
 import { rekorHashForPackage } from './verify-core/signature.ts';
-import { getEvidenceSignerIdentity } from '../site-config.ts';
+import { getEvidenceSignerIdentity, InstanceIdentityError } from '../site-config.ts';
 // Two accepted names per publisher variable since the 2026-08-19 vocabulary
 // settlement: `PUBLISHER_SIGNING_KEY` / `PUBLISHER_KEY_ID` canonically, with
 // the prior-era `EVIDENCE_*` spellings still honored (Appendix J; see
@@ -40,7 +40,7 @@ import {
   readPublisherEnv,
   type EnvRecord,
 } from '../publisher-env.ts';
-import { isSigningKeyIdConfigured } from './unsigned-tier.ts';
+import { isSigningKeyIdConfigured, localDefaultSignerVars } from './unsigned-tier.ts';
 import { errorLogFacts } from '../streaming.ts';
 
 export { rekorHashForPackage };
@@ -123,10 +123,19 @@ export function getActiveKeyId(): string {
  * the triple is incomplete; callers reach this only behind
  * `evaluateSealCommitGate`). It MUST mirror the active key's
  * `signerIdentity` in the instance's trust registry so verify check #14
- * cross-checks cleanly. Display surfaces that can render honest absence use
- * site-config's `getConfiguredSignerIdentity()` instead.
+ * cross-checks cleanly. Throws the same way while the signer is still the
+ * compose file's local default, which declares nobody. Display surfaces that
+ * can render honest absence use site-config's `getConfiguredSignerIdentity()`
+ * instead.
  */
 export function getActiveSigner(): SignerIdentity {
+  const atLocalDefault = localDefaultSignerVars();
+  if (atLocalDefault.length > 0) {
+    throw new InstanceIdentityError(
+      atLocalDefault,
+      'an envelope signer identity claim (the local default counts as not set)',
+    );
+  }
   return getEvidenceSignerIdentity();
 }
 

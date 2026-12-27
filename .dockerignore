@@ -4,8 +4,10 @@
 # copied wholesale into the builder stage, and anything copied there is
 # recoverable from the image layers. Configuration reaches a container at
 # RUN time (compose `environment:` / `--env-file`), never at build time.
+# `**/*.env` covers a settings file by any other name, at any depth.
 .env
 .env.*
+**/*.env
 
 # Reinstalled inside the image for the image's own platform.
 node_modules

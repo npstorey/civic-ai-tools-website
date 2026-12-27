@@ -415,6 +415,18 @@ export const INSTANCE_IDENTITY_REQUIRED_VARS: readonly string[] =
   INSTANCE_IDENTITY_REQUIRED_SUFFIXES.map(canonicalEnvName);
 
 /**
+ * The signer values `docker-compose.yml` supplies when an operator sets none,
+ * so a local stack has something to run with. They declare nobody: a variable
+ * holding one counts as NOT declared wherever signing is decided
+ * (`unsigned-tier.ts`), and reading is unaffected. Held equal to the compose
+ * file, and to the preflight's copy, by `scripts/local-default-signer.test.mjs`.
+ */
+export const LOCAL_DEFAULT_SIGNER: Partial<Record<PublisherEnvSuffix, string>> = {
+  SIGNER_IDENTIFIER: 'platform:local-instance',
+  SIGNER_DISPLAY_NAME: 'Local Instance',
+};
+
+/**
  * Thrown when an identity-bearing emission path runs without the instance
  * identity it needs. Carries the exact missing variable names so refusals
  * are actionable. Last-resort guard only — user-reachable paths refuse

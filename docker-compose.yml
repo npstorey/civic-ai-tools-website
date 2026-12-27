@@ -288,6 +288,9 @@ services:
       # stack configured before the settlement is not silently reset to the
       # localhost defaults. (Compose resolves these nested defaults itself;
       # the app's own two-name fallback is a separate, later layer.)
+      # The app does not sign while the signer identifier or display name is
+      # still the local default below: set both, with the rest of your
+      # identity, before you set a signing key (docs/instance-setup.md).
       PUBLISHER_SITE_ORIGIN: ${PUBLISHER_SITE_ORIGIN:-${EVIDENCE_SITE_ORIGIN:-http://localhost:3000}}
       PUBLISHER_PUBLICATION_HOST: ${PUBLISHER_PUBLICATION_HOST:-${EVIDENCE_PUBLICATION_HOST:-localhost:3000}}
       PUBLISHER_SIGNER_BINDING_TIER: ${PUBLISHER_SIGNER_BINDING_TIER:-${EVIDENCE_SIGNER_BINDING_TIER:-platform}}
@@ -299,7 +302,8 @@ services:
       NEXTAUTH_URL: ${NEXTAUTH_URL:-http://localhost:3000}
       # --- pass-through (key with no value): set in the container only when
       # present in the caller's environment, absent otherwise ---
-      #   PUBLISHER_SIGNING_KEY / PUBLISHER_KEY_ID  unset ⇒ unsigned tier
+      #   PUBLISHER_SIGNING_KEY / PUBLISHER_KEY_ID  unset ⇒ unsigned tier;
+      #                                           set ⇒ set your signer too
       #   NEXTAUTH_SECRET                         unset ⇒ no one can sign in; pages still load
       #   RATE_LIMIT_SECRET                       unset ⇒ every query refused (503)
       #   CRON_SECRET                             unset ⇒ scheduler rejected (401)

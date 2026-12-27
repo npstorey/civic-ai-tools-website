@@ -348,7 +348,8 @@ const workDirectory = () => mkdtempSync(join(process.env.RUNNER_TEMP ?? tmpdir()
 const SIGN_IN_PANEL =
   'This instance has no sign-in provider configured, so there is no way to sign in here yet.';
 
-/** The file the guide's compose commands name, which this script writes. */
+/** The file the guide's compose commands name, which the guide asks the reader to keep outside the checkout. This script
+ *  writes its own in its work directory, beside the clone and not in it. */
 const SETTINGS_FILE = '/path/to/your.env';
 
 /** `command` with the guide's settings-file path replaced; one without it is an error. */
