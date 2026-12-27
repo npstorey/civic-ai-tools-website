@@ -121,7 +121,7 @@ export interface ChooserShown {
   listedBy?: string;
 }
 
-/** The step that narrowed the list, as its span states it: the model it names, or that no span names one. */
+/** A first step, as its span states it: the model it names, or that no span names one. */
 export type ChooserSelector = { model: string | null };
 
 /** What a v2 record states beyond v1's facts. */
@@ -134,6 +134,8 @@ export interface ChooserV2 {
   offeredSearch: boolean;
   /** Where a first step narrowed the list: the model that made it. Absent where no narrowing step's words are given. */
   selector?: ChooserSelector;
+  /** Where a first step ran and did not narrow the list (S7 W0): the model it was asked of. Absent otherwise. */
+  notNarrowed?: ChooserSelector;
 }
 
 /** What an in-loop run says it considered (`composition.considered`), as the chooser line states it. */
@@ -288,14 +290,31 @@ const V2_PROFILE = 'ai-assisted-analysis/civicaitools-v2';
 /**
  * The step that narrowed a run's list, from its selection span: the model the span names (`gen_ai.request.model`) where
  * it says it selected (`selection.outcome: 'selected'`), or `null` for a span that names none and for no span at all.
- * `undefined` where the only spans say something else, a step that failed: it narrowed nothing, and neither of the
- * bundle's sentences is given for it.
+ * `undefined` where the only spans say something else: that step narrowed nothing, and the bundle's sentences for a list
+ * a model narrowed are not given for it.
  */
 export function selectorOfSpans(spans: readonly unknown[]): ChooserSelector | undefined {
   const steps = spans.filter((span) => asRecord(span)?.name === SELECTION_SPAN_NAME).map(attributesOf);
   const selected = steps.find((attrs) => attrs.get('selection.outcome') === 'selected');
   if (selected === undefined && steps.length > 0) return undefined;
-  const model = selected?.get('gen_ai.request.model');
+  return stepModel(selected);
+}
+
+/**
+ * The step that ran and did not narrow the list, from a selection span that says so (`selection.outcome: 'failed'`);
+ * `undefined` with no such span, or with one beside it that selected. A span that states no outcome, or another value,
+ * is not read as either: the bundle gives no sentence for it (S7 W0).
+ */
+export function failedStepOfSpans(spans: readonly unknown[]): ChooserSelector | undefined {
+  const steps = spans.filter((span) => asRecord(span)?.name === SELECTION_SPAN_NAME).map(attributesOf);
+  if (steps.some((attrs) => attrs.get('selection.outcome') === 'selected')) return undefined;
+  const failed = steps.find((attrs) => attrs.get('selection.outcome') === 'failed');
+  return failed && stepModel(failed);
+}
+
+/** The model a selection span names, or `null`. */
+function stepModel(attrs: Map<string, unknown> | undefined): ChooserSelector {
+  const model = attrs?.get('gen_ai.request.model');
   return { model: typeof model === 'string' && model.length > 0 ? model : null };
 }
 
@@ -549,9 +568,13 @@ interface ChooserContacts {
   packCalls?: readonly ChooserPackCall[];
   searches?: readonly SearchReading[];
   selector?: ChooserSelector;
+  notNarrowed?: ChooserSelector;
 }
 
-/** What a v2 record states beyond v1's facts. The narrowing step is read only where the rule is the selection's. */
+/**
+ * What a v2 record states beyond v1's facts. The narrowing step is read only where the rule is the selection's; the list
+ * of a run whose step failed was chosen by another rule, so the step's own span is what says it.
+ */
 function v2Facts(contacts: ChooserContacts | null, stated: ChooserConsidered | undefined, routingConfiguration: unknown): ChooserV2 {
   const cap = text(asRecord(routingConfiguration)?.cap);
   const selector = stated?.rule === SELECTION_RULE_ID ? contacts?.selector : undefined;
@@ -560,6 +583,7 @@ function v2Facts(contacts: ChooserContacts | null, stated: ChooserConsidered | u
     ...(cap !== undefined && /^[1-9]\d*$/.test(cap) ? { cap } : {}),
     offeredSearch: offeredASearch(routingConfiguration),
     ...(selector !== undefined ? { selector } : {}),
+    ...(contacts?.notNarrowed !== undefined ? { notNarrowed: contacts.notNarrowed } : {}),
   };
 }
 
@@ -624,7 +648,8 @@ export function chooserFromTrace(trace: unknown): SourceChooser | null {
 
 /** The facts both entry points read from a run's spans, with its offered set. */
 const contactsOf = (spans: readonly unknown[], offered: readonly ChooserOffered[]): ChooserContacts => ({
-  loads: loadsOfSpans(spans), offered, packCalls: packCallsOfSpans(spans), searches: searchesOfSpans(spans), selector: selectorOfSpans(spans),
+  loads: loadsOfSpans(spans), offered, packCalls: packCallsOfSpans(spans), searches: searchesOfSpans(spans),
+  selector: selectorOfSpans(spans), notNarrowed: failedStepOfSpans(spans),
 });
 
 /**

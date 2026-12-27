@@ -43,7 +43,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { WhereItWentModel, WhereReachedRow, WhereRecipientRow } from '../../lib/flows/where-it-went.ts';
 import { KeptByLines } from '@/components/sources/KeptByLine';
-import { ENDPOINT_NO_TRAINING, SELECTION_PROVIDER_LINE } from '@/lib/sources/copy';
+import { ENDPOINT_NO_TRAINING, SELECTION_NOT_NARROWED_LINE, SELECTION_PROVIDER_LINE } from '@/lib/sources/copy';
 import { formatModelName } from '@/lib/models';
 import { chooserLines, type SourceChooser } from '@/lib/flows/source-chooser';
 
@@ -156,11 +156,19 @@ function Facts({ recipient, logs }: { recipient: WhereRecipientRow; logs: ReactN
 const logsOf = (recipient: WhereRecipientRow) => <><KeptByLines keptBy={recipient.keptBy ?? []} retention />.</>;
 
 /**
- * `selector`, on the model row (S6 B2, W508): the model that narrowed the list, which the chooser names only on a
- * `civicaitools-v2` record, or a run that will be one, whose rule is the selection's and whose selection span says it
- * selected. Its line follows "The model:".
+ * The first step's line, on a `civicaitools-v2` record or a run that will be one: the model that narrowed the list
+ * (S6 B2, W508); where the step ran and did not narrow it, that it was tried, and by which model (S7 W0). Undefined where
+ * no step ran, and where a list was narrowed and no span names the model, which "Sources chosen by" says.
  */
-function ReachedRow({ row, selector }: { row: WhereReachedRow; selector?: string }) {
+function firstStepLine(chooser: WhereItWentModel['chooser']): string | undefined {
+  const v2 = chooser?.method === 'in-loop' ? chooser.v2 : undefined;
+  if (v2?.selector) return v2.selector.model === null ? undefined : SELECTION_PROVIDER_LINE(formatModelName(v2.selector.model));
+  if (v2?.notNarrowed) return SELECTION_NOT_NARROWED_LINE(v2.notNarrowed.model === null ? null : formatModelName(v2.notNarrowed.model));
+  return undefined;
+}
+
+/** `firstStep`, on the model row: the first step's line, after "The model:". */
+function ReachedRow({ row, firstStep }: { row: WhereReachedRow; firstStep?: string }) {
   if (row.kind === 'model') {
     const [recipient] = row.recipients;
     return (
@@ -169,7 +177,7 @@ function ReachedRow({ row, selector }: { row: WhereReachedRow; selector?: string
         <ul style={RECIPIENTS}>
           <li>
             {row.model !== null && <div>{`The model: ${formatModelName(row.model)}`}</div>}
-            {selector !== undefined && <div>{SELECTION_PROVIDER_LINE(formatModelName(selector))}</div>}
+            {firstStep !== undefined && <div>{firstStep}</div>}
             {recipient && <Facts recipient={recipient} logs={<ModelLogs recipient={recipient} />} />}
           </li>
         </ul>
@@ -220,7 +228,7 @@ export default function WhereItWent({ model }: { model: WhereItWentModel }) {
       </summary>
       {model.chooser !== undefined && <ChooserLine chooser={model.chooser} />}
       <ul style={ROWS}>
-        {model.reached.map((row, i) => <ReachedRow key={i} row={row} selector={model.chooser?.method === 'in-loop' ? model.chooser.v2?.selector?.model ?? undefined : undefined} />)}
+        {model.reached.map((row, i) => <ReachedRow key={i} row={row} firstStep={firstStepLine(model.chooser)} />)}
       </ul>
       {model.statement.kind !== 'in-force' && <p style={{ margin: '6px 0' }}>{CANNOT_SHOW_KEEPS}</p>}
       {model.statement.kind === 'reference' && (

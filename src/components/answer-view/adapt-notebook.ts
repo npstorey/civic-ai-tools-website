@@ -48,7 +48,7 @@ import {
   type ProgressLogEntry,
   type ReportedPhase,
 } from '../../lib/answer-view/steps.ts';
-import { buildProvenanceLine } from '../../lib/streaming.ts';
+import { buildProvenanceLine, SELECTION_STEP_PHASE } from '../../lib/streaming.ts';
 import { describeRefusedRequests } from '../../lib/evidence/query-step.ts';
 import { coverPortals } from '../../lib/notebook-author/cover-portals.ts';
 import { readReproductionClaim, reproductionScopeSentence } from '../../lib/notebook-author/reproduction-claim.ts';
@@ -173,7 +173,10 @@ export function notebookSteps(
   closingPhases: ReportedPhase[] | undefined,
   sandboxDurationMs: number | null,
   instance: string | null,
-  /** The run's flat progress log (#644 W2): a load paused to ask the reader is a consent step there. */
+  /**
+   * The run's flat progress log (#644 W2): a load paused to ask the reader is a consent step there, and a first step has
+   * its row there (S7 W0). That row alone makes no steps part: until the AI's first step, the page's phase A row shows it.
+   */
   progressLog?: ProgressLogEntry[],
 ): StepsPart | null {
   if (stepGroups === undefined) return null;
@@ -181,7 +184,8 @@ export function notebookSteps(
   const closing = buildClosingRows(closingPhases ?? [], sandboxDurationMs);
   const consent = (progressLog ?? []).filter((entry) => entry.phase === CONSENT_PAUSE_PHASE && entry.pause !== undefined);
   if (view.steps.length === 0 && view.unplaced.length === 0 && closing.length === 0 && consent.length === 0) return null;
-  return { kind: 'step-view', author: stepsAuthorLine(instance), view, closing, ...(consent.length > 0 ? { consent } : {}) };
+  const firstStep = (progressLog ?? []).filter((entry) => entry.phase === SELECTION_STEP_PHASE);
+  return { kind: 'step-view', author: stepsAuthorLine(instance), view, closing, ...(firstStep.length > 0 ? { firstStep } : {}), ...(consent.length > 0 ? { consent } : {}) };
 }
 
 /**
@@ -299,7 +303,8 @@ export function adaptNotebook(input: NotebookAdapterInput): AnswerViewModel {
       structuredSummary: view.structuredSummary,
       author: AUTHOR.citation(input.instance, input.citedValuesSetting === true),
     },
-    steps: notebookSteps(input.stepGroups, input.toolCalls, input.closingPhases, view.executionDurationMs, input.instance, input.progressLog),
+    // A finished run states its first step in "Where this question went", as a finished comparison does (S7 W0).
+    steps: notebookSteps(input.stepGroups, input.toolCalls, input.closingPhases, view.executionDurationMs, input.instance, input.progressLog?.filter((entry) => entry.phase !== SELECTION_STEP_PHASE)),
     sources,
     disclosure: {
       question: { author: AUTHOR.question(), prompt: view.prompt },

@@ -702,7 +702,7 @@ export default function ProgressLog({
   // Streaming mode: existing view
   const analyzeEntries = standaloneEntries.filter(e => e.phase === 'analyze' || (!e.phase && !e.iteration));
   const synthesizeEntries = standaloneEntries.filter(e => e.phase === 'synthesize');
-  // S6 B2: the first step, where one narrowed the list: W405 while open, else the closed row its event carries.
+  // S6 B2: the first step, where the run made one: W405 while open, else the closed row its event carries.
   const selectionEntries = standaloneEntries.filter(e => e.phase === SELECTION_STEP_PHASE);
 
   return (

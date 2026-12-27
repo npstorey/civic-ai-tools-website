@@ -346,11 +346,11 @@ export async function POST(request: NextRequest) {
     const presence = readerGone(request);
     // An Auto run over more than 25 sources on a model with a selector lists what that model selects (S6 B2,
     // `./source-selection`); its call is a span of this trace.
-    // What the selection reports for the answer's first step row (W507), written once the stream opens below.
+    // What the selection reports for the answer's first step row, written once the stream opens below.
     const listing = entersInLoop(routingMode, directory)
       ? await inLoopListing({ picked: Boolean(picked), model, question: query, directory, trace: { builder: trace, parentSpanId: trace.rootSpanId } })
       : undefined;
-    const narrowed = listing?.narrowed;
+    const firstStep = listing?.narrowed ?? listing?.notNarrowed;
     const inLoop = listing
       ? await createInLoopRouting({
         portal, lockedPortal, configured,
@@ -466,8 +466,9 @@ Be honest if you don't have access to current or real-time data.`;
     // 45 s; a comment line every interval keeps a load balancer from closing
     // the connection as idle (see SSE_KEEPALIVE_INTERVAL_MS). Stopped before close.
     const stopKeepAlive = startSseKeepAlive(writer);
-    // S6 B2: a run whose list a first step narrowed says so first, closed: the step ended before the stream opened.
-    if (narrowed) writeEvent(selectionProgressEvent(narrowed));
+    // S6 B2: a run that made a first step says so first, with its outcome (S7 W0), closed: the step ended before the
+    // stream opened.
+    if (firstStep) writeEvent(selectionProgressEvent(firstStep));
 
     // What the usage count reads when the run ends (R6 W5, D9): the withMcp
     // panel's last callback, `error` until one says `complete`; and each call
