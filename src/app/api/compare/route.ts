@@ -165,7 +165,7 @@ export async function POST(request: NextRequest) {
     }
     // S3-B W1 (G0-2 = A; the ORCH's A6): the reader's picks narrow the run. This route holds no pause, so an Ask-first
     // pick is declined at its load, and a question with no surviving pick On is refused, 403, before the limiter.
-    const picked = requestPicks.kind === 'picked' ? pickedRunOf(requestPicks.ids, readMcpEnvFromProcess(), consent, false) : null;
+    const picked = requestPicks.kind === 'picked' ? pickedRunOf(requestPicks.ids, readMcpEnvFromProcess(), consent, false, sourceRoutingMode()) : null;
     if (picked && !picked.usable) {
       return NextResponse.json(picksRefusalPayload(consent.statement), { status: 403 });
     }

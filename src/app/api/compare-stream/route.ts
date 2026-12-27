@@ -257,7 +257,7 @@ export async function POST(request: NextRequest) {
     // S3-B W1 (G0-2 = A): the reader's picks narrow the run, never widen it (`pickedRunOf`). A question none of whose
     // picks can be used is refused here, on the consent refusal's channel, before the limiter, the model or any source.
     const picked = requestPicks.kind === 'picked'
-      ? pickedRunOf(requestPicks.ids, readMcpEnvFromProcess(), consent, routingMode === 'in-loop' && canAsk(ask))
+      ? pickedRunOf(requestPicks.ids, readMcpEnvFromProcess(), consent, routingMode === 'in-loop' && canAsk(ask), routingMode)
       : null;
     if (picked && !picked.usable) return refuse(picksRefusalPayload(consent.statement));
     // OF2 (website #810): a format this instance does not offer (or any format, with SITE_OUTPUT_FORMAT off) is refused

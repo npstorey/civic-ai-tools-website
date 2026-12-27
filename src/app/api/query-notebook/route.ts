@@ -314,7 +314,7 @@ export async function POST(request: NextRequest) {
   // picks can be used is refused, 403 as the gate's refusals are, before the limiter, the model or any source.
   const requestPicks = picksFromBody(body);
   const picked = requestPicks.kind === 'picked'
-    ? pickedRunOf(requestPicks.ids, readMcpEnvFromProcess(), consent, routingMode === 'in-loop' && canAsk(ask))
+    ? pickedRunOf(requestPicks.ids, readMcpEnvFromProcess(), consent, routingMode === 'in-loop' && canAsk(ask), routingMode)
     : null;
   if (picked && !picked.usable) {
     return new Response(JSON.stringify(picksRefusalPayload(consent.statement)), { status: 403, headers: { 'Content-Type': 'application/json' } });
