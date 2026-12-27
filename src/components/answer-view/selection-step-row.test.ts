@@ -83,6 +83,7 @@ const selection = (await import('@/lib/mcp/source-selection')) as unknown as Loo
 const streaming = (await import('@/lib/streaming')) as unknown as Loose;
 const steps = (await import('@/lib/answer-view/steps')) as unknown as Loose;
 const { loadedInventory } = (await import('@/lib/mcp/inventory')) as unknown as Loose;
+const { _resetModelCatalogForTests } = (await import('@/lib/model-resolver')) as unknown as Loose;
 const { default: ProgressLog } = (await import('@/components/ProgressLog')) as unknown as { default: ComponentType<Loose> };
 
 // --- The ruled words, byte for byte (B0b `words/words.md`, card 4 = B, card 5 = B) -----------------------------------------
@@ -166,4 +167,51 @@ test('§4a, the decoy: a run on a model the map does not name has nothing to rep
   const listing = await listingFor('example/unlisted-model');
   assert.equal(listing.narrowed, undefined);
   assert.equal(listing.rule.id, 'directory-set');
+});
+
+// S7 W0 (npstorey/civic-ai-tools#371): a step that ran and did not narrow the list has a row too, in the published
+// guidance's words (`civicaitools-v2`, `trace.selectionSpan.requestModel`), read here from the bundle.
+const GUIDANCE = (JSON.parse(fs.readFileSync(path.join(SRC, 'lib/flows/fixtures/civicaitools-v2.bundle.json'), 'utf8')) as { fields: Array<{ id: string; sentence: string }> })
+  .fields.find((f) => f.id === 'trace.selectionSpan.requestModel')?.sentence ?? '';
+const TRIED = 'Tried to narrow the list of sources shown to the AI, and did not: {model}';
+/** STUBS (named): a request the provider refused, and an answer that names no source of the list. */
+const NOT_NARROWED: Array<[why: string, selector: () => Promise<{ aliases: string[] }>]> = [
+  ['a failed request', async () => { throw new Error('fixture: refused'); }],
+  ['an answer that names no source', async () => ({ aliases: ['not_a_source_anywhere'] })],
+];
+for (const [declared, name] of [['anthropic/claude-sonnet-5.5', 'Claude Haiku 5.5'], ['xiaomi/mimo-v2.6-flash', 'MiMo-V2.6-Flash']] as const) {
+  for (const [why, selector] of NOT_NARROWED) {
+    test(`the step row: ${declared}, ${why}: the row says ${name} tried to narrow the list and did not, closed`, async () => {
+      assert.ok(GUIDANCE.includes(`'${TRIED}'`), 'the bundle says it');
+      const listing = await selection.inLoopListing({ picked: false, model: { declared, endpointModel: `fixture-${declared}` }, question: 'How many permits?', directory: DIRECTORY, selector });
+      assert.equal(listing.narrowed, undefined, 'nothing was narrowed');
+      assert.equal(listing.rule.id, 'directory-set');
+      assert.ok(listing.notNarrowed, 'the listing reports the step');
+      const log = steps.applyProgressEvent({ progressLog: [], progressGroups: [] }, streaming.selectionProgressEvent(listing.notNarrowed), 0);
+      assert.deepEqual(rows(log.progressLog), [TRIED.replace('{model}', name)]);
+      assert.equal(log.progressLog[0].isComplete, true, 'the row is closed');
+    });
+  }
+}
+
+test('no step, nothing to report: a reader\'s picks, 25 sources, a model the map does not name, and a selector this instance does not serve', async () => {
+  const SONNET = 'anthropic/claude-sonnet-5.5';
+  const run = (over: Loose) => selection.inLoopListing({
+    picked: false, model: { declared: SONNET, endpointModel: 'fixture-sonnet' }, question: 'How many permits?', directory: DIRECTORY,
+    selector: async () => { assert.fail('a selection was asked for'); }, ...over,
+  });
+  const nothing = (listing: Loose, why: string) => assert.deepEqual([listing.narrowed, listing.notNarrowed], [undefined, undefined], why);
+  nothing(await run({ picked: true }), 'picks');
+  nothing(await run({ directory: DIRECTORY.slice(0, 25) }), '25 sources');
+  nothing(await run({ model: { declared: 'example/unlisted-model', endpointModel: 'fixture-unlisted' } }), 'an unlisted model');
+  const before = process.env.MODEL_CATALOG;
+  process.env.MODEL_CATALOG = JSON.stringify([{ id: SONNET, name: 'Fixture', provider: 'Example Provider', supports_tools: true, endpointModel: 'fixture-sonnet', model: SONNET, default: true, evaluator: 1 }]);
+  _resetModelCatalogForTests();
+  try {
+    nothing(await run({}), 'a selector this instance does not serve');
+  } finally {
+    if (before === undefined) delete process.env.MODEL_CATALOG;
+    else process.env.MODEL_CATALOG = before;
+    _resetModelCatalogForTests();
+  }
 });
