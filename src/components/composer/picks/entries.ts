@@ -14,6 +14,10 @@
  * (`useLiveTrace` for `/explore`, `useStreamingComparison` and `useNotebookStream` for `/ask` and `/`), so the
  * browser's readers hold the served map before a run's events render on every page that runs one, and a read that
  * failed is made again at the next run. A read in flight is awaited, not made twice.
+ *
+ * S7 W1 (npstorey/civic-ai-tools#371): Settings' Data sources tab makes this read when it opens. The answer carries
+ * each source's `categories`, which the topic filter in Settings and in the picker reads. Without the answer neither
+ * shows that filter, and the rest of each list works the same.
  */
 
 import { useSyncExternalStore } from 'react';

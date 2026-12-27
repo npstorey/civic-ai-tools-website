@@ -4,7 +4,8 @@
  * One configured source's row (R6 PL; R9 P2, #661), as the Sources panel has
  * rendered it inline since R6, extracted for its second surface, the Settings
  * overlay's Data sources sub-page (UX-2 P4b): composition, not a second copy.
- * Its name, what the source is and its control, two equal buttons (S4 W2a,
+ * Its name, what the source is, the label of a source that covers many topics
+ * while a topic is chosen (S7 W1), and its control, two equal buttons (S4 W2a,
  * `SourceStateControl.tsx`); the mark (S10) for a source set on its own in a
  * group; under a source not answered yet, S86 where a question can stop to ask
  * (in loop with the decision store), else `ASK_FIRST_MEANS`; "More about this source" with the reach,
@@ -14,7 +15,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { ASK_FIRST_MEANS, ASK_FIRST_MEANS_WITH_PAUSE, PANEL_ROW_MORE, SET_ON_ITS_OWN_LINE } from '@/lib/sources/copy';
+import { ASK_FIRST_MEANS, ASK_FIRST_MEANS_WITH_PAUSE, PANEL_ROW_MORE, SET_ON_ITS_OWN_LINE, TOPIC_FILTER_TEXT } from '@/lib/sources/copy';
 import type { FlowsSource } from '@/lib/flows/statement';
 import { sourceRowLines } from '@/lib/sources/source-name';
 import { KeptByLines } from './KeptByLine';
@@ -35,9 +36,14 @@ export interface SourceRowProps {
    * under its control. A source alone has no group control to leave it as it is, and no mark.
    */
   marked?: boolean;
+  /**
+   * S7 W1 (npstorey/civic-ai-tools#371): the source names `general` and a topic is chosen, so the row says "Covers many
+   * topics" between what the source is and its control. Absent, the row has no such line.
+   */
+  coversManyTopics?: boolean;
 }
 
-export default function SourceRow({ source, control, consent, pick, marked = false }: SourceRowProps) {
+export default function SourceRow({ source, control, consent, pick, marked = false, coversManyTopics = false }: SourceRowProps) {
   const lines = sourceRowLines(source);
   const { name, state } = control;
   const markId = useLineId('source-mark');
@@ -57,6 +63,7 @@ export default function SourceRow({ source, control, consent, pick, marked = fal
     <li data-source={source.sourceId} style={{ padding: '8px 0', borderTop: '1px solid var(--border-color)' }}>
       <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{name}</div>
       {lines.what !== null && <div>{lines.what.charAt(0).toUpperCase() + lines.what.slice(1)}</div>}
+      {coversManyTopics && <div data-part="covers-many-topics">{TOPIC_FILTER_TEXT.general}</div>}
       <SourceStateButtons {...control} describedBy={describedBy} />
       <SourceStateConfirmation {...control} />
       {marked && <div id={markId} data-part="set-on-its-own">{SET_ON_ITS_OWN_LINE}</div>}

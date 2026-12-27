@@ -9,7 +9,14 @@
  * sources only. "All places" keeps every source; each other choice keeps the
  * sources whose level is that one. A source whose level is none of the four
  * (unstated, international) is kept under "All places" only.
+ *
+ * The topic choice (S7 W1, npstorey/civic-ai-tools#371): the inventory's own category codes, shown above twelve
+ * sources only, under the place choice. The menu offers "All topics", then the topics at least one listed source
+ * names. A topic keeps the sources that name it and every source that names `general`, the ones that name it first;
+ * within each part the order is the list's own.
  */
+
+import { TOPIC_FILTER_TEXT } from './copy.ts';
 
 export interface SearchableSource {
   sourceId: string;
@@ -47,4 +54,46 @@ export function placeFilterShown(count: number): boolean {
 /** Whether a source at `level` (its `place.level`) is kept under `choice`. */
 export function atPlace(level: string | undefined, choice: PlaceChoice): boolean {
   return choice === 'all' || level === choice;
+}
+
+/** The menu's first choice: every source. No category of the inventory has this code. */
+export const ALL_TOPICS = 'all';
+
+/** The category of a source that covers many topics. It is kept under every topic, and is no topic itself. */
+export const GENERAL_CATEGORY = 'general';
+
+export interface TopicChoice {
+  /** The category code, as the inventory states it. */
+  topic: string;
+  /** The name the menu shows. */
+  name: string;
+}
+
+/**
+ * The topics the menu offers for the listed sources' categories, A to Z by name. A code with no name in
+ * `TOPIC_FILTER_TEXT.names` is not offered: a reader is never shown a code.
+ */
+export function topicsOffered(listed: readonly (readonly string[] | undefined)[]): TopicChoice[] {
+  const named = new Set(listed.flatMap((categories) => categories ?? []));
+  return Object.entries(TOPIC_FILTER_TEXT.names)
+    .filter(([topic]) => named.has(topic))
+    .map(([topic, name]) => ({ topic, name }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'en'));
+}
+
+/** Whether a source covers many topics (it names `general`). */
+export function coversManyTopics(categories: readonly string[] | undefined): boolean {
+  return categories?.includes(GENERAL_CATEGORY) === true;
+}
+
+/** Whether a source with these categories is kept under `topic`. */
+export function onTopic(categories: readonly string[] | undefined, topic: string): boolean {
+  return topic === ALL_TOPICS || categories?.includes(topic) === true || coversManyTopics(categories);
+}
+
+/** `items` with the ones that name `topic` first, each part in the order given. Under "All topics", as given. */
+export function namedFirst<T>(items: readonly T[], topic: string, categoriesOf: (item: T) => readonly string[] | undefined): T[] {
+  if (topic === ALL_TOPICS) return [...items];
+  const names = (item: T) => categoriesOf(item)?.includes(topic) === true;
+  return [...items.filter(names), ...items.filter((item) => !names(item))];
 }

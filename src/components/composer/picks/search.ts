@@ -17,7 +17,7 @@
  * configuration reaches the browser (it holds a key). Which hits this site has set up is the flows statement's, which
  * the page already reads.
  *
- * NOTHING IS SENT. The entries are read once when the question box mounts (`./entries.ts`); the words stay in the page.
+ * NOTHING IS SENT. The entries are read before the picker opens (`./entries.ts` says when); the words stay in the page.
  *
  * S6 B1 (Q1 = A as R2 rules it): before B1 the browser searched the router's code list (`civicRouter`). The app's
  * sources now come from the inventory file, read on the server only, so the browser searches what the server serves.
@@ -25,7 +25,7 @@
 
 import { createSearchIndex, type EntryPlace, type McpRegistryEnv } from '@typedstandards/civic-typed-router';
 
-/** One source the picker may list: the search's fields, and the fields card 2 = B's words read. */
+/** One source the picker may list: the search's fields, the fields card 2 = B's words read, and the topic filter's. */
 export interface PickerEntry {
   sourceId: string;
   alias: string;
@@ -35,6 +35,8 @@ export interface PickerEntry {
   place?: EntryPlace;
   /** A pack's base, by its source id. */
   base?: string;
+  /** The category codes the inventory file states (S7 W1): the topic filter reads them, the search does not. */
+  categories?: readonly string[];
 }
 
 /** What `/api/sources/picker` serves: the index's entries in order, and the ids the search may return. */

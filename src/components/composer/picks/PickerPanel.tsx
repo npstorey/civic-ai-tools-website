@@ -26,14 +26,19 @@
  * THE GROUPS (S4 W2a, npstorey/civic-ai-tools#335; C1 = A). Before any words the list is Settings' grouping
  * (`SourceGroups`): a group's head with its count and one control, and its rows, each with its pick. With words the
  * ranking's hits are listed flat, as before, a row set on its own inside a group carrying the mark (S10).
+ *
+ * THE TOPIC (S7 W1, npstorey/civic-ai-tools#371). Above twelve sources, under the place choice, a menu of the topics the
+ * listed sources name (`topicsOffered`), once the entries are read: they carry the categories. A topic keeps the
+ * sources that name it and every source that covers many topics, each of those labelled so. Before any words the ones
+ * that name the topic come first; with words the ranking's order is kept. Topic, place and words apply together.
  */
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { FlowsSource, FlowsStatement } from '@/lib/flows/statement';
-import { SETTINGS_TEXT } from '@/lib/sources/copy';
+import { SETTINGS_TEXT, TOPIC_FILTER_TEXT } from '@/lib/sources/copy';
 import { readerSourceName, sourceRowLines } from '@/lib/sources/source-name';
-import SourceGroups, { PlaceFilter } from '@/components/sources/SourceGroups';
-import { atPlace, placeFilterShown, type PlaceChoice } from '@/lib/sources/source-search';
+import SourceGroups, { PlaceFilter, TopicFilter } from '@/components/sources/SourceGroups';
+import { ALL_TOPICS, atPlace, coversManyTopics, namedFirst, onTopic, placeFilterShown, topicsOffered, type PlaceChoice } from '@/lib/sources/source-search';
 import SourceRow from '@/components/sources/SourceRow';
 import type { ConfirmedChange, SourceStateControlProps } from '@/components/sources/SourceStateControl';
 import { ownSources, panelStates, useSourceConsent, type SourceStateValue } from '@/components/sources/useSourceConsent';
@@ -48,25 +53,37 @@ type PickerRow =
   | { kind: 'set-up'; sourceId: string; source: FlowsSource; name: string }
   | { kind: 'not-set-up'; sourceId: string; name: string; what: string | null };
 
+/** The categories the served entries state for a source (S7 W1), or undefined where none is read. */
+function categoriesIn(served: PickerEntries | null): (sourceId: string) => readonly string[] | undefined {
+  const byId = new Map((served?.entries ?? []).map((entry) => [entry.sourceId, entry.categories]));
+  return (sourceId) => byId.get(sourceId);
+}
+
 /**
  * The rows for `query`: R1's list before any words, the ranking's hits after. The ranking reads the entries the server
  * serves (`served`, S6 B1); until they are read, or when the read failed, the list is R1's, as before any words.
  *
  * S6 B3-1 (card 1 = A): `place` keeps the rows of one level, before words and after; the ranking itself, the picker's
  * index, is unchanged (R1 = A), and its order is kept.
+ *
+ * S7 W1: `topic` keeps the rows of one topic and the general ones, before words the ones that name it first.
  */
 export function pickerRows(
   query: string,
   statement: FlowsStatement | null,
   served: PickerEntries | null,
   place: PlaceChoice = 'all',
+  topic: string = ALL_TOPICS,
 ): { rows: PickerRow[]; searched: boolean } {
   const sources = statement?.sources ?? [];
+  const categoriesOf = categoriesIn(served);
   const setUp = (source: FlowsSource): PickerRow => ({ kind: 'set-up', sourceId: source.sourceId, source, name: readerSourceName(source) });
   if (!hasSearchableWord(query) || served === null) {
-    return { rows: sources.filter((source) => atPlace(source.place?.level, place)).map(setUp), searched: false };
+    const kept = sources.filter((source) => atPlace(source.place?.level, place) && onTopic(categoriesOf(source.sourceId), topic));
+    return { rows: namedFirst(kept, topic, (source) => categoriesOf(source.sourceId)).map(setUp), searched: false };
   }
   const rows = readerRanking(query, served).flatMap((id): PickerRow[] => {
+    if (!onTopic(categoriesOf(id), topic)) return [];
     const source = sources.find((s) => s.sourceId === id);
     if (source) return atPlace(source.place?.level, place) ? [setUp(source)] : [];
     const entry = served.entries.find((e) => e.sourceId === id);
@@ -135,13 +152,15 @@ export function PickControl({ sourceId, name, state, picked }: { sourceId: strin
   );
 }
 
-/** A hit this site has not set up: its name, its "what" line and S6a; no control, no pick. */
-function NotSetUpRow({ row }: { row: Extract<PickerRow, { kind: 'not-set-up' }> }) {
+/** A hit this site has not set up: its name, its "what" line, the general label where `SourceRow` has it (S7 W1), and
+ *  S6a; no control, no pick. */
+function NotSetUpRow({ row, general }: { row: Extract<PickerRow, { kind: 'not-set-up' }>; general: boolean }) {
   const what = capitalized(row.what);
   return (
     <li data-source={row.sourceId} data-row-kind="not-set-up" style={ROW}>
       <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{row.name}</div>
       {what !== null && <div>{what}</div>}
+      {general && <div data-part="covers-many-topics">{TOPIC_FILTER_TEXT.general}</div>}
       <div data-part="not-set-up" style={{ marginTop: '4px' }}>{PICKER_TEXT.notSetUp}</div>
     </li>
   );
@@ -183,8 +202,15 @@ export default function PickerPanel({ docked }: { docked: boolean }) {
   const [place, setPlace] = useState<PlaceChoice>('all');
   const placeShown = placeFilterShown(ids.length);
   const placeChoice: PlaceChoice = placeShown ? place : 'all';
-  const { rows, searched } = pickerRows(picks.query, statement, served, placeChoice);
-  const flat = searched || placeChoice !== 'all';
+  // S7 W1: the topic, under the place choice, over the topics the listed sources name. A topic no longer offered is
+  // "All topics".
+  const [topic, setTopic] = useState<string>(ALL_TOPICS);
+  const categoriesOf = categoriesIn(served);
+  const topics = placeShown ? topicsOffered(ids.map(categoriesOf)) : [];
+  const topicChoice = topics.some((choice) => choice.topic === topic) ? topic : ALL_TOPICS;
+  const labelled = (sourceId: string) => topicChoice !== ALL_TOPICS && coversManyTopics(categoriesOf(sourceId));
+  const { rows, searched } = pickerRows(picks.query, statement, served, placeChoice, topicChoice);
+  const flat = searched || placeChoice !== 'all' || topicChoice !== ALL_TOPICS;
   // S4 W2a: the sources set on their own (the mark, inside a group), and the row Settings renders, with its pick.
   const own = ownSources(consent);
   const grouped = new Set(readerBlocks(statement?.sources ?? []).flatMap((block) => (block.kind === 'group' ? block.members.map((m) => m.sourceId) : [])));
@@ -209,6 +235,7 @@ export default function PickerPanel({ docked }: { docked: boolean }) {
         control={control}
         consent={consent}
         marked={marked}
+        coversManyTopics={labelled(source.sourceId)}
         pick={<PickControl sourceId={source.sourceId} name={name} state={state} picked={picks.picked.includes(source.sourceId)} />}
       />
     );
@@ -258,6 +285,7 @@ export default function PickerPanel({ docked }: { docked: boolean }) {
           style={{ width: '100%', boxSizing: 'border-box', padding: '6px 10px', fontSize: '14px', border: '1px solid var(--border-color)', borderRadius: '6px', margin: '0 0 6px' }}
         />
         {placeShown && <PlaceFilter value={placeChoice} onChange={setPlace} />}
+        {topics.length > 0 && <TopicFilter topics={topics} value={topicChoice} onChange={setTopic} />}
         {flat && rows.length === 0 ? <p data-part="pick-no-match" style={{ margin: '0 0 6px', color: 'var(--text-secondary)' }}>{SETTINGS_TEXT.noMatch}</p> : null}
         {rows.length > 0 && !flat ? (
           // S4 W2a (C1 = A): before any words, Settings' grouping, each row with its pick.
@@ -274,7 +302,7 @@ export default function PickerPanel({ docked }: { docked: boolean }) {
         ) : rows.length > 0 ? (
           <ul data-part="pick-rows" style={{ listStyle: 'none', margin: 0, padding: 0, fontSize: '13px', color: 'var(--text-secondary)' }}>
             {rows.map((row) => {
-              if (row.kind === 'not-set-up') return <NotSetUpRow key={row.sourceId} row={row} />;
+              if (row.kind === 'not-set-up') return <NotSetUpRow key={row.sourceId} row={row} general={labelled(row.sourceId)} />;
               return setUpRow(row.source, row.name, grouped.has(row.sourceId) && own.has(row.sourceId));
             })}
           </ul>
