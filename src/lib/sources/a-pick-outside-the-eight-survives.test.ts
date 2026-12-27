@@ -7,6 +7,10 @@
 // (`nyc-record`), so a reader of the static eight keeps the second and drops the first. Decoys sit beside the survivor:
 // an id the inventory does not hold, a repeat, and a pick the reader has set Off, each of which must add nothing.
 //
+// S7 W1 (npstorey/civic-ai-tools#371): the set is the run's own router's. An in-loop run offers the 99; an `all-sources`
+// run offers the static router's eight, so the same pick counts in the first and not in the second. Every assertion
+// names the run's routing.
+//
 // Run with: npm test
 
 import { test } from 'node:test';
@@ -23,7 +27,7 @@ process.env.DATA_COMMONS_MCP_URL = 'http://127.0.0.1:9/dc/mcp';
 
 const inventory = await import('../mcp/inventory.ts');
 const { readMcpEnvFromProcess } = await import('../mcp/registry.ts');
-const { pickedRunOf, picksFromBody } = await import('./picks.ts');
+const { pickedRunOf, picksFromBody } = (await import('./picks.ts')) as unknown as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const configured = readMcpEnvFromProcess();
 const OUTSIDE = 'healthdata-gov';
@@ -46,23 +50,44 @@ test('F-B4: a question\'s body keeps a pick of a served source outside the eight
 });
 
 test('F-B4: a pick of a served source outside the eight, On, survives and is the run\'s selection', () => {
-  const run = pickedRunOf([OUTSIDE], configured, { enforced: true, states: { [OUTSIDE]: 'on' } }, false);
+  const run = pickedRunOf([OUTSIDE], configured, { enforced: true, states: { [OUTSIDE]: 'on' } }, false, 'in-loop');
   assert.deepEqual(run.survivors, [OUTSIDE]);
   assert.deepEqual(run.selection, [OUTSIDE]);
   assert.equal(run.usable, true, 'a run whose one pick survives On is not refused no_picks_usable');
 });
 
 test('F-B4: beside a pick inside the eight, both survive; the reader\'s Off still drops it', () => {
-  const both = pickedRunOf([OUTSIDE, INSIDE], configured, { enforced: true, states: { [OUTSIDE]: 'on', [INSIDE]: 'on' } }, false);
+  const both = pickedRunOf([OUTSIDE, INSIDE], configured, { enforced: true, states: { [OUTSIDE]: 'on', [INSIDE]: 'on' } }, false, 'in-loop');
   assert.deepEqual([...both.survivors].sort(), [OUTSIDE, INSIDE].sort());
-  const off = pickedRunOf([OUTSIDE, INSIDE], configured, { enforced: true, states: { [OUTSIDE]: 'off', [INSIDE]: 'on' } }, false);
+  const off = pickedRunOf([OUTSIDE, INSIDE], configured, { enforced: true, states: { [OUTSIDE]: 'off', [INSIDE]: 'on' } }, false, 'in-loop');
   assert.deepEqual(off.survivors, [INSIDE]);
 });
 
 test('F-B4: a pick outside the eight with no stored state is asked about first, as any pick is', () => {
-  const run = pickedRunOf([OUTSIDE], configured, { enforced: true, states: {} }, true);
+  const run = pickedRunOf([OUTSIDE], configured, { enforced: true, states: {} }, true, 'in-loop');
   assert.deepEqual(run.survivors, [OUTSIDE]);
   assert.deepEqual(run.selection, []);
   assert.equal(run.usable, true, 'a run that can pause keeps an Ask-first pick');
-  assert.equal(pickedRunOf([OUTSIDE], configured, { enforced: true, states: {} }, false).usable, false);
+  assert.equal(pickedRunOf([OUTSIDE], configured, { enforced: true, states: {} }, false, 'in-loop').usable, false);
+});
+
+test('S7 W1: on an all-sources run a pick outside the eight does not count; alone, the question is refused', () => {
+  const on = { enforced: true, states: { [OUTSIDE]: 'on', [INSIDE]: 'on' } };
+  const alone = pickedRunOf([OUTSIDE], configured, on, false, 'all-sources');
+  assert.deepEqual([alone.survivors, alone.selection, alone.usable], [[], [], false]);
+  // The dormant gate reads every source On; the run's router still decides.
+  assert.equal(pickedRunOf([OUTSIDE], configured, { enforced: false, states: {} }, false, 'all-sources').usable, false);
+  // Beside a pick the run offers, the question goes on with that one.
+  const both = pickedRunOf([OUTSIDE, INSIDE], configured, on, false, 'all-sources');
+  assert.deepEqual([both.survivors, both.selection, both.usable], [[INSIDE], [INSIDE], true]);
+});
+
+test('S7 W1: the picks an all-sources run keeps are the sources its own prompt and record are composed from', async () => {
+  const { composeSystemPrompt } = await import('../mcp/socrata-skill.ts');
+  const every = inventory.loadedInventory().admitted.map((entry) => entry.sourceId as string);
+  const on = { enforced: true, states: Object.fromEntries(every.map((id) => [id, 'on'])) };
+  const composed = await composeSystemPrompt({ configured });
+  const offered = composed.sourcesOffered.filter((source) => source.reason === 'configured').map((source) => source.sourceId);
+  assert.ok(offered.length > 1, `premise: ${offered.join(', ')}`);
+  assert.deepEqual(pickedRunOf(every, configured, on, false, 'all-sources').survivors, offered);
 });
