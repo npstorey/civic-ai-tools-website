@@ -290,8 +290,8 @@ test('criterion 1: one tracked definition named FilterDropdown (tests excluded)'
   assert.equal(defining.length, 1, `files defining FilterDropdown: ${JSON.stringify(defining)}`);
 });
 
-const SERVER_FILTERS = ['All Domains', 'All Levels', 'All Transports', 'All Platforms', 'Name A-Z'];
-const PORTAL_FILTERS = ['All Platforms', 'All Countries', 'All Levels', 'All Owner Types', 'Name A-Z'];
+const SERVER_FILTERS = ['All domains', 'All levels', 'All transports', 'All platforms', 'Name A-Z'];
+const PORTAL_FILTERS = ['All platforms', 'All countries', 'All levels', 'All owner types', 'Name A-Z'];
 const triggers = (s: Surface, labels: string[]): HostElement[] =>
   s.elements().filter((el) => el.type === 'button' && labels.some((l) => textOf(el).replace(/[▾\s]+$/u, '') === l));
 
@@ -390,7 +390,7 @@ test('fix round 1, F1 (its instrument): the cap read tells a rule that caps from
   assert.equal(filterPanelMaxHeight(panelOnly, 'min(60vh, 300px)'), 'min(60vh, 300px)', 'an inline max-height is read first');
 });
 
-for (const [tab, search, first] of [['servers', '', 'All Domains'], ['portals', 'tab=portals', 'All Platforms']] as const) {
+for (const [tab, search, first] of [['servers', '', 'All domains'], ['portals', 'tab=portals', 'All platforms']] as const) {
   test(`fix round 1, F1: on the ${tab} tab the open filter panel ("${first}") carries a height cap of at most ${FILTER_PANEL_CAP_PX} px`, async () => {
     const s = await directory({}, search);
     const trigger = triggers(s, [first]);

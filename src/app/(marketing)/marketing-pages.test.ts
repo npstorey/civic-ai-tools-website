@@ -900,7 +900,7 @@ const WORDS: WordsRow[] = [
   { item: 'D-11', where: () => PAGES['/learn'], text: 'Try these queries on the home page to see different capabilities:' },
   { item: 'P10-19', where: () => PAGES['/learn'], text: 'To run these tools on your own computer, see Run it yourself on the project page.' },
   { item: 'P10-39', where: () => PAGES['/about'], text: 'Civic AI Tools is the civic reference implementation of Typed Standards, an open protocol for independent verification of AI-generated answers. You ask a plain-language question, and the AI answers it from live public data. Once signed in, you can publish the answer as a signed analysis. A signed analysis shows how an answer was produced. It does not claim the answer is correct.' },
-  { item: 'P10-40 with P10-11', where: () => PAGES['/about'], text: `${SOURCES_SENTENCE} The directory lists many more connectors for civic data. The civic-ai-tools starter project packages what you need to run the same kind of analysis on your own computer:` },
+  { item: 'P10-40 with P10-11', where: () => PAGES['/about'], text: `${SOURCES_SENTENCE} The directory lists other connectors and open data portals for civic data. The civic-ai-tools starter project packages what you need to run the same kind of analysis on your own computer:` },
   // UX-2-FIX P3 (#790): P10-41's first part is read both ways, on a statement with the Socrata source and one without
   // (D12), in the block at this file's end.
   { item: 'P10-42 (around its placeholder)', where: () => PAGES['/about'], text: 'Curated directory — a growing directory of data connectors for civic and government data, including official ones from' },

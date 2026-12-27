@@ -680,6 +680,8 @@ test("analytics: each tag sends the page's own address, with no override", () =>
 const CHOICE_PARAMS = new Set([
   // `/directory`, both tabs: the tab and the filter, sort and page controls.
   'tab', 'domain', 'level', 'transport', 'official', 'platform', 'sort', 'country', 'govLevel', 'ownerType', 'page', 'pageSize',
+  // `/directory`, both tabs: the checkbox "This site's data sources only" (S7 W2).
+  'site',
   // `/ask`: the sign-in intent flag another host sets (`SIGN_IN_INTENT_PARAM`).
   'signin',
   // `/` and `/ask`: the source a directory row's "Ask with this source" opens Settings at (a source id from the
