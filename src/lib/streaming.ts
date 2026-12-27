@@ -10,7 +10,7 @@ import { BaseChangedError, BaseReadFailedError } from './mcp/base-check.ts';
 import type { ToolFailureKind } from './notebook-author/tool-to-cell.ts';
 import type { FlowsLinks, FlowsSource } from './flows/statement.ts';
 import { readerSourceName } from './sources/source-name.ts';
-import { FIND_SOURCE_WORDS, SELECTION_STEP_ROW } from './sources/copy.ts';
+import { FIND_SOURCE_WORDS, SELECTION_NOT_NARROWED_LINE, SELECTION_STEP_ROW } from './sources/copy.ts';
 import { formatModelName } from './models.ts';
 import { MAP_COMPARE_REASON, MAP_STEP_RUNNING, mapSummaryClause } from './output-format/map-words.ts';
 import { searchProgressLine, searchResultLine } from './flows/search-words.ts';
@@ -34,20 +34,26 @@ export interface StreamEvent {
 export type ProgressPhase = 'analyze' | 'tool_start' | 'tool_complete' | 'tool_result' | 'thinking' | 'synthesize' | 'consent_pause' | 'source_selection';
 
 /**
- * The first step's phase (S6 B2): a run whose list a first step narrowed sends one progress event of this phase, closed,
- * before the loop's first, carrying the step's facts and its closed row as the message (`formatSelectionStep`).
+ * The first step's phase (S6 B2): a run that made a first step sends one progress event of this phase, closed, before the
+ * loop's first, whether the step narrowed the list or not (S7 W0), carrying the step's facts and its closed row as the
+ * message (`formatSelectionStep`).
  */
 export const SELECTION_STEP_PHASE = 'source_selection' as const;
 
-/** The first step's facts, as its progress event carries them: the model that made it, by id, and the run's counts. */
-export interface SelectionStepFacts {
-  selector?: string;
-  listed: number;
-  total: number;
-}
+/**
+ * The first step's facts, as its progress event carries them: the model that made it, by id, and the run's counts, or
+ * that it did not narrow the list.
+ */
+export type SelectionStepFacts =
+  | { selector?: string; listed: number; total: number }
+  | { selector: string; narrowed: false };
 
-/** The first step's closed row (W507, or W406 where the facts name no model), the model by its catalog name. */
+/**
+ * The first step's closed row, the model by its catalog name: W507, or W406 where the facts name no model; for a step
+ * that did not narrow the list, the published guidance's sentence (`SELECTION_NOT_NARROWED_LINE`).
+ */
 export function formatSelectionStep(facts: SelectionStepFacts): string {
+  if ('narrowed' in facts) return SELECTION_NOT_NARROWED_LINE(formatModelName(facts.selector));
   return facts.selector === undefined
     ? SELECTION_STEP_ROW.closed(facts.listed, facts.total)
     : SELECTION_STEP_ROW.closedBy(formatModelName(facts.selector), facts.listed, facts.total);

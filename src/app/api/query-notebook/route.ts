@@ -369,11 +369,11 @@ export async function POST(request: NextRequest) {
   // starts below, once the run's record is known. A run that selects states its selection span starting before the
   // root does, by the selection's duration; every other run's trace is as before.
   const trace = new TraceBuilder(CIVICAITOOLS_TRACE_CONFIG);
-  // What the selection reports for the answer's first step row (W507), written once the stream opens below.
+  // What the selection reports for the answer's first step row, written once phase A opens below.
   const listing = entersInLoop(routingMode, directory)
     ? await inLoopListing({ picked: Boolean(picked), model, question: body.query, directory, trace: { builder: trace, parentSpanId: trace.rootSpanId } })
     : undefined;
-  const narrowed = listing?.narrowed;
+  const firstStep = listing?.narrowed ?? listing?.notNarrowed;
   const inLoop = listing
     ? await createInLoopRouting({
       portal, lockedPortal, configured,
@@ -412,11 +412,6 @@ export async function POST(request: NextRequest) {
   // comment line every interval keeps a load balancer from closing the
   // connection as idle (see SSE_KEEPALIVE_INTERVAL_MS). Stopped before close.
   const stopKeepAlive = startSseKeepAlive(writer);
-  // S6 B2: a run whose list a first step narrowed says so first, closed: the step ended before the stream opened.
-  if (narrowed) {
-    const step = selectionProgressEvent(narrowed);
-    void emit({ type: 'phase_a_progress', message: step.message, phase: step.phase });
-  }
 
   // What this run states about itself (#599 W4, ADR-0033), as one function
   // so the root's start and an in-loop run's end state the same facts.
@@ -494,6 +489,12 @@ export async function POST(request: NextRequest) {
         signingKeyId: getConfiguredKeyId(),
       });
       await emit({ type: 'phase', name: 'A', message: 'Discovering datasets…' });
+      // S6 B2: a run that made a first step says so first, with its outcome (S7 W0), closed: the step ended before the
+      // stream opened. It follows phase A's own event, which clears the line the page shows under that phase.
+      if (firstStep) {
+        const step = selectionProgressEvent(firstStep);
+        await emit({ type: 'phase_a_progress', message: step.message, phase: step.phase });
+      }
       const phaseAResult = await runPhaseA({
         query: body.query,
         portal,

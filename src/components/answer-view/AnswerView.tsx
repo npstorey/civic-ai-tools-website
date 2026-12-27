@@ -314,6 +314,10 @@ export function StepsPartView({ steps }: { steps: StepsPart }) {
         />
       ) : (
         <>
+          {/* The first step (S7 W0), made before the AI's own steps, so it carries no step number. */}
+          {steps.firstStep?.map((entry, i) => (
+            <p data-part="first-step" key={`f-${i}`} style={{ margin: '0 0 8px', padding: '0 12px', fontSize: '13px', color: 'var(--text-secondary)' }}>{entry.message}</p>
+          ))}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {steps.view.steps.map((step, i) => (
               <div data-part="step" key={i} style={{ padding: '8px 12px', border: '1px solid var(--border-color)', borderRadius: '4px' }}>

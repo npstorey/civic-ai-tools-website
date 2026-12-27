@@ -70,6 +70,16 @@ export interface NarrowedReport {
   durationMs: number;
 }
 
+/**
+ * What a selection that listed nothing reports for the same row (S7 W0): the model that was asked, by its declared id,
+ * and how long it took. The request failed, or its answer named no source of the directory.
+ */
+export interface NotNarrowedReport {
+  selector: string;
+  narrowed: false;
+  durationMs: number;
+}
+
 /** The list a run starts from, the rule that chose it, and the cap the routing configuration states. */
 export interface ListedSet {
   listed: readonly DirectoryEntry[];
@@ -144,9 +154,14 @@ export function selectorModelFor(
  * the run is then stated as what it was, and its span says the selection failed.
  */
 export async function listedSetFor(input: ListedSetInput): Promise<ListedSet> {
+  return (await selectionFor(input)).set;
+}
+
+/** `listedSetFor`'s list, and, where a selection ran and listed nothing, what the step row reports of it. */
+async function selectionFor(input: ListedSetInput): Promise<{ set: ListedSet; notNarrowed?: NotNarrowedReport }> {
   const { directory } = input;
   const selector = selectorModelFor(input.model, input.selectorMap);
-  if (directory.length <= SELECTION_CAP || selector === undefined) return wholeDirectory(directory);
+  if (directory.length <= SELECTION_CAP || selector === undefined) return { set: wholeDirectory(directory) };
   const select = input.selector ?? modelSelector;
   const startedAt = Date.now();
   const spanId = input.trace?.builder.startSpan(SELECTION_SPAN_NAME, input.trace.parentSpanId, {
@@ -170,16 +185,17 @@ export async function listedSetFor(input: ListedSetInput): Promise<ListedSet> {
       'selection.listed': listed.length,
     });
   }
-  if (listed.length === 0) return wholeDirectory(directory);
+  const durationMs = Date.now() - startedAt;
+  if (listed.length === 0) return { set: wholeDirectory(directory), notNarrowed: { selector: selector.declared, narrowed: false, durationMs } };
   // W507's total is the list this call gave the selector, the length `selection.from` states too; not the record's total.
-  const narrowed: NarrowedReport = { selector: selector.declared, listed: listed.length, total: candidateListLength(directory), durationMs: Date.now() - startedAt };
-  return { listed, rule: SELECTION_RULE, cap: String(SELECTION_CAP), narrowed };
+  const narrowed: NarrowedReport = { selector: selector.declared, listed: listed.length, total: candidateListLength(directory), durationMs };
+  return { set: { listed, rule: SELECTION_RULE, cap: String(SELECTION_CAP), narrowed } };
 }
 
 /**
  * What `createInLoopRouting` is given, for the three run routes alike: a picked run lists its surviving picks whole
  * under `reader-picked`, as before (S3-B W1, B9); an Auto run lists what `listedSetFor` lists. The directory set stays
- * the searchable set either way.
+ * the searchable set either way. `narrowed` or `notNarrowed` is there where a selection was asked for, by its outcome.
  */
 export async function inLoopListing(input: ListedSetInput & { picked: boolean }): Promise<{
   directory: readonly DirectoryEntry[];
@@ -187,13 +203,15 @@ export async function inLoopListing(input: ListedSetInput & { picked: boolean })
   rule: RoutingRule;
   cap: string;
   narrowed?: NarrowedReport;
+  notNarrowed?: NotNarrowedReport;
 }> {
-  const listing: ListedSet = input.picked
-    ? { listed: input.directory, rule: READER_PICKED_RULE, cap: 'none' }
-    : await listedSetFor(input);
+  const { set, notNarrowed }: { set: ListedSet; notNarrowed?: NotNarrowedReport } = input.picked
+    ? { set: { listed: input.directory, rule: READER_PICKED_RULE, cap: 'none' } }
+    : await selectionFor(input);
   return {
-    directory: listing.listed, searchable: input.directory, rule: listing.rule, cap: listing.cap,
-    ...(listing.narrowed ? { narrowed: listing.narrowed } : {}),
+    directory: set.listed, searchable: input.directory, rule: set.rule, cap: set.cap,
+    ...(set.narrowed ? { narrowed: set.narrowed } : {}),
+    ...(notNarrowed ? { notNarrowed } : {}),
   };
 }
 
@@ -235,7 +253,8 @@ const SELECTION_TOKEN_LIMIT = 2000;
 /**
  * The selection call: one completion, no `tools`, no loop, so it is not loop-class; it is on
  * `model-call-registry.test.ts`'s `ALLOWED_MODEL_CALLERS` for that reason. It sends the instructions, the directory's
- * aliases and descriptions, and the question, to the answering model's own endpoint, with that model's settings.
+ * aliases and descriptions, and the question, to the selecting model (`selectorModelFor`), by that model's own identity:
+ * its wire name and its request settings.
  */
 export const modelSelector: SourceSelector = async ({ model, question, directory, cap }) => {
   const response = await getModelClient().chat.completions.create({

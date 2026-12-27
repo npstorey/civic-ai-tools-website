@@ -162,6 +162,8 @@ export type StepsPart =
       author: string | null;
       view: StepView;
       closing: ClosingRow[];
+      /** The first step's row, where the run made one (S7 W0), while the run is going. */
+      firstStep?: ProgressLogEntry[];
       /** A load paused to ask the reader (#644 W2): its consent steps, while the run is going. */
       consent?: ProgressLogEntry[];
     };

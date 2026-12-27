@@ -180,8 +180,8 @@ interface Shape {
   /** `null`: the record carries no routing configuration. */
   cap?: string | null;
   offersSearch?: boolean;
-  /** The selection span: the model it names (`null` for none named) and its outcome; absent, no span. */
-  selection?: { model: string | null; outcome: 'selected' | 'failed' };
+  /** The selection span: the model it names (`null` for none named) and its outcome (`null` for none stated); absent, no span. */
+  selection?: { model: string | null; outcome: 'selected' | 'failed' | (string & {}) | null };
   offered: Entry[];
   loads?: Array<[alias: string, outcome: string]>;
   hits?: string[];
@@ -205,7 +205,7 @@ function runOf(shape: Shape) {
   const spans: Array<[string, ReturnType<typeof attr>[]]> = [
     ...(shape.selection ? [['source_selection', [
       attr('gen_ai.system', 'openrouter'), ...(shape.selection.model === null ? [] : [attr('gen_ai.request.model', shape.selection.model)]),
-      attr('selection.from', TOTAL), attr('selection.cap', 25), attr('selection.outcome', shape.selection.outcome),
+      attr('selection.from', TOTAL), attr('selection.cap', 25), ...(shape.selection.outcome === null ? [] : [attr('selection.outcome', shape.selection.outcome)]),
     ]] as [string, ReturnType<typeof attr>[]]] : []),
     ['llm_inference', [attr('gen_ai.request.model', HAIKU), attr('gen_ai.system', 'openrouter')]],
     ...(shape.hits ? [['mcp_tool_call', [attr('tool.name', 'find_source'), attr('tool.operation_type', 'find_source'), attr('tool.search_outcome', 'searched'), attr('tool.search_query', 'contracts'), attr('tool.search_hits', JSON.stringify(shape.hits))]] as [string, ReturnType<typeof attr>[]]] : []),
@@ -325,10 +325,34 @@ test('a record that names no model for the step says so, and its provider row ha
   }
 });
 
-test('a step that failed narrowed nothing: neither sentence is given', () => {
-  const shape: Shape = { rule: 'directory-set', cap: 'none', offered: WHOLE, selection: { model: HAIKU, outcome: 'failed' } };
-  assert.equal(card(shape), `the AI, ${said('composition.routing', 'from a source list given by {router component id} {version}', ROUTER_ID, ROUTER_VERSION)}`);
-  assert.ok(!page(shape).some((line) => /[Nn]arrowed the list|Tried to narrow/.test(line.replace(LISTED_BY.shortlist, ''))));
+// S7 W0 (npstorey/civic-ai-tools#371). A step that failed runs under `directory-set`, whose words the card and the first
+// line keep; the AI provider's row says the step was tried, and by which model.
+const FAILED = (model: string | null): Shape => ({ rule: 'directory-set', cap: 'none', offered: WHOLE, selection: { model, outcome: 'failed' } });
+/** Any line of the section on a first step, `listedBy`'s own phrase aside. */
+const stepLines = (all: string[]) => all.filter((line) => /[Nn]arrowed the list|[Tt]ried to narrow|first step narrowed/.test(line.replace(LISTED_BY.shortlist, '')));
+
+test('a step that failed: the AI provider\'s row says it was tried and did not narrow the list, naming the model', () => {
+  for (const [model, name] of [[HAIKU, 'Claude Haiku 5.5'], [MIMO, 'MiMo-V2.6-Flash'], ['example/unlisted-model', 'example/unlisted-model']] as const) {
+    assert.deepEqual(stepLines(page(FAILED(model))), [said('trace.selectionSpan.requestModel', 'Tried to narrow the list of sources shown to the AI, and did not: {model}', name)]);
+  }
+});
+
+test('a step that failed and whose span names no model: the row says the record does not name it', () => {
+  assert.deepEqual(stepLines(page(FAILED(null))), [said('trace.selectionSpan.requestModel', 'Tried to narrow the list of sources shown to the AI, and did not; the record does not name the model')]);
+});
+
+test('a step that failed: "Sources chosen by" and the first line keep the words of the rule that chose the list', () => {
+  for (const model of [HAIKU, null]) {
+    assert.equal(card(FAILED(model)), `the AI, ${said('composition.routing', 'from a source list given by {router component id} {version}', ROUTER_ID, ROUTER_VERSION)}`);
+    has(page(FAILED(model)), `${IN_LOOP} ${shown(LISTED)} ${said('composition.considered', 'Those were the sources set up on the site that ran this question, less any turned off for it.')}`);
+  }
+});
+
+test('a step whose span states no outcome, or one the guidance does not define: neither sentence', () => {
+  assert.ok(BUNDLE_SENTENCES.get('trace.selectionSpan.requestModel')!.includes('(selection.outcome is failed)'), 'the guidance gives the sentences for `failed`');
+  for (const outcome of [null, 'timed-out']) {
+    for (const model of [HAIKU, null]) assert.deepEqual(stepLines(page({ ...FAILED(model), selection: { model, outcome } })), [], `${outcome}, ${model}`);
+  }
 });
 
 // --- The second group ------------------------------------------------------------------------------------------------------
@@ -413,6 +437,8 @@ test('a run reads the same words before it is published as its record does after
   const shapes: Shape[] = [
     { offered: NARROWED, selection: { model: MIMO, outcome: 'selected' }, hits: ['nyc-checkbook'], loads: [['socrata', 'loaded'], ['data_commons', 'declined']] },
     { rule: 'directory-set', cap: 'none', offered: WHOLE },
+    FAILED(HAIKU),
+    FAILED(null),
     { rule: 'reader-picked', cap: 'none', offered: WHOLE },
   ];
   for (const shape of shapes) {
@@ -514,9 +540,9 @@ test('a base with a load of its own, or not enabled at the start, keeps its own 
 });
 
 test('the decoy: the same records declaring v1 say none of it', () => {
-  for (const shape of [{ offered: NARROWED, selection: { model: HAIKU, outcome: 'selected' } }, { rule: 'directory-set', cap: 'none', offered: WHOLE }] as Shape[]) {
+  for (const shape of [{ offered: NARROWED, selection: { model: HAIKU, outcome: 'selected' } }, { rule: 'directory-set', cap: 'none', offered: WHOLE }, FAILED(HAIKU)] as Shape[]) {
     const all = page({ ...shape, profile: V1 }).join('\n');
-    for (const words of ['Shown to the AI', 'Not shown', 'Listed by', 'arrowed the list', 'cannot describe', 'The first list']) assert.ok(!all.includes(words), `a v1 record says "${words}"`);
+    for (const words of ['Shown to the AI', 'Not shown', 'Listed by', 'arrowed the list', 'ried to narrow', 'cannot describe', 'The first list']) assert.ok(!all.includes(words), `a v1 record says "${words}"`);
     assert.ok(all.includes('Not requested: '), 'a v1 record keeps its third group');
     assert.equal(card({ ...shape, profile: V1 }), `the AI, from a source list given by ${ROUTER_ID} ${ROUTER_VERSION}`);
   }

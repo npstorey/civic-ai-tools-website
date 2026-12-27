@@ -1029,6 +1029,15 @@ export const SOURCE_CHOOSER_V2 = {
 export const SELECTION_PROVIDER_LINE = (model: string) => `Narrowed the list of sources shown to the AI: ${model}`;
 
 /**
+ * A first step that ran and did not narrow the list, in the same guidance's words (S7 W0): under the AI provider's row,
+ * and as a running answer's first step row. `null`: the span names no model.
+ */
+export const SELECTION_NOT_NARROWED_LINE = (model: string | null) =>
+  model === null
+    ? 'Tried to narrow the list of sources shown to the AI, and did not; the record does not name the model'
+    : `Tried to narrow the list of sources shown to the AI, and did not: ${model}`;
+
+/**
  * A running answer's first step row, where a first step narrowed the list (S6 B2, B0b card 4 = B and card 5 = B): W405
  * while it is open; once closed, W507, naming the model that made the step by its catalog name, or W406 where the event
  * names none. The counts are the run's: `listed` the list's length, `total` the length of the candidate list the
