@@ -36,7 +36,7 @@ This is the discipline most AI tools get wrong (Copilot, Notion, Grammarly all d
 
 ### Principle 3: No false precision
 
-If we don't actually have a signal, don't show one. Cost estimates are real measured values, shown with the `~` qualifier where the exact figure depends on token counts that vary slightly between runs. Hash prefixes are real (the package is content-addressable). Tool-call durations are measured.
+If we don't actually have a signal, don't show one. In a cost estimate the token counts are measured and the price is the listed one, so the figure is shown with the `~` qualifier and its label names the listed price. Hash prefixes are real (the package is content-addressable). Tool-call durations are measured.
 
 What we don't do, and shouldn't: invent confidence percentages on AI outputs, fabricate quality scores for data sources, or imply attestation activity that hasn't happened. The chip language matters here too: "Unverified" can read as "we tried and failed" if the page doesn't make clear that the chip means "no attestations have been added yet." When in doubt, label more explicitly rather than less.
 
