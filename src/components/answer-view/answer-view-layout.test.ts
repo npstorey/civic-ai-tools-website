@@ -740,12 +740,13 @@ test('W3 P1 item 3: while the run is under way, its progress is the step view: a
 // renders no closing rows while the run is active; the finished run keeps
 // its closing rows (the executed-run golden).
 
-/** The live panel's later-phase rows: each row's label and the glyph it shows. */
+/** The live panel's later-phase rows: each row's label and the glyph it shows. The pending circle's colour is
+ * `--border-field` since npstorey/civic-ai-tools#399, 3:1 on white, where `--border-color` was 1.4:1. */
 function laterPhases(html: string): Array<{ label: string; glyph: 'check' | 'spinner' | 'pending' | 'none'; counter: boolean }> {
   const list = /<ul data-part="later-phases"[^>]*>(.*?)<\/ul>/.exec(html)?.[1] ?? '';
   return [...list.matchAll(/<li\b.*?<\/li>/g)].map((m) => {
     const row = m[0];
-    const glyph = row.includes('✓') ? 'check' : /animation:spin/.test(row) ? 'spinner' : /border:2px solid var\(--border-color\)/.test(row) ? 'pending' : 'none';
+    const glyph = row.includes('✓') ? 'check' : /animation:spin/.test(row) ? 'spinner' : /border:2px solid var\(--border-field\)/.test(row) ? 'pending' : 'none';
     const words = unescape(row.replace(/<[^>]*>/g, ' ').replace('✓', '')).replace(/\s+/g, ' ').trim();
     const counter = / \d+:\d\d$/.test(words);
     return { label: words.replace(/ \d+:\d\d$/, ''), glyph, counter };
@@ -1239,8 +1240,51 @@ test('W4 P1 (10) an executed reading with no execution stamp: the citation previ
 // "Data portal" label renamed "Socrata portal" and one card inserted after the
 // servers row, "Sources chosen by: not recorded" (the fixture's trace states
 // no routing).
+// NARROWED, NOT RE-CAPTURED, by npstorey/civic-ai-tools#399. The run's controls
+// (the buttons, the time and tokens, the accuracy line) are the surface's and no
+// layout's, and that change made them one component for both session types, so
+// the golden's differ from what is drawn now. The goldens keep their bytes, and
+// `withoutControls` takes the controls out of both sides: what a layout draws,
+// and where it puts the actions part, is still held to the base's bytes. The
+// controls' own words are held by `components/shared/run-controls-driven.test.ts`.
 
 const UNCHANGED_OUT = process.env.W4P1_UNCHANGED_OUT;
+
+/** The footer control's two blocks under the answer, as the goldens have them and as they are drawn now. */
+const FOOTER_BLOCKS = [
+  /<div (?:data-control="footer" )?style="flex-shrink:0;border-top:1px solid var\(--success\)[^>]*>/,
+  /<div (?:data-control="footer" )?style="flex-shrink:0;padding:8px 24px;font-size:11px[^>]*>/,
+];
+
+/** A surface's markup with what is inside the actions part, and the footer control's blocks, taken out. */
+function withoutControls(html: string): string {
+  const actions = /<div data-part="actions"[^>]*>/.exec(html);
+  assert.ok(actions, 'premise: the markup has its actions part');
+  const inner = actions.index + actions[0].length;
+  let out = html.slice(0, inner) + html.slice(elementEnd(html, actions.index, 'div') - '</div>'.length);
+  for (const block of FOOTER_BLOCKS) {
+    const m = block.exec(out);
+    if (m !== null) out = out.slice(0, m.index) + out.slice(elementEnd(out, m.index, 'div'));
+  }
+  // What held the two blocks under an executed run, now empty.
+  return out.replace('<div style="width:100%;max-width:900px;margin:0 auto"></div>', '');
+}
+
+test('npstorey/civic-ai-tools#399: what `withoutControls` takes out of the two goldens is the controls and nothing else', () => {
+  const comparison = fs.readFileSync(path.join(HERE, 'w4p1-unchanged-comparison.golden.txt'), 'utf8');
+  const run = fs.readFileSync(path.join(HERE, 'w4p1-unchanged-executed-run.golden.txt'), 'utf8');
+  for (const [name, golden, words] of [
+    ['the comparison', comparison, ['Copy', 'Notebook', 'Sign in to publish', 'Completed in', 'Tokens:', 'AI-generated analysis may contain errors.']],
+    ['the executed run', run, ['Sign in to publish']],
+  ] as const) {
+    const kept = withoutControls(golden);
+    const actionsAt = golden.indexOf('<div data-part="actions"');
+    assert.ok(kept.startsWith(golden.slice(0, actionsAt)), `${name}: everything before the actions part is kept`);
+    for (const word of words) assert.ok(golden.slice(actionsAt).includes(word) && !kept.slice(actionsAt).includes(word), `${name}: "${word}" is a control's`);
+  }
+  // After the comparison's controls: its own styles, and the panel without data tools.
+  assert.ok(withoutControls(comparison).includes('Without data tools'), 'the other panel is kept');
+});
 
 function inUtc<T>(fn: () => T): T {
   const before = process.env.TZ;
@@ -1257,7 +1301,7 @@ for (const [name, file, renderIt] of [
   ['the comparison', 'w4p1-unchanged-comparison.golden.txt', () => renderComparison(COMPARISON_STATE, { layouts: VERSION_2_LAYOUTS })],
   ['the executed run', 'w4p1-unchanged-executed-run.golden.txt', () => renderRun(RUN_STATE, INSTANCE, VERSION_2_LAYOUTS)],
 ] as const) {
-  test(`W4 P1 (11) ${name}: at version 2, the markup without the foot equals the base’s`, () => {
+  test(`W4 P1 (11) ${name}: at version 2, the markup without the foot and the controls equals the base’s`, () => {
     const actual = withoutLayoutFoot(inUtc(renderIt));
     if (UNCHANGED_OUT !== undefined) {
       fs.writeFileSync(path.join(UNCHANGED_OUT, file), actual);
@@ -1265,11 +1309,12 @@ for (const [name, file, renderIt] of [
     }
     const goldenPath = path.join(HERE, file);
     assert.ok(fs.existsSync(goldenPath), `no golden at ${goldenPath}; it is captured on the base, never written by hand`);
-    const golden = fs.readFileSync(goldenPath, 'utf8');
-    if (actual === golden) return;
+    const golden = withoutControls(fs.readFileSync(goldenPath, 'utf8'));
+    const drawn = withoutControls(actual);
+    if (drawn === golden) return;
     let i = 0;
-    while (i < golden.length && golden[i] === actual[i]) i++;
-    assert.fail(`${name} differs from the base at character ${i}:\n  base: …${golden.slice(Math.max(0, i - 60), i + 80)}…\n  head: …${actual.slice(Math.max(0, i - 60), i + 80)}…`);
+    while (i < golden.length && golden[i] === drawn[i]) i++;
+    assert.fail(`${name} differs from the base at character ${i}:\n  base: …${golden.slice(Math.max(0, i - 60), i + 80)}…\n  head: …${drawn.slice(Math.max(0, i - 60), i + 80)}…`);
   });
 }
 
@@ -1355,7 +1400,7 @@ test('CV3a B1, B3 (red), the full executed-run path: the answer event\'s cited_v
 
 // B7 (pin), as CV3b's Q2 moves it: an answer with no citation renders byte-equal to the goldens with the setting off,
 // and with it on but for the rename (W2_heading = A), B7's one exception: the citation's heading and author line read
-// "Analysis citation". The view draws its marks only from a list.
+// "Analysis citation". The view draws its marks only from a list. The controls are out of both sides, as in W4 P1 (11).
 for (const [name, file, renderIt] of [
   ['the comparison', 'w4p1-unchanged-comparison.golden.txt', () => renderComparison(COMPARISON_STATE, { layouts: VERSION_2_LAYOUTS })],
   ['the executed run', 'w4p1-unchanged-executed-run.golden.txt', () => renderRun(RUN_STATE, INSTANCE, VERSION_2_LAYOUTS)],
@@ -1366,7 +1411,7 @@ for (const [name, file, renderIt] of [
       const golden = fs.readFileSync(path.join(HERE, file), 'utf8');
       const renamed = golden.replaceAll('>Citation</h3>', '>Analysis citation</h3>').replaceAll('>Citation, assembled by ', '>Analysis citation, assembled by ');
       assert.equal(occurrences(renamed, 'Analysis citation').length, 2, 'premise: the base has the citation\'s heading and its author line to rename');
-      assert.equal(withoutLayoutFoot(inUtc(renderIt)), renamed);
+      assert.equal(withoutControls(withoutLayoutFoot(inUtc(renderIt))), withoutControls(renamed));
     } finally {
       delete process.env.SITE_CITED_VALUES;
     }

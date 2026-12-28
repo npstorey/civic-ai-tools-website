@@ -7,7 +7,7 @@ import ResponsePanel from './ResponsePanel';
 // a hand-typed duplicate is what let a `tokens_used` declaration disagree
 // with its source of truth in #374, and the same shape here kept `name`
 // required after the record admitted its absence.
-import type { ProgressLogEntry, ProgressGroup, EvidenceTrace, ToolCall } from '@/hooks/useStreamingComparison';
+import type { ProgressLogEntry, ProgressGroup, EvidenceTrace, RunFailure, ToolCall } from '@/hooks/useStreamingComparison';
 import type { WhereItWentModel } from '@/lib/flows/where-it-went';
 
 interface ResponseData {
@@ -39,6 +39,8 @@ interface StreamingPanelState {
   /** OF4 (website #810): the hash the site kept the run's map under, forwarded to the with-data panel. */
   keptMap?: string;
   error?: string;
+  /** What the panel's error event carried beside its sentence. */
+  failure?: RunFailure;
 }
 
 interface ComparisonDisplayProps {
@@ -59,6 +61,10 @@ interface ComparisonDisplayProps {
   publishDialogOpen?: boolean;
   onPublishDialogChange?: (open: boolean) => void;
   onContinue?: (continuationPrompt: string) => void;
+  /** When the run under way was sent, for the with-data panel's elapsed time; null with none. */
+  startedAt?: number | null;
+  /** Sends the question again, both sides of it. Offered once, on the with-data panel where that failed. */
+  onRetry?: () => void;
   /**
    * Answer-first presentation (s6 P2, #229): the with-data answer is the
    * page and the side-by-side comparison is demoted to an expand option —
@@ -113,6 +119,8 @@ export default function ComparisonDisplay({
   publishDialogOpen,
   onPublishDialogChange,
   onContinue,
+  startedAt,
+  onRetry,
   answerFirst = false,
   onRunComparison,
   comparisonOffered = true,
@@ -153,6 +161,9 @@ export default function ComparisonDisplay({
       isLoading={isLoading && !isStreaming}
       variant="with-mcp"
       error={isStreaming ? streamingWithMcp?.error : undefined}
+      failure={isStreaming ? streamingWithMcp?.failure : undefined}
+      onRetry={onRetry}
+      startedAt={startedAt}
       isStreaming={isStreaming}
       progressLog={streamingWithMcp?.progressLog}
       progressGroups={streamingWithMcp?.progressGroups}
@@ -177,6 +188,8 @@ export default function ComparisonDisplay({
       isLoading={isLoading && !isStreaming}
       variant="without-mcp"
       error={isStreaming ? streamingWithoutMcp?.error : undefined}
+      failure={isStreaming ? streamingWithoutMcp?.failure : undefined}
+      onRetry={streamingWithMcp?.error ? undefined : onRetry}
       isStreaming={isStreaming}
       progressLog={streamingWithoutMcp?.progressLog}
       progressGroups={streamingWithoutMcp?.progressGroups}

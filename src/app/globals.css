@@ -85,6 +85,19 @@
      the verify panel's amber stays in lockstep with the design-system palette.
      Keep the indirection — a duplicated literal would let the two drift. */
   --warning: var(--caution);
+  /* The caution pair a reader reads (npstorey/civic-ai-tools#399): --caution
+     itself is 1.8:1 on white, a fill and never a text. On the caution wash
+     (rgba(var(--caution-rgb), 0.08) over white) the text is 6.5:1 and the mark,
+     an edge or a button's outline, 4.6:1; computed in
+     src/components/shared/run-controls-colours.test.ts. */
+  --caution-text: #6B5900;
+  --caution-mark: #8A6D00;
+
+  /* A run's measured time, in its two segments (npstorey/civic-ai-tools#399):
+     warm for the model, cool for the data source. Each carries a white label
+     at 4.5:1 or more. Not status colours: neither says how the run went. */
+  --timing-model: #CC3311;
+  --timing-data: #0077BB;
 
   /* Spacing Scale */
   --space-xs: 8px;

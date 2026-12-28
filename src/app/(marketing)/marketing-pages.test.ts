@@ -1001,7 +1001,8 @@ test('UX-2 P6 + P10 criterion 11 (P10-48): the /records lede reads its ruled wor
 test('UX-2 P6 + P10 criterion 11 (D-22, D-23): the two limits lines read "this site" (source read; they render mid-run)', () => {
   const live = sourceText(path.join(SRC, 'components', 'explore', 'LiveResponsePanel.tsx'));
   assert.ok(live.includes('This query is taking longer than usual. Complex queries on this site are subject to token and tool-call limits — the analysis may be cut short.'), 'D-22');
-  const notice = sourceText(path.join(SRC, 'components', 'shared', 'McpResponseDisplay.tsx'));
+  // In the shared cut-short control since npstorey/civic-ai-tools#399, its words unchanged.
+  const notice = sourceText(path.join(SRC, 'components', 'shared', 'CutShortBanner.tsx'));
   assert.ok(notice.includes('Analysis may be incomplete. This site has token and tool-call limits that can cut short complex queries.'), 'D-23');
 });
 

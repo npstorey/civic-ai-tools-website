@@ -363,8 +363,8 @@ const DECLARATIONS: { site: string; block: () => string }[] = [
     block: () => extract('phase_a_tool_call case', sourceOf('./../hooks/useNotebookStream.ts'), /case 'phase_a_tool_call': \{([\s\S]*?)break;/),
   },
   {
-    site: 'NotebookOutput.tsx toolCalls prop (the fields the notebook page hands the publish dialog)',
-    block: () => extract('NotebookOutput toolCalls', sourceOf('./../components/notebook/NotebookOutput.tsx'), /toolCalls=\{state\.toolCalls\.map\(\(tc\) => \(\{([\s\S]*?)\}\)\)\}/),
+    site: 'NotebookOutput.tsx toolsCalled (the fields the notebook page hands the publish dialog and the copied text)',
+    block: () => extract('NotebookOutput toolCalls', sourceOf('./../components/notebook/NotebookOutput.tsx'), /const toolsCalled: ToolCall\[\] = state\.toolCalls\.map\(\(tc\) => \(\{([\s\S]*?)\}\)\);/),
   },
 ];
 

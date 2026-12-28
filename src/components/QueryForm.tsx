@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useSyncExternalStore } from 'react';
+import { useState, useEffect, useImperativeHandle, useRef, useSyncExternalStore, type Ref } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { useSessionChoice } from '@/hooks/useSessionChoice';
@@ -60,7 +60,17 @@ function useStoredMode(
   return [effective, set];
 }
 
+/** What the surface can ask of the form (npstorey/civic-ai-tools#399). */
+export interface QueryFormHandle {
+  /**
+   * A failed Sandbox question, asked again in Standard by the reader: Standard is selected and the question is in the box,
+   * unless the reader has typed since, whose text stays. Nothing is sent.
+   */
+  switchToStandard: (question: string) => void;
+}
+
 interface QueryFormProps {
+  ref?: Ref<QueryFormHandle>;
   /**
    * `picks`: the reader's picks, sent with the question when "Only the ones I pick" is chosen (S3-B W1); else absent.
    * `outputFormat`: the format chosen under Output format (OF2), when it is one the instance offers; absent under Auto.
@@ -151,6 +161,7 @@ const SIGN_IN_CONTROL: React.CSSProperties = { background: 'none', border: 'none
 const CHANGE_CONTROL: React.CSSProperties = SIGN_IN_CONTROL;
 
 export default function QueryForm({
+  ref,
   onSubmit,
   isLoading,
   queryCount = 0,
@@ -218,6 +229,12 @@ export default function QueryForm({
   // Null where this instance offers no sign-in.
   const signInAction = useSignInAction();
   const [mode, updateMode] = useStoredMode(notebookAffordance === 'toggle', defaultMode);
+  useImperativeHandle(ref, () => ({
+    switchToStandard: (question: string) => {
+      updateMode('standard');
+      setQuery((typed) => (typed.trim() === '' ? question : typed));
+    },
+  }));
   // UX pass row 7: on a mount that asks for it, a signed-out reader on an
   // instance that offers sign-in sees the harness menu's signed-out form, and
   // the P3b sign-in sentence in the account line (UX-2 P3b-1, Q6 = B; P3b-2,

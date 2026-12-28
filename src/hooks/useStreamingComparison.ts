@@ -8,7 +8,7 @@ import { useState, useCallback, useRef } from 'react';
 import { createTraceCapture } from '../lib/bpmn/capture-trace.ts';
 import { connectSSE } from '../lib/sse-client.ts';
 import { isComparisonRunComplete } from '../lib/query-presentation.ts';
-import { classifyStreamError, friendlyStreamError, type ConsentPausePayload, type ProgressPhase, type CompleteEvent } from '../lib/streaming.ts';
+import { classifyStreamError, friendlyStreamError, type ConsentPausePayload, type ProgressPhase, type CompleteEvent, type StreamErrorKind } from '../lib/streaming.ts';
 import type { WhereItWentModel } from '../lib/flows/where-it-went.ts';
 import { reportConsentPause, reportConsentRefusal } from '../components/sources/useSourceConsent.ts';
 import { loadPickerEntries } from '../components/composer/picks/entries.ts';
@@ -52,6 +52,25 @@ interface PanelState {
   /** OF4 (website #810): the hash the site kept the run's map under, from the `trace` event; absent when none was kept. */
   keptMap?: string;
   error?: string;
+  /** What the panel's error event carried beside its sentence. */
+  failure?: RunFailure;
+}
+
+/** What a failed run carries beside the reader's sentence: its kind, and, when the event sent them, a reference and the run's error output. */
+export interface RunFailure {
+  kind: StreamErrorKind;
+  reference?: string;
+  output?: string;
+}
+
+/** The carried fields of an error, read by type: anything that is not a non-empty string is left out. */
+export function runFailure(error: unknown): RunFailure {
+  const { correlationId, traceback } = (typeof error === 'object' && error !== null ? error : {}) as { correlationId?: unknown; traceback?: unknown };
+  return {
+    kind: classifyStreamError(error),
+    ...(typeof correlationId === 'string' && correlationId !== '' ? { reference: correlationId } : {}),
+    ...(typeof traceback === 'string' && traceback !== '' ? { output: traceback } : {}),
+  };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -62,6 +81,8 @@ interface StreamingState {
   withMcp: PanelState;
   isLoading: boolean;
   error: string | null;
+  /** The kind of `error`, and what it carried. Optional, so a state built by hand need not name it. */
+  failure?: RunFailure | null;
   evidenceTrace: EvidenceTrace | null;
   /**
    * Whether the current run executes only the with-data arm (s6 P2, #229).
@@ -87,6 +108,7 @@ const initialState: StreamingState = {
   withMcp: { ...initialPanelState },
   isLoading: false,
   error: null,
+  failure: null,
   evidenceTrace: null,
   mcpOnly: false,
 };
@@ -118,6 +140,7 @@ export function useStreamingComparison() {
       withMcp: { ...initialPanelState },
       isLoading: true,
       error: null,
+      failure: null,
       evidenceTrace: null,
       mcpOnly,
     });
@@ -196,6 +219,7 @@ export function useStreamingComparison() {
         ...prev,
         isLoading: false,
         error: friendlyStreamError(error),
+        failure: runFailure(error),
       }));
     }
   }, []);
@@ -343,6 +367,7 @@ export function handleComparisonEvent(
           // selects operator-actionable copy; otherwise the message text is
           // classified as before.
           error: friendlyStreamError(event),
+          failure: runFailure(event),
           isComplete: true,
           progress: null,
           // Stop the spinners: without this, a panel that errors before any

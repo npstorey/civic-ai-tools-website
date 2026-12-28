@@ -16,13 +16,14 @@
 import { useCallback, useRef, useState } from 'react';
 import { signOut } from 'next-auth/react';
 import { connectSSE } from '@/lib/sse-client';
-import { classifyStreamError, friendlyStreamError, notebookExecutionErrorMessage, reasonWithoutIdentifier, type ConsentPausePayload, type StreamErrorKind } from '@/lib/streaming';
+import { classifyStreamError, friendlyStreamError, reasonWithoutIdentifier, type ConsentPausePayload, type StreamErrorKind } from '@/lib/streaming';
 import { reportConsentPause, reportConsentRefusal } from '@/components/sources/useSourceConsent';
 import { loadPickerEntries } from '@/components/composer/picks/entries';
 import type { Notebook } from '@/lib/notebook-author';
 import type { NotebookPhase } from '@/components/notebook/NotebookProgress';
 import type { PhaseAToolCall } from '@/lib/notebook-author';
 import type { WhereItWentModel } from '@/lib/flows/where-it-went';
+import { runFailure } from '@/hooks/useStreamingComparison';
 // The run's steps, folded the way the comparison folds its own (LAYOUT-WEB W2
 // P2): one group per Phase A iteration, from the progress lines.
 import {
@@ -115,18 +116,20 @@ export interface NotebookStreamState {
   isLoading: boolean;
   error: string | null;
   /**
-   * A notebook's own traceback, the reader's detail (#516, the 2026-09-21
-   * ruling), with the correlation id the error message carries. Set only from
-   * a `notebook_execution` error event that carries a `traceback` field; null
-   * otherwise, and always null under `EXECUTOR_DRIVER=lambda` (G0-9).
-   * Optional, so a state built by hand (the dev preview's fixtures) need not
-   * name it; absent reads as null.
+   * The id the failure's server log line carries (#271), when the error event sent one: a reader includes it in a report.
+   * Optional, as the two below are, so a state built by hand (the dev preview's fixtures) need not name it.
    */
-  errorTraceback?: { text: string; correlationId: string } | null;
+  errorReference?: string | null;
+  /**
+   * A notebook's own traceback, the reader's detail (#516, the 2026-09-21
+   * ruling). Set only from a `notebook_execution` error event that carries a
+   * reference and a `traceback` field; null otherwise, and always null under
+   * `EXECUTOR_DRIVER=lambda` (G0-9).
+   */
+  errorOutput?: string | null;
   /**
    * UX-2 P6 + P10 fix round 2, A5 (b) (OA-942): the kind of `error`, as `classifyStreamError` reads it, so the block
-   * can tell the site's own daily limit (`rate_limit`) from every other failure. Null with no error; optional, as
-   * `errorTraceback` is, for a state built by hand.
+   * can tell the site's own daily limit (`rate_limit`) from every other failure. Null with no error.
    */
   errorKind?: StreamErrorKind | null;
   /** R6 W4: where the question went, from the `complete` phase's `flows`; absent until then. */
@@ -160,7 +163,8 @@ const INITIAL_STATE: NotebookStreamState = {
   pipelineDurationMs: null,
   isLoading: false,
   error: null,
-  errorTraceback: null,
+  errorReference: null,
+  errorOutput: null,
   errorKind: null,
 };
 
@@ -359,39 +363,23 @@ export function useNotebookStream() {
           break;
         }
         case 'error': {
-          const code = raw.code as string | undefined;
-          const correlationId = raw.correlationId as string | undefined;
-          // #271: a notebook execution failure's MESSAGE is rebuilt
-          // CLIENT-SIDE from the typed `correlationId` + `exitCode` fields
-          // only — never from `raw.message` — so the message can never carry
-          // raw stderr no matter what the server happened to put there.
-          // Falls back to the generic friendly copy if a correlation id
-          // wasn't sent (a stale server, or this event predating #271).
+          // The sentence is this site's own for the failure's kind (`friendlyStreamError`), never `raw.message`: a
+          // notebook failure's can never carry raw stderr no matter what the server happened to put there (#271). Since
+          // #154 the Phase A failure path puts a classified `code` on the event, and the kind is read from it; without
+          // it, prefixed copy would be re-classified from prose and flatten to the generic line.
           //
-          // #516 (the 2026-09-21 ruling): the notebook's own traceback is the
-          // reader's, and it arrives in a field of its own, `traceback`, kept
-          // here beside the message with the same correlation id. The server
-          // sends it only for a notebook's own failure on the session path,
-          // with the notebook's credentials removed and its size bounded; a
-          // setup failure, and every failure under `EXECUTOR_DRIVER=lambda`
-          // (G0-9: the function holds the credentials, so the app cannot
-          // remove them), send none, and this stays null.
-          const traceback = raw.traceback;
-          const errorTraceback = code === 'notebook_execution' && correlationId && typeof traceback === 'string' && traceback !== ''
-            ? { text: traceback, correlationId }
-            : null;
+          // #516 (the 2026-09-21 ruling): the notebook's own traceback is the reader's, and it arrives in a field of its
+          // own, `traceback`, with the correlation id of the server's log line. The server sends it only for a notebook's
+          // own failure on the session path, with the notebook's credentials removed and its size bounded; a setup
+          // failure, and every failure under `EXECUTOR_DRIVER=lambda` (G0-9: the function holds the credentials, so the
+          // app cannot remove them), send none, and `errorOutput` stays null.
           const failure = { message: (raw.message as string | undefined) || 'Notebook generation failed', code: raw.code };
-          const message = code === 'notebook_execution' && correlationId
-            ? notebookExecutionErrorMessage(raw.exitCode as number | undefined, correlationId)
-            // Pass the carried kind alongside the text: since #154 the Phase A
-            // failure path puts a classified `code` on the event, and the message
-            // is already reader-facing copy. Without the code, prefixed copy
-            // would be re-classified from prose and flatten to the generic line.
-            : friendlyStreamError(failure);
+          const { reference = null, output = null } = runFailure(raw);
           setState((prev) => ({
             ...prev,
-            error: message,
-            errorTraceback,
+            error: friendlyStreamError(failure),
+            errorReference: reference,
+            errorOutput: raw.code === 'notebook_execution' && reference !== null ? output : null,
             errorKind: classifyStreamError(failure),
             // Nothing keeps running once the run has failed.
             steps: closeStepsOnError(prev.steps ?? NO_STEPS),

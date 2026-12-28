@@ -45,16 +45,21 @@
  * consent gate's `consent_required`, one error event per panel; the daily limit's 429) is no longer streaming: its
  * panels are handed `isStreaming={false}`, so neither keeps "Connecting..." or its waiting line beside the card or the
  * refusal. Every other run's panels are handed `isStreaming` as before.
+ *
+ * AFTER A FAILED RUN (npstorey/civic-ai-tools#399). "Retry" sends what was last sent, as it was sent: the same text (a
+ * continuation's own prompt included), model, portal, picks and format. "Switch to Standard", on a failed Sandbox run,
+ * hands the question to the form and sends nothing. Neither is offered while a run is under way.
  */
 
 import { cloneElement, useMemo, useState, useRef, type CSSProperties, type ReactElement } from 'react';
-import QueryForm from '@/components/QueryForm';
+import QueryForm, { type QueryFormHandle } from '@/components/QueryForm';
 import { useDefaultPortalArg } from '@/components/DefaultPortalProvider';
 import ComparisonDisplay from '@/components/ComparisonDisplay';
 import NotebookOutput from '@/components/notebook/NotebookOutput';
 import { ConsentPausePrompt, preferredScrollBehavior } from '@/components/answer-view/ConsentStep';
 import { adaptNotebook } from '@/components/answer-view/adapt-notebook';
 import { ANSWER_READY } from '@/components/composer/copy';
+import RunError from '@/components/shared/RunError';
 import { useAnswerArrival, useConsentReplyAnnouncement } from '@/components/shared/answer-arrival';
 import { useStreamingComparison } from '@/hooks/useStreamingComparison';
 import { useNotebookStream } from '@/hooks/useNotebookStream';
@@ -141,8 +146,13 @@ export default function QuerySurface({
   // OF2 (website #810): the format the last question asked for, which a resend carries, as it carries the picks;
   // undefined under Auto, whose body carries no format.
   const [lastOutputFormat, setLastOutputFormat] = useState<OutputFormatRef | undefined>(undefined);
+  // The text last sent to the Standard route: the question, or a continuation's own prompt, which "Retry" sends again.
+  const [lastSent, setLastSent] = useState<string>('');
+  // When the Standard run was sent, for its elapsed time (`useNotebookStream` keeps a Sandbox run's own).
+  const [sentAt, setSentAt] = useState<number | null>(null);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const resultsRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<QueryFormHandle>(null);
 
   const streaming = useStreamingComparison();
   const notebook = useNotebookStream();
@@ -234,6 +244,13 @@ export default function QuerySurface({
       .join(' ');
   };
 
+  /** Every Standard run starts here, so what a resend repeats is what was sent. */
+  const startStandard = (text: string, model: string, portal: string, opts: { mcpOnly: boolean; picks?: string[]; outputFormat?: OutputFormatRef }) => {
+    setLastSent(text);
+    setSentAt(Date.now());
+    streaming.startComparison(text, model, portal, opts);
+  };
+
   const handleSubmit = async (query: string, model: string, portal: string, mode: QueryMode, picks?: string[], outputFormat?: OutputFormatRef) => {
     // The form's selection, else this instance's configured default, else
     // NONE (#407). '' is the wire's "no portal" — the id of the form's "All
@@ -263,7 +280,7 @@ export default function QuerySurface({
       notebook.start(query, model, effectivePortal, picks, outputFormat);
     } else {
       notebook.reset();
-      streaming.startComparison(query, model, effectivePortal, {
+      startStandard(query, model, effectivePortal, {
         mcpOnly: mcpOnlyFor(outputFormat),
         picks,
         outputFormat,
@@ -277,7 +294,7 @@ export default function QuerySurface({
     setTimeout(() => {
       resultsRef.current?.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'start' });
     }, 100);
-    streaming.startComparison(continuationPrompt, usedModel, lastPortal, {
+    startStandard(continuationPrompt, usedModel, lastPortal, {
       mcpOnly: mcpOnlyFor(lastOutputFormat),
       picks: lastPicks,
       outputFormat: lastOutputFormat,
@@ -296,8 +313,13 @@ export default function QuerySurface({
     setTimeout(() => {
       resultsRef.current?.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'start' });
     }, 100);
-    streaming.startComparison(lastQuery, usedModel, lastPortal, { mcpOnly: false, picks: lastPicks, outputFormat: lastOutputFormat });
+    startStandard(lastQuery, usedModel, lastPortal, { mcpOnly: false, picks: lastPicks, outputFormat: lastOutputFormat });
     setQueryCount((c) => c + 1);
+  };
+
+  // The same request again, the run's own number of panels included (`streaming.mcpOnly`), whatever the toggle says now.
+  const handleStandardRetry = () => {
+    if (lastSent) startStandard(lastSent, usedModel, lastPortal, { mcpOnly: streaming.mcpOnly, picks: lastPicks, outputFormat: lastOutputFormat });
   };
 
   const handleNotebookRetry = () => {
@@ -309,6 +331,7 @@ export default function QuerySurface({
   const form = (
     <QueryForm
       key="query-form"
+      ref={formRef}
       onSubmit={handleSubmit}
       // Any run, Standard or Sandbox, docked or not, disables the box and its arrow (UX-2 P3b-1, 1A; addendum 3, 3.1):
       // a send during a Sandbox run would otherwise restart it (`useNotebookStream.start` aborts the run in progress).
@@ -365,19 +388,14 @@ export default function QuerySurface({
           {/* A run the route answered with an error: inside the answer area, after the bubble and the heading (the
               seat, #729 6838758130). */}
           {streaming.error && (
-            <div
-              role="alert"
-              style={{
-                marginBottom: '32px',
-                padding: '16px 24px',
-                backgroundColor: 'rgba(236, 19, 30, 0.1)',
-                color: 'var(--error)',
-                borderRadius: '4px',
-                border: '1px solid var(--error)',
-              }}
-            >
-              {streaming.error}
-            </div>
+            <RunError
+              message={streaming.error}
+              kind={streaming.failure?.kind}
+              reference={streaming.failure?.reference}
+              output={streaming.failure?.output}
+              onRetry={running ? undefined : handleStandardRetry}
+              spaceBelow="32px"
+            />
           )}
           <ComparisonDisplay
             withoutMcp={null}
@@ -396,6 +414,9 @@ export default function QuerySurface({
             publishDialogOpen={publishDialogOpen}
             onPublishDialogChange={setPublishDialogOpen}
             onContinue={handleContinue}
+            startedAt={running ? sentAt : null}
+            // The run's own error block, above, offers it where the run failed as a whole.
+            onRetry={running || streaming.error ? undefined : handleStandardRetry}
             answerFirst={answerFirstActive}
             onRunComparison={answerFirstConfigured && !lastRunMapped ? handleRunComparison : undefined}
             // OF3b (C3 = A): a map run offers no comparison to run.
@@ -418,6 +439,7 @@ export default function QuerySurface({
             model={usedModel}
             portal={lastPortal}
             onRetry={handleNotebookRetry}
+            onSwitchToStandard={() => formRef.current?.switchToStandard(lastQuery)}
           />
         </div>
       )}

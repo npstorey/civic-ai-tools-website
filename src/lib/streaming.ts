@@ -497,12 +497,10 @@ const FRIENDLY_STREAM_COPY: Record<StreamErrorKind, string> = {
   mcp_unavailable:
     'The live data source is temporarily unavailable, so this query couldn’t be completed. Please try again shortly.',
   connection: 'The connection was interrupted before the response finished. Please try again.',
-  // Static fallback only — used when a wire payload carries this kind's code
-  // without the correlation id (a stale client, or the rollout-window /
-  // message-shape fallback tested below). The normal path builds copy with
-  // `notebookExecutionErrorMessage()` instead, so a reader can actually trace
-  // the failure back to its server log line (#271).
-  notebook_execution: 'The notebook could not finish running. Please try again.',
+  // The reader's sentence for a notebook that did not finish (npstorey/civic-ai-tools#399). The reference and the error
+  // output stand under it as items of their own (`RunError`), from the event's own fields; the exit code is in the
+  // server's log line only.
+  notebook_execution: 'The notebook stopped with an error, so there is no answer.',
   // R6 W1: a call to a data source the run was not offered. It arises on a
   // replay whose record was not offered that source, and on a run given a
   // selection; on neither did the reader turn anything off, so the copy says
@@ -571,9 +569,12 @@ export function streamErrorPayload(kind: StreamErrorKind): { message: string; co
 }
 
 /**
- * Reader-facing copy for a notebook execution failure (#271): the exit code
- * (plain, non-sensitive) and a correlation id that ties the reader's report
- * back to the server log line.
+ * The error event's `message` for a notebook execution failure (#271): the
+ * exit code (plain, non-sensitive) and a correlation id that ties a report
+ * back to the server log line. This site's own page does not show it: a
+ * reader gets the sentence above, with the reference and the traceback under
+ * it (npstorey/civic-ai-tools#399). It is for a client that reads the stream
+ * itself.
  *
  * Deliberately takes only these two typed, non-sensitive values as
  * parameters — never a free-text message or the stderr itself — so the copy

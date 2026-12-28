@@ -2,7 +2,7 @@
 
 /**
  * Phase 2a1 wrapper — picks the right surface based on stream state:
- *   - error (shown alongside any partial state),
+ *   - error (the shared error control),
  *   - in-progress → multi-stage NotebookProgress,
  *   - completed → ChatNotebookOutput (A-G section layout matching the
  *     record detail page for datHere-profile packages).
@@ -25,19 +25,26 @@
  * rows (design §4.3): a step per Phase A iteration so far, then a row for
  * each later phase the run has reported, rendered by the view's own steps
  * part inside the progress panel.
+ *
+ * The run's controls (progress, error, cut-short banner, publish, footer) are
+ * Standard's own components, from `src/components/shared/`
+ * (npstorey/civic-ai-tools#399): this file hands each what a Sandbox run has.
  */
 import { useState } from 'react';
-import { useSession, signIn } from 'next-auth/react';
 import ChatNotebookOutput from './ChatNotebookOutput';
 import NotebookProgress from './NotebookProgress';
 import { StepsPartView } from '@/components/answer-view/AnswerView';
 import { notebookSteps } from '@/components/answer-view/adapt-notebook';
 import { useInstanceAttribution } from '@/components/EvidenceOriginProvider';
 import PublishEvidenceDialog from '@/components/PublishEvidenceDialog';
-import { useSignInOptions } from '@/components/SignInOptionsProvider';
-import { resolveSignInAffordance } from '@/lib/auth-provider-options';
+import CutShortBanner from '@/components/shared/CutShortBanner';
+import PublishControl from '@/components/shared/PublishControl';
+import RunError from '@/components/shared/RunError';
+import RunFooter, { RunActions } from '@/components/shared/RunFooter';
+import { downloadNotebook } from '@/lib/notebook';
 import { SUMMARY_EXTENSION_KEY } from '@/lib/notebook-author/prompt';
 import type { NotebookStreamState } from '@/hooks/useNotebookStream';
+import type { ToolCall } from '@/hooks/useStreamingComparison';
 import type { Notebook } from '@/lib/notebook-author/cells';
 
 interface NotebookOutputProps {
@@ -50,6 +57,10 @@ interface NotebookOutputProps {
   portal: string;
   /** Optional refresh — if the request errored, the page can offer a retry. */
   onRetry?: () => void;
+  /** Puts the question in the box for a Standard session; absent where there is no box (the dev preview). */
+  onSwitchToStandard?: () => void;
+  /** The answer stopped at the token limit. No Sandbox stream says so today; the banner shows if a caller ever does. */
+  cutShort?: boolean;
 }
 
 /** Read the notebook's structured two-clause summary (Phase 2a2 item 3) as a
@@ -64,13 +75,7 @@ function structuredSummaryText(notebook: Notebook): string | undefined {
   return `${desc.trim()} ${finding.trim()}`;
 }
 
-export default function NotebookOutput({ state, prompt, model, portal, onRetry }: NotebookOutputProps) {
-  const { data: session } = useSession();
-  // #229 P1: same treatment as the chat flow's publish button — the
-  // signed-out branch starts whatever provider this instance configured.
-  // (This surface has no split-topology branch of its own; it only renders
-  // under `/ask` and the dev preview, both app-private.)
-  const signInAffordance = resolveSignInAffordance(useSignInOptions());
+export default function NotebookOutput({ state, prompt, model, portal, onRetry, onSwitchToStandard, cutShort = false }: NotebookOutputProps) {
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const instance = useInstanceAttribution().host;
   // While the run is under way, its steps so far as the answer view's steps
@@ -81,87 +86,35 @@ export default function NotebookOutput({ state, prompt, model, portal, onRetry }
     ? null
     : notebookSteps(state.steps?.progressGroups, state.toolCalls, undefined, null, instance, state.steps?.progressLog);
 
+  const finished = !!state.notebook && !state.isLoading;
   // Publishable iff the pipeline completed AND the publish inputs arrived
   // (trace + answer via the `publish_inputs` event). Older cached streams /
   // fixtures without the event simply don't show the button.
-  const canPublish =
-    !!state.notebook && !state.isLoading && !!state.answerContent && !!state.evidenceTrace;
-  // UX-2 P6 + P10 fix round 2, A5 (b) (OA-942): the site's own daily limit refused the question. The block then holds
-  // the refusal alone (RL-1): its heading names a generation that failed, and Standard mode and Retry are refused
-  // again until the count resets. Every other kind keeps the block as built.
-  const limitRefusal = state.errorKind === 'rate_limit';
-  // FIX-1 FX-S2 (OA-1175 (b)): a reader whose session ended is asked to sign in again. The block keeps its heading and
-  // that sentence, and holds no switch line and no Retry: asking again needs a sign-in first.
-  const sessionEnded = state.errorKind === 'session_ended';
+  const canPublish = finished && !!state.answerContent && !!state.evidenceTrace;
+  // The run's calls, as the copied text and the publish body carry them.
+  const toolsCalled: ToolCall[] = state.toolCalls.map((tc) => ({
+    name: tc.name,
+    args: tc.args ?? {},
+    resultSummary: tc.resultSummary,
+    duration_ms: tc.duration_ms,
+    operationType: tc.operationType,
+    reason: tc.reason,
+    // #384 F5: a rejected call stays rejected on the publish body.
+    ...(tc.failed !== undefined ? { failed: tc.failed } : {}),
+    ...(tc.failureKind !== undefined ? { failureKind: tc.failureKind } : {}),
+  }));
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       {state.error && (
-        <div
-          role="alert"
-          style={{
-            border: '1px solid var(--error)',
-            background: 'rgba(236, 19, 30, 0.06)',
-            color: 'var(--error)',
-            borderRadius: '4px',
-            padding: '16px 20px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '8px',
-            // #790 item 10: the block takes its container's width, up to 600 px, rather than its content's: a
-            // traceback line longer than a narrow screen scrolls inside the <pre> below instead of widening the block
-            // and the page (413 px at 390 before).
-            width: '100%',
-            boxSizing: 'border-box',
-            maxWidth: '600px',
-            margin: '0 auto',
-          }}
-        >
-          {!limitRefusal && <strong>Couldn&apos;t generate a reproducible notebook.</strong>}
-          <span style={{ fontSize: '13px', overflowWrap: 'anywhere' }}>{state.error}</span>
-          {/* #516: the notebook's own traceback, the reader's detail, under
-              the message and with its reference. Sent only for a notebook's
-              own failure, with its credentials removed (see the hook). */}
-          {state.errorTraceback && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                The notebook&apos;s error output (reference {state.errorTraceback.correlationId}):
-              </span>
-              <pre
-                style={{
-                  margin: 0,
-                  padding: '10px 12px',
-                  backgroundColor: 'var(--card-background)',
-                  color: 'var(--text-primary)',
-                  borderRadius: '4px',
-                  fontSize: '12px',
-                  lineHeight: 1.5,
-                  maxHeight: '320px',
-                  overflow: 'auto',
-                  whiteSpace: 'pre',
-                }}
-              >
-                {state.errorTraceback.text}
-              </pre>
-            </div>
-          )}
-          {!limitRefusal && !sessionEnded && (
-            <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-              You can switch back to <em>Standard</em> mode and try the same
-              question, or retry below.
-            </span>
-          )}
-          {!limitRefusal && !sessionEnded && onRetry && (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="ui-button ui-button-secondary"
-              style={{ alignSelf: 'flex-start', fontSize: '13px', padding: '6px 14px' }}
-            >
-              Retry
-            </button>
-          )}
-        </div>
+        <RunError
+          message={state.error}
+          kind={state.errorKind}
+          reference={state.errorReference}
+          output={state.errorOutput}
+          onRetry={state.isLoading ? undefined : onRetry}
+          onSwitchToStandard={state.isLoading ? undefined : onSwitchToStandard}
+        />
       )}
 
       {!state.notebook && (state.isLoading || state.phase) && !state.error && (
@@ -194,73 +147,37 @@ export default function NotebookOutput({ state, prompt, model, portal, onRetry }
             /* R10 P1: the trace (what chose the sources), and the progress log, whose consent steps the finished run keeps (#667). */
             evidenceTrace={state.evidenceTrace}
             progressLog={state.steps?.progressLog}
-            actions={canPublish ? (
-            /* #112 publish affordance — mirrors the chat flow's entry point. */
-            <div
-              style={{
-                width: '100%',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                flexWrap: 'wrap',
-                paddingTop: '8px',
-                borderTop: '1px solid var(--border-color)',
-              }}
-            >
-              {!session?.user && signInAffordance.kind === 'panel' ? (
-                /* More than one provider: defer to the panel that lists them. */
-                <a
-                  href={signInAffordance.href}
-                  style={{
-                    background: 'none',
-                    border: '1px solid var(--accent)',
-                    borderRadius: '4px',
-                    padding: '6px 14px',
-                    fontSize: '13px',
-                    color: 'var(--accent)',
-                    cursor: 'pointer',
-                    fontWeight: 500,
-                    textDecoration: 'none',
-                  }}
-                >
-                  Sign in to publish
-                </a>
-              ) : !session?.user && signInAffordance.kind === 'none' ? null : (
-              <button
-                onClick={() => {
-                  if (!session?.user && signInAffordance.kind === 'provider') {
-                    // NextAuth v4 OAuth providers need a full redirect; the
-                    // user signs in, then re-runs the query (same caveat as
-                    // the chat flow's publish button).
-                    signIn(signInAffordance.option.id);
-                  } else {
-                    setPublishDialogOpen(true);
-                  }
-                }}
-                style={{
-                  background: 'none',
-                  border: '1px solid var(--accent)',
-                  borderRadius: '4px',
-                  padding: '6px 14px',
-                  fontSize: '13px',
-                  color: 'var(--accent)',
-                  cursor: 'pointer',
-                  fontWeight: 500,
-                }}
-              >
-                {session?.user ? 'Publish' : 'Sign in to publish'}
-              </button>
-              )}
-              {(session?.user || signInAffordance.kind !== 'none') && (
-              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                {session?.user
-                  ? 'Publishes the executed notebook and its execution record — not a regenerated skeleton.'
-                  : 'Sign in first, then re-run your query.'}
-              </span>
-              )}
-            </div>
+            actions={finished ? (
+              <RunActions
+                queryText={prompt}
+                content={state.answerContent ?? ''}
+                toolsCalled={toolsCalled}
+                duration_ms={state.pipelineDurationMs ?? undefined}
+                // The notebook that was run, as it arrived: nothing is made here.
+                onNotebook={() => downloadNotebook(state.notebook!)}
+                publish={canPublish ? (
+                  <PublishControl
+                    note="Publishes this answer, the notebook that was run and the record of that run."
+                    onPublish={() => setPublishDialogOpen(true)}
+                  />
+                ) : undefined}
+              />
             ) : undefined}
           />
+
+          {/* As wide as the answer above it. */}
+          {finished && (
+            <div style={{ width: '100%', maxWidth: '900px', margin: '0 auto' }}>
+              {cutShort && <CutShortBanner />}
+              <RunFooter
+                duration_ms={state.pipelineDurationMs ?? undefined}
+                prompt_tokens={state.tokenUsage?.promptTokens}
+                completion_tokens={state.tokenUsage?.completionTokens}
+                measured
+                answered={!!state.answerContent}
+              />
+            </div>
+          )}
 
           {publishDialogOpen && canPublish && (
             <PublishEvidenceDialog
@@ -268,17 +185,7 @@ export default function NotebookOutput({ state, prompt, model, portal, onRetry }
               onClose={() => setPublishDialogOpen(false)}
               queryText={prompt}
               output={state.answerContent!}
-              toolCalls={state.toolCalls.map((tc) => ({
-                name: tc.name,
-                args: tc.args ?? {},
-                resultSummary: tc.resultSummary,
-                duration_ms: tc.duration_ms,
-                operationType: tc.operationType,
-                reason: tc.reason,
-                // #384 F5: a rejected call stays rejected on the publish body.
-                ...(tc.failed !== undefined ? { failed: tc.failed } : {}),
-                ...(tc.failureKind !== undefined ? { failureKind: tc.failureKind } : {}),
-              }))}
+              toolCalls={toolsCalled}
               evidenceTrace={state.evidenceTrace!}
               model={model}
               portal={portal}
