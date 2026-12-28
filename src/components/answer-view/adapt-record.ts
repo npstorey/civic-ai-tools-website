@@ -186,8 +186,8 @@ export function mcpServerHosts(servers: Array<{ url: string; name?: string }> | 
 }
 
 /**
- * The record's estimated cost (S6 B2, S5): `cost`'s tokens at its model's prices, and each selection call's tokens, as
- * its span states them, at the selecting model's own prices. `cost` is the loop's count and holds no selection call,
+ * The record's estimated cost at the listed price (S6 B2, S5; #771): `cost`'s tokens at its model's prices, and each
+ * selection call's tokens, as its span states them, at the selecting model's own prices. `cost` is the loop's count and holds no selection call,
  * which is made outside the loop, so nothing is counted twice. `null`, the honest blank, when any model priced here has
  * no known price; a selection whose span states no tokens adds nothing.
  */
@@ -387,7 +387,7 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
     { label: 'Prompt tokens', value: tokens.prompt },
     { label: 'Completion tokens', value: tokens.completion },
     { label: 'Total tokens', value: tokens.total },
-    { label: 'Estimated cost', value: cost !== null ? `~$${cost.toFixed(cost < 0.01 ? 4 : 2)}` : '—' },
+    { label: 'Estimated cost at the listed price', value: cost !== null ? `~$${cost.toFixed(cost < 0.01 ? 4 : 2)}` : '—' },
     { label: 'Duration', value: pkg.cost.durationMs ? `${(pkg.cost.durationMs / 1000).toFixed(1)}s` : '—' },
     { label: 'Tool calls', value: String(pkg.queries.length) },
     ...(blobFields.length > 0 ? [{ label: 'Blob-stored fields', value: blobFields.join(', ') }] : []),

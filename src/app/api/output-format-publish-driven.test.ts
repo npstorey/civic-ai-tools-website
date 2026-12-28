@@ -539,10 +539,12 @@ for (const [name, coordinates] of BAD_POINTS) {
  * owner's ruled texts (OA-1414) then moved both: the answer's author line reads "Answer, written by the AI ({name})"
  * (both surfaces; `run` was `307fd544…`) and the record's summary "Where this question went: the AI provider…"
  * (`record` was `eddcc9ff…`), measured by reverting `view-model.ts`, then `WhereItWent.tsx` too. S4 W4-B (K9 = B, the
- * record's summary in the question box's form) moved `record` alone (it was `b819116c…`); `run` is unchanged.
+ * record's summary in the question box's form) moved `record` alone (it was `b819116c…`); `run` is unchanged. #771's
+ * label, "Estimated cost at the listed price", moved `record` alone (it was `59cc567d…`), measured by CI on the head
+ * that changed the label and on its base; `run` has no cost row.
  */
 const BUILDER_RENDER_DIGESTS = {
-  record: '59cc567d866426e4918977e6f3fec2fbad56329513aaea6e45af228789a4bf42',
+  record: 'e59bcbec263124d504523583259c5b835cc095bbe237f83f7537bfd987c5f11a',
   run: 'd8fc6ab6b5c9996a2adf6278f59071895e50b7d6b006861157e4bd5ed4c080e5',
 };
 

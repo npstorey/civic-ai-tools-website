@@ -46,10 +46,12 @@ import type { ModelApiKind } from './model-client.ts';
  */
 
 /**
- * The seven fields `/api/models` serves, in the order the response has always
- * carried them. Unchanged from the pre-catalog `ModelDefinition` — the shape is
- * a wire contract with `parseModelsResponse` (src/lib/model-list.ts, #283) and
- * with `QueryForm`'s selector, and this phase does not touch it.
+ * The six fields `/api/models` serves, in the order the response has always
+ * carried them. The shape is a wire contract with `parseModelsResponse`
+ * (src/lib/model-list.ts, #283) and with `QueryForm`'s selector. A seventh,
+ * `maxTokenBudget`, was served until #771 retired it: no reader took it, and
+ * the built-in catalog never carried it, so the reference instance's body did
+ * not move.
  */
 export interface ModelDefinition {
   id: string;
@@ -58,7 +60,6 @@ export interface ModelDefinition {
   provider: string;
   supports_tools: boolean;
   description?: string;
-  maxTokenBudget?: number; // per-model token limit override
 }
 
 /** Per-1M-token prices in USD. */
@@ -164,7 +165,11 @@ export interface CatalogEntry extends ModelDefinition {
    * a refusal out of all proportion to what the field decides.
    */
   summarizer?: boolean;
-  /** Per-1M-token prices. Absent means cost estimation returns null. */
+  /**
+   * Listed prices per 1M tokens, in USD: what a record page's estimate reads
+   * (`builtInPricing`). Built-in entries only: an operator's `pricing` is
+   * retired (#315), and `validateCatalog` drops it.
+   */
   pricing?: ModelPricing;
   /**
    * Sent as `reasoning_effort` on every request to this model (#548), and
@@ -255,7 +260,7 @@ export interface ModelIdentity {
  * query at 123,121 tokens), Opus 5.5 on none, so its figure is as measured.
  * Production applies no such bound: the query route allows 200,000 cumulative
  * tokens and 20 rounds (`openrouter-streaming.ts`), four times the evaluation's
- * bound and twice its rounds. (`maxTokenBudget` is not read by that route.) The worst case of one query at 180K
+ * bound and twice its rounds. The worst case of one query at 180K
  * tokens in and 20K out is about $1.12 on Opus 5.5, $0.56 on Sonnet 5.5 and
  * $0.03 on Haiku 5.5, and about $0.03 on MiMo-V2.6-Flash at its listed price
  * ($0.04 at R3's ceiling). Haiku 5.5 is billed five times higher on a single
@@ -531,7 +536,7 @@ export function modelAgentDescription(kind: ModelApiKind): string {
 }
 
 /**
- * Project one entry down to the seven served fields, in the response's
+ * Project one entry down to the six served fields, in the response's
  * historical key order, omitting absent optionals rather than emitting them.
  * Key order is load-bearing: `/api/models` must stay byte-identical.
  */
@@ -543,7 +548,6 @@ export function projectServedModel(entry: CatalogEntry): ModelDefinition {
     provider: entry.provider,
     supports_tools: entry.supports_tools,
     ...(entry.description !== undefined ? { description: entry.description } : {}),
-    ...(entry.maxTokenBudget !== undefined ? { maxTokenBudget: entry.maxTokenBudget } : {}),
   };
 }
 
@@ -609,7 +613,8 @@ export function builtInPricing(id: string): ModelPricing | undefined {
 // --- Mechanical validation (ADR-0024 §E) ---
 
 export type CatalogValidation =
-  | { ok: true; catalog: CatalogEntry[] }
+  /** `retired`: the retired fields the document held, by name. The catalog carries none of them. */
+  | { ok: true; catalog: CatalogEntry[]; retired: string[] }
   | { ok: false; message: string };
 
 /** Every key an entry may carry. An unknown key is a refusal, not an ignore. */
@@ -620,17 +625,30 @@ const KNOWN_ENTRY_KEYS = new Set([
   'provider',
   'supports_tools',
   'description',
-  'maxTokenBudget',
   'endpointModel',
   'model',
   'selectable',
   'default',
   'evaluator',
   'summarizer',
-  'pricing',
   'reasoningEffort',
   'tokenLimitParameter',
 ]);
+
+/**
+ * Fields an operator's entry may still hold and that do nothing (#771, #315).
+ * Both were accepted, checked and read by nothing. A catalog written while they
+ * were accepted must keep loading, so each is dropped whatever its value, and
+ * `model-resolver.ts` says so. They stay off the accepted list a refusal
+ * prints, and a misspelling of either is an unknown field like any other.
+ */
+const RETIRED_ENTRY_KEYS = ['pricing', 'maxTokenBudget'] as const;
+
+/** An entry without its retired fields. */
+function withoutRetiredFields(raw: Record<string, unknown>): Record<string, unknown> {
+  const retired: readonly string[] = RETIRED_ENTRY_KEYS;
+  return Object.fromEntries(Object.entries(raw).filter(([key]) => !retired.includes(key)));
+}
 
 /** How an entry is named in a refusal: by id when it has a usable one. */
 function entryLabel(raw: Record<string, unknown>, index: number): string {
@@ -700,9 +718,10 @@ export function validateCatalog(
   const seenEvaluatorRanks = new Map<number, string>();
   const defaults: string[] = [];
   const summarizers: string[] = [];
+  const retired = new Set<string>();
 
-  for (const [index, raw] of document.entries()) {
-    if (!isPlainObject(raw)) {
+  for (const [index, written] of document.entries()) {
+    if (!isPlainObject(written)) {
       return {
         ok: false,
         message:
@@ -711,6 +730,8 @@ export function validateCatalog(
       };
     }
 
+    for (const key of RETIRED_ENTRY_KEYS) if (Object.hasOwn(written, key)) retired.add(key);
+    const raw = withoutRetiredFields(written);
     const label = entryLabel(raw, index);
 
     for (const key of Object.keys(raw)) {
@@ -756,16 +777,6 @@ export function validateCatalog(
         return {
           ok: false,
           message: `${source} is invalid: ${label} has a non-string "${field}". Remove it or make it a string, then restart the server.`,
-        };
-      }
-    }
-
-    if (raw.maxTokenBudget !== undefined) {
-      const budget = raw.maxTokenBudget;
-      if (typeof budget !== 'number' || !Number.isInteger(budget) || budget <= 0) {
-        return {
-          ok: false,
-          message: `${source} is invalid: ${label} has a "maxTokenBudget" that is not a positive whole number. Fix it or remove it, then restart the server.`,
         };
       }
     }
@@ -819,24 +830,6 @@ export function validateCatalog(
         };
       }
       seenEvaluatorRanks.set(rank, id);
-    }
-
-    if (raw.pricing !== undefined) {
-      const pricing = raw.pricing;
-      const valid =
-        isPlainObject(pricing) &&
-        typeof pricing.input === 'number' &&
-        Number.isFinite(pricing.input) &&
-        pricing.input >= 0 &&
-        typeof pricing.output === 'number' &&
-        Number.isFinite(pricing.output) &&
-        pricing.output >= 0;
-      if (!valid) {
-        return {
-          ok: false,
-          message: `${source} is invalid: ${label} has a "pricing" that is not {"input": <number>, "output": <number>} with both values zero or greater (USD per 1M tokens). Fix it or remove it — an entry without pricing simply reports no cost estimate — then restart the server.`,
-        };
-      }
     }
 
     // #548. A value outside the set is refused rather than sent: an endpoint
@@ -898,5 +891,5 @@ export function validateCatalog(
     };
   }
 
-  return { ok: true, catalog };
+  return { ok: true, catalog, retired: RETIRED_ENTRY_KEYS.filter((key) => retired.has(key)) };
 }

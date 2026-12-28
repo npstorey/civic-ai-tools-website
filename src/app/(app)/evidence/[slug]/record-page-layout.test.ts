@@ -2094,6 +2094,9 @@ test('W4 P1 (9) the citation block reads "Analysis: <title> [Published: <date>] 
 // `id="reviews"`, headed "Reviews", reading "Loading reviews..." and "Sign in
 // with GitHub to add a review." (R3 B), its loading line's margin 0 to
 // 0 0 12px. The comparison and executed-run goldens are unchanged.
+// Re-captured for #771 (the owner's ruling of 2026-12-27): on both records the
+// diff is one label, "Estimated cost", now "Estimated cost at the listed
+// price". The figure beside it is unchanged.
 
 const UNCHANGED_OUT = process.env.W4P1_UNCHANGED_OUT;
 

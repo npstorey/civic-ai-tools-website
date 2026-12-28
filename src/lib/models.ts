@@ -11,17 +11,20 @@
  *
  * LIMITATION, stated because it is invisible at the call site: these consult
  * the BUILT-IN catalog and the historical table only. On an instance running a
- * configured `MODEL_CATALOG`, its ids fall through to the honest fallbacks —
- * the raw id, and no cost estimate — rather than to a wrong name or a wrong
- * price. Routing a configured catalog's display data to the client would need a
- * server-side projection through the record page; it is not this phase's, and
- * it intersects P3's change to what `cost.model` holds.
+ * configured `MODEL_CATALOG`, an identity neither one knows falls through to
+ * the honest fallbacks — the raw id, and no cost estimate — rather than to a
+ * wrong name or a wrong price. A configured catalog has no prices to read:
+ * `pricing` is retired as an operator's setting (#315). Routing its display
+ * names to the client would need a server-side projection through the record
+ * page.
  */
 
 import { builtInDisplayName, builtInPricing } from './model-catalog.ts';
 
 /**
- * Estimate the USD cost of an LLM call given the model ID and token counts.
+ * Estimate the USD cost of an LLM call given the model ID and token counts, at
+ * the model's listed price. Not the bill: an endpoint may charge another price
+ * (#771), which is why a record page names the figure as the listed price's.
  * Returns null when no pricing is known for the id — an honest blank rather
  * than a guessed number.
  */

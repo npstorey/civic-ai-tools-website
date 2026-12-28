@@ -286,8 +286,7 @@ An example, with placeholder deployment names — substitute your own:
     "endpointModel": "example-analysis-deployment",
     "model": "vendor/example-model-4",
     "default": true,
-    "evaluator": 2,
-    "pricing": { "input": 2.5, "output": 10.0 }
+    "evaluator": 2
   },
   {
     "id": "reviewer",
@@ -297,8 +296,7 @@ An example, with placeholder deployment names — substitute your own:
     "supports_tools": true,
     "endpointModel": "example-reviewer-deployment",
     "model": "vendor/example-model-5",
-    "evaluator": 1,
-    "pricing": { "input": 3.0, "output": 15.0 }
+    "evaluator": 1
   },
   {
     "id": "summariser",
@@ -308,8 +306,7 @@ An example, with placeholder deployment names — substitute your own:
     "endpointModel": "example-summary-deployment",
     "model": "vendor/example-model-mini",
     "selectable": false,
-    "summarizer": true,
-    "pricing": { "input": 0.3, "output": 2.5 }
+    "summarizer": true
   }
 ]
 ```
@@ -320,12 +317,9 @@ Field notes, all of them things the validator will tell you about anyway:
   `model` is required under `azure-openai`. `supports_tools` must be a boolean —
   this app's whole point is tool calls, so an entry that cannot make them is a
   configuration worth making explicit.
-- `tag` and `description` are shown in the picker. `maxTokenBudget` is
-  validated and served on `/api/models`, but **nothing reads it**: no code path
-  applies it as a ceiling. The per-request token budget is one module-level
-  constant for the whole instance — `TOKEN_LIMIT_PER_REQUEST` (default 200,000,
-  read in `src/lib/openrouter-streaming.ts`) — and there is no per-model route
-  to it. Setting the field is not an error; it just has no effect today.
+- `tag` and `description` are shown in the picker.
+- The token budget of one question is a setting of the whole instance, not of a
+  model: `TOKEN_LIMIT_PER_REQUEST` (default 200,000).
 - `selectable: false` keeps an entry out of the picker while leaving it
   resolvable — the shape used above for a model that only fills a role.
 - `reasoningEffort` and `tokenLimitParameter` are for a **reasoning model** — a
@@ -369,16 +363,13 @@ Field notes, all of them things the validator will tell you about anyway:
   each span of the trace that stands for a model request carries
   `civic.request.reasoning_effort` with the value as sent, `none` included; an
   entry without `reasoningEffort` records nothing there, not a default.
-- `pricing` is per **1M** tokens, in USD. **A configured catalog's `pricing` is
-  never read.** The cost estimate a record page renders consults the built-in
-  catalog and the historical price table only (`builtInPricing`,
-  `src/lib/model-catalog.ts`), and it looks a model up by the *declared*
-  identity recorded in `cost.model` while a catalog is keyed by `id` — so the
-  two do not even share a namespace. On an instance running its own catalog the
-  estimate is therefore **omitted rather than wrong**, which is the failure
-  direction to want; `src/lib/models.ts` states the same limitation at the
-  source. Whether the field should exist at all is
-  [#315](https://github.com/npstorey/civic-ai-tools-website/issues/315).
+- **`pricing` and `maxTokenBudget` are retired.** Nothing ever read either one.
+  A catalog that still holds them loads, whatever their values: the server drops
+  both and writes one line to its log when it reads the catalog. Delete them
+  when convenient.
+- **A record page's cost estimate uses the site's built-in prices**, never a
+  price of yours. The row reads "Estimated cost at the listed price", and shows
+  "—" when the record's declared `model` is not one the site has a price for.
 - **An unknown field is refused, not ignored**, so a misspelling cannot silently
   do nothing.
 

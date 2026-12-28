@@ -41,16 +41,19 @@ async function trace(selection: boolean): Promise<unknown> {
   return b.finalize();
 }
 
+/** The row's name, as the owner ruled it (2026-12-27, #771): the figure is the listed price, not the bill. */
+const COST_LABEL = 'Estimated cost at the listed price';
+
 async function estimate(selection: boolean): Promise<string | undefined> {
-  return (await environment(selection)).find((item) => item.label === 'Estimated cost')?.value;
+  return (await environment(selection)).find((item) => item.label === COST_LABEL)?.value;
 }
 
-async function environment(selection: boolean): Promise<Array<{ label: string; value: string }>> {
+async function environment(selection: boolean, answeredBy: string = SONNET): Promise<Array<{ label: string; value: string }>> {
   const pkg = {
     metadata: { schemaVersion: '0.1.0', packageId: 's5-cost', createdAt: '2026-12-18T00:00:00.000Z', signingKeyId: 'platform:fixture', captureMethod: 'chat-flow-stream', contentProfile: 'datHere' },
     prompt: { hash: 'd'.repeat(64), visibility: 'full_text', text: 'q' },
     queries: [],
-    cost: { model: SONNET, promptTokens: ANSWER.prompt, completionTokens: ANSWER.completion, totalTokens: ANSWER.prompt + ANSWER.completion, durationMs: 1000 },
+    cost: { model: answeredBy, promptTokens: ANSWER.prompt, completionTokens: ANSWER.completion, totalTokens: ANSWER.prompt + ANSWER.completion, durationMs: 1000 },
     output: 'answer',
     summary: 'summary',
     dataSources: [],
@@ -83,6 +86,13 @@ test('S5: the estimate prices the selection\'s tokens at the selecting model\'s 
 
 test('S5, the decoy: with no selection span, the estimate is the answer\'s tokens at its own prices, as before', async () => {
   assert.equal(await estimate(false), shown(priced(SONNET, ANSWER.prompt, ANSWER.completion)));
+});
+
+test('#771: the row says the estimate is at the listed price, once, and reads "—" for a model with no known price', async () => {
+  const known = await environment(false);
+  assert.deepEqual(known.filter((item) => /cost/i.test(item.label)).map((item) => item.label), [COST_LABEL]);
+  const unknown = await environment(false, 'vendor/model-nobody-knows');
+  assert.deepEqual(unknown.filter((item) => /cost/i.test(item.label)), [{ label: COST_LABEL, value: '—' }]);
 });
 
 // Contract r2 §4a, Q2 = A of the seat's 7847049135: the token rows count the selection call too, the same calls the

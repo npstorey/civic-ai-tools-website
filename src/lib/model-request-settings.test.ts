@@ -287,7 +287,7 @@ test('CATALOG: an entry setting either field carries exactly what it set', () =>
   assert.equal('requestSettings' in carriedModelIdentity('vendor/unlisted'), false);
 });
 
-test('CATALOG: the settings are not served — /api/models keeps its seven fields', () => {
+test('CATALOG: the settings are not served — /api/models keeps its six fields', () => {
   const served = projectServedModel({
     ...(entry() as unknown as CatalogEntry),
     reasoningEffort: 'none',
