@@ -454,7 +454,7 @@ test('W3 P1 (1) the comparison: answer, sources line, status row, steps, citatio
   const positions = partPositions(COMPARISON);
   assert.deepEqual([...positions].sort((a, b) => a - b), positions, `the seven parts in order (found ${positions.join(', ')})`);
   assert.ok(part(COMPARISON, 'answer').markup.includes('COMPARISONANSWER-w3p1'), 'the answer part carries the answer');
-  assert.ok(part(COMPARISON, 'steps').markup.includes('Show all steps'), 'the steps part carries the progress log’s completed steps');
+  assert.ok(part(COMPARISON, 'steps').markup.includes('Hide steps'), 'the steps part carries the progress log’s completed steps, all shown inside the fold (npstorey/civic-ai-tools#399)');
   assert.ok(part(COMPARISON, 'sources').markup.includes('rows returned'), 'the sources line carries the provenance line');
   assert.ok(part(COMPARISON, 'actions').markup.includes('Copy'), 'the actions part carries the controls');
   const d = requireDisclosure(COMPARISON);

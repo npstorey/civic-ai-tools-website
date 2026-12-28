@@ -23,7 +23,7 @@ import { pathToFileURL } from 'node:url';
 import type { ComponentType, ReactNode } from 'react';
 import type { LayoutPayload } from '@typedstandards/produce-core';
 import { CONSENT_SURFACE_STUBS, SRC, h, mount, registerSurfaceHooks, sessions, textOf, type HostElement, type Surface } from '../sources/surface-test-harness.ts';
-import { FIXTURE_DATASET, FIXTURE_FORMATS, FIXTURE_PORTAL_HOST, FIXTURE_SOURCE, RUN_CALLS, RUN_GROUPS, recordInput, runInput } from './page-order-fixture.ts';
+import { FIXTURE_CITED, FIXTURE_DATASET, FIXTURE_FORMATS, FIXTURE_PORTAL_HOST, FIXTURE_SOURCE, RUN_CALLS, RUN_GROUPS, recordInput, runInput } from './page-order-fixture.ts';
 import { ANSWER_FIRST_V2, ENVELOPE_ORDER_V2 } from '../../lib/answer-layout/version-2-layouts-fixture.ts';
 
 registerSurfaceHooks({ ...CONSENT_SURFACE_STUBS });
@@ -299,6 +299,78 @@ test('(i) without cited values a finished run counts its calls, as its steps num
   assert.equal(summaryOf(s), `How this was worked out: ${RUN_CALLS.length} steps`);
 });
 
+const inFold = (s: Surface): HostElement[] => {
+  const under = (el: HostElement): HostElement[] => childrenOf(el).flatMap((c) => [c, ...under(c)]);
+  return under(fold(s));
+};
+/** The numbers on the cards drawn inside the fold: each card's 20 px circle (`ToolCallCard`). */
+const cardNumbers = (s: Surface) => inFold(s).filter((el) => {
+  const style = prop(el, 'style') as Json | undefined;
+  return el.type === 'span' && style?.width === '20px' && style?.borderRadius === '50%';
+}).map((el) => textOf(el));
+/** The "Step r" headings drawn inside the fold, which number the steps of an answer with cited values. */
+const roundNumbers = (s: Surface) => inFold(s).filter((el) => prop(el, 'data-part') === 'step-round-heading').map((el) => /^Step (\d+)/.exec(textOf(el))?.[1]);
+const statedCount = (s: Surface) => Number(/: (\d+) steps?$/.exec(summaryOf(s))?.[1]);
+const stepsToggle = (s: Surface) => inFold(s).find((el) => el.type === 'button' && /^(Hide steps|Show all steps)$/.test(textOf(el)));
+const upTo = (n: number) => Array.from({ length: n }, (_, i) => String(i + 1));
+/** The run with one call no step of the log holds: its last. */
+const oneUnplaced = { progressGroups: RUN_GROUPS.slice(0, 2), progressLog: [] };
+
+test('(i) opening the fold of a finished run shows every numbered step, as many as the line states, with no second click', async () => {
+  const cases: Array<[string, Json, (s: Surface) => unknown[], number, number]> = [
+    ['with cited values', {}, roundNumbers, 3, RUN_CALLS.length],
+    ['without cited values', { citedValues: undefined }, cardNumbers, RUN_CALLS.length, RUN_CALLS.length],
+    ['one call', oneStep, cardNumbers, 1, 1],
+    ['one call, with cited values', { ...oneStep, citedValues: FIXTURE_CITED.map((c) => ({ ...c, call: 1 })) }, roundNumbers, 1, 1],
+    ['a call in no step, with cited values', oneUnplaced, roundNumbers, 2, 3],
+    ['a call in no step, without cited values', { ...oneUnplaced, citedValues: undefined }, cardNumbers, 3, 3],
+  ];
+  const seen: Json[] = [];
+  const expected: Json[] = [];
+  for (const [name, over, numbers, count, cards] of cases) {
+    const s = await show(run(over), ANSWER_FIRST_3);
+    assert.equal(isOpen(s), false, `premise: ${name}: folded`);
+    await toggle(s, true);
+    seen.push({ name, stated: statedCount(s), numbered: numbers(s), cards: cardNumbers(s).length });
+    expected.push({ name, stated: count, numbered: upTo(count), cards });
+  }
+  assert.deepEqual(seen, expected);
+});
+
+test('(i) "Hide steps" hides the steps in the open fold and "Show all steps" shows them again', async () => {
+  const s = await show(run({ citedValues: undefined }), ANSWER_FIRST_3);
+  await toggle(s, true);
+  assert.equal(textOf(stepsToggle(s)!), 'Hide steps');
+  await s.click(stepsToggle(s)!);
+  assert.deepEqual([cardNumbers(s), textOf(stepsToggle(s)!), isOpen(s)], [[], 'Show all steps', true]);
+  await s.click(stepsToggle(s)!);
+  assert.deepEqual(cardNumbers(s), upTo(RUN_CALLS.length));
+});
+
+test('(i) a move from a cited value still marks its call after the reader chose "Hide steps"', async () => {
+  const s = await show(run(), ANSWER_FIRST_3);
+  await toggle(s, true);
+  assert.equal(textOf(stepsToggle(s)!), 'Hide steps');
+  await s.click(stepsToggle(s)!);
+  assert.deepEqual([roundNumbers(s), marked(s).length], [[], 0], 'premise: hidden, and nothing marked');
+  await moveFromList(s, 1);
+  assert.deepEqual([roundNumbers(s), marked(s).length], [upTo(3), 1], 'the steps are back, with the call marked');
+  // Hidden again after the move, and moved to again.
+  await s.click(stepsToggle(s)!);
+  assert.deepEqual([roundNumbers(s), marked(s).length], [[], 0]);
+  await s.click(byPart(s, 'cited-move')[0]);
+  assert.deepEqual([roundNumbers(s), marked(s).length], [upTo(3), 1]);
+});
+
+test('(i) outside a fold a finished run starts with its steps hidden, as before', async () => {
+  for (const layout of [ENVELOPE_ORDER_3, ANSWER_FIRST_V2, ENVELOPE_ORDER_V2]) {
+    const s = await show(run({ citedValues: undefined }), layout);
+    assert.equal(byPart(s, 'steps-fold').length, 0, `premise: ${layout.name} v${layout.version} has no fold`);
+    const buttons = s.elements().filter((el) => el.type === 'button').map((el) => textOf(el));
+    assert.ok(buttons.includes('Show all steps') && !buttons.includes('Hide steps'), `${layout.name} v${layout.version}`);
+  }
+});
+
 test('(i) a layout whose steps are open draws them with no fold, and `placement` changes nothing', async () => {
   const open = await show(run(), { ...ANSWER_FIRST_3, name: 'fixture-open', steps: { placement: 'below', openByDefault: true } });
   assert.equal(byPart(open, 'steps-fold').length, 0);
@@ -330,21 +402,22 @@ test('(i) the fold starts open while a question about a source inside it is unan
 const footLine = (s: Surface) => textOf(byPart(s, 'layout-line')[0]);
 const options = (s: Surface) => s.elements().filter((el) => el.type === 'option').map((el) => [prop(el, 'value'), textOf(el)]);
 
-test('(j) the foot shows the reader\'s name beside the name and version, and "Page order" labels the menu', async () => {
+test('(j) the foot shows the reader\'s name beside the name and version, the menu the reader\'s name alone, and "Page order" labels it', async () => {
   const s = await show(run(), ANSWER_FIRST_3, {}, [ANSWER_FIRST_3, ENVELOPE_ORDER_3]);
   assert.equal(footLine(s), 'Shown under layout Answer first (answer-first v3)');
-  assert.deepEqual(options(s), [['answer-first@3', 'Answer first (answer-first v3)'], ['envelope-order@3', 'Record order (envelope-order v3)']]);
+  assert.deepEqual(options(s), [['answer-first@3', 'Answer first'], ['envelope-order@3', 'Record order']]);
   const label = s.elements().find((el) => el.type === 'label');
   assert.ok(label && textOf(label).startsWith('Page order'), `the menu's label: ${label ? textOf(label) : 'none'}`);
   assert.ok(!s.text().includes('Show under layout'));
   assert.equal(footLine(await show(run(), ENVELOPE_ORDER_3)), 'Shown under layout Record order (envelope-order v3)');
 });
 
-test('(j) an operator\'s layout shows its own name, on the line and in the menu', async () => {
+test('(j) an operator\'s layout, or an earlier version of a built-in, shows its own name and version, on the line and in the menu', async () => {
   const own = withOrder('city-hall', ANSWER_FIRST_3.order);
-  const s = await show(run(), own, {}, [own, ANSWER_FIRST_3]);
+  const s = await show(run(), own, {}, [own, ANSWER_FIRST_V2, ANSWER_FIRST_3]);
   assert.equal(footLine(s), 'Shown under layout city-hall v3');
-  assert.deepEqual(options(s).map(([, text]) => text), ['city-hall v3', 'Answer first (answer-first v3)']);
+  assert.deepEqual(options(s).map(([, text]) => text), ['city-hall v3', 'answer-first v2', 'Answer first']);
+  assert.equal(footLine(await show(run(), ANSWER_FIRST_V2)), 'Shown under layout answer-first v2');
 });
 
 test('(j) a record published under another layout names both', async () => {

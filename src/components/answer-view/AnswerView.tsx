@@ -92,7 +92,7 @@ import {
   disclosureOrder,
   groupStart,
   isRegrouped,
-  layoutDisplayName,
+  layoutMenuName,
   layoutId,
   pageOrder,
   parseStoredLayoutChoice,
@@ -352,8 +352,11 @@ function reasonLines(calls: StepViewCall[]): Array<string | null> {
   return lines;
 }
 
-/** The steps part, under its one author line. Also rendered by the executed run while it is under way. */
-export function StepsPartView({ steps }: { steps: StepsPart }) {
+/**
+ * The steps part, under its one author line. Also rendered by the executed run while it is under way. `folded`: it
+ * stands inside `StepsFold`, whose opening shows every step, so a finished run's log starts with all of them shown.
+ */
+export function StepsPartView({ steps, folded = false }: { steps: StepsPart; folded?: boolean }) {
   // CV3b: null outside an answer with cited values, so no row is marked and the markup is the base's.
   const move = useCitedMove();
   return (
@@ -372,6 +375,7 @@ export function StepsPartView({ steps }: { steps: StepsPart }) {
           isComplete={steps.isComplete}
           toolsCalled={steps.toolsCalled}
           totalDuration_ms={steps.totalDuration_ms}
+          startWithAllSteps={folded}
         />
       ) : (
         <>
@@ -828,7 +832,7 @@ function LayoutFoot({ layout, layouts, onChoose, published }: { layout: LayoutPa
             style={{ fontSize: '12px' }}
           >
             {layouts.offered.map((l) => (
-              <option key={layoutId(l)} value={layoutId(l)}>{layoutDisplayName(l)}</option>
+              <option key={layoutId(l)} value={layoutId(l)}>{layoutMenuName(l)}</option>
             ))}
           </select>
         </label>
@@ -878,8 +882,9 @@ export default function AnswerView({
   const answerElement = <AnswerBody answer={model.answer} />;
   const citedValues = model.answer.cited !== undefined && <CitedValuesList part={model.answer.cited} heading={sectionHeading === 'h2' ? 'h3' : 'h4'} />;
   const map = model.map !== undefined && <MapPart map={model.map} send={model.mapSend} />;
-  const steps = model.steps !== null && <StepsPartView steps={model.steps} />;
   const counted = model.steps !== null ? stepCount(model.steps, model.answer.cited !== undefined) : 0;
+  const stepsFolded = regrouped && !layout.steps.openByDefault && counted > 0;
+  const steps = model.steps !== null && <StepsPartView steps={model.steps} folded={stepsFolded} />;
   // Each part by the view's name. What a surface adds travels with the part it
   // belongs to: the heading over the answer with the answer, the notices with
   // the sources line, Status History with the disclosure.
@@ -946,7 +951,7 @@ export default function AnswerView({
     ) : null,
 
     // Folded by an `answer-view/3` layout that asks for it. With no numbered step there is no count to state, so no fold.
-    steps: regrouped && !layout.steps.openByDefault && model.steps !== null && counted > 0
+    steps: stepsFolded && model.steps !== null
       ? <StepsFold steps={model.steps} count={counted}>{steps}</StepsFold>
       : steps,
 

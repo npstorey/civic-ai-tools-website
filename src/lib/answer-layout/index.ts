@@ -278,14 +278,20 @@ export function selectLayout(layouts: InstanceLayouts, chosen: string | null): L
 /** The built-ins' names in a reader's words. */
 const READER_NAMES = new Map([[layoutId(ANSWER_FIRST), 'Answer first'], [layoutId(ENVELOPE_ORDER), 'Record order']]);
 
+const ownName = (layout: Pick<LayoutPayload, 'name' | 'version'>) => `${layout.name} v${layout.version}`;
+
 /**
- * A layout as the foot and its menu name it: a built-in by its reader's name beside its name and version, any other
- * layout (an operator's, or an earlier version of a built-in) by its own name and version.
+ * A layout as the foot's line names it: a built-in by its reader's name beside its name and version, any other layout
+ * (an operator's, or an earlier version of a built-in) by its own name and version.
  */
 export function layoutDisplayName(layout: Pick<LayoutPayload, 'name' | 'version'>): string {
-  const own = `${layout.name} v${layout.version}`;
   const readerName = READER_NAMES.get(layoutId(layout));
-  return readerName === undefined ? own : `${readerName} (${own})`;
+  return readerName === undefined ? ownName(layout) : `${readerName} (${ownName(layout)})`;
+}
+
+/** A layout as the foot's menu names it: a built-in by its reader's name alone, any other as the line does. */
+export function layoutMenuName(layout: Pick<LayoutPayload, 'name' | 'version'>): string {
+  return READER_NAMES.get(layoutId(layout)) ?? ownName(layout);
 }
 
 /** Rule 5: the line at the foot of the view that says which layout rendered it. */

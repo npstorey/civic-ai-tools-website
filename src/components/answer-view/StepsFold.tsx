@@ -26,9 +26,9 @@ const listsCalls = (steps: Extract<StepsPart, { kind: 'progress-log' }>) => step
 export function stepCount(steps: StepsPart, byRound: boolean): number {
   if (steps.kind === 'step-view') return steps.view.steps.length;
   if (!listsCalls(steps)) return steps.groups.length;
-  const calls = steps.toolsCalled ?? [];
-  const rounds = byRound ? mapGroupsToToolCalls(steps.groups, calls).filter((round) => round.toolCalls.length > 0).length : 0;
-  return rounds > 0 ? rounds : calls.length;
+  // The rounds that hold a call, as the open list draws them; a call no round holds has its chip there and no number.
+  const rounds = mapGroupsToToolCalls(steps.groups, steps.toolsCalled ?? []).filter((round) => round.toolCalls.length > 0);
+  return byRound ? rounds.length : rounds.reduce((n, round) => n + round.toolCalls.length, 0);
 }
 
 /** The questions the open list shows. */
