@@ -375,13 +375,23 @@ function bridgeChildEnv(source: HostedMcpServer): { childEnv?: string[] } {
   return Object.hasOwn(HOSTED_SOURCE_KEY_VARIABLE, source.sourceId) ? { childEnv: [HOSTED_SOURCE_KEY_VARIABLE[source.sourceId]] } : {};
 }
 
+/**
+ * One `/health` request, for both checks below. The hosted-source health check
+ * does not follow redirects: `fetch` rejects a redirect as it rejects an
+ * address it cannot reach, so it is "not ready" to the first check and "none"
+ * to the second.
+ */
+function askHealth(endpoint: string, token: string, ms: number): Promise<Response> {
+  return fetch(`${endpoint}/health`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(ms), redirect: 'error' });
+}
+
 /** Poll the bridge's `/health` until it answers 200; a 401 fails at once (a rotated secret). */
 async function waitForHealth(endpoint: string, token: string, until: number): Promise<void> {
   for (;;) {
     const remaining = until - Date.now();
     if (remaining <= 0) throw new WakeStepError('the bridge did not become ready in time');
     try {
-      const response = await fetch(`${endpoint}/health`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(Math.min(remaining, 5_000)) });
+      const response = await askHealth(endpoint, token, Math.min(remaining, 5_000));
       await response.body?.cancel().catch(() => {});
       if (response.ok) return;
       if (response.status === 401) throw new WakeStepError('the bridge refused the token (401)');
@@ -395,7 +405,7 @@ async function waitForHealth(endpoint: string, token: string, until: number): Pr
 /** One `/health` request: whether the bridge answered it at all (200, or 401 from a live bridge refusing the token). */
 async function bridgeAnswers(endpoint: string, token: string): Promise<'ok' | 'refused' | 'none'> {
   try {
-    const response = await fetch(`${endpoint}/health`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(BRIDGE_PROBE_MS) });
+    const response = await askHealth(endpoint, token, BRIDGE_PROBE_MS);
     await response.body?.cancel().catch(() => {});
     if (response.ok) return 'ok';
     return response.status === 401 ? 'refused' : 'none';
