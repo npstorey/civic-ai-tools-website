@@ -128,6 +128,24 @@ function readCatalogFile(path: string): string {
   }
 }
 
+/**
+ * Tell the operator their catalog holds fields that do nothing (#771, #315).
+ *
+ * Said, because this catalog refuses an unknown field so that no setting can
+ * silently do nothing, and a dropped field is one more way for that to happen.
+ * A warning and not a refusal, because the catalog must keep loading. It is
+ * written when the catalog is read, once per load like the memo below, which
+ * is on the first request that needs a model, not when the process starts. It
+ * names fields and the variable, never a configured value.
+ */
+function warnRetiredFields(source: string, fields: readonly string[]): void {
+  const all = fields.length > 1 ? 'them' : 'it';
+  console.warn(
+    `[model-catalog] ${source} holds ${fields.map((field) => `"${field}"`).join(' and ')}, which this server no longer uses. ` +
+      `The catalog loaded without ${all}. Delete ${all} from every entry when convenient.`,
+  );
+}
+
 function loadCatalog(): readonly CatalogEntry[] {
   const inline = readSetting(CATALOG_ENV);
   const path = readSetting(CATALOG_PATH_ENV);
@@ -163,6 +181,7 @@ function loadCatalog(): readonly CatalogEntry[] {
 
   const result = validateCatalog(parsed, { source, kind: getModelApiKind() });
   if (!result.ok) throw new ModelConfigurationError(result.message);
+  if (result.retired.length > 0) warnRetiredFields(source, result.retired);
   return result.catalog;
 }
 
