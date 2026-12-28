@@ -46,6 +46,7 @@ import {
   createModelClient,
   _resetDefaultModelClientForTests,
 } from './model-client.ts';
+import { estimateCostUsd } from './models.ts';
 
 /**
  * The exact `/api/models` body the reference instance serves: the roster ruled
@@ -559,16 +560,102 @@ test('CATALOG: a document that is not an array, and an empty array, are both ref
   assert.match((empty as { message: string }).message, /empty array/);
 });
 
-test('CATALOG: malformed pricing is refused; absent pricing is fine', () => {
-  const bad = [
-    { id: 'a', name: 'A', provider: 'P', supports_tools: true, endpointModel: 'a', default: true, evaluator: 1, pricing: { input: 1 } },
-  ];
-  assert.equal(validateCatalog(bad, { source: 'MODEL_CATALOG', kind: 'openai-compatible' }).ok, false);
+// --- The two retired fields (#771, #315; the owner's ruling of 2026-12-27) ---
+//
+// `pricing` and `maxTokenBudget` were accepted, checked and read by nothing. They are retired: a catalog that still
+// holds either one loads, whatever its value, without it. ABLE TO FAIL: the values below include every shape the
+// former checks refused, and the entry is compared whole with the same entry that never held the field, so a value
+// that is let through, or a field that is kept, is a different object.
 
-  const none = [
-    { id: 'a', name: 'A', provider: 'P', supports_tools: true, endpointModel: 'a', default: true, evaluator: 1 },
-  ];
-  assert.equal(validateCatalog(none, { source: 'MODEL_CATALOG', kind: 'openai-compatible' }).ok, true);
+const RETIRED_FIELD_VALUES: Record<string, unknown[]> = {
+  pricing: [{ input: 2.5, output: 10 }, { input: 1 }, { input: -1, output: 'x' }, 'free', 0, null, [], false],
+  maxTokenBudget: [50000, 0, -1, 1.5, '50000', null, {}, [], true],
+};
+
+test('CATALOG: a catalog that still holds a retired field loads, whatever its value, and the field is dropped', () => {
+  for (const [field, values] of Object.entries(RETIRED_FIELD_VALUES)) {
+    for (const value of values) {
+      const [first, second] = sampleCatalog() as Record<string, unknown>[];
+      const result = validateCatalog([{ ...first, [field]: value }, second], { source: 'MODEL_CATALOG', kind: 'openai-compatible' });
+      assert.ok(result.ok, `${field}: ${JSON.stringify(value)} was refused: ${result.ok ? '' : result.message}`);
+      assert.deepEqual(result.catalog, sampleCatalog(), `${field}: ${JSON.stringify(value)} was kept`);
+    }
+  }
+});
+
+test('CATALOG: a misspelled field is still refused, a retired name included, and the refusal offers neither retired field', () => {
+  for (const typo of ['Pricing', 'price', 'maxTokenBudgets', 'maxTokensBudget']) {
+    const [first, second] = sampleCatalog() as Record<string, unknown>[];
+    const result = validateCatalog([{ ...first, [typo]: 1 }, second], { source: 'MODEL_CATALOG', kind: 'openai-compatible' });
+    assert.ok(!result.ok, `"${typo}" was accepted`);
+    assert.ok(result.message.includes(`"${typo}"`), 'the refusal names the field');
+    const accepted = /Accepted fields are: ([^.]*)\./.exec(result.message)?.[1].split(', ') ?? [];
+    assert.ok(accepted.includes('endpointModel'), 'premise: the refusal lists the accepted fields');
+    assert.ok(!accepted.includes('pricing') && !accepted.includes('maxTokenBudget'), `a retired field is offered: ${accepted.join(', ')}`);
+  }
+});
+
+/** What the server writes with `console.warn` while `fn` runs. */
+function warningsFrom(fn: () => void): string[] {
+  const lines: string[] = [];
+  const before = console.warn;
+  console.warn = (...args: unknown[]) => { lines.push(args.map(String).join(' ')); };
+  try {
+    fn();
+  } finally {
+    console.warn = before;
+  }
+  return lines;
+}
+
+test('INSTANCE: neither retired field is served, and the server says once which ones the catalog holds, not their values', () => {
+  const [first, second] = sampleCatalog() as Record<string, unknown>[];
+  const held = [{ ...first, maxTokenBudget: 987654 }, { ...second, maxTokenBudget: 'later', pricing: { input: 1234.5 } }];
+  tmp = mkdtempSync(join(tmpdir(), 'model-catalog-'));
+  const file = join(tmp, 'models.json');
+  writeFileSync(file, JSON.stringify(held));
+  for (const [variable, value] of [['MODEL_CATALOG', JSON.stringify(held)], ['MODEL_CATALOG_PATH', file]] as const) {
+    _resetModelCatalogForTests();
+    process.env[variable] = value;
+    const lines = warningsFrom(() => {
+      for (const served of [...getOfferedModels(), ...getOfferedModels()]) {
+        assert.deepEqual(Object.keys(served), ['id', 'name', 'provider', 'supports_tools'], variable);
+      }
+    });
+    delete process.env[variable];
+    assert.equal(lines.length, 1, `${variable}: ${lines.length} lines: ${lines.join(' | ')}`);
+    assert.ok(lines[0].includes(variable), 'the line names the variable to edit');
+    assert.ok(lines[0].includes('"pricing"') && lines[0].includes('"maxTokenBudget"'), lines[0]);
+    for (const text of ['987654', 'later', '1234.5', file]) assert.ok(!lines[0].includes(text), `the line repeats a configured value: ${text}`);
+  }
+});
+
+test('INSTANCE: a catalog that holds one retired field is told about that one, and a catalog that holds none is told nothing', () => {
+  const [first, second] = sampleCatalog() as Record<string, unknown>[];
+  process.env.MODEL_CATALOG = JSON.stringify([{ ...first, pricing: { input: 1, output: 2 } }, second]);
+  const one = warningsFrom(() => { getOfferedModels(); });
+  assert.equal(one.length, 1);
+  assert.ok(one[0].includes('"pricing"') && !one[0].includes('maxTokenBudget'), one[0]);
+
+  _resetModelCatalogForTests();
+  process.env.MODEL_CATALOG = JSON.stringify(sampleCatalog());
+  assert.deepEqual(warningsFrom(() => { getOfferedModels(); }), []);
+
+  // The built-in catalog keeps its own prices, which are not an operator's setting.
+  _resetModelCatalogForTests();
+  delete process.env.MODEL_CATALOG;
+  assert.deepEqual(warningsFrom(() => { getOfferedModels(); }), []);
+});
+
+test('INSTANCE: a configured price never reaches the estimate, which stays at the built-in price', () => {
+  const [first, second] = sampleCatalog() as Record<string, unknown>[];
+  const id = 'anthropic/claude-haiku-5.5';
+  const before = estimateCostUsd(id, 1_000_000, 1_000_000);
+  assert.ok(before !== null && before > 0, 'premise: the built-in catalog prices this model');
+  process.env.MODEL_CATALOG = JSON.stringify([{ ...first, id, model: id, pricing: { input: 999, output: 999 } }, second]);
+  warningsFrom(() => { getOfferedModels(); });
+  assert.equal(estimateCostUsd(id, 1_000_000, 1_000_000), before);
+  assert.equal(estimateCostUsd('vendor/model-careful-1', 1000, 1000), null, 'a model the site has no price for has no estimate');
 });
 
 // --- Criterion 5: the routed defect is closed ------------------------------
