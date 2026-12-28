@@ -64,7 +64,8 @@ function useStoredMode(
 export interface QueryFormHandle {
   /**
    * A failed Sandbox question, asked again in Standard by the reader: Standard is selected and the question is in the box,
-   * unless the reader has typed since, whose text stays. Nothing is sent.
+   * unless the reader has typed since, whose text stays. The box takes the focus, the caret after its text. Nothing is
+   * sent.
    */
   switchToStandard: (question: string) => void;
 }
@@ -229,12 +230,22 @@ export default function QueryForm({
   // Null where this instance offers no sign-in.
   const signInAction = useSignInAction();
   const [mode, updateMode] = useStoredMode(notebookAffordance === 'toggle', defaultMode);
+  const [switches, setSwitches] = useState(0);
   useImperativeHandle(ref, () => ({
     switchToStandard: (question: string) => {
       updateMode('standard');
       setQuery((typed) => (typed.trim() === '' ? question : typed));
+      setSwitches((n) => n + 1);
     },
   }));
+  // After the render that puts the question in the box, so the caret lands after it. The box is `Composer`'s; it is on
+  // the page as long as the form is, and disabled only during a run, when no switch is offered.
+  useEffect(() => {
+    if (switches === 0) return;
+    const box = document.getElementById('query') as HTMLTextAreaElement | null;
+    box?.focus();
+    box?.setSelectionRange(box.value.length, box.value.length);
+  }, [switches]);
   // UX pass row 7: on a mount that asks for it, a signed-out reader on an
   // instance that offers sign-in sees the harness menu's signed-out form, and
   // the P3b sign-in sentence in the account line (UX-2 P3b-1, Q6 = B; P3b-2,

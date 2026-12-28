@@ -16,7 +16,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { signOut } from 'next-auth/react';
 import { connectSSE } from '@/lib/sse-client';
-import { classifyStreamError, friendlyStreamError, reasonWithoutIdentifier, type ConsentPausePayload, type StreamErrorKind } from '@/lib/streaming';
+import { NOTEBOOK_STOPPED, classifyStreamError, friendlyStreamError, reasonWithoutIdentifier, type ConsentPausePayload, type StreamErrorKind } from '@/lib/streaming';
 import { reportConsentPause, reportConsentRefusal } from '@/components/sources/useSourceConsent';
 import { loadPickerEntries } from '@/components/composer/picks/entries';
 import type { Notebook } from '@/lib/notebook-author';
@@ -372,14 +372,16 @@ export function useNotebookStream() {
           // own, `traceback`, with the correlation id of the server's log line. The server sends it only for a notebook's
           // own failure on the session path, with the notebook's credentials removed and its size bounded; a setup
           // failure, and every failure under `EXECUTOR_DRIVER=lambda` (G0-9: the function holds the credentials, so the
-          // app cannot remove them), send none, and `errorOutput` stays null.
+          // app cannot remove them), send none, and `errorOutput` stays null. So the output, with its reference, is what
+          // shows that the notebook ran and stopped (npstorey/civic-ai-tools#399); without it the kind's sentence stands.
           const failure = { message: (raw.message as string | undefined) || 'Notebook generation failed', code: raw.code };
           const { reference = null, output = null } = runFailure(raw);
+          const notebookStopped = raw.code === 'notebook_execution' && reference !== null && output !== null;
           setState((prev) => ({
             ...prev,
-            error: friendlyStreamError(failure),
+            error: notebookStopped ? NOTEBOOK_STOPPED : friendlyStreamError(failure),
             errorReference: reference,
-            errorOutput: raw.code === 'notebook_execution' && reference !== null ? output : null,
+            errorOutput: notebookStopped ? output : null,
             errorKind: classifyStreamError(failure),
             // Nothing keeps running once the run has failed.
             steps: closeStepsOnError(prev.steps ?? NO_STEPS),
