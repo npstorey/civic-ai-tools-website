@@ -26,6 +26,8 @@ interface ProgressLogProps {
   isComplete?: boolean;
   toolsCalled?: StepCall[];
   totalDuration_ms?: number;
+  /** A finished run starts with all its steps shown, as after "Show all steps"; "Hide steps" still hides them. */
+  startWithAllSteps?: boolean;
 }
 
 function GearIcon({ size = 12 }: { size?: number }) {
@@ -349,13 +351,15 @@ function CompletedSummary({
   toolsCalled,
   totalDuration_ms,
   groups,
+  startWithAllSteps,
 }: {
   toolsCalled: StepCall[];
   totalDuration_ms?: number;
   groups: ProgressGroup[];
+  startWithAllSteps: boolean;
 }) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
-  const [showAll, setShowAll] = useState(false);
+  const [showAll, setShowAll] = useState(startWithAllSteps);
 
   const narrative = buildNarrativeSummary(toolsCalled);
   const stats = buildStatsSummary(toolsCalled, totalDuration_ms);
@@ -687,6 +691,7 @@ export default function ProgressLog({
   isComplete,
   toolsCalled,
   totalDuration_ms,
+  startWithAllSteps = false,
 }: ProgressLogProps) {
   // Completed mode: show narrative + breadcrumbs + detail
   if (isComplete && toolsCalled && toolsCalled.length > 0) {
@@ -695,6 +700,7 @@ export default function ProgressLog({
         toolsCalled={toolsCalled}
         totalDuration_ms={totalDuration_ms}
         groups={groups}
+        startWithAllSteps={startWithAllSteps}
       />
     );
   }

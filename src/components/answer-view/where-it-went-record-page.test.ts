@@ -204,7 +204,7 @@ test('premise 4: the record page builds the statement it serves and hands it to 
   for (const reason of ['Not sent to', 'Off.', 'Not set up on the site that ran this question.', 'On, not used for this question.']) assert.ok(!flat.includes(reason), `"${reason}" is rendered`);
   const details = html.indexOf(`>${DISCLOSURE_LABEL}<`);
   assert.ok(details > end, 'the section sits before the disclosure, outside it');
-  assert.ok(html.indexOf('data-part="steps"') < m.index, 'after the steps');
+  assert.ok(m.index < html.indexOf('data-part="status-row"') && m.index < html.indexOf('data-part="steps"'), 'in the group after the answer, before the status and the steps');
 });
 
 test('criterion 3: on the record page, a package with no trace renders no section', async () => {

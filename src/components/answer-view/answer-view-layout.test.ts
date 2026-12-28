@@ -247,7 +247,8 @@ function part(html: string, name: string, from = 0): { start: number; end: numbe
   return { start: m.index, end, markup: html.slice(m.index, end) };
 }
 
-const SEVEN = ['status-row', 'answer', 'citation', 'steps', 'sources', 'disclosure', 'actions'] as const;
+/** The seven parts every surface has, in the default layout's order. */
+const SEVEN = ['answer', 'sources', 'status-row', 'steps', 'citation', 'disclosure', 'actions'] as const;
 
 /** Each of the seven parts' first position; the disclosure is found by its label. */
 function partPositions(html: string): number[] {
@@ -449,11 +450,11 @@ const RUN = renderRun(RUN_STATE);
 
 // --- Criterion (1): the seven parts in order, each author line in §6's words -------
 
-test('W3 P1 (1) the comparison: status row, answer, citation, steps, sources line, disclosure, actions, in that order', () => {
+test('W3 P1 (1) the comparison: answer, sources line, status row, steps, citation, disclosure, actions, in that order', () => {
   const positions = partPositions(COMPARISON);
   assert.deepEqual([...positions].sort((a, b) => a - b), positions, `the seven parts in order (found ${positions.join(', ')})`);
   assert.ok(part(COMPARISON, 'answer').markup.includes('COMPARISONANSWER-w3p1'), 'the answer part carries the answer');
-  assert.ok(part(COMPARISON, 'steps').markup.includes('Show all steps'), 'the steps part carries the progress log’s completed steps');
+  assert.ok(part(COMPARISON, 'steps').markup.includes('Hide steps'), 'the steps part carries the progress log’s completed steps, all shown inside the fold (npstorey/civic-ai-tools#399)');
   assert.ok(part(COMPARISON, 'sources').markup.includes('rows returned'), 'the sources line carries the provenance line');
   assert.ok(part(COMPARISON, 'actions').markup.includes('Copy'), 'the actions part carries the controls');
   const d = requireDisclosure(COMPARISON);
@@ -461,7 +462,7 @@ test('W3 P1 (1) the comparison: status row, answer, citation, steps, sources lin
   assert.equal(occurrences(COMPARISON, DISCLOSURE_LABEL).length, 1, 'one disclosure');
 });
 
-test('W3 P1 (1) the executed run: status row, answer, citation, steps, sources line, disclosure, actions, in that order', () => {
+test('W3 P1 (1) the executed run: answer, sources line, status row, steps, citation, disclosure, actions, in that order', () => {
   const positions = partPositions(RUN);
   assert.deepEqual([...positions].sort((a, b) => a - b), positions, `the seven parts in order (found ${positions.join(', ')})`);
   assert.ok(part(RUN, 'answer').markup.includes('RUNANSWER-w3p1'), 'the answer part carries the answer');
@@ -1005,14 +1006,21 @@ test('W3 fix (4) a mixed set keeps today’s line: markdown beside an error, and
 // as a different list or a different element: the elements under a second
 // layout must be the default's, byte for byte, in another order.
 
-const { ANSWER_FIRST, ENVELOPE_ORDER, BUILT_IN_LAYOUTS } = await import('@/lib/answer-layout');
+// PINNED TO VERSION 2 (npstorey/civic-ai-tools#399). What this block holds is what `answer-view/2` draws, and the
+// goldens below were taken under it, so it renders under the version 2 layouts, handed in where it used to rely on the
+// default. The built-ins are version 3 now; `answer-view-version-3.test.ts` and the version 3 goldens
+// (`answer-view-earlier-versions.test.ts`) hold what they draw.
+
+const { ANSWER_FIRST_V2: ANSWER_FIRST, ENVELOPE_ORDER_V2: ENVELOPE_ORDER, VERSION_2_LAYOUTS } = await import('@/lib/answer-layout/version-2-layouts-fixture');
 type Layout = typeof ANSWER_FIRST;
 
-/** An instance whose default is `layout`, offering it beside the built-ins. */
+/** An instance whose default is `layout`, offering it beside the version 2 built-ins. */
 const instanceWith = (layout: Layout) => ({
   default: layout,
-  offered: [layout, ...BUILT_IN_LAYOUTS.filter((l) => l.name !== layout.name)],
+  offered: [layout, ...VERSION_2_LAYOUTS.offered.filter((l) => l.name !== layout.name)],
 });
+
+const { ANSWER_FIRST: BUILT_IN_ANSWER_FIRST } = await import('@/lib/answer-layout');
 
 const VIEW_ROOT = '<div style="max-width:900px;margin:0 auto">';
 
@@ -1070,8 +1078,8 @@ const sectionTitles = (html: string) => {
 };
 
 const W4_SURFACES: Array<[string, (layouts?: unknown) => string]> = [
-  ['the comparison', (layouts) => renderComparison(COMPARISON_STATE, { layouts })],
-  ['the executed run', (layouts) => renderRun(RUN_STATE, INSTANCE, layouts)],
+  ['the comparison', (layouts = VERSION_2_LAYOUTS) => renderComparison(COMPARISON_STATE, { layouts })],
+  ['the executed run', (layouts = VERSION_2_LAYOUTS) => renderRun(RUN_STATE, INSTANCE, layouts)],
 ];
 
 const FIXTURE_OMITS_CITATION: Layout = {
@@ -1087,7 +1095,7 @@ const FIXTURE_UNKNOWN_PART: Layout = {
 };
 
 for (const [name, renderWith] of W4_SURFACES) {
-  test(`W4 P1 (4) ${name}: with no setting, the parts render in the built-in default's order, then the foot`, () => {
+  test(`W4 P1 (4) ${name}: at version 2, the parts render in answer-first's order, then the foot`, () => {
     assert.deepEqual(sequence(viewChildren(renderWith())), ANSWER_FIRST_SEQUENCE);
   });
 
@@ -1133,7 +1141,7 @@ for (const [name, renderWith] of W4_SURFACES) {
       const d = requireDisclosure(html);
       assert.ok(at(html, line) > d.end, 'outside the disclosure');
     }
-    assert.ok(renderWith().includes('Shown under layout answer-first v2'), 'with no setting, the default’s line (UX-2 P2: v2)');
+    assert.ok(renderWith().includes('Shown under layout answer-first v2'), 'and the version 2 default’s line');
   });
 
   test(`W4 P1 (8) ${name}: a layout that omits a part renders it at its default place, every part present`, () => {
@@ -1155,11 +1163,13 @@ for (const [name, renderWith] of W4_SURFACES) {
 
 // --- fix 1 (F7): which payload fields take effect in this release ---------------------
 //
-// `disclosure.label` and `disclosure.openByDefault` change the markup; the
-// steps' two fields are accepted and change nothing, as docs/deploy.md says.
+// `disclosure.label` and `disclosure.openByDefault` change the markup. Of the
+// steps' two fields, `openByDefault` folds or opens the steps at `answer-view/3`
+// and changes nothing before it, and `placement` changes nothing at any version,
+// as docs/deploy.md says.
 
-test('W4 P1 fix 1 (F7) disclosure.label and disclosure.openByDefault take effect; steps.placement and steps.openByDefault do not', () => {
-  const byDefault = renderRun(RUN_STATE);
+test('W4 P1 fix 1 (F7) disclosure.label and disclosure.openByDefault take effect; steps.openByDefault does at answer-view/3 only; steps.placement does not', () => {
+  const byDefault = renderRun(RUN_STATE, INSTANCE, VERSION_2_LAYOUTS);
   const fields: Layout = {
     ...ANSWER_FIRST,
     name: 'fixture-fields',
@@ -1170,7 +1180,16 @@ test('W4 P1 fix 1 (F7) disclosure.label and disclosure.openByDefault take effect
   assert.doesNotMatch(byDefault, /<details data-part="disclosure" open=""/, 'premise: closed by default');
   const steps: Layout = { ...ANSWER_FIRST, name: 'fixture-steps', steps: { placement: 'SIDEWAYS-w4p1fix1', openByDefault: false } };
   const stepsHtml = renderRun(RUN_STATE, INSTANCE, instanceWith(steps));
-  assert.equal(withoutLayoutFoot(stepsHtml), withoutLayoutFoot(byDefault), 'the steps fields change nothing yet');
+  assert.equal(withoutLayoutFoot(stepsHtml), withoutLayoutFoot(byDefault), 'at answer-view/2 the steps fields change nothing');
+
+  const atVersion3 = (steps: Layout['steps']) =>
+    withoutLayoutFoot(renderRun(RUN_STATE, INSTANCE, instanceWith({ ...BUILT_IN_ANSWER_FIRST, name: 'fixture-steps-v3', steps })));
+  const folded = atVersion3({ placement: 'below', openByDefault: false });
+  const open = atVersion3({ placement: 'below', openByDefault: true });
+  assert.equal(occurrences(folded, 'data-part="steps-fold"').length, 1, 'at answer-view/3, openByDefault false folds the steps');
+  assert.equal(occurrences(open, 'data-part="steps-fold"').length, 0, 'and true leaves them open');
+  assert.equal(part(open, 'steps').markup, part(folded, 'steps').markup, 'the steps themselves are the same either way');
+  assert.equal(atVersion3({ placement: 'SIDEWAYS-w4p1fix1', openByDefault: false }), folded, 'placement changes nothing');
 });
 
 test('W4 P1 (4) the toggle sits in the foot, offers the instance’s layouts, and marks the default chosen', () => {
@@ -1199,9 +1218,10 @@ test('W4 P1 (10) an executed reading with no execution stamp: the citation previ
   assert.ok(citationText(RUN).includes('[Executed: October 18, 2026]'), 'premise: a stamped run states its own date');
 });
 
-// --- W4 P1 (11): nothing moves without a setting -----------------------------------------
+// --- W4 P1 (11): nothing moves at version 2 ------------------------------------------------
 //
-// With no setting, each surface's markup, without the foot, equals the base's.
+// Under the version 2 layouts, the default when these were taken, each
+// surface's markup, without the foot, equals the base's.
 // THE GOLDENS WERE NOT WRITTEN BY HAND: each is this block's output on the base
 // (website main 641a82f), the base tree running this block with
 // `W4P1_UNCHANGED_OUT` set, where `withoutLayoutFoot` removes nothing. Rendered
@@ -1234,10 +1254,10 @@ function inUtc<T>(fn: () => T): T {
 }
 
 for (const [name, file, renderIt] of [
-  ['the comparison', 'w4p1-unchanged-comparison.golden.txt', () => renderComparison(COMPARISON_STATE)],
-  ['the executed run', 'w4p1-unchanged-executed-run.golden.txt', () => renderRun(RUN_STATE)],
+  ['the comparison', 'w4p1-unchanged-comparison.golden.txt', () => renderComparison(COMPARISON_STATE, { layouts: VERSION_2_LAYOUTS })],
+  ['the executed run', 'w4p1-unchanged-executed-run.golden.txt', () => renderRun(RUN_STATE, INSTANCE, VERSION_2_LAYOUTS)],
 ] as const) {
-  test(`W4 P1 (11) ${name}: with no setting, the markup without the foot equals the base’s`, () => {
+  test(`W4 P1 (11) ${name}: at version 2, the markup without the foot equals the base’s`, () => {
     const actual = withoutLayoutFoot(inUtc(renderIt));
     if (UNCHANGED_OUT !== undefined) {
       fs.writeFileSync(path.join(UNCHANGED_OUT, file), actual);
@@ -1337,8 +1357,8 @@ test('CV3a B1, B3 (red), the full executed-run path: the answer event\'s cited_v
 // and with it on but for the rename (W2_heading = A), B7's one exception: the citation's heading and author line read
 // "Analysis citation". The view draws its marks only from a list.
 for (const [name, file, renderIt] of [
-  ['the comparison', 'w4p1-unchanged-comparison.golden.txt', () => renderComparison(COMPARISON_STATE)],
-  ['the executed run', 'w4p1-unchanged-executed-run.golden.txt', () => renderRun(RUN_STATE)],
+  ['the comparison', 'w4p1-unchanged-comparison.golden.txt', () => renderComparison(COMPARISON_STATE, { layouts: VERSION_2_LAYOUTS })],
+  ['the executed run', 'w4p1-unchanged-executed-run.golden.txt', () => renderRun(RUN_STATE, INSTANCE, VERSION_2_LAYOUTS)],
 ] as const) {
   test(`CV3b B7 (pin) ${name}: with SITE_CITED_VALUES on, an answer with no citation is the base's markup but for Q2's rename`, () => {
     process.env.SITE_CITED_VALUES = 'on';

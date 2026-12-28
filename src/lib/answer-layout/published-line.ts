@@ -5,7 +5,7 @@
 //
 // Relative, extension-carrying imports (the convention of src/lib since #345).
 
-import { layoutId, layoutLine, type LayoutPayload } from './index.ts';
+import { layoutDisplayName, layoutId, layoutLine, type LayoutPayload } from './index.ts';
 
 /**
  * The layout a record was published under, as the page found it: its name
@@ -21,7 +21,7 @@ export const NOT_HELD_SENTENCE = 'This site does not hold the layout this analys
  * The foot line under `shown`, given the layout the record was published
  * under:
  *   - held, with another name or version: "Published under layout <name> v<N>;
- *     shown under layout <name> v<M>";
+ *     shown under layout <name> v<M>", each as `layoutDisplayName` writes it;
  *   - held with the same name and version, or none named: W4 P1's line;
  *   - not held: W4 P1's line, then a sentence saying so, never the
  *     "published under …; shown under …" form, which would imply a
@@ -31,5 +31,5 @@ export function layoutFootLine(shown: Pick<LayoutPayload, 'name' | 'version'>, p
   if (published === undefined) return layoutLine(shown);
   if (!published.held) return `${layoutLine(shown)}. ${NOT_HELD_SENTENCE}`;
   if (layoutId(published) === layoutId(shown)) return layoutLine(shown);
-  return `Published under layout ${published.name} v${published.version}; shown under layout ${shown.name} v${shown.version}`;
+  return `Published under layout ${layoutDisplayName(published)}; shown under layout ${layoutDisplayName(shown)}`;
 }

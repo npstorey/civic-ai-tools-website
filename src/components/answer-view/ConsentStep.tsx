@@ -659,6 +659,19 @@ export function ConsentPausePrompt() {
   );
 }
 
+/**
+ * Whether a run's consent step still takes an answer: the state its card draws its buttons in, or, while the prompt at
+ * the foot of the page asks the same question, the state in which that prompt does. Read by the card below and by the
+ * fold around the steps (`StepsFold.tsx`), so a question is never left behind a closed line.
+ */
+export function pauseTakesAnswer(pauses: Record<string, PendingPause>, pause: ConsentPausePayload, runMovedOn: boolean, place: 'steps' | 'row' = 'steps'): boolean {
+  const slot = pauseEntry(pauses, pause.key);
+  const promptHolds = place === 'steps' && pause.key !== undefined && promptPause(pauses)?.[0] === pause.key;
+  const holdEnded = !promptHolds && pause.holds && (runMovedOn || slot?.holdEnded === true);
+  const answered = slot?.decision !== undefined || slot?.failure !== undefined;
+  return pause.holds && pause.key !== undefined && !answered && slot?.expired !== true && (slot !== null || !holdEnded);
+}
+
 export default function ConsentStep({ pause, runMovedOn = false, place = 'steps' }: {
   pause: ConsentPausePayload;
   /** The run has moved past this step (the step's `isComplete`): the words change, never the buttons (note 4). */
@@ -703,7 +716,7 @@ export default function ConsentStep({ pause, runMovedOn = false, place = 'steps'
   const pointed = !runEnded && slot !== null && pauseOutcomePointed(slot);
   // The buttons stay while the entry takes an answer. With no entry on the bus (none was reported to this
   // page), the run's own state is all the card has, and they go with the hold, as before R9.
-  const waiting = pause.holds && pause.key !== undefined && !answered && !expired && (slot !== null || !holdEnded);
+  const waiting = pauseTakesAnswer(consent.pauses, pause, runMovedOn, place);
   // C3-D-H B: S146 only while the hold is open and unanswered; S147 in every closed state.
   const headingWaits = pause.holds && !runEnded && !holdEnded && !expired && !answered;
   const scope = pauseScope(consent.statement?.sources, source.sourceId);

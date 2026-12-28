@@ -1,0 +1,80 @@
+{
+  "protocolVersion": "0.1.0",
+  "packageHash": "a379f5fa3fa166984ae2593e9fdf5603ab95b4ee8dd65b1c77d5a0739c0503cb",
+  "visibility": "public",
+  "captureMethod": null,
+  "contentProfile": "default",
+  "type": "content/layout/v1",
+  "signer": {
+    "bindingTier": "platform",
+    "identifier": "platform:civic-ai-tools",
+    "displayName": "Civic AI Tools Platform"
+  },
+  "contentHash": {
+    "sha256": "4a2e4020184d3944e33cc66f9253b85ee96f71f0daa9a72f5780e74583053a66"
+  },
+  "contentCanonicalization": "https://typedstandards.org/canonicalization/legacy-json/v1",
+  "signature": {
+    "signature": "qyzzTGWv7v2PlzF41SgjogpibNvHhznQ1MGUVN0sn09QZckZyJb8cEEedEgGOqJCjFW/cQhukI12mzdJ62KjBg==",
+    "publicKey": "MCowBQYDK2VwAyEAqd/MVdHJFPLi8nxxwmqWsDdgz8yssU76unJMHW3xaAE=",
+    "algorithm": "Ed25519ph",
+    "kid": "platform:evidence-2026-04"
+  },
+  "trustRegistryUrl": "https://civicaitools.org/.well-known/typed-publisher.json",
+  "package": {
+    "metadata": {
+      "schemaVersion": "0.1.0",
+      "packageId": "cfc453a9-b905-464c-8b78-a77965ca883a",
+      "createdAt": "2026-12-28T14:14:12.709Z",
+      "signingKeyId": "platform:evidence-2026-04"
+    },
+    "type": "content/layout/v1",
+    "signer": {
+      "bindingTier": "platform",
+      "identifier": "platform:civic-ai-tools",
+      "displayName": "Civic AI Tools Platform"
+    },
+    "contentCanonicalization": "https://typedstandards.org/canonicalization/legacy-json/v1",
+    "name": "answer-first",
+    "version": 3,
+    "appliesTo": [
+      "default",
+      "datHere"
+    ],
+    "order": [
+      "answer",
+      "map",
+      "sources",
+      "cited-values",
+      "where-it-went",
+      "status",
+      "steps",
+      "citation",
+      "attestations",
+      "disclosure",
+      "actions"
+    ],
+    "disclosure": {
+      "label": "Learn more about how this analysis was produced",
+      "order": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "G",
+        "signers",
+        "verification"
+      ],
+      "openByDefault": false
+    },
+    "steps": {
+      "placement": "below",
+      "openByDefault": false
+    },
+    "rendererVersion": "answer-view/3",
+    "contentHash": {
+      "sha256": "4a2e4020184d3944e33cc66f9253b85ee96f71f0daa9a72f5780e74583053a66"
+    }
+  }
+}

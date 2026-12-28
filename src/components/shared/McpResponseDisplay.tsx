@@ -426,8 +426,9 @@ export default function McpResponseDisplay({
   // absence, and never decides whether a child renders.
   const timingFooterShown = toolsCalled.length > 0 && duration_ms !== undefined;
 
-  // What this panel adds outside the view's disclosure, after the sources
-  // line: the heuristic notice that the answer may be incomplete.
+  // What this panel adds outside the view's disclosure: the heuristic notice
+  // that the answer may be incomplete. The view places it, directly under the
+  // answer text (after the sources line under a layout before `answer-view/3`).
   const incompleteBanner = (
     <div
       style={{
@@ -721,12 +722,12 @@ export default function McpResponseDisplay({
           </div>
         )}
 
-        {/* The answer, through the shared view (LAYOUT-WEB W3 P1): status
-            row, answer, citation, steps, sources line, disclosure, actions.
-            This panel adds its own chrome around it: the question above,
-            the live progress before any answer, the incomplete-response
-            notice after the sources line, the skill excerpts inside the
-            disclosure, and below it the timing bar and the publish dialog. */}
+        {/* The answer, through the shared view (LAYOUT-WEB W3 P1), its parts
+            in the layout's order. This panel adds its own chrome around it:
+            the question above, the live progress before any answer, the
+            incomplete-response notice (the view places it), the skill
+            excerpts inside the disclosure, and below it the timing bar and
+            the publish dialog. */}
         {showContent && (
           <AnswerView
             model={adaptComparison({

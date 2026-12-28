@@ -16,6 +16,10 @@
 // names (design Phase 2 (d)), and `c1ed3951…` (answer-first v2), which one
 // published under it does not name while v2 is the layout shown.
 //
+// PINNED TO VERSION 2 (npstorey/civic-ai-tools#399): the cases compare layouts of
+// `answer-view/2`, so the instance they render under is the version 2 one. The
+// built-ins are version 3 now; the last test is what a reader sees under them.
+//
 // Each case differs from the one that shows the line in one property: the
 // node the attestation names, the attestation's signature verdict, its signer
 // match, or the layout shown.
@@ -97,7 +101,8 @@ const { AnswerLayoutsProvider } = (await import('@/components/answer-view/Answer
   AnswerLayoutsProvider: ComponentType<{ value: unknown; children?: ReactNode }>;
 };
 const { adaptRecord } = await import('@/components/answer-view/adapt-record');
-const { ANSWER_FIRST, ENVELOPE_ORDER, BUILT_IN_INSTANCE_LAYOUTS } = await import('@/lib/answer-layout');
+const { BUILT_IN_INSTANCE_LAYOUTS } = await import('@/lib/answer-layout');
+const { ANSWER_FIRST_V2: ANSWER_FIRST, ENVELOPE_ORDER_V2: ENVELOPE_ORDER, VERSION_2_LAYOUTS } = await import('@/lib/answer-layout/version-2-layouts-fixture');
 const { buildLayoutNodeDocument } = await import('@/lib/answer-layout/node-document');
 const { committedLayoutNodes, lookUpPublishedLayout } = await import('@/lib/answer-layout/held');
 const { publishedLayoutNodeId } = await import('@/lib/evidence/published-layout');
@@ -138,7 +143,7 @@ function publishesView(layoutNodeId: string, over: Record<string, unknown> = {})
 }
 
 /** The record page's chain, from the views to the foot line's text in the server's markup. */
-function footLine(views: ReturnType<typeof publishesView>[], instance = BUILT_IN_INSTANCE_LAYOUTS): string {
+function footLine(views: ReturnType<typeof publishesView>[], instance = VERSION_2_LAYOUTS): string {
   const model = adaptRecord({
     stored: null,
     resolution: null,
@@ -192,7 +197,7 @@ test('W4 P2 reading 9: the line compares against the layout shown, not the insta
 /** An instance with `answer-first` v1 configured: the default, offered first, beside the two built-ins. */
 const SHOWN_V1 = { default: ANSWER_FIRST_V1, offered: [ANSWER_FIRST_V1, ANSWER_FIRST, ENVELOPE_ORDER] };
 
-test('W4 P3 (F1), as UX-2 P2 moves it: a record published under the committed answer-first v1 node, shown under the v2 built-in, names it', () => {
+test('W4 P3 (F1), as UX-2 P2 moves it: a record published under the committed answer-first v1 node, shown under v2, names it', () => {
   assert.equal(REPO_V1_NODE.nodeId, '770ed52e2abfc0c7d4626953c9f715c11a50e63bd911fa2bed56b77a76fe0ee7', 'premise: the repository’s committed node');
   assert.equal(ANSWER_FIRST_V1.name, ANSWER_FIRST.name, 'one name');
   assert.deepEqual([ANSWER_FIRST_V1.version, ANSWER_FIRST.version], [1, 2], 'two versions');
@@ -205,9 +210,16 @@ test('W4 P3 (F1) one naming answer-first v1, shown under answer-first v1, shows 
   assert.equal(footLine([publishesView(REPO_V1_NODE.nodeId)], SHOWN_V1), 'Shown under layout answer-first v1');
 });
 
-test('UX-2 P2 (5), after --apply: a record published under the repository’s v2 node, shown under the v2 built-in, shows W4 P1’s line', () => {
+test('UX-2 P2 (5), after --apply: a record published under the repository’s v2 node, shown under v2, shows W4 P1’s line', () => {
   assert.equal(footLine([publishesView(REPO_V2_NODE_ID)]), 'Shown under layout answer-first v2', 'held and the layout shown: no published-under part, and no not-held sentence');
   assert.equal(footLine([publishesView(REPO_V2_NODE_ID)], SHOWN_V1), 'Published under layout answer-first v2; shown under layout answer-first v1', 'shown under v1, it is named');
   assert.ok(REPO_V2_NODE, 'premise: the repository commits the v2 node');
-  assert.deepEqual([REPO_V2_NODE.layout.name, REPO_V2_NODE.layout.version], [ANSWER_FIRST.name, ANSWER_FIRST.version], 'premise: answer-first v2, the built-in');
+  assert.deepEqual([REPO_V2_NODE.layout.name, REPO_V2_NODE.layout.version], [ANSWER_FIRST.name, ANSWER_FIRST.version], 'premise: answer-first v2');
+});
+
+test('under the version 3 built-ins, a record published under each committed answer-first node names it beside the layout shown', () => {
+  assert.equal(footLine([publishesView(REPO_V1_NODE.nodeId)], BUILT_IN_INSTANCE_LAYOUTS), 'Published under layout answer-first v1; shown under layout Answer first (answer-first v3)');
+  assert.equal(footLine([publishesView(REPO_V2_NODE_ID)], BUILT_IN_INSTANCE_LAYOUTS), 'Published under layout answer-first v2; shown under layout Answer first (answer-first v3)');
+  assert.equal(footLine([], BUILT_IN_INSTANCE_LAYOUTS), 'Shown under layout Answer first (answer-first v3)', 'none named: the layout shown');
+  assert.equal(footLine([publishesView(NOT_HELD_ID)], BUILT_IN_INSTANCE_LAYOUTS), 'Shown under layout Answer first (answer-first v3). This site does not hold the layout this analysis was published under.');
 });

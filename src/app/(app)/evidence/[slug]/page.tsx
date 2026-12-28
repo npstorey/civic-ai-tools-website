@@ -507,8 +507,9 @@ export default async function EvidencePage({ params }: PageProps) {
         <RecordReviewsProvider slug={slug} analysisModel={record.model} promptVisibility={record.promptVisibility}>
         <AnswerView
           model={viewModel}
-          // UX-2 P2 (X12): the reviews summary row, after P5's trust rows.
-          statusArea={<>{trustRows}<ReviewsSummaryRow /></>}
+          statusArea={trustRows}
+          // UX-2 P2 (X12): the reviews summary row, which the layout's renderer version places.
+          reviewsLine={<ReviewsSummaryRow />}
           sectionHeading="h2"
           citationBlock={
             // Citation (ruling D3) — beneath the answer, collapsed; the same

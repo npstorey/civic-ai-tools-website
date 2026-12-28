@@ -55,7 +55,7 @@ import {
 } from '../../lib/evidence/query-step.ts';
 import { describeSkillDisclosure } from '../../lib/evidence/skill-disclosure.ts';
 import { earlierSystemPromptHashes } from '../../lib/evidence/prompt-hashes.ts';
-import { dataSourcesLine } from '../../lib/evidence/data-sources-line.ts';
+import { dataSourcesLine, datasetLine } from '../../lib/evidence/data-sources-line.ts';
 import { upstreamToolName } from '../../lib/mcp/operation-types.ts';
 import { formatModelName, estimateCostUsd } from '../../lib/models.ts';
 import {
@@ -326,6 +326,8 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
   // R6 W4: where the question went, from the trace alone; null for a package with no trace.
   const whereItWent = whereItWentFromPackage(pkg, input.servedStatement ?? null);
   const modelName = formatModelName(pkg.cost.model);
+  // The datasets the record names, from the entries its "Data sources used" line reads.
+  const looked = datasetLine(pkg.dataSources, pkg.trace);
 
   // A search call (S3-B W2) reads its own words from the trace, paired by position as the harness pairs them.
   const searches = searchReadingsByQuery(pkg.trace, pkg.queries);
@@ -479,6 +481,7 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
     },
     ...(input.publishedLayout !== undefined ? { publishedLayout: input.publishedLayout } : {}),
     ...(whereItWent !== null ? { whereItWent } : {}),
+    ...(looked !== null ? { datasetLine: looked } : {}),
     ...(map !== null ? { map } : {}),
     // OF4 (criterion 1): what the map's button sends, for a drawn map: the record, which the server reads itself.
     // Nothing for a withdrawn record (R2); the map-send route refuses one on the same lifecycle read.

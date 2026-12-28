@@ -13,6 +13,9 @@
 //       the example is informative (§8.14.4), and is kept below as the v1
 //       it describes.
 //   item 3: `envelope-order` v2, field by field; the reading's three forms.
+//   Version 3 (npstorey/civic-ai-tools#399): the built-ins, field by field, at
+//   the end. The version 2 pins read the version 2 fixture, which is test data
+//   now: a published node names `answer-first` v2, and the site still draws it.
 //   UX-2 P2 (4): the v1 layout still renders, its unknown name logged.
 //   UX-2 P2 (13, Q3): a stored choice resolves by the layout's name.
 //   ORCH reading 1: the name map, pinned as a table.
@@ -33,6 +36,7 @@ import {
   DISCLOSURE_SECTIONS,
   ENVELOPE_ORDER,
   PAGE_PARTS,
+  REGROUPED_PAGE_PARTS,
   disclosureOrder,
   layoutId,
   layoutLine,
@@ -46,6 +50,8 @@ import {
 import { AnswerLayoutConfigurationError, checkLayout, instanceAnswerLayouts, resolveAnswerLayouts } from './reading.ts';
 import { COMPARISON_STORAGE_KEY, LAYOUT_STORAGE_KEY, MODE_STORAGE_KEY } from '../query-presentation.ts';
 import { DISCLOSURE_LABEL, PART_ORDER } from '../../components/answer-view/view-model.ts';
+import { committedLayoutNodes } from './held.ts';
+import { ANSWER_FIRST_V2 as VERSION_2_ANSWER_FIRST, ENVELOPE_ORDER_V2 as VERSION_2_ENVELOPE_ORDER } from './version-2-layouts-fixture.ts';
 
 // --- (3), as UX-2 P2 moves it: the spec's example is informative -----------------------
 //
@@ -89,10 +95,10 @@ const ANSWER_FIRST_V2 = {
   rendererVersion: 'answer-view/2',
 };
 
-test('UX-2 P2 (5) answer-first is v2, field by field; the spec’s §8.14.1 example is informative and is the v1 it replaced', () => {
+test('UX-2 P2 (5) answer-first v2, field by field; the spec’s §8.14.1 example is informative and is the v1 it replaced', () => {
   assert.deepEqual(Object.keys(ANSWER_FIRST), Object.keys(SPEC_8_14_1_EXAMPLE), 'the seven fields, in the example’s order');
-  assert.equal(JSON.stringify(ANSWER_FIRST), JSON.stringify(ANSWER_FIRST_V2), 'answer-first v2, byte for byte, as JSON');
-  assert.equal(ANSWER_FIRST.rendererVersion, 'answer-view/2');
+  assert.equal(JSON.stringify(VERSION_2_ANSWER_FIRST), JSON.stringify(ANSWER_FIRST_V2), 'answer-first v2, byte for byte, as JSON');
+  assert.equal(VERSION_2_ANSWER_FIRST.rendererVersion, 'answer-view/2');
   // The example still reads as the v1 it shows: only the version, the two orders and the renderer moved.
   const { version, order, disclosure, rendererVersion, ...rest } = ANSWER_FIRST_V2;
   void version; void order; void rendererVersion;
@@ -103,10 +109,10 @@ test('UX-2 P2 (5) answer-first is v2, field by field; the spec’s §8.14.1 exam
   assert.equal(ANSWER_FIRST.disclosure.label, DISCLOSURE_LABEL, 'the disclosure label the site ships');
 });
 
-// --- item 3: envelope-order v1 --------------------------------------------------------------
+// --- item 3: envelope-order v2 --------------------------------------------------------------
 
 test('UX-2 P2 (5) item 3: envelope-order v2, field by field', () => {
-  assert.deepEqual(ENVELOPE_ORDER, {
+  assert.deepEqual(VERSION_2_ENVELOPE_ORDER, {
     name: 'envelope-order',
     version: 2,
     appliesTo: ['default', 'datHere'],
@@ -115,7 +121,8 @@ test('UX-2 P2 (5) item 3: envelope-order v2, field by field', () => {
     steps: { placement: 'beside', openByDefault: true },
     rendererVersion: 'answer-view/2',
   });
-  assert.deepEqual(ENVELOPE_ORDER.disclosure, ANSWER_FIRST.disclosure, 'the same disclosure as answer-first');
+  assert.deepEqual(VERSION_2_ENVELOPE_ORDER.disclosure, VERSION_2_ANSWER_FIRST.disclosure, 'the same disclosure as answer-first');
+  assert.deepEqual(ENVELOPE_ORDER.disclosure, ANSWER_FIRST.disclosure, 'and at the built-ins’ version');
 });
 
 test('W4 P1 item 3: both built-ins pass the builder unchanged and name no part the renderer does not know', () => {
@@ -262,9 +269,9 @@ test('W4 P1 item 3: absent means the built-in default; blank is absent', () => {
 test('W4 P1 item 3: a configured layout is the default and is offered first, beside the built-ins', () => {
   const reading = resolveAnswerLayouts({ inline: JSON.stringify(VALID) });
   assert.deepEqual(reading.default, VALID);
-  assert.deepEqual(reading.offered.map(layoutId), [layoutId(VALID), 'answer-first@2', 'envelope-order@2']);
+  assert.deepEqual(reading.offered.map(layoutId), [layoutId(VALID), 'answer-first@3', 'envelope-order@3']);
   const builtIn = resolveAnswerLayouts({ inline: JSON.stringify(ENVELOPE_ORDER) });
-  assert.deepEqual(builtIn.offered.map(layoutId), ['envelope-order@2', 'answer-first@2'], 'a built-in, configured, is offered once');
+  assert.deepEqual(builtIn.offered.map(layoutId), ['envelope-order@3', 'answer-first@3'], 'a built-in, configured, is offered once');
   assert.deepEqual(builtIn.default, ENVELOPE_ORDER);
 });
 
@@ -327,18 +334,36 @@ test('W4 P1 reading 1, as UX-2 P2 (4) moves it: the name map, page parts and dis
 
 // --- item 7: the placement rule -----------------------------------------------------------------
 
-test('W4 P1 item 7, as UX-2 P2 (4) moves it: under answer-first, every part and every section sits at its default place', () => {
-  assert.deepEqual(pageOrder(ANSWER_FIRST), {
+test('W4 P1 item 7, as UX-2 P2 (4) moves it: under answer-first v2, every part and every section sits at its default place', () => {
+  assert.deepEqual(pageOrder(VERSION_2_ANSWER_FIRST), {
     order: ['status-row', 'answer', 'citation', 'steps', 'attestations', 'sources', 'where-it-went', 'disclosure', 'actions'],
     unknown: [],
   });
-  assert.deepEqual(disclosureOrder(ANSWER_FIRST), {
+  assert.deepEqual(disclosureOrder(VERSION_2_ANSWER_FIRST), {
     order: [
       'question', 'instructions', 'environment', 'trace', 'notebook', 'answer-again', 'summary', 'signers',
       'provenance-graph', 'additional-artifacts', 'evaluations', 'verification', 'surface-extras',
     ],
     unknown: [],
   }, 'F and the record’s three unnamed sections at their default places');
+});
+
+test('at version 3 every page part has a name, both built-ins name each, and an unnamed map or cited-values follows the answer', () => {
+  const names = REGROUPED_PAGE_PARTS.map((p) => p.name);
+  for (const layout of BUILT_IN_LAYOUTS) assert.deepEqual([...layout.order].sort(), [...names].sort(), `${layout.name} names every part, once`);
+  assert.deepEqual(
+    pageOrder({ ...ANSWER_FIRST, order: ANSWER_FIRST.order.filter((n) => n !== 'map' && n !== 'cited-values') }).order.slice(0, 3),
+    ['answer', 'map', 'cited-values'],
+    'unnamed, the map and the cited values are directly after the answer, as at the versions before it',
+  );
+  assert.deepEqual(pageOrder(ANSWER_FIRST), {
+    order: ['answer', 'map', 'sources', 'cited-values', 'where-it-went', 'status-row', 'steps', 'citation', 'attestations', 'disclosure', 'actions'],
+    unknown: [],
+  });
+  assert.deepEqual(pageOrder(ENVELOPE_ORDER), {
+    order: ['status-row', 'disclosure', 'steps', 'attestations', 'answer', 'cited-values', 'map', 'sources', 'where-it-went', 'citation', 'actions'],
+    unknown: [],
+  });
 });
 
 test('W4 P1 item 7: a part a layout does not name renders directly after the part before it in the default order, or first', () => {
@@ -348,7 +373,7 @@ test('W4 P1 item 7: a part a layout does not name renders directly after the par
   assert.deepEqual(placeParts(table, []).order, ['A', 'B', 'C', 'X'], 'nothing named: the default places');
   assert.deepEqual(placeParts(table, ['c', 'c', 'b']).order, ['A', 'C', 'X', 'B'], 'a repeated name keeps its first place');
   assert.deepEqual(placeParts(table, ['X', 'zz', 'c', 'zz']), { order: ['A', 'B', 'C', 'X'], unknown: ['X', 'zz'] }, 'an unknown name, and the unnameable part’s view name, render nothing');
-  assert.deepEqual(pageOrder(ENVELOPE_ORDER).order, ['status-row', 'disclosure', 'steps', 'attestations', 'answer', 'sources', 'where-it-went', 'citation', 'actions']);
+  assert.deepEqual(pageOrder(VERSION_2_ENVELOPE_ORDER).order, ['status-row', 'disclosure', 'steps', 'attestations', 'answer', 'sources', 'where-it-went', 'citation', 'actions']);
 });
 
 test('W4 P1 item 7: a part appended to the table needs one row and no layout change; the built-ins stay valid', () => {
@@ -428,8 +453,10 @@ test('UX-2 P2 (4) a regression guard (§9 item 5): the default read, with the co
 });
 
 test('W4 P1 (5) the foot line, word for word', () => {
-  assert.equal(layoutLine(ANSWER_FIRST), 'Shown under layout answer-first v2');
-  assert.equal(layoutLine(ENVELOPE_ORDER), 'Shown under layout envelope-order v2');
+  assert.equal(layoutLine(VERSION_2_ANSWER_FIRST), 'Shown under layout answer-first v2');
+  assert.equal(layoutLine(VERSION_2_ENVELOPE_ORDER), 'Shown under layout envelope-order v2');
+  assert.equal(layoutLine(ANSWER_FIRST), 'Shown under layout Answer first (answer-first v3)');
+  assert.equal(layoutLine(ENVELOPE_ORDER), 'Shown under layout Record order (envelope-order v3)');
 });
 
 // --- fix 1 (F1, F5): the environment binding ------------------------------------------------
@@ -458,7 +485,7 @@ test('W4 P1 fix 1 (F1) the instance’s layouts come from the three settings: no
   assert.deepEqual(withLayoutEnv({}, instanceAnswerLayouts), BUILT_IN_INSTANCE_LAYOUTS, 'none: the built-ins');
   const custom = withLayoutEnv({ ANSWER_LAYOUT: JSON.stringify(VALID) }, instanceAnswerLayouts);
   assert.deepEqual(custom.default, VALID, 'inline: the configured layout is the default');
-  assert.deepEqual(custom.offered.map(layoutId), [layoutId(VALID), 'answer-first@2', 'envelope-order@2']);
+  assert.deepEqual(custom.offered.map(layoutId), [layoutId(VALID), 'answer-first@3', 'envelope-order@3']);
   assert.throws(() => withLayoutEnv({ ANSWER_LAYOUT_URL: 'https://x.test/p' }, instanceAnswerLayouts), /ANSWER_LAYOUT_URL is set/);
   assert.deepEqual(withLayoutEnv({}, instanceAnswerLayouts), BUILT_IN_INSTANCE_LAYOUTS, 'unset again: the built-ins, not a kept value');
 });
@@ -471,4 +498,50 @@ test('W4 P1 fix 1 (F5) a malformed setting refuses every read with the builder�
       `read ${i + 1}`,
     );
   }
+});
+
+// --- npstorey/civic-ai-tools#399: the built-ins at version 3 -----------------------------------------------------------------
+
+test('(g) both built-ins are version 3 of `answer-view/3`, field by field, and pass the builder', () => {
+  const disclosure = { ...ANSWER_FIRST_V2.disclosure };
+  assert.deepEqual(ANSWER_FIRST, {
+    name: 'answer-first',
+    version: 3,
+    appliesTo: ['default', 'datHere'],
+    order: ['answer', 'map', 'sources', 'cited-values', 'where-it-went', 'status', 'steps', 'citation', 'attestations', 'disclosure', 'actions'],
+    disclosure,
+    steps: { placement: 'below', openByDefault: false },
+    rendererVersion: 'answer-view/3',
+  });
+  assert.deepEqual(ENVELOPE_ORDER, {
+    name: 'envelope-order',
+    version: 3,
+    appliesTo: ['default', 'datHere'],
+    order: ['status', 'disclosure', 'steps', 'attestations', 'answer', 'cited-values', 'map', 'sources', 'where-it-went', 'citation', 'actions'],
+    disclosure,
+    steps: { placement: 'below', openByDefault: true },
+    rendererVersion: 'answer-view/3',
+  });
+  for (const layout of BUILT_IN_LAYOUTS) {
+    assert.deepEqual(checkLayout(structuredClone(layout), 'built-in'), layout, `${layout.name}: the builder keeps every field`);
+    assert.deepEqual(unknownPartNames(layout), [], `${layout.name}: every name is known`);
+  }
+});
+
+test('(g) no two held layouts share a name and version with other fields', () => {
+  const held: LayoutPayload[] = [...BUILT_IN_LAYOUTS, ...committedLayoutNodes().map((n) => n.layout)];
+  const byId = new Map<string, LayoutPayload>();
+  for (const layout of held) {
+    const twin = byId.get(layoutId(layout));
+    if (twin !== undefined) assert.deepEqual({ ...layout }, { ...twin }, `two held layouts are named ${layoutId(layout)}`);
+    byId.set(layoutId(layout), layout);
+  }
+  assert.deepEqual([...byId.keys()].filter((id) => id.startsWith('answer-first@')).sort(), ['answer-first@1', 'answer-first@2', 'answer-first@3'], 'the two published versions stay held beside the built-in');
+});
+
+test('the version 2 fixture is the published version 2 node, field for field', () => {
+  const node = committedLayoutNodes().find((n) => n.nodeId === 'c1ed395142ed4c8be33f39608d2c89ca42c95f7f57db676727892ea5bf06c4b2');
+  assert.ok(node, 'the site holds the node');
+  assert.deepEqual({ ...node!.layout }, VERSION_2_ANSWER_FIRST);
+  assert.equal(VERSION_2_ENVELOPE_ORDER.rendererVersion, 'answer-view/2');
 });

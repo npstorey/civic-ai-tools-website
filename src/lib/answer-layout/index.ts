@@ -18,52 +18,53 @@ export type { LayoutPayload };
 
 // --- The two built-ins -------------------------------------------------------------
 
+/** The disclosure both built-ins carry. */
+const DISCLOSURE = {
+  label: 'Learn more about how this analysis was produced',
+  order: ['A', 'B', 'C', 'D', 'E', 'G', 'signers', 'verification'],
+  openByDefault: false,
+};
+
+/** The renderer version that knows the three names below and draws the group, the folded steps and the fixed lines. */
+export const REGROUPED_RENDERER = 'answer-view/3';
+
+/** Whether a layout is drawn by the rules of `answer-view/3`. Any other version is drawn as `answer-view/2` draws it. */
+export function isRegrouped(layout: Pick<LayoutPayload, 'rendererVersion'>): boolean {
+  return layout.rendererVersion === REGROUPED_RENDERER;
+}
+
 /**
- * `answer-first` v2 (UX-2 P2): the seven fields of the §8.14.1 example payload
- * (hub `docs/architecture/typed-standards-specification.md`, spec v0.1.12;
- * the example is informative, §8.14.4), with the reviews a page part after
- * the steps instead of a disclosure section. v1 was the example as written;
- * the site shipped it until UX-2 P2, and its committed node (`770ed52e…`)
- * stays held. The version moved because a built-in may not share a held
- * node's name and version with other fields (`checkNoTwins`), and
- * `rendererVersion` moved because the renderer's part vocabulary changed
- * (spec §8.14.4): `attestations` is a page part in `answer-view/2`.
+ * `answer-first` v3 (npstorey/civic-ai-tools#399): the answer first, then its map, then everything that says where it
+ * came from (the sources, the cited values, where the question went, the status) in one run, then the steps, folded.
+ * The version moved because a built-in may not share a held node's name and version with other fields (`checkNoTwins`),
+ * and `rendererVersion` moved because the renderer's part vocabulary changed (spec §8.14.4): `map`, `cited-values` and
+ * `where-it-went` are names in `answer-view/3`. The published nodes of v1 (`770ed52e…`, the §8.14.1 example payload) and
+ * v2 (`c1ed3951…`) stay held, and are drawn as they were.
  */
 export const ANSWER_FIRST: LayoutPayload = {
   name: 'answer-first',
-  version: 2,
+  version: 3,
   appliesTo: ['default', 'datHere'],
-  order: ['status', 'answer', 'citation', 'steps', 'attestations', 'sources', 'disclosure', 'actions'],
-  disclosure: {
-    label: 'Learn more about how this analysis was produced',
-    order: ['A', 'B', 'C', 'D', 'E', 'G', 'signers', 'verification'],
-    openByDefault: false,
-  },
-  steps: { placement: 'beside', openByDefault: true },
-  rendererVersion: 'answer-view/2',
+  order: ['answer', 'map', 'sources', 'cited-values', 'where-it-went', 'status', 'steps', 'citation', 'attestations', 'disclosure', 'actions'],
+  disclosure: DISCLOSURE,
+  steps: { placement: 'below', openByDefault: false },
+  rendererVersion: REGROUPED_RENDERER,
 };
 
 /**
- * `envelope-order` v2: the order the surfaces had before the answer moved
- * first (design §2), with the same disclosure as `answer-first`. The envelope
- * comes first, so the answer follows A to E as it did when it was section F
- * (§2.2); the steps sit above the answer and the sources line directly under
- * it (§2.1); the citation follows the signers (§2.2); the actions close the
- * view (§2.1, §2.2, §2.3). v2 (UX-2 P2), as `answer-first` v2: the reviews
- * are a page part after the steps.
+ * `envelope-order` v3: the order the surfaces had before the answer moved first (design §2), with the same disclosure
+ * as `answer-first` and the steps open. The envelope comes first, so the answer follows A to E as it did when it was
+ * section F (§2.2); the steps sit above the answer, and the sources line under it (§2.1); the citation follows the
+ * signers (§2.2); the actions close the view. v3 names the three new parts where v2 drew them.
  */
 export const ENVELOPE_ORDER: LayoutPayload = {
   name: 'envelope-order',
-  version: 2,
+  version: 3,
   appliesTo: ['default', 'datHere'],
-  order: ['status', 'disclosure', 'steps', 'attestations', 'answer', 'sources', 'citation', 'actions'],
-  disclosure: {
-    label: 'Learn more about how this analysis was produced',
-    order: ['A', 'B', 'C', 'D', 'E', 'G', 'signers', 'verification'],
-    openByDefault: false,
-  },
-  steps: { placement: 'beside', openByDefault: true },
-  rendererVersion: 'answer-view/2',
+  order: ['status', 'disclosure', 'steps', 'attestations', 'answer', 'cited-values', 'map', 'sources', 'where-it-went', 'citation', 'actions'],
+  disclosure: DISCLOSURE,
+  steps: { placement: 'below', openByDefault: true },
+  rendererVersion: REGROUPED_RENDERER,
 };
 
 /** The built-ins, the default first. */
@@ -89,7 +90,10 @@ export const BUILT_IN_INSTANCE_LAYOUTS: InstanceLayouts = { default: ANSWER_FIRS
 // layout name is a part the surface adds that no layout can name; it renders
 // at its default place on every layout.
 
-/** The page's parts, in their default places. */
+/**
+ * The page's parts, in their default places, for a layout of `answer-view/1` or `answer-view/2`. The map and the cited
+ * values are inside the answer part there, and have no name.
+ */
 export const PAGE_PARTS = [
   { name: 'status', view: 'status-row' },
   { name: 'answer', view: 'answer' },
@@ -104,10 +108,28 @@ export const PAGE_PARTS = [
   { name: 'actions', view: 'actions' },
 ] as const;
 
-/** The view's name for a page part. */
-export type PagePartView = (typeof PAGE_PARTS)[number]['view'];
+/**
+ * The page's parts for a layout of `answer-view/3`: the map, the cited values and "Where this question went" are parts a
+ * layout can name. Unnamed, each is drawn after the part before it here: the map and the cited values after the answer.
+ */
+export const REGROUPED_PAGE_PARTS = [
+  { name: 'status', view: 'status-row' },
+  { name: 'answer', view: 'answer' },
+  { name: 'map', view: 'map' },
+  { name: 'cited-values', view: 'cited-values' },
+  { name: 'citation', view: 'citation' },
+  { name: 'steps', view: 'steps' },
+  { name: 'attestations', view: 'attestations' },
+  { name: 'sources', view: 'sources' },
+  { name: 'where-it-went', view: 'where-it-went' },
+  { name: 'disclosure', view: 'disclosure' },
+  { name: 'actions', view: 'actions' },
+] as const;
 
-/** The view's page parts, in their default places (`view-model.ts`'s `PART_ORDER`). */
+/** The view's name for a page part. */
+export type PagePartView = (typeof REGROUPED_PAGE_PARTS)[number]['view'];
+
+/** The view's page parts before `answer-view/3`, in their default places (`view-model.ts`'s `PART_ORDER`). */
 export const PAGE_PART_VIEWS: readonly PagePartView[] = PAGE_PARTS.map((p) => p.view);
 
 /**
@@ -190,9 +212,19 @@ export function placeParts<V extends string>(
   return { order, unknown };
 }
 
-/** The page's parts under `layout`. */
+/** The page's parts under `layout`, by the part names its renderer version knows. */
 export function pageOrder(layout: LayoutPayload): Placement<PagePartView> {
-  return placeParts(PAGE_PARTS, layout.order);
+  return placeParts<PagePartView>(isRegrouped(layout) ? REGROUPED_PAGE_PARTS : PAGE_PARTS, layout.order);
+}
+
+/** The parts that say where an answer came from: `sources`, `cited-values`, `where-it-went` and `status`. */
+export const GROUP_PARTS: readonly PagePartView[] = ['sources', 'cited-values', 'where-it-went', 'status-row'];
+
+/** Where the group's heading goes: the first of the four parts, when they stand together in `order`; null when they do not. */
+export function groupStart(order: readonly PagePartView[]): PagePartView | null {
+  const places = GROUP_PARTS.map((part) => order.indexOf(part));
+  const first = Math.min(...places);
+  return first >= 0 && Math.max(...places) === first + GROUP_PARTS.length - 1 ? order[first] : null;
 }
 
 /** The disclosure's sections under `layout`. */
@@ -243,7 +275,26 @@ export function selectLayout(layouts: InstanceLayouts, chosen: string | null): L
   return layouts.default;
 }
 
+/** The built-ins' names in a reader's words. */
+const READER_NAMES = new Map([[layoutId(ANSWER_FIRST), 'Answer first'], [layoutId(ENVELOPE_ORDER), 'Record order']]);
+
+const ownName = (layout: Pick<LayoutPayload, 'name' | 'version'>) => `${layout.name} v${layout.version}`;
+
+/**
+ * A layout as the foot's line names it: a built-in by its reader's name beside its name and version, any other layout
+ * (an operator's, or an earlier version of a built-in) by its own name and version.
+ */
+export function layoutDisplayName(layout: Pick<LayoutPayload, 'name' | 'version'>): string {
+  const readerName = READER_NAMES.get(layoutId(layout));
+  return readerName === undefined ? ownName(layout) : `${readerName} (${ownName(layout)})`;
+}
+
+/** A layout as the foot's menu names it: a built-in by its reader's name alone, any other as the line does. */
+export function layoutMenuName(layout: Pick<LayoutPayload, 'name' | 'version'>): string {
+  return READER_NAMES.get(layoutId(layout)) ?? ownName(layout);
+}
+
 /** Rule 5: the line at the foot of the view that says which layout rendered it. */
 export function layoutLine(layout: Pick<LayoutPayload, 'name' | 'version'>): string {
-  return `Shown under layout ${layout.name} v${layout.version}`;
+  return `Shown under layout ${layoutDisplayName(layout)}`;
 }

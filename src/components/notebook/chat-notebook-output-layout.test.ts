@@ -290,17 +290,18 @@ const heading = (title: string) => `>${title}</h3>`;
 
 // --- Criterion 1: the order ----------------------------------------------------
 
-test('P1 (1) the order: status row, then the answer, then the citation, then one closed disclosure with the label', () => {
+test('P1 (1) the order: the answer, then the status row, then the citation, then one closed disclosure with the label', () => {
   for (const html of [WITH_FAILURE, WITHOUT_FAILURE]) {
     const facts = STATUS_FACTS.map((f) => at(html, f));
     assert.deepEqual([...facts].sort((a, b) => a - b), facts, 'the status row states its three facts in order');
     const answer = at(html, ANSWER_MARKER);
-    assert.ok(facts[2] < answer, 'the status row precedes the answer');
+    assert.ok(answer < facts[0], 'the answer precedes the status row');
     const citation = at(html, heading('Citation'));
-    assert.ok(answer < citation, 'the citation sits beneath the answer');
-    assert.ok(
-      html.slice(answer, citation).indexOf('</h3>') === -1,
-      'nothing with a heading sits between the answer and the citation',
+    assert.ok(facts[2] < citation, 'the citation sits beneath the status row');
+    assert.deepEqual(
+      [...html.slice(answer, citation).matchAll(/>([^<]*)<\/h3>/g)].map((m) => m[1]),
+      ['Where this came from'],
+      'one heading sits between the answer and the citation: the group’s',
     );
     const d = requireDisclosure(html);
     assert.ok(citation < d.start, 'the disclosure follows the citation');
@@ -385,13 +386,13 @@ test('P1 (3) no section-letter heading precedes the answer or the disclosure', (
 
 const REFUSED_LINE = '1 of 3 requests did not complete.';
 
-test('P1 (4) one failed call among three: the line sits under the status row, before the answer, outside the disclosure', () => {
+test('P1 (4) one failed call among three: the line sits before the answer and the status row, outside the disclosure', () => {
   const html = WITH_FAILURE;
   const lines = occurrences(html, REFUSED_LINE);
   assert.equal(lines.length, 1, `"${REFUSED_LINE}" is rendered once (found ${lines.length})`);
   const status = at(html, 'not yet published');
   const answer = at(html, ANSWER_MARKER);
-  assert.ok(status < lines[0] && lines[0] < answer, 'the line sits after the status row and before the answer');
+  assert.ok(lines[0] < answer && answer < status, 'the line sits before the answer, and the status row after it');
   const d = requireDisclosure(html);
   assert.ok(lines[0] < d.start, 'the line is outside the disclosure');
   // The per-call sentence stays in D, inside the disclosure.
@@ -600,7 +601,7 @@ function stepsIn(view: string): string[] {
 
 const callRows = (markup: string) => occurrences(markup, 'data-part="step-call"').length;
 
-test('W2 P2 (1) the executed run: status row, refused-request line, answer, citation, steps, disclosure', () => {
+test('W2 P2 (1) the executed run: refused-request line, answer, status row, steps, citation, disclosure', () => {
   const html = W2_RUN;
   const status = at(html, 'not yet published');
   const refused = at(html, '1 of 4 requests did not complete.');
@@ -608,8 +609,8 @@ test('W2 P2 (1) the executed run: status row, refused-request line, answer, cita
   const citation = at(html, heading('Citation'));
   const steps = at(html, '<div data-part="steps"');
   const d = requireDisclosure(html);
-  assert.ok(status < refused && refused < answer && answer < citation && citation < steps && steps < d.start,
-    'status row, refused-request line, answer, citation, steps, disclosure, in that order');
+  assert.ok(refused < answer && answer < status && status < steps && steps < citation && citation < d.start,
+    'refused-request line, answer, status row, steps, citation, disclosure, in that order');
   assert.ok(steps + stepView(html).length <= d.start, 'the step view ends before the disclosure starts');
 });
 

@@ -111,6 +111,11 @@ const live = (isComplete: boolean, answer = LIVE_ANSWER, list: unknown = LIVE_LI
 test('CV3b B1 move, B2 (red), the finished live answer: "Show request 2 of step 1" shows the steps by round and marks that call\'s card', async () => {
   const s = await show(h(AnswerView, { model: live(true) }));
   assert.equal(marked(s).length, 0, 'nothing is marked before the move');
+  // The default layout's fold opens on every step (npstorey/civic-ai-tools#399): the reader hides them first.
+  const hide = s.elements().find((el) => el.type === 'button' && textOf(el) === 'Hide steps');
+  assert.ok(hide, 'premise: the steps start shown inside the fold');
+  await s.click(hide!);
+  await s.settle();
   assert.equal(byPart(s, 'step-round-heading').length, 0, 'premise: the finished steps show their chips, not the steps');
   const label = await moveFromList(s, 1);
   assert.equal(label, citedWord('D7.round.b', { place: 2, round: 1 }));

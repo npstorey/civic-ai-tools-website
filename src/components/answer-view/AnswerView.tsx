@@ -39,9 +39,21 @@
  * the line that names the layout (rule 5). Both sit outside the disclosure.
  * The server, and a reader who has not chosen, render the instance's default.
  *
- * THE MAP PART (OF3b, website #810): a map-format answer's plot, counts and table (`MapPart.tsx`), placed in the
- * answer part directly after the answer, so every layout places it with the answer (fold 5, flag 6: a reader's layout
- * choice does not hide the map).
+ * THE TWO WAYS TO DRAW (npstorey/civic-ai-tools#399), by the layout's `rendererVersion`. The order above and the two
+ * paragraphs around it are `answer-view/1` and `/2`, whose markup does not move. Under `answer-view/3` (`isRegrouped`):
+ *   - `map`, `cited-values` and `where-it-went` are parts a layout names and places. Unnamed, each has a default place,
+ *     so a reader's layout choice still hides nothing;
+ *   - the refused-request and unrecorded lines come first in the view, then a record's reviews line (`reviewsLine`), and
+ *     the surface's `notices` directly under the answer text. No layout moves them;
+ *   - `status` is the status facts and the record's trust rows (`statusArea`);
+ *   - a heading stands over the sources, the cited values, where the question went and the status, when the layout keeps
+ *     the four together and one of them draws something;
+ *   - a record names the datasets it looked at, first in the sources part;
+ *   - `steps.openByDefault: false` folds the steps under a line that counts them (`StepsFold.tsx`).
+ *
+ * THE MAP PART (OF3b, website #810): a map-format answer's plot, counts and table (`MapPart.tsx`), which before
+ * `answer-view/3` is in the answer part directly after the answer, so every layout places it with the answer (fold 5,
+ * flag 6: a reader's layout choice does not hide the map).
  *
  * WHO WROTE EACH PART. Every author line comes from the model (`AUTHOR` in
  * `view-model.ts`, design §6) and is rendered with `data-author`; this file
@@ -72,11 +84,15 @@ import { useSessionChoice } from '@/hooks/useSessionChoice';
 import { useAnswerLayouts } from '@/components/answer-view/AnswerLayoutsProvider';
 import WhereItWent from '@/components/answer-view/WhereItWent';
 import MapPart from '@/components/answer-view/MapPart';
+import StepsFold, { stepCount } from '@/components/answer-view/StepsFold';
 import { CitedMarkdown, CitedValuesList } from '@/components/answer-view/CitedValues';
 import { CitedMoveProvider, isStepRowTarget, isUnplacedRowTarget, markedRowProps, useCitedMove, type CitedMove } from '@/components/answer-view/cited-move';
 import { LAYOUT_STORAGE_KEY } from '@/lib/query-presentation';
 import {
   disclosureOrder,
+  groupStart,
+  isRegrouped,
+  layoutMenuName,
   layoutId,
   pageOrder,
   parseStoredLayoutChoice,
@@ -88,6 +104,7 @@ import {
   type RecordSectionView,
 } from '@/lib/answer-layout';
 import { layoutFootLine, type PublishedLayout } from '@/lib/answer-layout/published-line';
+import type { DatasetLinePiece } from '@/lib/evidence/data-sources-line';
 import { RECORD_DEFINED } from '@/lib/evidence/trust-words';
 import {
   type AnswerPart,
@@ -144,11 +161,15 @@ function AuthorLine({ part, text }: { part: string; text: string | null }) {
 /** A section heading's level: `h3` under a run's own `h2`, `h2` under the record page's `h1`. */
 type HeadingLevel = 'h2' | 'h3';
 
+const headingStyle = (level: HeadingLevel): React.CSSProperties => (
+  { fontSize: level === 'h2' ? '18px' : '16px', fontWeight: 600, marginBottom: '12px', color: 'var(--text-primary)' }
+);
+
 function Section({ title, author, children, level = 'h3' }: { title: string; author?: ReactNode; children: ReactNode; level?: HeadingLevel }) {
   const Heading = level;
   return (
     <section style={{ marginBottom: '32px' }}>
-      <Heading style={{ fontSize: level === 'h2' ? '18px' : '16px', fontWeight: 600, marginBottom: '12px', color: 'var(--text-primary)' }}>
+      <Heading style={headingStyle(level)}>
         {title}
       </Heading>
       {author}
@@ -159,15 +180,14 @@ function Section({ title, author, children, level = 'h3' }: { title: string; aut
 
 // --- 1. The status row -------------------------------------------------------------
 
-function StatusRow({ status }: { status: StatusPart }) {
-  const unrecorded = status.unrecorded ?? null;
-  const lines = status.refused !== null || unrecorded !== null;
+/** The status row's facts. `marginBottom` is the space to what a layout puts under them. */
+function StatusFacts({ status, marginBottom }: { status: StatusPart; marginBottom: string }) {
   return (
     <>
       {status.facts.length > 0 && (
         <div data-part="status-row" style={{
           fontSize: '13px', color: 'var(--text-secondary)',
-          marginBottom: lines ? '8px' : '24px',
+          marginBottom,
           display: 'flex', flexWrap: 'wrap', gap: '0 8px', alignItems: 'center',
         }}>
           {status.facts.map((fact, i) => (
@@ -190,8 +210,18 @@ function StatusRow({ status }: { status: StatusPart }) {
           ))}
         </div>
       )}
-      {/* Ruling D2: outside the disclosure, under the status row. Per-call text stays in D. */}
-      {lines && (
+    </>
+  );
+}
+
+const hasStatusLines = (status: StatusPart) => status.refused !== null || (status.unrecorded ?? null) !== null;
+
+/** Ruling D2: outside the disclosure. Per-call text stays in D. */
+function StatusLines({ status }: { status: StatusPart }) {
+  const unrecorded = status.unrecorded ?? null;
+  return (
+    <>
+      {hasStatusLines(status) && (
         <div data-part="refused-requests" style={{ margin: '0 0 24px' }}>
           {status.refused !== null && (
             <p style={{ margin: unrecorded !== null ? '0 0 6px' : 0, fontSize: '13px', lineHeight: 1.5, color: 'var(--error)' }}>
@@ -206,6 +236,37 @@ function StatusRow({ status }: { status: StatusPart }) {
         </div>
       )}
     </>
+  );
+}
+
+/** The facts with the lines under them: the status row before `answer-view/3`, which draws the two apart. */
+function StatusRow({ status }: { status: StatusPart }) {
+  return (
+    <>
+      <StatusFacts status={status} marginBottom={hasStatusLines(status) ? '8px' : '24px'} />
+      <StatusLines status={status} />
+    </>
+  );
+}
+
+// --- The group, at `answer-view/3` -----------------------------------------------------
+
+/** Over the parts that say where an answer came from. The site's own words, under no author line. */
+function GroupHeading({ level }: { level: HeadingLevel }) {
+  const Heading = level;
+  return <Heading data-part="group-heading" style={{ ...headingStyle(level), marginTop: '24px' }}>Where this came from</Heading>;
+}
+
+/** The datasets a record names, each id a link to its dataset. */
+function DatasetLine({ pieces }: { pieces: DatasetLinePiece[] }) {
+  return (
+    <p data-part="dataset-line" style={{ margin: '0 0 12px', fontSize: '13px', color: 'var(--text-secondary)' }}>
+      {pieces.map((piece, i) => (piece.href === undefined ? (
+        <Fragment key={i}>{piece.text}</Fragment>
+      ) : (
+        <a key={i} href={piece.href} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', textDecoration: 'underline' }}>{piece.text}</a>
+      )))}
+    </p>
   );
 }
 
@@ -291,8 +352,11 @@ function reasonLines(calls: StepViewCall[]): Array<string | null> {
   return lines;
 }
 
-/** The steps part, under its one author line. Also rendered by the executed run while it is under way. */
-export function StepsPartView({ steps }: { steps: StepsPart }) {
+/**
+ * The steps part, under its one author line. Also rendered by the executed run while it is under way. `folded`: it
+ * stands inside `StepsFold`, whose opening shows every step, so a finished run's log starts with all of them shown.
+ */
+export function StepsPartView({ steps, folded = false }: { steps: StepsPart; folded?: boolean }) {
   // CV3b: null outside an answer with cited values, so no row is marked and the markup is the base's.
   const move = useCitedMove();
   return (
@@ -311,6 +375,7 @@ export function StepsPartView({ steps }: { steps: StepsPart }) {
           isComplete={steps.isComplete}
           toolsCalled={steps.toolsCalled}
           totalDuration_ms={steps.totalDuration_ms}
+          startWithAllSteps={folded}
         />
       ) : (
         <>
@@ -759,7 +824,7 @@ function LayoutFoot({ layout, layouts, onChoose, published }: { layout: LayoutPa
       <span data-part="layout-line">{layoutFootLine(layout, published)}</span>
       {layouts.offered.length > 1 && (
         <label style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
-          Show under layout
+          {isRegrouped(layout) ? 'Page order' : 'Show under layout'}
           <select
             data-part="layout-toggle"
             value={layoutId(layout)}
@@ -767,7 +832,7 @@ function LayoutFoot({ layout, layouts, onChoose, published }: { layout: LayoutPa
             style={{ fontSize: '12px' }}
           >
             {layouts.offered.map((l) => (
-              <option key={layoutId(l)} value={layoutId(l)}>{`${l.name} v${l.version}`}</option>
+              <option key={layoutId(l)} value={layoutId(l)}>{layoutMenuName(l)}</option>
             ))}
           </select>
         </label>
@@ -782,7 +847,7 @@ export interface AnswerViewProps {
   model: AnswerViewModel;
   /** Part 7: the surface's controls (copy, notebook, publish). */
   actions?: ReactNode;
-  /** What the surface adds outside the disclosure, after the sources line. */
+  /** What the surface adds outside the disclosure: directly under the answer text; before `answer-view/3`, after the sources line. */
   notices?: ReactNode;
   /** What the surface adds inside the disclosure, at its end. */
   disclosureExtras?: ReactNode;
@@ -800,23 +865,40 @@ export interface AnswerViewProps {
    * layout that places the status row places these with it.
    */
   statusArea?: ReactNode;
+  /**
+   * A record's reviews line. At `answer-view/3` it is at the top of the view, where no layout can move it; before that it
+   * follows `statusArea`.
+   */
+  reviewsLine?: ReactNode;
 }
 
 export default function AnswerView({
-  model, actions, notices, disclosureExtras, recordSections, citationBlock, afterDisclosure, sectionHeading = 'h3', statusArea,
+  model, actions, notices, disclosureExtras, recordSections, citationBlock, afterDisclosure, sectionHeading = 'h3', statusArea, reviewsLine,
 }: AnswerViewProps) {
   const layouts = useAnswerLayouts();
   const [layout, choose] = useChosenLayout(layouts);
+  const regrouped = isRegrouped(layout);
   // Built once, placed twice: first, and again as F inside the disclosure.
   const answerElement = <AnswerBody answer={model.answer} />;
+  const citedValues = model.answer.cited !== undefined && <CitedValuesList part={model.answer.cited} heading={sectionHeading === 'h2' ? 'h3' : 'h4'} />;
+  const map = model.map !== undefined && <MapPart map={model.map} send={model.mapSend} />;
+  const counted = model.steps !== null ? stepCount(model.steps, model.answer.cited !== undefined) : 0;
+  const stepsFolded = regrouped && !layout.steps.openByDefault && counted > 0;
+  const steps = model.steps !== null && <StepsPartView steps={model.steps} folded={stepsFolded} />;
   // Each part by the view's name. What a surface adds travels with the part it
   // belongs to: the heading over the answer with the answer, the notices with
   // the sources line, Status History with the disclosure.
   const parts: Record<PagePartView, ReactNode> = {
-    'status-row': (
+    'status-row': regrouped ? (
+      <>
+        {model.status !== null && <StatusFacts status={model.status} marginBottom={statusArea ? '8px' : '24px'} />}
+        {statusArea}
+      </>
+    ) : (
       <>
         {model.status !== null && <StatusRow status={model.status} />}
         {statusArea}
+        {reviewsLine}
       </>
     ),
 
@@ -835,16 +917,21 @@ export default function AnswerView({
           </div>
         )}
 
-        {/* CV3a (website #837): the count line and the list, directly after the answer, wherever a layout places it;
-            built from the run's or the record's list, never from the text. Not repeated under F. */}
-        {model.answer.cited !== undefined && <CitedValuesList part={model.answer.cited} heading={sectionHeading === 'h2' ? 'h3' : 'h4'} />}
+        {/* The surface's own notice about the answer (it may be incomplete), before anything a layout can put here. */}
+        {regrouped && notices}
 
-        {/* OF3b (website #810): the map part, directly after the answer, wherever a layout places the answer: a
-            reader's layout choice does not hide the map (fold 5, flag 6). The answer above is placed whatever the map
-            part holds. */}
-        {model.map !== undefined && <MapPart map={model.map} send={model.mapSend} />}
+        {/* CV3a (website #837): the count line and the list, built from the run's or the record's list, never from the
+            text. Not repeated under F. OF3b (website #810): the map part (fold 5, flag 6). Both are parts of their own
+            at `answer-view/3`; before it, both are here, directly after the answer, wherever a layout places it. The
+            answer above is placed whatever either holds. */}
+        {!regrouped && citedValues}
+        {!regrouped && map}
       </>
     ),
+
+    'cited-values': citedValues,
+
+    map,
 
     citation: model.citation !== null ? (
       <div data-part="citation">
@@ -863,7 +950,10 @@ export default function AnswerView({
       </div>
     ) : null,
 
-    steps: model.steps !== null && <StepsPartView steps={model.steps} />,
+    // Folded by an `answer-view/3` layout that asks for it. With no numbered step there is no count to state, so no fold.
+    steps: stepsFolded && model.steps !== null
+      ? <StepsFold steps={model.steps} count={counted}>{steps}</StepsFold>
+      : steps,
 
     // UX-2 P2: the record's reviews, a page part since answer-view/2. A surface
     // that hands the view none (a run, the comparison) renders nothing here.
@@ -873,6 +963,8 @@ export default function AnswerView({
 
     sources: (
       <>
+        {regrouped && model.datasetLine !== undefined && <DatasetLine pieces={model.datasetLine} />}
+
         {model.sources !== null && (
           <div data-part="sources" style={{
             borderLeft: '3px solid var(--success)', backgroundColor: 'rgba(0, 183, 3, 0.05)',
@@ -884,7 +976,7 @@ export default function AnswerView({
           </div>
         )}
 
-        {notices}
+        {!regrouped && notices}
       </>
     ),
 
@@ -913,9 +1005,22 @@ export default function AnswerView({
       </div>
     ),
   };
+  const { order } = pageOrder(layout);
+  const groupDraws = model.sources !== null || model.datasetLine !== undefined || model.answer.cited !== undefined
+    || model.whereItWent !== undefined || (model.status?.facts.length ?? 0) > 0 || Boolean(statusArea);
+  const headed = regrouped && groupDraws ? groupStart(order) : null;
   const view = (
     <div style={{ maxWidth: '900px', margin: '0 auto' }}>
-      {pageOrder(layout).order.map((name) => <Fragment key={name}>{parts[name]}</Fragment>)}
+      {/* No layout moves these: the refused-request and unrecorded lines, then a record's reviews line. */}
+      {regrouped && model.status !== null && <StatusLines status={model.status} />}
+      {regrouped && reviewsLine}
+
+      {order.map((name) => (
+        <Fragment key={name}>
+          {name === headed && <GroupHeading level={sectionHeading} />}
+          {parts[name]}
+        </Fragment>
+      ))}
 
       <LayoutFoot layout={layout} layouts={layouts} onChoose={choose} published={model.publishedLayout} />
     </div>

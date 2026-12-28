@@ -106,12 +106,8 @@ function packOfEntry(entry: DataSourceEntry, calls: readonly CallRead[]): { name
   return packIds.size === 1 ? packOf([...packIds][0]) : undefined;
 }
 
-/**
- * The line for a record's `dataSources` and trace, or null when it has no entry (the page prints "—"). The trace is
- * the package's, read for its call spans; a record with no trace credits no pack.
- */
-export function dataSourcesLine(entries: readonly DataSourceEntry[] | undefined, trace: unknown): string | null {
-  if (!entries || entries.length === 0) return null;
+/** The line's items for `entries`, each once, in first-seen order. */
+function sourceItems(entries: readonly DataSourceEntry[], trace: unknown): string[] {
   const calls = callsOf(trace);
   const items: string[] = [];
   let ckanAt = -1;
@@ -137,5 +133,73 @@ export function dataSourcesLine(entries: readonly DataSourceEntry[] | undefined,
     const name = displayNameForSource(CKAN_SERVER_SOURCE_ID);
     items[ckanAt] = ckanHosts.length > 0 ? `${name} (${ckanHosts.join(', ')})` : name;
   }
-  return [...new Set(items)].join(SEPARATOR);
+  return [...new Set(items)];
+}
+
+/**
+ * The line for a record's `dataSources` and trace, or null when it has no entry (the page prints "—"). The trace is
+ * the package's, read for its call spans; a record with no trace credits no pack.
+ */
+export function dataSourcesLine(entries: readonly DataSourceEntry[] | undefined, trace: unknown): string | null {
+  if (!entries || entries.length === 0) return null;
+  return sourceItems(entries, trace).join(SEPARATOR);
+}
+
+// --- The dataset line (npstorey/civic-ai-tools#399) -------------------------------------------------------------------
+
+/** A piece of the dataset line: words, or a dataset's id linked to its page. */
+export interface DatasetLinePiece {
+  text: string;
+  href?: string;
+}
+
+/**
+ * A dataset's page. The entry's own `datasetUrl` when it is a web address on the entry's portal; else, for a Socrata
+ * entry, the portal's `/d/<id>`. An address on another host is never linked, so the link goes where the line says.
+ */
+function datasetHref(entry: DataSourceEntry, id: string, host: string | undefined): string | undefined {
+  if (host === undefined) return undefined;
+  try {
+    const url = new URL(entry.datasetUrl ?? '');
+    if ((url.protocol === 'https:' || url.protocol === 'http:') && url.host === host && url.username === '' && url.password === '') return url.href;
+  } catch {
+    // No address, or one that does not parse: the portal's own form below.
+  }
+  return entry.sourceId === undefined || entry.sourceId === 'socrata' ? `https://${host}/d/${encodeURIComponent(id)}` : undefined;
+}
+
+/** `items` as a sentence lists them: "a", "a and b", "a, b and c". */
+function listed(items: DatasetLinePiece[][]): DatasetLinePiece[] {
+  return items.flatMap((item, i) => (i === 0 ? item : [{ text: i === items.length - 1 ? ' and ' : ', ' }, ...item]));
+}
+
+/**
+ * "The AI looked at dataset <id> on <portal>": every dataset the record's `dataSources` name, by portal, each once, then
+ * the sources that have no dataset id, named as `dataSourcesLine` names them. Null when the record names no source. The
+ * entries are the calls that answered, so the line says what was looked at, not what the answer used.
+ */
+export function datasetLine(entries: readonly DataSourceEntry[] | undefined, trace: unknown): DatasetLinePiece[] | null {
+  if (!entries || entries.length === 0) return null;
+  const portals = new Map<string, { host: string | undefined; datasets: Map<string, DatasetLinePiece> }>();
+  const withoutId: DataSourceEntry[] = [];
+  for (const entry of entries) {
+    const id = entry.datasetId;
+    if (typeof id !== 'string' || id === '') {
+      withoutId.push(entry);
+      continue;
+    }
+    const host = hostOf(entry.portalUrl);
+    const portal = portals.get(host ?? '') ?? { host, datasets: new Map<string, DatasetLinePiece>() };
+    portals.set(host ?? '', portal);
+    if (portal.datasets.has(id)) continue;
+    const href = datasetHref(entry, id, host);
+    portal.datasets.set(id, href === undefined ? { text: id } : { text: id, href });
+  }
+  const items = [...portals.values()].map(({ host, datasets }): DatasetLinePiece[] => [
+    { text: datasets.size === 1 ? 'dataset ' : 'datasets ' },
+    ...listed([...datasets.values()].map((piece) => [piece])),
+    ...(host === undefined ? [] : [{ text: ` on ${host}` }]),
+  ]);
+  for (const name of sourceItems(withoutId, trace)) items.push([{ text: name }]);
+  return [{ text: 'The AI looked at ' }, ...listed(items)];
 }

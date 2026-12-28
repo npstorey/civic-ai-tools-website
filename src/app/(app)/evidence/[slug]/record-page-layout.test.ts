@@ -558,16 +558,16 @@ for (const [name, key, answer] of [
   ['A-G format', 'agf', AGF_ANSWER],
   ['old format', 'old', OLD_ANSWER],
 ] as const) {
-  test(`P2 (1) ${name}: header, status row, answer, citation, one closed disclosure, then Status History, Actions, Package hash`, () => {
+  test(`P2 (1) ${name}: header, answer, status row, citation, one closed disclosure, then Status History, Actions, Package hash`, () => {
     const html = HTML[key];
     const title = at(html, '<h1');
     const status = at(html, 'data-part="status-row"');
     const answerAt = at(html, answer);
     const citation = at(html, 'data-part="citation"');
     const d = requireDisclosure(html);
-    assert.ok(title < status, 'the header precedes the status row');
-    assert.ok(status < answerAt, 'the status row precedes the answer');
-    assert.ok(answerAt < citation, 'the citation sits beneath the answer');
+    assert.ok(title < answerAt, 'the header precedes the answer');
+    assert.ok(answerAt < status, 'the answer precedes the status row');
+    assert.ok(status < citation, 'the citation follows the status row');
     assert.ok(citation < d.start, 'the disclosure follows the citation');
     assert.equal(d.summaryText, DISCLOSURE_LABEL, 'the disclosure summary reads exactly the ruled label');
     assert.doesNotMatch(d.openTag, /\bopen\b/, 'the disclosure is closed by default');
@@ -594,12 +594,12 @@ for (const [name, key, answer] of [
   });
 }
 
-test('P2 (1) A-G format: the refused-request line sits between the status row and the answer', () => {
+test('P2 (1) A-G format: the refused-request line sits first in the view, before the answer and the status row', () => {
   const html = HTML.agf;
   const status = at(html, 'data-part="status-row"');
   const refused = at(html, 'data-part="refused-requests"');
   const answer = at(html, AGF_ANSWER);
-  assert.ok(status < refused && refused < answer, 'status row, refused-request lines, answer');
+  assert.ok(refused < answer && answer < status, 'refused-request lines, answer, status row');
 });
 
 test('P2 (1) a record whose package cannot be loaded keeps the parts that need none, the database summary among them', () => {
@@ -1130,7 +1130,7 @@ for (const [name, key, answer, pkg] of [
   ['A-G record', 'agf', AGF_ANSWER, AGF_PACKAGE],
   ['legacy record', 'old', OLD_ANSWER, OLD_PACKAGE],
 ] as const) {
-  test(`W2 P2 (2) ${name}: status row, refused-request line, answer, citation, steps, disclosure`, () => {
+  test(`W2 P2 (2) ${name}: refused-request line, answer, status row, steps, citation, disclosure`, () => {
     const html = STEPS_HTML[key];
     const status = at(html, 'data-part="status-row"');
     const refused = at(html, 'data-part="refused-requests"');
@@ -1138,8 +1138,8 @@ for (const [name, key, answer, pkg] of [
     const citation = at(html, 'data-part="citation"');
     const steps = at(html, '<div data-part="steps"');
     const d = requireDisclosure(html);
-    assert.ok(status < refused && refused < answerAt && answerAt < citation && citation < steps && steps < d.start,
-      'status row, refused-request line, answer, citation, steps, disclosure, in that order');
+    assert.ok(refused < answerAt && answerAt < status && status < steps && steps < citation && citation < d.start,
+      'refused-request line, answer, status row, steps, citation, disclosure, in that order');
     assert.ok(steps + stepView(html).length <= d.start, 'the step view ends before the disclosure starts');
   });
 
@@ -1294,13 +1294,13 @@ for (const [name, key, pkg] of [
   ['A-G record', 'agf', AGF_PACKAGE],
   ['legacy record', 'old', OLD_PACKAGE],
 ] as const) {
-  test(`W3 P2 (1) ${name}: status row, answer, citation, steps, disclosure, actions, in the view’s order, with no sources line`, () => {
+  test(`W3 P2 (1) ${name}: answer, status row, steps, citation, disclosure, actions, in the view’s order, with no sources line`, () => {
     const html = W3P2_HTML[key];
-    assert.deepEqual(partsInOrder(html), ['status-row', 'answer', 'citation', 'steps', 'disclosure', 'actions'],
+    assert.deepEqual(partsInOrder(html), ['answer', 'status-row', 'steps', 'citation', 'disclosure', 'actions'],
       'the view’s parts, in its order');
     const d = requirePart(html, 'disclosure');
     assert.ok(d.markup.includes(`>${DISCLOSURE_LABEL}</summary>`), 'the disclosure is the view’s, under its label');
-    assert.ok(at(html, '<h1') < requirePart(html, 'status-row').start, 'the page’s header sits above the view');
+    assert.ok(at(html, '<h1') < requirePart(html, 'answer').start, 'the page’s header sits above the view');
     // UX-2 P5 (X9): the package hash moved into "About this package", in the actions part.
     assert.ok(requirePart(html, 'actions').markup.includes('Package hash: '), 'the package hash sits in the actions part');
     assert.ok(requirePart(html, 'answer').markup.includes(key === 'agf' ? AGF_ANSWER : OLD_ANSWER), 'the answer part carries the record’s answer');
@@ -1834,12 +1834,18 @@ test('W3 fix (4) the record’s none: the site’s sentence, and no "written by 
 // disclosure, which it follows). Every part carries the fixture's own content,
 // so a part dropped, doubled or changed shows as a different list or element.
 
-const { ANSWER_FIRST, ENVELOPE_ORDER, BUILT_IN_LAYOUTS } = await import('@/lib/answer-layout');
+// PINNED TO VERSION 2 (npstorey/civic-ai-tools#399). What this block holds is what `answer-view/2` draws, and the
+// goldens below were taken under it, so it renders under the version 2 layouts, handed in where it used to rely on the
+// default. The built-ins are version 3 now; the end of this file and `answer-view-version-3.test.ts` hold what they draw.
+
+const { ANSWER_FIRST_V2: ANSWER_FIRST, ENVELOPE_ORDER_V2: ENVELOPE_ORDER, VERSION_2_LAYOUTS } = await import('@/lib/answer-layout/version-2-layouts-fixture');
 type Layout = typeof ANSWER_FIRST;
+const { ANSWER_FIRST: BUILT_IN_ANSWER_FIRST, ENVELOPE_ORDER: BUILT_IN_ENVELOPE_ORDER } = await import('@/lib/answer-layout');
+const renderAtVersion2 = (c: Case) => renderWithInstance(c, INSTANCE, VERSION_2_LAYOUTS);
 
 const instanceWith = (layout: Layout) => ({
   default: layout,
-  offered: [layout, ...BUILT_IN_LAYOUTS.filter((l) => l.name !== layout.name)],
+  offered: [layout, ...VERSION_2_LAYOUTS.offered.filter((l) => l.name !== layout.name)],
 });
 
 const VIEW_ROOT = '<div style="max-width:900px;margin:0 auto">';
@@ -1900,12 +1906,12 @@ const RECORD_ENVELOPE_ORDER = ['status', 'disclosure', 'steps', 'attestations', 
 const W4_RECORDS: Array<[string, Case]> = [['A-G record', AGF], ['legacy record', OLD]];
 
 for (const [name, c] of W4_RECORDS) {
-  test(`W4 P1 (4) ${name}: with no setting, the parts render in the built-in default's order, then the foot`, async () => {
-    assert.deepEqual(sequence(viewChildren(await renderWithInstance(c, INSTANCE))), RECORD_ANSWER_FIRST);
+  test(`W4 P1 (4) ${name}: at version 2, the parts render in answer-first's order, then the foot`, async () => {
+    assert.deepEqual(sequence(viewChildren(await renderAtVersion2(c))), RECORD_ANSWER_FIRST);
   });
 
   test(`W4 P1 (4) ${name}: with envelope-order chosen, the order changes and every part is still present, byte for byte`, async () => {
-    const byDefault = viewChildren(await renderWithInstance(c, INSTANCE));
+    const byDefault = viewChildren(await renderAtVersion2(c));
     const envelope = viewChildren(await renderWithInstance(c, INSTANCE, instanceWith(ENVELOPE_ORDER)));
     assert.deepEqual(sequence(envelope), RECORD_ENVELOPE_ORDER);
     assert.deepEqual(elements(envelope), elements(byDefault), 'the same elements, reordered: none dropped, doubled or changed');
@@ -1914,7 +1920,7 @@ for (const [name, c] of W4_RECORDS) {
   test(`W4 P1 (4) ${name}: rules 1 to 4 hold under both built-ins`, async () => {
     const stored = JSON.stringify(c.pkg);
     const renders: string[] = [];
-    for (const layouts of [undefined, instanceWith(ENVELOPE_ORDER)]) {
+    for (const layouts of [VERSION_2_LAYOUTS, instanceWith(ENVELOPE_ORDER)]) {
       renders.push(await renderWithInstance(c, INSTANCE, layouts));
       // Rule 1: the package the page read is the stored one, unchanged; the hash it states is the record's.
       assert.equal(JSON.stringify(globals.__p2Package), stored, 'the package the page read is unchanged');
@@ -1954,7 +1960,7 @@ for (const [name, c] of W4_RECORDS) {
       // actions; the foot now closes the view and the page.
       assert.ok(at(html, line) > at(html, 'Package hash: '), 'after the package hash, which sits in the actions');
     }
-    assert.ok((await renderWithInstance(c, INSTANCE)).includes('Shown under layout answer-first v2'), 'with no setting, the default’s line (UX-2 P2: v2)');
+    assert.ok((await renderAtVersion2(c)).includes('Shown under layout answer-first v2'), 'and the version 2 default’s line');
   });
 }
 
@@ -1975,7 +1981,7 @@ const FIXTURE_UNKNOWN_PART: Layout = {
 };
 
 test('W4 P1 (8) a record under a layout that omits a part renders it at its default place, every part present', async () => {
-  const byDefault = viewChildren(await renderWithInstance(AGF, INSTANCE));
+  const byDefault = viewChildren(await renderAtVersion2(AGF));
   const omits = viewChildren(await renderWithInstance(AGF, INSTANCE, instanceWith(FIXTURE_OMITS_CITATION)));
   assert.deepEqual(sequence(omits), ['status', 'disclosure', 'steps', 'attestations', 'answer', 'citation', 'actions', 'foot'], 'the citation directly after the answer, its default place');
   assert.deepEqual(elements(omits), elements(byDefault), 'the same elements: none dropped');
@@ -2002,7 +2008,7 @@ test('W4 P1 (8) the record’s own sections are placed by name: one moved first,
   assert.deepEqual(titles, ['Adversarial evaluations', ...ENVELOPE, ...AFTER_ENVELOPE.filter((t) => t !== 'Adversarial evaluations')]);
 });
 
-test('W4 P1 fix 1 (F7) appliesTo and rendererVersion change nothing yet: a layout for another profile still applies to the record', async () => {
+test('W4 P1 fix 1 (F7) appliesTo changes nothing, and a rendererVersion this site does not know draws as version 2 does: a layout for another profile still applies to the record', async () => {
   const other: Layout = { ...ENVELOPE_ORDER, name: 'fixture-other-profile', appliesTo: ['OTHERPROFILE-w4p1fix1'], rendererVersion: 'OTHER-RENDERER-w4p1fix1' };
   const envelope = await renderWithInstance(AGF, INSTANCE, instanceWith(ENVELOPE_ORDER));
   const html = await renderWithInstance(AGF, INSTANCE, instanceWith(other));
@@ -2011,10 +2017,10 @@ test('W4 P1 fix 1 (F7) appliesTo and rendererVersion change nothing yet: a layou
 });
 
 test('W4 P1 the server markup is the instance’s default: its line, and the toggle with the default chosen', async () => {
-  const foot = viewChildren(await renderWithInstance(AGF, INSTANCE)).at(-1)?.markup ?? '';
-  assert.ok(foot.includes('<span data-part="layout-line">Shown under layout answer-first v2</span>'), foot);
+  const foot = requirePart(await renderWithInstance(AGF, INSTANCE), 'layout-foot').markup;
+  assert.ok(foot.includes('<span data-part="layout-line">Shown under layout Answer first (answer-first v3)</span>'), foot);
   const options = [...foot.matchAll(/<option value="([^"]+)"( selected="")?>([^<]*)<\/option>/g)];
-  assert.deepEqual(options.map((m) => [m[1], m[2] !== undefined]), [['answer-first@2', true], ['envelope-order@2', false]]);
+  assert.deepEqual(options.map((m) => [m[1], m[2] !== undefined]), [['answer-first@3', true], ['envelope-order@3', false]]);
 });
 
 test('W4 P2 the server markup with a publication attestation naming a node: the page looks it up among the nodes it holds', async () => {
@@ -2025,13 +2031,13 @@ test('W4 P2 the server markup with a publication attestation naming a node: the 
   globals.__p2PublishedLayoutNodeId = '9'.repeat(64);
   let named: string;
   try {
-    named = viewChildren(await renderWithInstance(AGF, INSTANCE)).at(-1)?.markup ?? '';
+    named = requirePart(await renderWithInstance(AGF, INSTANCE), 'layout-foot').markup;
   } finally {
     delete globals.__p2PublishedLayoutNodeId;
   }
-  assert.ok(named.includes('<span data-part="layout-line">Shown under layout answer-first v2. This site does not hold the layout this analysis was published under.</span>'), named);
-  const none = viewChildren(await renderWithInstance(AGF, INSTANCE)).at(-1)?.markup ?? '';
-  assert.ok(none.includes('<span data-part="layout-line">Shown under layout answer-first v2</span>'), 'no id named: W4 P1’s line');
+  assert.ok(named.includes('<span data-part="layout-line">Shown under layout Answer first (answer-first v3). This site does not hold the layout this analysis was published under.</span>'), named);
+  const none = requirePart(await renderWithInstance(AGF, INSTANCE), 'layout-foot').markup;
+  assert.ok(none.includes('<span data-part="layout-line">Shown under layout Answer first (answer-first v3)</span>'), 'no id named: W4 P1’s line');
 });
 
 // --- W4 P1 (9): the record citation's word ---------------------------------------------
@@ -2049,10 +2055,10 @@ test('W4 P1 (9) the citation block reads "Analysis: <title> [Published: <date>] 
   assert.doesNotMatch(citation.markup, /Verified/, 'the block says "Verified"');
 });
 
-// --- W4 P1 (11): nothing moves without a setting -----------------------------------------
+// --- W4 P1 (11): nothing moves at version 2 ------------------------------------------------
 //
-// With no setting, each record's page, without the view's foot, equals the
-// base's. THE GOLDENS WERE NOT WRITTEN BY HAND: each is this block's output on
+// Under the version 2 layouts, the default when these were taken, each
+// record's page, without the view's foot, equals the base's. THE GOLDENS WERE NOT WRITTEN BY HAND: each is this block's output on
 // the base (website main 641a82f), the base tree running this block with
 // `W4P1_UNCHANGED_OUT` set, where `withoutLayoutFoot` removes nothing.
 // Rendered in UTC, so a date the page states reads the same on every host.
@@ -2115,8 +2121,8 @@ for (const [name, file, c] of [
   ['the A-G record', 'w4p1-unchanged-record-agf.golden.txt', AGF],
   ['the legacy record', 'w4p1-unchanged-record-legacy.golden.txt', OLD],
 ] as const) {
-  test(`W4 P1 (11) ${name}: with no setting, the page without the view's foot equals the base’s`, async () => {
-    const actual = withoutLayoutFoot(await inUtc(() => renderWithInstance(c, INSTANCE)));
+  test(`W4 P1 (11) ${name}: at version 2, the page without the view's foot equals the base’s`, async () => {
+    const actual = withoutLayoutFoot(await inUtc(() => renderAtVersion2(c)));
     if (UNCHANGED_OUT !== undefined) {
       fs.writeFileSync(path.join(UNCHANGED_OUT, file), actual);
       return;
@@ -2135,7 +2141,7 @@ for (const [name, file, c] of [
   test(`CV3b B7 (pin) ${name}: with SITE_CITED_VALUES on, a record with no cited values is the base's page but for Q2's rename`, async () => {
     process.env.SITE_CITED_VALUES = 'on';
     try {
-      const actual = withoutLayoutFoot(await inUtc(() => renderWithInstance(c, INSTANCE)));
+      const actual = withoutLayoutFoot(await inUtc(() => renderAtVersion2(c)));
       const golden = fs.readFileSync(path.join(HERE, file), 'utf8');
       const renamed = golden.replaceAll('>Citation</h3>', '>Analysis citation</h3>').replaceAll('>Citation, assembled by ', '>Analysis citation, assembled by ');
       assert.notEqual(renamed, golden, 'premise: the base page has a citation block to rename');
@@ -2443,10 +2449,12 @@ async function assertReviewsPart(html: string, where: string): Promise<void> {
 }
 
 for (const [name, c] of W4_RECORDS) {
-  test(`UX-2 P2 (4, 8) ${name}: the reviews are a page part after the steps, headed "Reviews", outside the disclosure, under both built-ins`, async () => {
+  test(`UX-2 P2 (4, 8) ${name}: the reviews are a page part after the steps, headed "Reviews", outside the disclosure, under both built-ins and at version 2`, async () => {
     await assertReviewsPart(await renderWithInstance(c, INSTANCE), `${name}, answer-first`);
+    await assertReviewsPart(await renderWithInstance(c, INSTANCE, { default: BUILT_IN_ENVELOPE_ORDER, offered: [BUILT_IN_ENVELOPE_ORDER] }), `${name}, envelope-order`);
+    await assertReviewsPart(await renderAtVersion2(c), `${name}, answer-first at version 2`);
     const envelope = await renderWithInstance(c, INSTANCE, instanceWith(ENVELOPE_ORDER));
-    await assertReviewsPart(envelope, `${name}, envelope-order`);
+    await assertReviewsPart(envelope, `${name}, envelope-order at version 2`);
     // By the view's own children: under envelope-order the disclosure (and F, the answer again) comes first.
     const order = sequence(viewChildren(envelope));
     assert.ok(order.indexOf('attestations') >= 0 && order.indexOf('attestations') < order.indexOf('answer'), `envelope-order: before the answer (${order.join(', ')})`);
@@ -2470,20 +2478,106 @@ test('UX-2 P2 (4) the record whose package cannot be loaded keeps its reviews, a
 });
 
 for (const [name, key] of [['signed A-G record', 'agf'], ['unsigned record', 'skeleton']] as const) {
-  test(`UX-2 P2 (1) ${name}: the summary row sits in the status area, after the trust rows, outside the disclosure, and the server's first pass states no count`, async () => {
+  test(`UX-2 P2 (1) ${name}: the summary row sits at the top of the view, before the answer and the status area, outside the disclosure, and the server's first pass states no count`, async () => {
     const { NO_REVIEWS } = await p2Modules();
     const html = HTML[key];
     const rows = partsNamed(html, 'reviews-summary');
     assert.equal(rows.length, 1, `the page renders ${rows.length} reviews-summary rows`);
     const row = rows[0];
     const status = partsNamed(html, 'status-row')[0];
-    assert.ok(status !== undefined && status.end <= row.start, 'after the status row');
+    assert.ok(row.end <= partsNamed(html, 'answer')[0].start, 'before the answer');
+    assert.ok(status !== undefined && row.end <= status.start, 'before the status row');
     const trust = partsNamed(html, 'trust-rows')[0];
-    if (trust !== undefined) assert.ok(trust.end <= row.start, 'after the trust rows');
+    if (trust !== undefined) assert.ok(status.end <= trust.start, 'the trust rows stay with the status row');
     assert.ok(row.end <= requireDisclosure(html).start, 'outside, and before, the disclosure');
     assert.ok(row.end <= reviewsPart(html).start, 'before the reviews section');
     const text = readable(row.markup);
     assert.doesNotMatch(text, /\d/, `no count before the list is read: "${text}"`);
     assert.ok(!text.includes(NO_REVIEWS), 'no "No reviews yet" before the list is read');
+  });
+}
+
+// =====================================================================================
+// npstorey/civic-ai-tools#399: the page order at `answer-view/3`, and what the earlier versions draw.
+//
+// (c) THE GOLDENS WERE NOT WRITTEN BY HAND. Each is this block's output on website main 95c67646, before any renderer
+// change (`EARLIER_LAYOUTS_OUT` names the directory they were written to): the A-G record with a map, cited values, a
+// request that did not complete, trust rows and its reviews, under the published `answer-first` v1 node and both
+// version 2 built-ins, the foot included. A difference is a change to what an earlier version draws; a golden is never
+// re-captured for one.
+// =====================================================================================
+
+const { recordFields } = await import('@/components/answer-view/page-order-fixture');
+const { committedLayoutNodes: heldNodes } = await import('@/lib/answer-layout/held');
+
+/** The A-G record's own package with the page-order fixture's answer, calls, map and cited values in it. */
+const PAGE_ORDER_CASE = (): Case => {
+  const fields = recordFields() as { extensions: Record<string, unknown> };
+  const pkg = structuredClone(AGF.pkg!) as Record<string, unknown>;
+  return { ...AGF, pkg: { ...pkg, ...fields, extensions: { ...(pkg.extensions as Record<string, unknown>), ...fields.extensions } } } as Case;
+};
+const EARLIER_OUT = process.env.EARLIER_LAYOUTS_OUT;
+const offeredWith = (layout: Layout) => ({ default: layout, offered: [layout, ...[ANSWER_FIRST, ENVELOPE_ORDER].filter((l) => l.name !== layout.name)] });
+
+for (const [name, file, layoutOf] of [
+  ['the published answer-first v1 node', 'earlier-layouts-record-answer-first-v1.golden.txt', () => heldNodes().find((n) => n.layout.name === 'answer-first' && n.layout.version === 1)!.layout],
+  ['the version 2 answer-first', 'earlier-layouts-record-answer-first-v2.golden.txt', () => ANSWER_FIRST],
+  ['the version 2 envelope-order', 'earlier-layouts-record-envelope-order-v2.golden.txt', () => ENVELOPE_ORDER],
+] as const) {
+  test(`(c) a record with a map and cited values, under ${name}: the page is what it was`, async () => {
+    const actual = await inUtc(() => renderWithInstance(PAGE_ORDER_CASE(), INSTANCE, offeredWith(layoutOf() as Layout)));
+    if (EARLIER_OUT !== undefined) {
+      fs.writeFileSync(path.join(EARLIER_OUT, file), actual);
+      return;
+    }
+    const golden = fs.readFileSync(path.join(HERE, file), 'utf8');
+    for (const part of ['map', 'cited-values', 'where-it-went', 'refused-requests', 'trust-rows', 'reviews-summary']) assert.ok(golden.includes(`data-part="${part}"`), `premise: the capture holds ${part}`);
+    if (actual === golden) return;
+    let i = 0;
+    while (i < golden.length && golden[i] === actual[i]) i++;
+    assert.fail(`${name}: the page moved at character ${i}:\n  was: …${golden.slice(Math.max(0, i - 60), i + 80)}…\n  now: …${actual.slice(Math.max(0, i - 60), i + 80)}…`);
+  });
+}
+
+const PAGE_ORDER_3: Layout = {
+  ...ANSWER_FIRST,
+  version: 3,
+  order: ['answer', 'map', 'sources', 'cited-values', 'where-it-went', 'status', 'steps', 'citation', 'attestations', 'disclosure', 'actions'],
+  steps: { placement: 'below', openByDefault: false },
+  rendererVersion: 'answer-view/3',
+};
+
+test('(e), (h), (m) the page at version 3: the lines no layout can move first, the group under its heading with the dataset line, the trust rows with the status', async () => {
+  const html = await renderWithInstance(PAGE_ORDER_CASE(), INSTANCE, { default: PAGE_ORDER_3, offered: [PAGE_ORDER_3] });
+  const d = requireDisclosure(html);
+  const order = ['refused-requests', 'reviews-summary', 'answer', 'map', 'group-heading', 'dataset-line', 'cited-values', 'where-it-went', 'status-row', 'trust-rows', 'steps-fold', 'citation', 'attestations', 'disclosure', 'actions', 'layout-foot'];
+  const found = order.map((part) => html.indexOf(`data-part="${part}"`));
+  assert.ok(found.every((i) => i >= 0), `every part is on the page: ${order.filter((_, i) => found[i] < 0).join(', ') || 'yes'}`);
+  assert.deepEqual([...found].sort((a, b) => a - b), found, `in this order: ${order.join(', ')}`);
+  assert.equal(occurrences(html, 'data-part="reviews-summary"').length, 1, 'the reviews line, once');
+  assert.equal(occurrences(html, 'data-part="trust-rows"').length, 1, 'the trust rows, once');
+  assert.ok(found[4] < d.start, 'the group is outside the disclosure');
+});
+
+// The version 3 built-ins over the same record, taken when version 3 was written (`VERSION_3_LAYOUTS_OUT`).
+const VERSION_3_OUT = process.env.VERSION_3_LAYOUTS_OUT;
+for (const [name, file, layout] of [
+  ['answer-first', 'version-3-layouts-record-answer-first.golden.txt', BUILT_IN_ANSWER_FIRST],
+  ['envelope-order', 'version-3-layouts-record-envelope-order.golden.txt', BUILT_IN_ENVELOPE_ORDER],
+] as const) {
+  test(`version 3: a record with a map and cited values, under the built-in ${name}: the page is its golden`, async () => {
+    const offered = [layout, layout === BUILT_IN_ANSWER_FIRST ? BUILT_IN_ENVELOPE_ORDER : BUILT_IN_ANSWER_FIRST];
+    const actual = await inUtc(() => renderWithInstance(PAGE_ORDER_CASE(), INSTANCE, { default: layout, offered }));
+    if (VERSION_3_OUT !== undefined) {
+      fs.writeFileSync(path.join(VERSION_3_OUT, file), actual);
+      return;
+    }
+    assert.equal(layout.version, 3, 'premise: the built-in is version 3; pin this golden to it when it moves on');
+    const golden = fs.readFileSync(path.join(HERE, file), 'utf8');
+    for (const part of ['map', 'cited-values', 'where-it-went', 'refused-requests', 'trust-rows', 'reviews-summary', 'dataset-line']) assert.ok(golden.includes(`data-part="${part}"`), `premise: the capture holds ${part}`);
+    if (actual === golden) return;
+    let i = 0;
+    while (i < golden.length && golden[i] === actual[i]) i++;
+    assert.fail(`${name}: the page moved at character ${i}:\n  was: …${golden.slice(Math.max(0, i - 60), i + 80)}…\n  now: …${actual.slice(Math.max(0, i - 60), i + 80)}…`);
   });
 }
