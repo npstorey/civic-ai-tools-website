@@ -2487,3 +2487,66 @@ for (const [name, key] of [['signed A-G record', 'agf'], ['unsigned record', 'sk
     assert.ok(!text.includes(NO_REVIEWS), 'no "No reviews yet" before the list is read');
   });
 }
+
+// =====================================================================================
+// npstorey/civic-ai-tools#399: the page order at `answer-view/3`, and what the earlier versions draw.
+//
+// (c) THE GOLDENS WERE NOT WRITTEN BY HAND. Each is this block's output on website main 95c67646, before any renderer
+// change (`EARLIER_LAYOUTS_OUT` names the directory they were written to): the A-G record with a map, cited values, a
+// request that did not complete, trust rows and its reviews, under the published `answer-first` v1 node and both
+// version 2 built-ins, the foot included. A difference is a change to what an earlier version draws; a golden is never
+// re-captured for one.
+// =====================================================================================
+
+const { ANSWER_FIRST_V2, ENVELOPE_ORDER_V2 } = await import('@/lib/answer-layout/version-2-layouts-fixture');
+const { recordFields } = await import('@/components/answer-view/page-order-fixture');
+const { committedLayoutNodes: heldNodes } = await import('@/lib/answer-layout/held');
+
+/** The A-G record's own package with the page-order fixture's answer, calls, map and cited values in it. */
+const PAGE_ORDER_CASE = (): Case => {
+  const fields = recordFields() as { extensions: Record<string, unknown> };
+  const pkg = structuredClone(AGF.pkg!) as Record<string, unknown>;
+  return { ...AGF, pkg: { ...pkg, ...fields, extensions: { ...(pkg.extensions as Record<string, unknown>), ...fields.extensions } } } as Case;
+};
+const EARLIER_OUT = process.env.EARLIER_LAYOUTS_OUT;
+const offeredWith = (layout: Layout) => ({ default: layout, offered: [layout, ...[ANSWER_FIRST_V2, ENVELOPE_ORDER_V2].filter((l) => l.name !== layout.name)] });
+
+for (const [name, file, layoutOf] of [
+  ['the published answer-first v1 node', 'earlier-layouts-record-answer-first-v1.golden.txt', () => heldNodes().find((n) => n.layout.name === 'answer-first' && n.layout.version === 1)!.layout],
+  ['the version 2 answer-first', 'earlier-layouts-record-answer-first-v2.golden.txt', () => ANSWER_FIRST_V2],
+  ['the version 2 envelope-order', 'earlier-layouts-record-envelope-order-v2.golden.txt', () => ENVELOPE_ORDER_V2],
+] as const) {
+  test(`(c) a record with a map and cited values, under ${name}: the page is what it was`, async () => {
+    const actual = await inUtc(() => renderWithInstance(PAGE_ORDER_CASE(), INSTANCE, offeredWith(layoutOf() as Layout)));
+    if (EARLIER_OUT !== undefined) {
+      fs.writeFileSync(path.join(EARLIER_OUT, file), actual);
+      return;
+    }
+    const golden = fs.readFileSync(path.join(HERE, file), 'utf8');
+    for (const part of ['map', 'cited-values', 'where-it-went', 'refused-requests', 'trust-rows', 'reviews-summary']) assert.ok(golden.includes(`data-part="${part}"`), `premise: the capture holds ${part}`);
+    if (actual === golden) return;
+    let i = 0;
+    while (i < golden.length && golden[i] === actual[i]) i++;
+    assert.fail(`${name}: the page moved at character ${i}:\n  was: …${golden.slice(Math.max(0, i - 60), i + 80)}…\n  now: …${actual.slice(Math.max(0, i - 60), i + 80)}…`);
+  });
+}
+
+const PAGE_ORDER_3: Layout = {
+  ...ANSWER_FIRST_V2,
+  version: 3,
+  order: ['answer', 'map', 'sources', 'cited-values', 'where-it-went', 'status', 'steps', 'citation', 'attestations', 'disclosure', 'actions'],
+  steps: { placement: 'below', openByDefault: false },
+  rendererVersion: 'answer-view/3',
+};
+
+test('(e), (h), (m) the page at version 3: the lines no layout can move first, the group under its heading with the dataset line, the trust rows with the status', async () => {
+  const html = await renderWithInstance(PAGE_ORDER_CASE(), INSTANCE, { default: PAGE_ORDER_3, offered: [PAGE_ORDER_3] });
+  const d = requireDisclosure(html);
+  const order = ['refused-requests', 'reviews-summary', 'answer', 'map', 'group-heading', 'dataset-line', 'cited-values', 'where-it-went', 'status-row', 'trust-rows', 'steps-fold', 'citation', 'attestations', 'disclosure', 'actions', 'layout-foot'];
+  const found = order.map((part) => html.indexOf(`data-part="${part}"`));
+  assert.ok(found.every((i) => i >= 0), `every part is on the page: ${order.filter((_, i) => found[i] < 0).join(', ') || 'yes'}`);
+  assert.deepEqual([...found].sort((a, b) => a - b), found, `in this order: ${order.join(', ')}`);
+  assert.equal(occurrences(html, 'data-part="reviews-summary"').length, 1, 'the reviews line, once');
+  assert.equal(occurrences(html, 'data-part="trust-rows"').length, 1, 'the trust rows, once');
+  assert.ok(found[4] < d.start, 'the group is outside the disclosure');
+});

@@ -46,6 +46,8 @@ import {
 import { AnswerLayoutConfigurationError, checkLayout, instanceAnswerLayouts, resolveAnswerLayouts } from './reading.ts';
 import { COMPARISON_STORAGE_KEY, LAYOUT_STORAGE_KEY, MODE_STORAGE_KEY } from '../query-presentation.ts';
 import { DISCLOSURE_LABEL, PART_ORDER } from '../../components/answer-view/view-model.ts';
+import { committedLayoutNodes } from './held.ts';
+import { ANSWER_FIRST_V2 as VERSION_2_ANSWER_FIRST, ENVELOPE_ORDER_V2 as VERSION_2_ENVELOPE_ORDER } from './version-2-layouts-fixture.ts';
 
 // --- (3), as UX-2 P2 moves it: the spec's example is informative -----------------------
 //
@@ -471,4 +473,50 @@ test('W4 P1 fix 1 (F5) a malformed setting refuses every read with the builderâ€
       `read ${i + 1}`,
     );
   }
+});
+
+// --- npstorey/civic-ai-tools#399: the built-ins at version 3 -----------------------------------------------------------------
+
+test('(g) both built-ins are version 3 of `answer-view/3`, field by field, and pass the builder', () => {
+  const disclosure = { ...ANSWER_FIRST_V2.disclosure };
+  assert.deepEqual(ANSWER_FIRST, {
+    name: 'answer-first',
+    version: 3,
+    appliesTo: ['default', 'datHere'],
+    order: ['answer', 'map', 'sources', 'cited-values', 'where-it-went', 'status', 'steps', 'citation', 'attestations', 'disclosure', 'actions'],
+    disclosure,
+    steps: { placement: 'below', openByDefault: false },
+    rendererVersion: 'answer-view/3',
+  });
+  assert.deepEqual(ENVELOPE_ORDER, {
+    name: 'envelope-order',
+    version: 3,
+    appliesTo: ['default', 'datHere'],
+    order: ['status', 'disclosure', 'steps', 'attestations', 'answer', 'cited-values', 'map', 'sources', 'where-it-went', 'citation', 'actions'],
+    disclosure,
+    steps: { placement: 'below', openByDefault: true },
+    rendererVersion: 'answer-view/3',
+  });
+  for (const layout of BUILT_IN_LAYOUTS) {
+    assert.deepEqual(checkLayout(structuredClone(layout), 'built-in'), layout, `${layout.name}: the builder keeps every field`);
+    assert.deepEqual(unknownPartNames(layout), [], `${layout.name}: every name is known`);
+  }
+});
+
+test('(g) no two held layouts share a name and version with other fields', () => {
+  const held: LayoutPayload[] = [...BUILT_IN_LAYOUTS, ...committedLayoutNodes().map((n) => n.layout)];
+  const byId = new Map<string, LayoutPayload>();
+  for (const layout of held) {
+    const twin = byId.get(layoutId(layout));
+    if (twin !== undefined) assert.deepEqual({ ...layout }, { ...twin }, `two held layouts are named ${layoutId(layout)}`);
+    byId.set(layoutId(layout), layout);
+  }
+  assert.deepEqual([...byId.keys()].filter((id) => id.startsWith('answer-first@')).sort(), ['answer-first@1', 'answer-first@2', 'answer-first@3'], 'the two published versions stay held beside the built-in');
+});
+
+test('the version 2 fixture is the published version 2 node, field for field', () => {
+  const node = committedLayoutNodes().find((n) => n.nodeId === 'c1ed395142ed4c8be33f39608d2c89ca42c95f7f57db676727892ea5bf06c4b2');
+  assert.ok(node, 'the site holds the node');
+  assert.deepEqual({ ...node!.layout }, VERSION_2_ANSWER_FIRST);
+  assert.equal(VERSION_2_ENVELOPE_ORDER.rendererVersion, 'answer-view/2');
 });
