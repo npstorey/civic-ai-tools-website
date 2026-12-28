@@ -9,9 +9,11 @@
 // in each mode before they became shared, read off this file's own renders of
 // that tree. Each is found still, except the three in `REPLACED`.
 //
-// BLIND SPOTS, stated. No browser: no layout, no focus. The harness attaches no
-// element to a ref, so where the page scrolls is not read here. The run routes
-// are fixtures; their own tests hold what they send.
+// BLIND SPOTS, stated. No browser: no layout, and nothing holds the focus. What
+// is read of it is the request: which element the page looked up by its id, that
+// the element was on the page and not disabled, and where the caret was put. The
+// harness attaches no element to a ref, so where the page scrolls is not read
+// here. The run routes are fixtures; their own tests hold what they send.
 //
 // Run with: npm test
 
@@ -54,6 +56,19 @@ const target = { addEventListener() {}, removeEventListener() {} };
 const downloads: { name: string; blob: Blob }[] = [];
 const copied: string[] = [];
 const blobs = new Map<string, Blob>();
+/** The last element the page asked to take the focus, and the caret it set: null until it asks. */
+let focusAsked: { id: string; disabled: boolean; caret: [number, number] | null } | null = null;
+/** An element of the page as last drawn, by its id, with the two methods that move the focus and the caret. */
+const elementById = (id: string) => {
+  const found = mounted.at(-1)?.elements().find((el) => el.props.id === id);
+  if (!found) return null;
+  const moved = { id, disabled: found.props.disabled === true, caret: null as [number, number] | null };
+  return {
+    value: found.props.value,
+    focus() { focusAsked = moved; },
+    setSelectionRange(start: number, end: number) { moved.caret = [start, end]; },
+  };
+};
 Object.assign(globalThis as Record<string, unknown>, {
   window: {
     ...target,
@@ -70,6 +85,7 @@ Object.assign(globalThis as Record<string, unknown>, {
     ...target,
     querySelector: () => null,
     querySelectorAll: () => [],
+    getElementById: elementById,
     body: { appendChild() {}, removeChild() {} },
     createElement: () => {
       const link = { href: '', download: '', click() { const blob = blobs.get(link.href); if (blob) downloads.push({ name: link.download, blob }); } };
@@ -92,6 +108,7 @@ const { cancelConsentPauses } = await load('components/sources/useSourceConsent.
 const flowsRoute = await load('app/api/flows/route.ts');
 const consentRoute = await load('app/api/sources/consent/route.ts');
 const { friendlyStreamError } = await load('lib/streaming.ts');
+const { MODE_STORAGE_KEY } = await load('lib/query-presentation.ts');
 const { OutputFormatProvider } = await load('components/OutputFormatProvider.tsx');
 const { OUTPUT_FORMAT_STORAGE_KEY, offeredOutputFormats, storedOutputFormatValue } = await load('lib/output-format/registry.ts');
 const picks = await load('components/composer/picks/store.ts');
@@ -189,6 +206,8 @@ const SIGNED_OUT = { status: 'unauthenticated' as const, data: null };
 let runAnswer: RunAnswer = REFUSED;
 /** Every question sent to a run route: which route, and the body as sent. */
 let asked: { path: string; body: string }[] = [];
+/** Every request the page made, to any route. */
+let requests: { path: string }[] = [];
 
 function answers() {
   asked = [];
@@ -196,7 +215,7 @@ function answers() {
     asked.push({ path: route, body: await request.text() });
     return runAnswer();
   };
-  return installFetch(ORIGIN, {
+  requests = installFetch(ORIGIN, {
     '/api/models': () => json({ models: [{ id: 'fixture/model-a', name: 'Fixture model A', tag: 'recommended' }] }),
     '/api/flows': () => flowsRoute.GET(),
     '/api/sources/consent/decision': () => json({ routing: 'in-loop', store: true }),
@@ -205,7 +224,7 @@ function answers() {
     '/api/auth/session': () => json({}),
     [ROUTE.standard]: run(ROUTE.standard),
     [ROUTE.sandbox]: run(ROUTE.sandbox),
-  });
+  }).sent;
 }
 
 const mounted: Surface[] = [];
@@ -214,6 +233,7 @@ beforeEach(() => {
   sessions.rows.clear();
   downloads.length = 0;
   copied.length = 0;
+  focusAsked = null;
   picks.resetPicksForTests();
 });
 afterEach(() => {
@@ -327,6 +347,8 @@ const LIMIT_SENTENCE = friendlyStreamError({ code: 'rate_limit' }) as string;
 const SESSION_SENTENCE = friendlyStreamError({ code: 'session_ended' }) as string;
 const ACCURACY = 'AI-generated analysis may contain errors. Verify findings against the original dataset before citing.';
 const D4_SENTENCE = 'The notebook stopped with an error, so there is no answer.';
+/** A Sandbox run that did not finish, with no error output to show that the notebook itself failed. */
+const UNFINISHED_SENTENCE = 'The notebook could not finish running. Please try again.';
 const D5: Record<Mode, string> = {
   standard: 'Publishes this answer, its steps and a notebook that has not been run.',
   sandbox: 'Publishes this answer, the notebook that was run and the record of that run.',
@@ -544,10 +566,32 @@ test('(d) a failed notebook shows the ruled sentence, the reference, the error o
   assert.doesNotMatch(read(page), /exit|\b73\b/i, 'the exit code stays in the server log');
 });
 
-test('(d) a failed notebook whose event carries no output offers none, and keeps its reference', async () => {
+test('(d) a failure whose event carries no output does not say the notebook stopped, offers no output, and keeps its reference', async () => {
   const page = await ask('sandbox', ended([{ type: 'error', code: 'notebook_execution', message: 'fixture', correlationId: REFERENCE, exitCode: 73 }]));
   const block = errorBlock(page);
-  assert.equal(block.text, `${D4_SENTENCE} Reference ${REFERENCE}. Include it if you report the problem. Retry Switch to Standard`);
+  assert.equal(block.text, `${UNFINISHED_SENTENCE} Reference ${REFERENCE}. Include it if you report the problem. Retry Switch to Standard`);
+});
+
+test('(d) a failure whose event carries no reference says the run could not finish, and offers no output', async () => {
+  for (const [what, extra] of [['neither field', {}], ['output alone', { traceback: TRACEBACK }]] as const) {
+    const block = errorBlock(await ask('sandbox', ended([{ type: 'error', code: 'notebook_execution', message: 'fixture', exitCode: 73, ...extra }])));
+    assert.equal(block.text, `${UNFINISHED_SENTENCE} Retry Switch to Standard`, what);
+    assert.equal(within(block.element).filter((el) => el.type === 'details').length, 0, what);
+  }
+});
+
+test('(d) whatever the event carries, its own message is not on the page', async () => {
+  const MESSAGE = 'MESSAGE-ux1p3 from the wire';
+  for (const [fields, sentence] of [
+    [{ correlationId: REFERENCE, traceback: TRACEBACK }, D4_SENTENCE],
+    [{ correlationId: REFERENCE }, UNFINISHED_SENTENCE],
+    [{}, UNFINISHED_SENTENCE],
+  ] as const) {
+    const page = await ask('sandbox', ended([{ type: 'error', code: 'notebook_execution', message: MESSAGE, exitCode: 73, ...fields }]));
+    const text = read(page);
+    assert.ok(errorBlock(page).text.startsWith(sentence), `${Object.keys(fields)}: ${errorBlock(page).text}`);
+    assert.ok(!text.includes('MESSAGE-ux1p3'), `${Object.keys(fields)}: ${text}`);
+  }
 });
 
 test('(d) in Standard, the reference and the output show when the failure carries them, and neither when it does not', async () => {
@@ -597,6 +641,23 @@ test('(e) rule 4: "Switch to Standard" leaves what the reader has typed since', 
   assert.equal(asked[1].path, ROUTE.standard, 'and Standard is selected');
   assert.equal(JSON.parse(asked[1].body).query, 'Another question');
 });
+
+for (const [what, typed] of [['the failed question', ''], ['what the reader has typed since', 'Another question']] as const) {
+  test(`(e) rule 4: "Switch to Standard" moves the focus to the question box, the caret after ${what}, and makes no request`, async () => {
+    const page = await ask('sandbox', FAILED_NOTEBOOK);
+    if (typed !== '') await page.type(box(page), typed);
+    assert.equal(focusAsked, null, 'premise: nothing has moved the focus yet');
+    const before = requests.length;
+    assert.ok(before > 0, 'premise: requests are recorded');
+    await page.click(page.button('Switch to Standard'));
+    await settle(page);
+    const text = typed || QUESTION;
+    assert.equal(box(page).props.value, text);
+    assert.equal(storage.get(MODE_STORAGE_KEY), 'standard', 'Standard is selected');
+    assert.deepEqual(focusAsked, { id: box(page).props.id, disabled: false, caret: [text.length, text.length] });
+    assert.equal(requests.length, before, 'no request was made');
+  });
+}
 
 test('(e) rule 4: Standard offers no switch to itself', async () => {
   assert.deepEqual(errorBlock(await ask('standard', REFUSED)).buttons, ['Retry']);

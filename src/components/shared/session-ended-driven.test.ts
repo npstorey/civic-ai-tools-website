@@ -224,8 +224,7 @@ const BEFORE: Record<string, string> = {
   mcp_timeout: 'The live data source took too long to respond, so this query couldn’t finish. Try again in a moment, or narrow the question (for example, add a date range).',
   mcp_unavailable: 'The live data source is temporarily unavailable, so this query couldn’t be completed. Please try again shortly.',
   connection: 'The connection was interrupted before the response finished. Please try again.',
-  // Moved by npstorey/civic-ai-tools#399, as ruled there.
-  notebook_execution: 'The notebook stopped with an error, so there is no answer.',
+  notebook_execution: 'The notebook could not finish running. Please try again.',
   not_offered: 'This question did not use that data source, so nothing was sent to it.',
   consent_required: 'This site asks for your consent before it sends your question anywhere, so nothing has been sent yet.',
   // Moved by S4 W2b (npstorey/civic-ai-tools#335): S90.

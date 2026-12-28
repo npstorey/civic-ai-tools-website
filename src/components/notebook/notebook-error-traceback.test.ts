@@ -21,8 +21,9 @@
 // RED on the base: the hook rebuilds the message from `correlationId` and
 // `exitCode` and drops every other field, so the canary never reaches the page.
 //
-// MOVED ON PURPOSE by npstorey/civic-ai-tools#399: the reader's sentence is the
-// kind's own, the reference stands on a line under it, the exit code is not
+// MOVED ON PURPOSE by npstorey/civic-ai-tools#399: the reader's sentence is this
+// site's own, one for an event that carries the output and one for an event that
+// does not, the reference stands on a line under it, the exit code is not
 // shown (the server's log line has it), and the output is behind a fold. What
 // this file guards is the same: the output, with its reference, after the
 // message, and never a word taken from the wire's `message`.
@@ -176,6 +177,8 @@ const CORRELATION_ID = 'nb-5a1e7c3d';
 const MESSAGE = `Notebook execution failed (exit 1). Reference: ${CORRELATION_ID}. Try again, or include this reference if you report the problem.`;
 /** What the reader reads for it. */
 const SENTENCE = 'The notebook stopped with an error, so there is no answer.';
+/** And for a failure whose event carries no traceback: the notebook may never have started. */
+const UNFINISHED = 'The notebook could not finish running. Please try again.';
 const TRACEBACK = [
   'nbclient.exceptions.CellExecutionError: An error occurred while executing the following cell:',
   '------------------',
@@ -211,13 +214,14 @@ test('the reader is shown the notebook’s traceback under the error message, wi
 test('an error event with no traceback field shows the message alone, and a message is never taken from the wire', async () => {
   const state = await stateAfter([
     // A setup failure, or any failure under EXECUTOR_DRIVER=lambda: no field.
-    // The wire message carries the canary; the reader's sentence is the kind's
+    // The wire message carries the canary; the reader's sentence is this site's
     // and the reference its own typed field (#271), so the canary must not be
     // shown.
     { type: 'error', message: `${MESSAGE} ${CANARY}`, code: 'notebook_execution', correlationId: CORRELATION_ID, exitCode: 1 },
   ]);
   const text = readerText(state);
-  assert.ok(text.includes(SENTENCE), `the error message is not shown:\n${text}`);
+  assert.ok(text.includes(UNFINISHED), `the error message is not shown:\n${text}`);
+  assert.ok(!text.includes(SENTENCE), `the notebook is said to have stopped, which this event does not show:\n${text}`);
   assert.ok(text.includes(CORRELATION_ID), `the reference is not shown:\n${text}`);
   assert.ok(!text.includes('Show the error output'), `error output is offered where the event carried none:\n${text}`);
   assert.ok(!text.includes(CANARY), `text the event did not carry as a traceback was shown:\n${text}`);
