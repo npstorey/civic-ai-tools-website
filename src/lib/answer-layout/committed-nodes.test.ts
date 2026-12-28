@@ -7,7 +7,8 @@
 // else. UX-2 P2 (criterion 5) reads each node's OWN version: a node file is
 // never removed, so the v1 node stays committed beside the v2 node `--apply`
 // adds, and v1 is no longer a built-in. Its fields are `ANSWER_FIRST_V1` below,
-// the spec's §8.14.1 example as the site shipped it until UX-2 P2. The directory holds two nodes, `770ed52e…` (v1)
+// the spec's §8.14.1 example as the site shipped it until UX-2 P2; v2's are in
+// `version-2-layouts-fixture.ts`, since the built-in became v3. The directory holds two nodes, `770ed52e…` (v1)
 // and `c1ed3951…` (v2), which the script wrote under the instance's key (none
 // is committed under a test key); the per-file assertions run over them, as
 // over every node committed after them, and the module agreement below runs
@@ -35,6 +36,7 @@ import { computeEnvelopeHash, parseStrictJson, CONTENT_LAYOUT } from '@typedstan
 import { ANSWER_FIRST, BUILT_IN_LAYOUTS, layoutId, type LayoutPayload } from './index.ts';
 import { layoutFieldsOf } from './node-reading.ts';
 import { COMMITTED_LAYOUT_DOCUMENTS } from './committed-nodes.ts';
+import { ANSWER_FIRST_V2 } from './version-2-layouts-fixture.ts';
 import { committedModuleNodeIds, committedModuleSource } from '../../../scripts/publish-layout.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -61,7 +63,8 @@ const ANSWER_FIRST_V1: LayoutPayload = {
 /** Every `answer-first` a committed node may name: the built-in now, and the versions before it. */
 const ANSWER_FIRST_VERSIONS: readonly LayoutPayload[] = [
   ...BUILT_IN_LAYOUTS.filter((l) => l.name === ANSWER_FIRST.name),
-  ...(ANSWER_FIRST.version === ANSWER_FIRST_V1.version ? [] : [ANSWER_FIRST_V1]),
+  ANSWER_FIRST_V2,
+  ANSWER_FIRST_V1,
 ];
 
 const nodeFiles = fs.existsSync(LAYOUTS) ? fs.readdirSync(LAYOUTS).filter((f) => NODE_FILE.test(f)).sort() : [];

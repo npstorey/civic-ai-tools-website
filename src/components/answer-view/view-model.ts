@@ -16,6 +16,7 @@ import type { SkillDisclosure } from '../../lib/evidence/skill-disclosure.ts';
 import type { NotebookProvenanceState } from '../../lib/notebook-author/notebook-provenance-reading.ts';
 import { PAGE_PART_VIEWS, type PagePartView } from '../../lib/answer-layout/index.ts';
 import type { PublishedLayout } from '../../lib/answer-layout/published-line.ts';
+import type { DatasetLinePiece } from '../../lib/evidence/data-sources-line.ts';
 import type { WhereItWentModel } from '../../lib/flows/where-it-went.ts';
 import type { MapPartModel, MapSendTarget } from '../../lib/output-format/map-part.ts';
 import type { CitedValuesPart } from '../../lib/cited-values/reader.ts';
@@ -305,13 +306,19 @@ export interface AnswerViewModel {
   recordCitation?: RecordCitationPart;
   steps: StepsPart | null;
   sources: SourcesPart | null;
+  /**
+   * The record: the datasets its `dataSources` name (`datasetLine`), which an `answer-view/3` layout draws first in the
+   * sources part. The site's own sentence, under no author line. Absent: the record names no source.
+   */
+  datasetLine?: DatasetLinePiece[];
   disclosure: DisclosurePart;
   /** The record: the layout its publication attestation names (LAYOUT-WEB W4 P2), for the foot line. */
   publishedLayout?: PublishedLayout;
   /** R6 W4: where the question went. Absent: the run carried no `flows`, or the record has no trace. */
   whereItWent?: WhereItWentModel;
   /**
-   * OF3b (website #810): the map part, directly after the answer under every layout (fold 5, flag 6). Absent under
+   * OF3b (website #810): the map part: a part a layout places at `answer-view/3`, and directly after the answer in the
+   * versions before it, whatever the layout (fold 5, flag 6). Absent under
    * "Auto", for a record with no format key, and for a run whose trace has not stated an outcome.
    */
   map?: MapPartModel;

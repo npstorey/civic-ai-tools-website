@@ -439,9 +439,10 @@ const { default: AnswerView } = (await import('../../components/answer-view/Answ
 const { AnswerLayoutsProvider } = (await import('../../components/answer-view/AnswerLayoutsProvider.tsx')) as unknown as { AnswerLayoutsProvider: AnyComponent };
 const { SessionProvider } = (await import('next-auth/react')) as unknown as { SessionProvider: AnyComponent };
 const { ANSWER_FIRST } = (await import('../../lib/answer-layout/index.ts')) as unknown as { ANSWER_FIRST: unknown };
+const { ANSWER_FIRST_V2 } = await import('../../lib/answer-layout/version-2-layouts-fixture.ts');
 
-const render = (model: unknown): string =>
-  renderToStaticMarkup(createElement(SessionProvider, { session: null }, createElement(AnswerLayoutsProvider, { value: { default: ANSWER_FIRST, offered: [ANSWER_FIRST] } }, createElement(AnswerView, { model }))));
+const render = (model: unknown, layout: unknown = ANSWER_FIRST): string =>
+  renderToStaticMarkup(createElement(SessionProvider, { session: null }, createElement(AnswerLayoutsProvider, { value: { default: layout, offered: [layout] } }, createElement(AnswerView, { model }))));
 
 /** Three located rows, so one bad point sits between two good ones. */
 const THREE_RESULT = buildPlainMap({
@@ -541,7 +542,8 @@ for (const [name, coordinates] of BAD_POINTS) {
  * (`record` was `eddcc9ff…`), measured by reverting `view-model.ts`, then `WhereItWent.tsx` too. S4 W4-B (K9 = B, the
  * record's summary in the question box's form) moved `record` alone (it was `b819116c…`); `run` is unchanged. #771's
  * label, "Estimated cost at the listed price", moved `record` alone (it was `59cc567d…`), measured by CI on the head
- * that changed the label and on its base; `run` has no cost row.
+ * that changed the label and on its base; `run` has no cost row. PINNED TO VERSION 2 (npstorey/civic-ai-tools#399):
+ * they were measured under `answer-first` v2, the default then, and are rendered under it.
  */
 const BUILDER_RENDER_DIGESTS = {
   record: 'e59bcbec263124d504523583259c5b835cc095bbe237f83f7537bfd987c5f11a',
@@ -549,8 +551,8 @@ const BUILDER_RENDER_DIGESTS = {
 };
 
 test('requirement 3 (pin): a record the builder made reads and renders as before on both surfaces', async () => {
-  const recordHtml = render(recordView(JSON.parse(await threeStoredText()) as Json));
-  const runHtml = render(runView(THREE_RESULT));
+  const recordHtml = render(recordView(JSON.parse(await threeStoredText()) as Json), ANSWER_FIRST_V2);
+  const runHtml = render(runView(THREE_RESULT), ANSWER_FIRST_V2);
   assert.deepEqual(drawn(recordHtml), { circles: 3, rows: ['1', '2', '3'], nan: false });
   assert.deepEqual(drawn(runHtml), { circles: 3, rows: ['1', '2', '3'], nan: false });
   console.log(`# OF3-FX5 builder render digests: ${JSON.stringify({ record: digest(recordHtml), run: digest(runHtml) })}`);

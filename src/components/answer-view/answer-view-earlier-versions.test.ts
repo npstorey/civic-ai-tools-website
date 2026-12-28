@@ -6,6 +6,9 @@
 // (`EARLIER_LAYOUTS_OUT` names the directory they were written to), the foot and its menu included. A difference here is
 // a change to what an earlier version draws; a golden is never re-captured for one.
 //
+// THE VERSION 3 GOLDENS are the two built-ins over the same run, taken when version 3 was written
+// (`VERSION_3_LAYOUTS_OUT`), so a later version has a version 3 capture to hold as these hold versions 1 and 2.
+//
 // Rendered by react-dom/server, in UTC, as the server renders the view before the menu reads the session.
 //
 // Run with: npm test (or node --test --experimental-strip-types src/components/answer-view/answer-view-earlier-versions.test.ts)
@@ -81,6 +84,7 @@ const { AnswerLayoutsProvider } = (await import('@/components/answer-view/Answer
 const { OutputFormatProvider } = (await import('@/components/OutputFormatProvider')) as unknown as { OutputFormatProvider: ComponentType<{ value: unknown; children?: ReactNode }> };
 const { SessionProvider } = (await import('next-auth/react')) as unknown as { SessionProvider: ComponentType<{ session: unknown; children?: ReactNode }> };
 const { adaptComparison } = (await import('@/components/answer-view/adapt-comparison')) as unknown as Mod;
+const { ANSWER_FIRST, ENVELOPE_ORDER } = await import('@/lib/answer-layout');
 const { committedLayoutNodes } = await import('@/lib/answer-layout/held');
 const { ANSWER_FIRST_V2, ENVELOPE_ORDER_V2 } = await import('@/lib/answer-layout/version-2-layouts-fixture');
 const { FIXTURE_FORMATS, runInput } = await import('@/components/answer-view/page-order-fixture');
@@ -139,3 +143,24 @@ for (const [name, file, layout] of [
 test('(c) the published answer-first v2 node draws what the version 2 built-in draws', () => {
   assert.equal(renderRun(nodeLayout(NODE_V2)), renderRun(ANSWER_FIRST_V2));
 });
+
+const OUT_3 = process.env.VERSION_3_LAYOUTS_OUT;
+for (const [name, file, layout] of [
+  ['answer-first', 'version-3-layouts-run-answer-first.golden.txt', ANSWER_FIRST],
+  ['envelope-order', 'version-3-layouts-run-envelope-order.golden.txt', ENVELOPE_ORDER],
+] as const) {
+  test(`version 3: a run with a map and cited values, under the built-in ${name}: the markup is its golden`, () => {
+    const actual = renderRun(layout);
+    if (OUT_3 !== undefined) {
+      fs.writeFileSync(path.join(OUT_3, file), actual);
+      return;
+    }
+    assert.equal(layout.version, 3, 'premise: the built-in is version 3; pin this golden to it when it moves on');
+    const golden = fs.readFileSync(path.join(HERE, file), 'utf8');
+    for (const part of ['map', 'cited-values', 'where-it-went', 'refused-requests', 'map-open']) assert.ok(golden.includes(`data-part="${part}"`), `premise: the capture holds ${part}`);
+    if (actual === golden) return;
+    let i = 0;
+    while (i < golden.length && golden[i] === actual[i]) i++;
+    assert.fail(`${name}: the markup moved at character ${i}:\n  was: …${golden.slice(Math.max(0, i - 60), i + 80)}…\n  now: …${actual.slice(Math.max(0, i - 60), i + 80)}…`);
+  });
+}
