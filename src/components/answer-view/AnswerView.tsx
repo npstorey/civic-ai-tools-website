@@ -82,6 +82,7 @@ import { UNPLACED_CALLS_LINE, type StepViewCall } from '@/lib/answer-view/steps'
 import { secondsText } from '@/lib/evidence/query-step';
 import { useSessionChoice } from '@/hooks/useSessionChoice';
 import { useAnswerLayouts } from '@/components/answer-view/AnswerLayoutsProvider';
+import { DrawnLayoutContext } from '@/components/answer-view/ActionsHeading';
 import WhereItWent from '@/components/answer-view/WhereItWent';
 import MapPart from '@/components/answer-view/MapPart';
 import StepsFold, { stepCount } from '@/components/answer-view/StepsFold';
@@ -1001,7 +1002,7 @@ export default function AnswerView({
 
     actions: actions !== undefined && actions !== null && (
       <div data-part="actions" style={{ marginTop: '16px' }}>
-        {actions}
+        <DrawnLayoutContext.Provider value={layout}>{actions}</DrawnLayoutContext.Provider>
       </div>
     ),
   };

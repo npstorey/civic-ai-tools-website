@@ -23,6 +23,7 @@ import { publishedLayoutFor } from '@/lib/answer-layout/held';
 // lays out the parts every surface shares, in one order, each under the line
 // saying who wrote it. This page keeps its banners, header, lifecycle, Status
 // History and Actions around the view.
+import ActionsHeading from '@/components/answer-view/ActionsHeading';
 import AnswerView from '@/components/answer-view/AnswerView';
 import { adaptRecord, type ResolvedPackageData } from '@/components/answer-view/adapt-record';
 import { citedValuesSettingOn } from '@/lib/cited-values/setting';
@@ -203,7 +204,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-function Section({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
+function Section({ title, children, id }: { title: React.ReactNode; children: React.ReactNode; id?: string }) {
   return (
     <section id={id} style={{ marginBottom: '32px' }}>
       <h2 style={{ fontSize: '18px', fontWeight: 600, marginBottom: '12px', color: 'var(--text-primary)' }}>
@@ -636,7 +637,7 @@ export default async function EvidencePage({ params }: PageProps) {
           }
           actions={
             // Actions: copy, the notebook, cite, verify — outside the disclosure.
-            <Section title="Actions">
+            <Section title={<ActionsHeading />}>
               <EvidenceActions
                 slug={slug}
                 title={record.title}
