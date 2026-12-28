@@ -26,7 +26,8 @@
 // is called as React would call it for that event, with a minimal event
 // object. A component from outside `src/` that uses React's own hooks is
 // rendered once by the real `react-dom/server` and is not interactive.
-// Refs are never attached to elements.
+// Refs are never attached to elements; a component's own handle
+// (`useImperativeHandle`) reaches the ref its parent passed as a prop.
 
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -134,7 +135,15 @@ const REACT_STUB = `
   export function useId() { const c = cell(); if (!('value' in c)) c.value = ':w3r' + (G.current.ids++) + ':'; return c.value; }
   export function useTransition() { return [false, (fn) => fn()]; }
   export function useDeferredValue(value) { return value; }
-  export function useImperativeHandle() { cell(); }
+  // A handle is given to the parent's ref after the render, as an effect is run, and taken back on unmount.
+  export function useImperativeHandle(ref, create, deps) {
+    useEffect(() => {
+      if (!ref) return;
+      if (typeof ref === 'function') { ref(create()); return () => ref(null); }
+      ref.current = create();
+      return () => { ref.current = null; };
+    }, deps);
+  }
   export function useDebugValue() {}
   export function createContext(defaultValue) {
     const context = { __w3Default: defaultValue };

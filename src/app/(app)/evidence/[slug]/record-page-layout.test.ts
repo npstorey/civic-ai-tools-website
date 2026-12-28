@@ -2581,3 +2581,17 @@ for (const [name, file, layout] of [
     assert.fail(`${name}: the page moved at character ${i}:\n  was: …${golden.slice(Math.max(0, i - 60), i + 80)}…\n  now: …${actual.slice(Math.max(0, i - 60), i + 80)}…`);
   });
 }
+
+test('(h) the heading over the check, the download and the links: "Check, download or share" under a version 3 layout, "Actions" under an earlier one', async () => {
+  for (const [layout, words, other] of [
+    [BUILT_IN_ANSWER_FIRST, 'Check, download or share', 'Actions'],
+    [BUILT_IN_ENVELOPE_ORDER, 'Check, download or share', 'Actions'],
+    [ANSWER_FIRST, 'Actions', 'Check, download or share'],
+    [ENVELOPE_ORDER, 'Actions', 'Check, download or share'],
+  ] as const) {
+    const html = await renderWithInstance(AGF, INSTANCE, { default: layout, offered: [layout] });
+    const part = requirePart(html, 'actions');
+    assert.equal(occurrences(part.markup, heading(words)).length, 1, `${layout.name} v${layout.version}: "${words}"`);
+    assert.equal(occurrences(html, heading(other)).length, 0, `${layout.name} v${layout.version}: not "${other}"`);
+  }
+});
