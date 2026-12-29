@@ -43,7 +43,8 @@ one, eighth in the statement's order.
   `tigerweb.geo.census.gov`. Each of the three carries the Bureau's own
   statement on its logs, read 2026-12-28.
 - Nobody is asked again: U.S. Census is new to every reader's consent, and
-  arrives Ask first. A reader's first Allow on this site enables it.
+  arrives Ask first. Where a question can stop to ask, a reader's first Allow
+  enables it.
 - NYS Open Legislation's `basis` now says that the bridge reads what the
   source's server writes to its error output and passes it to the sandbox's
   command log. It said the server inherits the bridge's error output, which is
