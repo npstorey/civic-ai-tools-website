@@ -347,7 +347,11 @@ test('criterion 3 (H2): the privacy golden moves on exactly H2\'s five lines and
   const providerTraceNow = ' const:src/lib/privacy-facts.ts#DEFAULT_MODEL_PROVIDER_NAME';
   assert.equal(uncut.filter((line) => line.includes(providerNow)).length, 2, 'premise: the golden names the company on two lines');
   assert.equal(uncut.filter((line) => line.includes(providerTraceNow)).length, 2, 'premise: the golden traces the company\'s name on two lines');
-  const lines = uncut.map((line) => line.replace(notRead, '').replace(freshnessNow, freshnessBefore).replace(providerNow, 'are sent to the AI provider at').replace(providerTraceNow, ''));
+  // npstorey/civic-ai-tools#273: the four statements that read the code's repository trace its setting before the
+  // footer's. The new name is taken out here, found exactly four times; no text moves.
+  const codeRepoTraceNow = 'env:SITE_CODE_REPO_URL ';
+  assert.equal(uncut.filter((line) => line.includes(codeRepoTraceNow)).length, 4, 'premise: the golden traces the code\'s repository on four lines');
+  const lines = uncut.map((line) => line.replace(notRead, '').replace(freshnessNow, freshnessBefore).replace(providerNow, 'are sent to the AI provider at').replace(providerTraceNow, '').replace(codeRepoTraceNow, ''));
   assert.equal(lines.length, BASE_LINES, 'the golden gained or lost lines');
   assert.equal(lines[14], BASE_15, ':15 moved');
   assert.equal(lines[231], BASE_248, ':248 (now :232) moved');

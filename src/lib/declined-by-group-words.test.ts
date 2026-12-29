@@ -3,7 +3,8 @@
 // is not used, and no question is put about it. The step's line and the run's sentence say so in the card's drafted
 // words, each with and without a source's name, and the site's unshown where-line copy moves to match. All three turn on
 // the group answer (the load record's `loadByGroup`), never on `loadAsked: false` alone: a decline from a run that holds
-// no pause keeps its present words (contract note 13).
+// no pause keeps its present words (contract note 13), which #896 part 1 has since moved to "was not allowed when the AI
+// last asked for it": true too where the reader enabled the source after the refusal.
 //
 // THE SHAPE THAT CAN FAIL. Each line is read for one record twice, with the group answer and without it, so a
 // formatter that ignores the field reads the same line both times and fails the first assertion.
@@ -48,19 +49,19 @@ test('GR1-B part 2, DECLINED-BY-GROUP (red): the step\'s line for a source refus
   assert.equal(stepLine({ alias: UNKNOWN_ALIAS }, undefined, LOAD, 'declined', undefined, true), STEP_UNNAMED);
 });
 
-test('GR1-B part 2, DECLINED-BY-GROUP (pin): the step\'s line for a decline with no group answer keeps S123[4] and S123[5]', () => {
-  assert.equal(stepLine({ alias: 'nyc_checkbook' }, undefined, LOAD, 'declined'), 'The NYC Checkbook source was declined when you were asked, so it was not used for this question');
-  assert.equal(stepLine({ alias: UNKNOWN_ALIAS }, undefined, LOAD, 'declined', undefined, false), 'A source declined when you were asked was not used for this question');
+test('GR1-B part 2, DECLINED-BY-GROUP (moved by #896 part 1): the step\'s line for a decline with no group answer, with and without its name', () => {
+  assert.equal(stepLine({ alias: 'nyc_checkbook' }, undefined, LOAD, 'declined'), 'The NYC Checkbook source was not allowed when the AI last asked for it');
+  assert.equal(stepLine({ alias: UNKNOWN_ALIAS }, undefined, LOAD, 'declined', undefined, false), 'A source was not allowed when the AI last asked for it');
 });
 
-test('GR1-B part 2, DECLINED-BY-GROUP (red): the run\'s sentence for a source refused with its group, with and without its name; a decline with no group answer keeps S124', () => {
+test('GR1-B part 2, DECLINED-BY-GROUP (red): the run\'s sentence for a source refused with its group, with and without its name; a decline with no group answer reads #896\'s form', () => {
   const named = narrative([declined('nyc_checkbook', true)]);
   assert.ok(named.includes(RUN_NAMED), named);
   const unnamed = narrative([declined(UNKNOWN_ALIAS, true)]);
   assert.ok(unnamed.includes(RUN_UNNAMED), unnamed);
   // The same record without the group answer, `loadAsked: false` included (contract note 13).
   const plain = narrative([declined('nyc_checkbook', false)]);
-  assert.ok(plain.includes('did not use the NYC Checkbook source, which was declined when you were asked'), plain);
+  assert.ok(plain.includes('asked to use the NYC Checkbook source, which was not allowed when the AI last asked for it'), plain);
 });
 
 test('GR1-B part 2, DECLINED-BY-GROUP (red): the where-line copy has the card\'s form for a source refused with its group, and "Where this question went" reads it from the group answer only', () => {

@@ -241,7 +241,7 @@
         },
         {
           "id": "not-verifiable",
-          "trace": "const:src/lib/privacy-facts.ts#NOT_VERIFIABLE_FROM_OUTSIDE env:SITE_BRAND_REPO_URL",
+          "trace": "const:src/lib/privacy-facts.ts#NOT_VERIFIABLE_FROM_OUTSIDE env:SITE_CODE_REPO_URL env:SITE_BRAND_REPO_URL",
           "text": "Nobody, including this site, can check a hosted service's logging from outside."
         },
         {
@@ -322,7 +322,7 @@
         },
         {
           "id": "source-code",
-          "trace": "env:SITE_BRAND_REPO_URL",
+          "trace": "env:SITE_CODE_REPO_URL env:SITE_BRAND_REPO_URL",
           "text": "The code this site runs is open, and anyone can run it themselves: example.test/fixture/repo ."
         }
       ]
@@ -910,7 +910,7 @@
         },
         {
           "id": "consent-changelog",
-          "trace": "env:SITE_BRAND_REPO_URL const:src/lib/privacy-facts.ts#FLOWS_CHANGELOG_PATH",
+          "trace": "env:SITE_CODE_REPO_URL env:SITE_BRAND_REPO_URL const:src/lib/privacy-facts.ts#FLOWS_CHANGELOG_PATH",
           "text": "The log: docs/flows-changelog.md ."
         }
       ]
@@ -1120,7 +1120,7 @@
         },
         {
           "id": "not-verifiable",
-          "trace": "const:src/lib/privacy-facts.ts#NOT_VERIFIABLE_FROM_OUTSIDE const:src/lib/privacy-facts.ts#RUN_IT_YOURSELF env:SITE_BRAND_REPO_URL",
+          "trace": "const:src/lib/privacy-facts.ts#NOT_VERIFIABLE_FROM_OUTSIDE const:src/lib/privacy-facts.ts#RUN_IT_YOURSELF env:SITE_CODE_REPO_URL env:SITE_BRAND_REPO_URL",
           "text": "Nobody, including this site, can check a hosted service's logging from outside. That is why the code is open: you can run it yourself and see exactly what it does."
         },
         {

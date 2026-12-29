@@ -32,6 +32,7 @@ import { execFileSync } from 'node:child_process';
 import ts from 'typescript';
 import { pathToFileURL } from 'node:url';
 import type { ComponentType, ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import {
   CONSENT_SURFACE_STUBS,
   SRC,
@@ -533,4 +534,40 @@ test('criterion 7 (guard): the portal table keeps its overflowX: auto wrapper', 
   assert.equal(table.length, 1, `tables on the portals tab: ${table.length}`);
   const wrapper = s.elements().find((el) => childrenOf(el).includes(table[0]));
   assert.equal(styleOf(wrapper!).overflowX, 'auto', 'the table\'s wrapper does not scroll sideways');
+});
+
+// --- The portal lists' credit (#914, E1 and E2, the owner's ruling of 2026-12-29) --------------------------------
+
+const PORTAL_CREDIT_LINKS: Array<[string, string]> = [
+  ['dataportals-registry', 'https://github.com/datenoio/dataportals-registry'],
+  ['CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/'],
+  ['DataPortals.org', 'https://dataportals.org/'],
+  ['PDDL 1.0', 'https://opendatacommons.org/licenses/pddl/1-0/'],
+];
+
+test('#914 E1 (red): the open data portals tab credits both lists it reads, each with its licence, and says what changed', async () => {
+  const s = await directory({}, 'tab=portals');
+  const lead = 'How this directory is built:';
+  const holding = s.elements().filter((el) => textOf(el).includes(lead));
+  const note = holding.findLast((el) => textOf(el) !== lead);
+  assert.ok(note, 'the note is not on the tab');
+  // The tags taken out with nothing in their place, so a space the page draws is seen (`textOf` puts one at each tag).
+  assert.equal(
+    renderToStaticMarkup(note as unknown as ReactElement).replace(/<[^>]+>/g, ''),
+    `${lead} Portal data is automatically discovered and refreshed weekly by a GitHub Action that queries the Socrata Discovery API and reads two lists of portals: dataportals-registry by Common Data Index (CC BY 4.0), and DataPortals.org by Open Knowledge Foundation (public domain, PDDL 1.0). From these lists this site keeps only Socrata and CKAN portals and some of the fields, and adds dataset counts. View source`,
+  );
+  const links = Object.fromEntries(linksIn(note!).map((a) => [textOf(a), a.props.href]));
+  for (const [text, href] of PORTAL_CREDIT_LINKS) assert.equal(links[text], href, text);
+});
+
+test('#914 E2 (red): data/portals carries the same sources, licences and changes beside the files', () => {
+  const file = path.join(SRC, '..', 'data', 'portals', 'README.md');
+  assert.ok(fs.existsSync(file), 'data/portals/README.md does not exist');
+  const readme = fs.readFileSync(file, 'utf8');
+  for (const [text, href] of PORTAL_CREDIT_LINKS) {
+    assert.ok(readme.includes(text), `the README does not name ${text}`);
+    assert.ok(readme.includes(href), `the README does not link ${href}`);
+  }
+  for (const name of ['Common Data Index', 'Open Knowledge Foundation', 'Socrata Discovery API']) assert.ok(readme.includes(name), name);
+  for (const name of ['ckan.csv', 'ckan.json', 'socrata.csv', 'socrata.json']) assert.ok(readme.includes(name), name);
 });

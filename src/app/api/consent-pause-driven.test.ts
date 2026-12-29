@@ -1010,13 +1010,13 @@ function loadStepLines(d: Drive, route: LiveRoute): string[] {
 }
 
 for (const route of ['compare-stream', 'query-notebook'] as const) {
-  test(`GR1-B part 2, DECLINED-BY-GROUP (red): ${route}, a source refused with its group reads the card's step line and where-line; the source asked keeps "declined when you were asked"`, async () => {
+  test(`GR1-B part 2, DECLINED-BY-GROUP (red): ${route}, a source refused with its group reads the card's step line and where-line; the source asked reads "not allowed when the AI last asked for it" (#896)`, async () => {
     const d = await driveClassRun(route, ['off-class']);
     assert.equal(d.pauses, 1, `premise: the run paused ${d.pauses} times`);
     assert.deepEqual(loadsOf(d), [['socrata', 'declined', true], ['nyc_record', 'declined', false]], 'premise: the run\'s loads');
     const steps = loadStepLines(d, route);
     assert.equal(steps.length, 2, `premise: two load lines: ${JSON.stringify(steps)}`);
-    assert.equal(steps[0], 'The Socrata source was declined when you were asked, so it was not used for this question', 'the source asked');
+    assert.equal(steps[0], 'The Socrata source was not allowed when the AI last asked for it', 'the source asked');
     assert.equal(steps[1], STEP_BY_GROUP, 'the source refused with its group');
     const why = liveReasons(d, route);
     assert.equal(why.socrata, 'Declined when asked, so not used for this question.', 'the source asked (S125[8])');
@@ -1028,7 +1028,7 @@ test('GR1-B part 2, DECLINED-BY-GROUP (red): compare-stream, the run\'s sentence
   const d = await driveClassRun('compare-stream', ['off-class']);
   assert.deepEqual(loadsOf(d), [['socrata', 'declined', true], ['nyc_record', 'declined', false]], 'premise: the run\'s loads');
   const narrative = String(streaming.buildNarrativeSummary(toolCallsOf(d)));
-  assert.ok(narrative.includes('did not use the Socrata source, which was declined when you were asked'), `the source asked: ${narrative}`);
+  assert.ok(narrative.includes('asked to use the Socrata source, which was not allowed when the AI last asked for it'), `the source asked: ${narrative}`);
   assert.ok(narrative.includes(RUN_BY_GROUP), `the source refused with its group: ${narrative}`);
 });
 
@@ -1047,9 +1047,9 @@ test('GR1-B part 2, DECLINED-BY-GROUP (pin; contract note 13): a decline from th
   assert.ok(load, 'premise: the run made a load');
   assert.deepEqual([load!.loadOutcome, load!.loadAsked], ['declined', false], 'premise: declined, with no question put');
   const step = streaming.formatToolResult(load!.args, undefined, load!.name, load!.loadOutcome, undefined, load!.loadByGroup);
-  assert.equal(step, 'The Boston OpenContext source was declined when you were asked, so it was not used for this question', 'the step line moved');
+  assert.equal(step, 'The Boston OpenContext source was not allowed when the AI last asked for it', 'the step line moved');
   const narrative = String(streaming.buildNarrativeSummary(calls));
-  assert.ok(narrative.includes('did not use the Boston OpenContext source, which was declined when you were asked'), `the run's sentence moved: ${narrative}`);
+  assert.ok(narrative.includes('asked to use the Boston OpenContext source, which was not allowed when the AI last asked for it'), `the run's sentence moved: ${narrative}`);
   const rows = (((body.withMcp as Json).flows as Json).notReached ?? []) as Array<{ sourceId: string; whyNotSent: string }>;
   assert.equal(rows.find((row) => row.sourceId === 'boston-opencontext')?.whyNotSent, 'Not enabled: not asked for this question.', 'the where-line moved');
 });
@@ -1219,7 +1219,7 @@ for (const route of ['compare-stream', 'query-notebook'] as const) {
     assert.equal(d.sentBefore, 1, 'premise: the call before the answer reached Socrata');
     const steps = loadStepLines(d, route);
     assert.equal(steps.length, 3, `premise: three load lines: ${JSON.stringify(steps)}`);
-    assert.equal(steps[1], `The ${RECORD_NAME} source was declined when you were asked, so it was not used for this question`, 'the source asked');
+    assert.equal(steps[1], `The ${RECORD_NAME} source was not allowed when the AI last asked for it`, 'the source asked');
     assert.equal(steps[2], AGAIN_STEP, 'the source called before the answer, refused with its group');
   });
 

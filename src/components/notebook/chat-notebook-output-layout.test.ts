@@ -687,7 +687,10 @@ test('W2 P2 (4) section D labels each call by its upstream name and operation ty
   const { upstreamToolName } = await import('@/lib/mcp/operation-types');
   const d = sectionD(render(D_CALLS));
   const labels = [...d.matchAll(/<div style="font-family:monospace;[^"]*">([^<]*)<\/div>/g)].map((m) => m[1]);
-  assert.deepEqual(labels, D_CALLS.map((c) => `${upstreamToolName(c.name)}${c.operationType ? ` (${c.operationType})` : ''}`));
+  // #890 item 1: a fetch, which has no type of its own, is shown as a look-up.
+  assert.ok(D_CALLS.some((c) => upstreamToolName(c.name) === 'fetch' && !c.operationType), 'premise: a fetch with no type');
+  const shown = (c: { name: string; operationType?: string }) => (upstreamToolName(c.name) === 'fetch' ? 'look up' : c.operationType);
+  assert.deepEqual(labels, D_CALLS.map((c) => `${upstreamToolName(c.name)}${shown(c) ? ` (${shown(c)})` : ''}`));
 });
 
 // --- LAYOUT-WEB W2 P2 fix 1: the B, C and D closing rows ---------------------------
