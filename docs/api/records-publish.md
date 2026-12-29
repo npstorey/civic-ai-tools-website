@@ -485,7 +485,7 @@ The reply also states, under the names `@typedstandards/verify-core` gives them:
 | `lifecycle` | Check #10. A statement counts when its hash and signature hold, it names this record, it carries its required fields, and its signer and key are the record's (specification v0.1.21 §8.10). `failedAttestations`, `unmatchedReinstatements`, `otherRecordAttestations` and `entriesWithoutNode` name what did not. |
 | `lifecycleHistoryState` | This site's own member. `none`: no withdraws, reinstates or supersedes statement names the record. `read`: every one was read. `unreadable`: one, or the list of them, could not be read, so `lifecycle` may be out of date. |
 
-The signer a statement is read against is the package's `signer.identifier`. For a package that names none, it is the identity the trust registry records for the key that signed the package (§6.2); where the registry gives none, the statement's key must be the package's own.
+The signer a statement is read against is the package's `signer.identifier`. For a package that names none, it is the identity the trust registry records for the key that signed the package (§6.2); where the registry gives none, or the package could not be read, the statement's key must be the package's own (§8.10.1).
 
 Which of these results reject a record is the table in specification §9.1.1; verify-core's `rejectingChecks(result)` applies it to this reply.
 

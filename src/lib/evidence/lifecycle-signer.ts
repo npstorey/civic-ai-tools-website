@@ -3,8 +3,9 @@
 // `resolveRecordAttestations`.
 //
 //   1. The identifier the package's own `signer` states.
-//   2. For a package that states none, the identity the trust registry records for the record's key.
-//   3. When it records none, `null`: the record's own key decides which statements are its signer's.
+//   2. For a package that was read and states none, the identity the trust registry records for the record's key.
+//   3. When the registry records none, or no package is at hand, `null`: the record's own key decides which statements
+//      are its signer's, whatever signer a statement names (section 8.10.1).
 //
 // Step 2 is verify-core's check #14, asked once for each identity the registry holds, so the registry's rules stay the
 // library's: the entry is found by `kid` and key together, and by the key alone when the envelope has no `kid` (section
@@ -35,7 +36,8 @@ export function parseStoredSignature(text: string | null): StoredSignatureEnvelo
 }
 
 export interface LifecycleTargetInput {
-  /** The record's content package; null when it could not be fetched, which states no signer. */
+  /** The record's content package; null when it could not be fetched. What signer it states is then not known, so none is
+   *  derived from the registry and the record's own key decides (section 8.10.1). */
   pkg: Record<string, unknown> | null;
   packageHash: string;
   /** The record's stored signature envelope, as the column holds it (JSON text). */
@@ -57,8 +59,10 @@ export function lifecycleTargetOf({ pkg, packageHash, signature, registry }: Lif
   const publicKey = text(envelope?.publicKey);
   const verifies = publicKey !== undefined
     && evaluateSignature(packageHash, text(envelope?.signature) ?? '', publicKey, envelope?.algorithm).valid;
-  const signerIdentifier = text((pkg?.signer as { identifier?: unknown } | null | undefined)?.identifier)
-    ?? registeredIdentifier(publicKey, text(envelope?.kid), registry);
+  const signerIdentifier = pkg === null
+    ? null
+    : text((pkg.signer as { identifier?: unknown } | null | undefined)?.identifier)
+      ?? registeredIdentifier(publicKey, text(envelope?.kid), registry);
   return { signerIdentifier, ...(verifies ? { targetPublicKey: publicKey } : {}) };
 }
 

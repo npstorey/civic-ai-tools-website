@@ -1,8 +1,9 @@
 // The signer a record's lifecycle is read against (`lifecycle-signer.ts`; specification v0.1.21 sections 6.2, 8.3.3,
 // 8.5.1, 8.10.1 and 9.2 check #14).
 //
-// Three steps, in order: the package's own `signer.identifier`; for a package that names none, the identifier the
-// registry records for the record's key; and `null` when it records none, so the record's own key decides. Each test
+// Three steps, in order: the package's own `signer.identifier`; for a package that was read and names none, the
+// identifier the registry records for the record's key; and `null` when it records none, or when no package is at hand,
+// so the record's own key decides. Each test
 // below drives one shape of the second step, over keys made in this process. The registry's rules (which entry decides,
 // and what a did:key identifier must equal) are verify-core's, read through its `checkSignerIdentity`.
 //
@@ -100,6 +101,15 @@ test('the signer rule, step 3: no entry, no registry, or no readable signature g
   for (const unreadable of [null, '{not json', 'null', '"text"', '{}']) {
     assert.deepEqual(lifecycleTargetOf({ pkg: UNNAMED, packageHash, signature: unreadable, registry: { keys: [registryEntry(KEY, A)] } }), { signerIdentifier: null }, String(unreadable));
   }
+});
+
+test('the signer rule: with no package at hand the record\'s own key decides, and the registry is not read (section 8.10.1)', () => {
+  const signature = JSON.stringify(signHash(packageHash, KEY));
+  const registry = { keys: [registryEntry(KEY, A)] };
+  assert.deepEqual(lifecycleTargetOf({ pkg: null, packageHash, signature, registry }), { signerIdentifier: null, targetPublicKey: KEY.publicKey });
+  assert.deepEqual(lifecycleTargetOf({ pkg: UNNAMED, packageHash, signature, registry }), { signerIdentifier: A, targetPublicKey: KEY.publicKey }, 'the same record, its package read');
+  const unread = { get keys(): never { throw new Error('the registry was read'); } };
+  assert.equal(lifecycleTargetOf({ pkg: null, packageHash, signature, registry: unread }).signerIdentifier, null);
 });
 
 test('the signer rule: the record\'s key is passed only when the record\'s signature verifies under it (section 8.10.1)', () => {
