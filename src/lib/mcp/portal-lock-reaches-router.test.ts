@@ -22,7 +22,7 @@
 //
 // (d) A FUTURE CALL SITE. Two guards: the agreement test below (the configuration's lock equals `resolveRunPortal`'s
 // over the whole matrix), and a scan of every tracked JS/TS source file (tests excluded, `git ls-files`): the
-// router's raw reader `readMcpEnv(` is called only in `registry.ts`, and only `scripts/eval-models.mjs` overrides the
+// router's raw readers `readMcpEnv(` and `readManifestEnv(` are called only in `registry.ts`, and only `scripts/eval-models.mjs` overrides the
 // configuration's lock (the harness is never locked, A3), each by an exact count, in both directions.
 //
 // RED at 2d649c4: City Record is offered, listed and named under a lock to another portal, `searchSources` does not
@@ -194,7 +194,7 @@ function trackedSourceFiles(): string[] {
   return files.filter((name) => existsSync(join(REPO_ROOT, name)));
 }
 
-/** Where the router's raw reader may be called, by exact count: the one function that adds the lock. */
+/** Where the router's raw readers may be called, by exact count: the one function that adds the lock. */
 const RAW_READER_SITES: Record<string, number> = { 'src/lib/mcp/registry.ts': 2 };
 /** Where a configuration's lock may be set from outside `readMcpEnvFromProcess`, by exact count. */
 const LOCK_OVERRIDE_SITES: Record<string, number> = {
@@ -212,7 +212,7 @@ test('F1 (d): no file but registry.ts calls the router\'s raw reader, and only t
   const overrides: Record<string, number> = {};
   for (const file of trackedSourceFiles()) {
     const text = readFileSync(join(REPO_ROOT, file), 'utf8');
-    const r = count(text, /(?<![\w.])readMcpEnv\(/g);
+    const r = count(text, /(?<![\w.])read(?:McpEnv|ManifestEnv)\(/g);
     if (r > 0) raw[file] = r;
     const o = count(text, /readMcpEnvFromProcess\(\)[^;\n]*lockedPortal\s*:/g);
     if (o > 0) overrides[file] = o;

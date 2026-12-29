@@ -11,10 +11,9 @@
 //     is the tag's bytes (raw SHA-256 `42779858…`, 58,547 bytes), and one changed byte in it, or the file's absence,
 //     fails the load closed as the inventory's own does, though the inventory's bytes did not move;
 //   - the seam's removal (S6 B3, B3 contract r2 §4): the app admits every entry of the file the loader did not hold,
-//     100, in the file's order, `nyc-record-server` held; on two configurations (every source configured; production's
-//     set as B1-0 read it from its served statement on 2026-12-18) the app offers exactly 99, or 98 with Boston
-//     OpenContext unset: every admitted source but `us-census`, which this app cannot configure yet
-//     (`NOT_YET_CONFIGURABLE`).
+//     100, in the file's order, `nyc-record-server` held; on two configurations the app offers exactly 100 (every
+//     source configured) and 98 (production's set as B1-0 read it from its served statement on 2026-12-18, with Boston
+//     OpenContext and `us-census` unset).
 //
 // WHAT MAKES THE CHECK ABLE TO FAIL. The same two configurations run with a loader that leaves out one pack of the
 // file that production's set would offer (`data-cityofchicago-org`), the eight-source seam's shape, and the same check
@@ -28,7 +27,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { canonicalJson, CIVIC_MANIFEST, createCivicRouter, readManifestEnv, readMcpEnv, sha256Hex, type InventoryDocument, type McpRegistryEnv } from '@typedstandards/civic-typed-router';
+import { canonicalJson, CIVIC_MANIFEST, createCivicRouter, readMcpEnv, sha256Hex, type InventoryDocument, type McpRegistryEnv } from '@typedstandards/civic-typed-router';
 import { SOURCE_DESCRIPTIONS } from '../sources/copy.ts';
 import {
   admittedSources,
@@ -52,14 +51,8 @@ const TOOLS_PATH = 'tools/us-census.json';
 const TOOLS_FILE = path.join(path.dirname(FILE), TOOLS_PATH);
 
 /**
- * A NAMED EXCEPTION, npstorey/civic-ai-tools#379: the file's sources this app has no configuration for yet. The app
- * admits `us-census`, reads no switch for it and offers it nowhere. The step that adds its switch empties this list;
- * the test below that sets the switch and the key fails until it does.
- */
-const NOT_YET_CONFIGURABLE = ['us-census'];
-/**
  * A NAMED EXCEPTION, npstorey/civic-ai-tools#379: admitted sources that are not Socrata packs and have no words of their
- * own yet. No reader is offered one. The step that adds the words empties this list; the words test fails until it does.
+ * own yet. No instance sets one's switch. The step that adds the words empties this list; the words test fails until it does.
  */
 const WORDS_OWED = ['us-census'];
 
@@ -151,8 +144,22 @@ test('B1-file, fail closed: one changed byte fails the check at load, with the t
   assert.equal(loadInventory(JSON.parse(text) as InventoryDocument).total, 101);
 });
 
-/** Each source configured, Boston's address included. */
-const EVERY_SOURCE: McpRegistryEnv = readMcpEnv({
+/** `variables` read as the app reads its own environment, and the environment put back. */
+function readAsTheApp(variables: Record<string, string>): McpRegistryEnv {
+  const saved = Object.keys(variables).map((name) => [name, process.env[name]] as const);
+  Object.assign(process.env, variables);
+  try {
+    return readMcpEnvFromProcess();
+  } finally {
+    for (const [name, value] of saved) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+}
+
+/** Each source configured, Boston's address and the Census server's switch included. */
+const EVERY_SOURCE: McpRegistryEnv = readAsTheApp({
   SOCRATA_MCP_URL: 'https://socrata.fixture.example/mcp',
   DATA_COMMONS_MCP_URL: 'https://dc.fixture.example/mcp',
   BOSTON_OPENCONTEXT_MCP_URL: 'https://boston.fixture.example/mcp',
@@ -161,10 +168,12 @@ const EVERY_SOURCE: McpRegistryEnv = readMcpEnv({
   NYC_CHECKBOOK_HOSTING: 'sandbox',
   NYS_LEGISLATION_HOSTING: 'sandbox',
   NYS_LEGISLATION_API_KEY: 'fixture-legislation-key',
+  CENSUS_HOSTING: 'sandbox',
+  CENSUS_API_KEY: 'fixture-census-key',
 });
 
 /** Production's configured set, as B1-0 read it from the statement production served signed out (2026-12-18): Boston
- *  OpenContext unset, every other source set. */
+ *  OpenContext unset, every other source of that day's file set. `us-census` came later and is unset. */
 const PRODUCTION: McpRegistryEnv = readMcpEnv({
   SOCRATA_MCP_URL: 'https://socrata.fixture.example/mcp',
   DATA_COMMONS_MCP_URL: 'https://dc.fixture.example/mcp',
@@ -189,9 +198,9 @@ function offerable(): string[] {
   return loadedInventory().manifest.filter((entry) => entry.held === undefined).map((entry) => entry.sourceId);
 }
 
-/** The admitted sources this app can offer: every one but the named exception's. */
-function configurable(): string[] {
-  return offerable().filter((id) => !NOT_YET_CONFIGURABLE.includes(id));
+/** What production's set offers: every admitted source but the two it leaves unset. */
+function offeredInProduction(): string[] {
+  return offerable().filter((id) => id !== 'boston-opencontext' && id !== 'us-census');
 }
 
 /** The check: only ids the file offers, and exactly `expected`; every one of the file's stated, with or without a reason. */
@@ -218,36 +227,13 @@ test('the seam\'s removal: the app admits the file\'s 100 entries the loader did
   assert.deepEqual(loaded.reference, { id: 'civic', version: '2026-12-28.1+612f255eb407', hash: INVENTORY_FILE.canonicalSha256 });
 });
 
-test('with the real file: every source configured offers 99, every admitted one but us-census; production\'s set offers 98, Boston OpenContext out too', () => {
+test('with the real file: every source configured offers all 100; production\'s set offers 98, Boston OpenContext and us-census out', () => {
   const { router } = loadedInventory();
-  const ids = configurable();
-  assert.equal(ids.length, 99);
+  const ids = offerable();
   checkOffered(offeredBy(router, EVERY_SOURCE), ids);
-  checkOffered(offeredBy(router, PRODUCTION), ids.filter((id) => id !== 'boston-opencontext'));
+  checkOffered(offeredBy(router, PRODUCTION), offeredInProduction());
   assert.equal(offeredBy(router, PRODUCTION).offered.length, 98);
   for (const id of PRODUCTION_SET) assert.ok(offeredBy(router, PRODUCTION).offered.includes(id), `production's set does not offer ${id}`);
-});
-
-test('the named exception, true today: with its switch and its key set, us-census is stated not configured and offered nowhere', () => {
-  const { router } = loadedInventory();
-  // Read as the app reads its own environment, so the step that makes the app read the switch fails this test.
-  const fixture: Record<string, string> = { SOCRATA_MCP_URL: 'https://socrata.fixture.example/mcp', CENSUS_HOSTING: 'sandbox', CENSUS_API_KEY: 'fixture-census-key' };
-  const saved = Object.keys(fixture).map((name) => [name, process.env[name]] as const);
-  Object.assign(process.env, fixture);
-  let switchedOn: McpRegistryEnv;
-  try {
-    switchedOn = readMcpEnvFromProcess();
-  } finally {
-    for (const [name, value] of saved) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
-  }
-  // Able to fail: the router offers the source to a configuration that carries the switch.
-  assert.ok(router.offeredSkillSources(readManifestEnv(router.manifest, fixture)).includes('us-census'), 'premise: the switch, read, offers the source');
-  const unoffered = router.sourcesOffered(switchedOn, undefined).filter((entry) => NOT_YET_CONFIGURABLE.includes(entry.sourceId));
-  assert.deepEqual(unoffered.map((entry) => [entry.sourceId, entry.reason]), [['us-census', 'not-configured']]);
-  assert.deepEqual(router.offeredSkillSources(switchedOn).filter((id) => NOT_YET_CONFIGURABLE.includes(id)), []);
 });
 
 /** Rider 2's check: what the router states as offered names only the seam's ids, each once. */
@@ -282,8 +268,8 @@ test('the words table holds the sources with words of their own: the eight; ever
 test('shown able to fail: a loader that leaves out one pack production would offer, the eight-source seam\'s shape, fails both runs', () => {
   const document = JSON.parse(fs.readFileSync(FILE, 'utf8')) as InventoryDocument;
   const narrower = loadInventory(document, INVENTORY_FILE.canonicalSha256, offerable().filter((id) => id !== PLANTED));
-  const ids = configurable();
-  for (const [label, configured, expected] of [['every source', EVERY_SOURCE, ids], ['production\'s set', PRODUCTION, ids.filter((id) => id !== 'boston-opencontext')]] as const) {
+  const ids = offerable();
+  for (const [label, configured, expected] of [['every source', EVERY_SOURCE, ids], ['production\'s set', PRODUCTION, offeredInProduction()]] as const) {
     const got = offeredBy(narrower.router, configured);
     assert.ok(!got.offered.includes(PLANTED), `premise (${label}): the left-out pack is not offered`);
     assert.throws(() => checkOffered(got, expected), assert.AssertionError, `${label}: the check passed a loader that leaves out ${PLANTED}`);

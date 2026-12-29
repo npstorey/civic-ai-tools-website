@@ -1574,7 +1574,7 @@ const containerEnv = (extra = {}) => ({ ...envWithAllRequired(), EXECUTOR_DRIVER
 
 test('#892: under the container executor, a hosted-source switch on without its credentials fails, naming the switch and each missing name', () => {
   assert.equal(evaluateEnv(containerEnv()).ok, true, 'the environment is complete before a switch is set');
-  const own = { NYC_CHARTER_HOSTING: [], NYC_CHECKBOOK_HOSTING: [], NYS_LEGISLATION_HOSTING: ['NYS_LEGISLATION_API_KEY'] };
+  const own = { NYC_CHARTER_HOSTING: [], NYC_CHECKBOOK_HOSTING: [], NYS_LEGISLATION_HOSTING: ['NYS_LEGISLATION_API_KEY'], CENSUS_HOSTING: ['CENSUS_API_KEY'] };
   for (const [name, key] of Object.entries(own)) {
     const result = evaluateEnv(containerEnv({ [name]: ' sandbox ' }));
     const missing = ['SOURCE_BRIDGE_SECRET', ...key, ...SANDBOX_AUTH];
