@@ -6,8 +6,9 @@
 //      results reject the record is the library's table, driven in
 //      checks-line.test.ts.
 //   2. The load-bearing splits and resolved judgment calls hold — including the
-//      calm requirement: a synthetic pre-v0.1 legacy package tiers all-calm,
-//      with zero amber/red on the default view.
+//      calm requirement: each check of a synthetic pre-v0.1 legacy package tiers
+//      Verified or Normal. The headline is a separate rule: "Verified" needs a
+//      key the registry lists as active.
 //
 // Run with: npm test (Node 22+).
 
@@ -333,7 +334,7 @@ const CLEAN_RESULT = glance({
 });
 
 // A synthetic pre-v0.1 legacy result: a fistful of "not ok but expected"
-// statuses, all Verified or Normal — the load-bearing calm case.
+// statuses, each check's own tier Verified or Normal.
 const LEGACY_RESULT = glance(CLEAN_RESULT, {
   keyTrust: { status: 'legacy_embedded' },
   signingKeyIdConsistency: { status: 'kid_absent' },
@@ -353,13 +354,16 @@ test('summarizeIntegrity: a clean current-format package reads Verified', () => 
   assert.equal(summarizeIntegrity(CLEAN_RESULT), OVERALL_INTEGRITY_SIGNALS.verified);
 });
 
-test('summarizeIntegrity: a legacy package reads calm Verified (the load-bearing case)', () => {
-  // The whole point of #113's roll-up: Normal-tier back-compat checks collapse
-  // into the calm "Verified" — zero amber/red on a legacy package.
-  const summary = summarizeIntegrity(LEGACY_RESULT);
-  assert.equal(summary, OVERALL_INTEGRITY_SIGNALS.verified);
-  assert.notEqual(summary.tier, 'attention');
-  assert.notEqual(summary.tier, 'alarm');
+test('summarizeIntegrity: a legacy package\'s back-compat checks are calm, and only its unlisted key is a caveat', () => {
+  // With a key the registry lists as active, the Normal-tier back-compat checks
+  // collapse into "Verified".
+  assert.equal(summarizeIntegrity(glance(LEGACY_RESULT, { keyTrust: { status: 'active' } })), OVERALL_INTEGRITY_SIGNALS.verified);
+  // An embedded key the registry does not list is not confirmed: never red, and
+  // it is the one check named.
+  assert.deepEqual(summarizeIntegrity(LEGACY_RESULT), {
+    ...OVERALL_INTEGRITY_SIGNALS.caveats,
+    detail: `Not affirmed: ${KEY_TRUST_SIGNALS.legacy_embedded.label}.`,
+  });
   // And every per-check descriptor that fed it is itself calm (verified/normal).
   for (const d of collectIntegrityDescriptors(LEGACY_RESULT)) {
     assert.ok(d.tier === 'verified' || d.tier === 'normal', `legacy check tier ${d.tier}`);
@@ -415,8 +419,7 @@ test('summarizeIntegrity: bytes that were not fetched are not altered bytes, and
 // signatureValid:null AND keyTrust:null together) must be labeled prominently
 // wherever it appears, never fold into the calm "Verified" glance. It is
 // rejected (specification v0.1.21 section 9.1.1, row #2), under a label of its
-// own. Signed packages — including legacy embedded-key ones — are untouched
-// (the LEGACY_RESULT test above still pins the calm requirement).
+// own. Signed packages — including legacy embedded-key ones — never read it.
 
 // The verify-result shape an unsigned package produces (mirrors the verify
 // route: no signature → #2 null, #5 null, no #6, no timestamp, no Rekor).
@@ -451,7 +454,7 @@ test('summarizeIntegrity: another failure out-ranks the unsigned glance, and bot
 
 test('signed packages never read the unsigned glance', () => {
   for (const result of [CLEAN_RESULT, LEGACY_RESULT]) {
-    assert.equal(summarizeIntegrity(result), OVERALL_INTEGRITY_SIGNALS.verified);
+    assert.notEqual(summarizeIntegrity(result).label, OVERALL_INTEGRITY_SIGNALS.unsigned.label);
   }
 });
 

@@ -469,7 +469,7 @@ Each entry carries a `kid`, the base64 DER public key, and lifecycle metadata (`
 | `unknown_status`       | The entry's status is not one the specification defines — not trusted.                          |
 | `unknown_key`          | `(kid, publicKey)` pair not present in the registry — not trusted.                              |
 | `registry_unavailable` | Registry could not be loaded (network / build / cache miss).                                    |
-| `legacy_embedded`      | Signature predates the trust registry (no `kid` stored). The embedded public key still verifies mathematically but the registry cannot vouch for it. Rendered as a neutral badge rather than a failure. |
+| `legacy_embedded`      | Signature predates the trust registry (no `kid` stored). The embedded public key still verifies mathematically but the registry cannot vouch for it. Not a failure: the record page reads "Checks: Verified, with caveats" and names the key. |
 
 External clients that want to verify packages offline should fetch both the package JSON and the trust registry (from `trustRegistryUrl` in the package's commitment sidecar, or `/.well-known/typed-publisher.json` directly), recompute the SHA-256 hash, verify the Ed25519ph signature against the embedded public key, then look the `(kid, publicKey)` pair up in the registry and apply the same status semantics.
 

@@ -246,9 +246,9 @@ export default function EvidenceActions({
             {/* Red when a check rejects the record (specification section
                 9.1.1), amber when none does and one was not affirmed, and the
                 checks are named. Legacy / back-compat checks (legacy_relabeled,
-                legacy_embedded, no timestamp, …) roll up into the calm
-                "Verified" — never amber/red (the load-bearing calm
-                requirement). */}
+                no timestamp, …) put no caveat on the line. "Verified" needs a
+                signing key the registry lists as active, so an embedded key
+                that is not listed reads amber and is named. */}
             {/* UX-2 P5 (X6, "Checks: <result>"; ruled, research check 2 C3): the
                 glance's own label, read as the checks' result. */}
             <TrustSignal {...checksSignal(verifyResult)} />

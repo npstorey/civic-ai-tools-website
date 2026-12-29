@@ -3,10 +3,12 @@
 //
 // One idea threads the evidence trust-communication surfaces: every verification
 // status renders as `{ tier, icon, plain-language one-liner }`, defined once here
-// and reused. The load-bearing requirement is that a pre-v0.1 (legacy) package —
-// which produces many "not ok but expected" statuses — reads CALM, never as a
-// string of failures. See docs/trust-signal-vocabulary.md for the full taxonomy
-// and the resolved judgment calls.
+// and reused. The load-bearing requirement is that each check of a pre-v0.1
+// (legacy) package — which produces many "not ok but expected" statuses — reads
+// CALM, never as a string of failures. The one-line summary is a separate rule:
+// "Verified" needs a signing key the registry lists as active
+// (`summarizeIntegrity`). See docs/trust-signal-vocabulary.md for the full
+// taxonomy and the resolved judgment calls.
 //
 // Scope discipline (#110): this is presentational vocabulary only. It changes NO
 // verification behavior and holds no rule of its own for what rejects a record.
@@ -315,7 +317,8 @@ export const KEY_TRUST_SIGNALS: Record<KeyTrustStatus, TrustSignalDescriptor> = 
   },
   // Load-bearing: any package signed with an embedded key that carries no
   // registry kid — genuinely-old packages AND recent ones signed before kid
-  // storage. Must read calm. Speaks ONLY to key trust (P7): the signature
+  // storage. This line must read calm; the summary still names it as not
+  // affirmed (`summarizeIntegrity`). Speaks ONLY to key trust (P7): the signature
   // itself is check #2 and is never asserted here (older copy claimed "its
   // signature verified against its embedded key", which contradicted a #2
   // failure on any no-kid package whose signature did not verify).
@@ -910,15 +913,21 @@ export const SYSTEM_PROMPT_SIGNALS: Record<SystemPromptStatus, TrustSignalDescri
 // typedstandards.org/verify. The glance answers the specification's one
 // question first (v0.1.21 section 9.1.1): does a check reject the record? The
 // verify library's `rejectingChecks` answers it, so no list of what rejects is
-// kept here. The tiers above decide only whether a record that is not rejected
-// reads "Verified" or "Verified, with caveats", and which checks are named.
+// kept here. The tiers above, and whether the signing key is confirmed, decide
+// only whether a record that is not rejected reads "Verified" or "Verified,
+// with caveats", and which checks are named.
 //
 // Why Normal → Verified (not its own glance state): a pre-v0.1 legacy package
-// produces only Verified + Normal checks (legacy_relabeled, legacy_embedded,
-// no timestamp, …). The load-bearing calm requirement (§3 of the design note)
-// is that such a package reads calm and affirmative, never amber/red. The
+// has many Normal checks (legacy_relabeled, no timestamp, …) that are expected,
+// and none of them puts a caveat on the line (§3 of the design note). The
 // Normal-tier back-compat nuance lives in the delegated per-check verifier, not
 // in the one-line in-page glance (P5: glance here, detail there).
+//
+// Check #5 is the exception. "Verified" says whose key signed, so it needs a
+// key the registry lists as active, as the independent verifier's headline
+// does. A key that was rotated out, is embedded and not listed, or certifies
+// itself keeps its own calm tier, and the line reads "Verified, with caveats"
+// and names it.
 
 /** The overall-integrity summary states: labels RULED, read after `CHECKS`.
  *  Disclosure, never validation (P1): "Verified" speaks to the
@@ -1001,14 +1010,14 @@ export function collectIntegrityDescriptors(r: IntegrityGlanceInput): TrustSigna
  * Roll the checks into ONE overall glance (#113), in this order: a check that
  * rejects the record, other than a missing signature; no signature supplied;
  * bytes that could not be fetched; a check that was not affirmed; none of
- * these. The checks behind "failed" and "with caveats" are named by their
- * labels. SIGNED legacy packages carry Verified and Normal checks only, so
- * they read "Verified".
+ * these. A check was not affirmed when its tier is Attention, and check #5 also
+ * whenever its status is not `active`, whatever its tier. The checks behind
+ * "failed" and "with caveats" are named by their labels.
  */
 export function summarizeIntegrity(r: IntegrityGlanceInput): TrustSignalDescriptor {
   const checks = collectIntegrityDescriptors(r);
-  const named = (tier: TrustTier, except?: TrustSignalDescriptor) => [
-    ...new Set(checks.filter((c) => c.tier === tier && c !== except).map((c) => c.label)),
+  const labelsOf = (which: (c: TrustSignalDescriptor) => boolean) => [
+    ...new Set(checks.filter(which).map((c) => c.label)),
   ];
   // `rejectingChecks` is typed over the whole result; it reads the members of
   // `IntegrityGlanceInput` and no other.
@@ -1016,13 +1025,16 @@ export function summarizeIntegrity(r: IntegrityGlanceInput): TrustSignalDescript
 
   if (rejecting.some((c) => c.status !== 'no_signature')) {
     // A rejecting result with no label of its own is still named, by number.
-    const labels = named('alarm');
+    const labels = labelsOf((c) => c.tier === 'alarm');
     const names = labels.length > 0 ? labels : [...new Set(rejecting.map((c) => `check ${c.check}`))];
     return { ...OVERALL_INTEGRITY_SIGNALS.failed, detail: `Did not pass: ${names.join(', ')}.` };
   }
   if (rejecting.length > 0) return OVERALL_INTEGRITY_SIGNALS.unsigned;
 
-  const unconfirmed = named('attention', ENVELOPE_INTEGRITY_SIGNALS.unfetchable);
+  const keyNotConfirmed = r.keyTrust?.status === 'active' ? null : resolveKeyTrust(r.keyTrust);
+  const unconfirmed = labelsOf(
+    (c) => (c.tier === 'attention' || c === keyNotConfirmed) && c !== ENVELOPE_INTEGRITY_SIGNALS.unfetchable,
+  );
   const notAffirmed = `Not affirmed: ${unconfirmed.join(', ')}.`;
   if (checks.includes(ENVELOPE_INTEGRITY_SIGNALS.unfetchable)) {
     const { detail, ...summary } = OVERALL_INTEGRITY_SIGNALS.unretrieved;

@@ -1,6 +1,6 @@
 <!-- v1 — 2026-06-02 — Trust-signal vocabulary + calm-status taxonomy (Evidence trust UX #110, Wave 0). Defines the four severity tiers and assigns one to EVERY verify-library status value plus notebookProvenance, resolves every judgment call, and records three deliberate deviations from the issue brief. Source of truth for src/lib/evidence/trust-signal.ts and src/components/evidence/TrustSignal.tsx. No verification-behavior change; not wired into any live panel (that is #111). -->
 <!-- v2 — 2026-06-04 — legacy_embedded copy P7-decoupled to match code (PR #118, commit e032a01, pending merge): label → "Signed with an embedded key (not in the trust registry)"; the detail no longer asserts the signature verified (that is check #2's axis — the registry line speaks only to key trust). Motivated by a live contradiction on the withdrawn da9246 package, whose plain-Ed25519 signature hit a since-fixed Ed25519/Ed25519ph false negative in verify.ts (same PR). Docs-only sync; no tier or verification-behavior change. See §5 #10. -->
-<!-- v3 — 2026-12-29 — verify-core 0.19.0, specification v0.1.21. What rejects a record is read from the library's `rejectingChecks` (§9.1.1), so this taxonomy holds no list of its own; §3a gives the five results the Checks line shows. A missing signature, an unlisted key and an unrecognized captureMethod are Alarm. #1, #7, #8 and #9 separate "not confirmed" from "does not hold". #6, #16 and #17 have maps. -->
+<!-- v3 — 2026-12-29 — verify-core 0.19.0, specification v0.1.21. What rejects a record is read from the library's `rejectingChecks` (§9.1.1), so this taxonomy holds no list of its own; §3a gives the five results the Checks line shows. A missing signature, an unlisted key and an unrecognized captureMethod are Alarm. #1, #7, #8 and #9 separate "not confirmed" from "does not hold". #6, #16 and #17 have maps. The Checks line reads "Verified" only for a key the registry lists as `active`; each check's own tier is unchanged by that rule. -->
 
 
 # Trust-signal vocabulary + calm-status taxonomy
@@ -17,7 +17,7 @@
 
 The reference verifier now runs many more checks than the detail-page verify panel surfaces, and several of those checks return statuses that are **"not `ok`" but entirely expected** — every pre-v0.1 (legacy) package produces a fistful of them. Rendered naively, a legacy package would look like a wall of failures. It is not: it is an older-format package that verifies exactly as it should.
 
-The fix is a shared **trust-signal vocabulary**: every verification status maps to one of four **severity tiers**, a controlled icon, and a plain-language one-liner. This note is the taxonomy; `trust-signal.ts` is its machine-readable form; `<TrustSignal>` is the presentational primitive. The keystone requirement (§3) is that **legacy packages read calm**.
+The fix is a shared **trust-signal vocabulary**: every verification status maps to one of four **severity tiers**, a controlled icon, and a plain-language one-liner. This note is the taxonomy; `trust-signal.ts` is its machine-readable form; `<TrustSignal>` is the presentational primitive. The keystone requirement (§3) is that **each check of a legacy package reads calm**.
 
 **In scope (#110):** the tier taxonomy, the mapping library, the coverage test, and the component. **Out of scope (→ #111):** wiring `<TrustSignal>` into `EvidenceActions.tsx`, changing any check logic, and removing the existing `✅ / ❌ / ➖` `VerifyCheck`.
 
@@ -38,9 +38,9 @@ Per **P1 (disclosure ≠ validation)**, none of these tiers say anything about w
 
 ---
 
-## 3. The load-bearing requirement: legacy packages read calm
+## 3. The load-bearing requirement: a legacy package's checks read calm
 
-A pre-v0.1 (legacy) package must show **zero red and zero amber** on the default view. It legitimately produces these statuses, all of which are **Normal** or **Verified**:
+No single check of a pre-v0.1 (legacy) package may read red or amber for being old. It legitimately produces these statuses, all of which are **Normal** or **Verified**:
 
 | Check | Legacy status | Tier |
 |---|---|---|
@@ -63,6 +63,8 @@ A pre-v0.1 (legacy) package must show **zero red and zero amber** on the default
 
 The hardest split is **content-hash (#4)**: `legacy_relabeled` (every pre-v0.1 package) is **Normal**, while `content_hash_mismatch` (off-log content altered after signing) is **Alarm** — the same check, opposite tiers. The coverage test (`trust-signal.test.ts`) asserts both this split and that the full synthetic-legacy status set above tiers all-calm.
 
+**The requirement is about each check, not the Checks line.** The line reads "Checks: Verified" only when the registry lists the signing key as `active` (§3a). A legacy package signed with an embedded key that the registry does not list therefore reads "Checks: Verified, with caveats" in amber, and the key is the one check it names: its older formats put no caveat on the line.
+
 **The calm requirement applies to SIGNED legacy packages only.** A fully **unsigned** package (no signature envelope at all — `signatureValid: null` co-occurring with `keyTrust: null`) is a different case. A missing signature rejects the record (specification §9.1.1, row #2), so check #2 is **Alarm**, the Checks line reads "Checks: Not signed" in red, and the record page's "Unsigned package — no cryptographic commitment" banner carries the error tone. `NO_SIGNING_KEY_SIGNAL` stays **Attention**: it speaks to key trust alone (#5), where there is no key to look up. Running unsigned is still a producer state ADR-0020 §B allows; what is rejected is the record as evidence of who made it.
 
 ### 3a. The Checks line: five results
@@ -77,7 +79,7 @@ The hardest split is **content-hash (#4)**: `legacy_relabeled` (every pre-v0.1 p
 | 4 | A check was not affirmed | Checks: Verified, with caveats | Attention | Not affirmed: *each check's label* |
 | 5 | None of these | Checks: Verified | Verified | — |
 
-A Normal check never causes row 4: that is what keeps a legacy package calm. A withdrawal does not change the line either: it is a separate axis (**P7**), shown by the withdrawal banner and the Status History. What #10 adds is whether the lifecycle events hold and were all read (§4, #10).
+A check was not affirmed when its tier is Attention. A Normal check does not cause row 4, with one exception, **#5**: "Verified" says whose key signed, so it needs `keyTrust.status` to be `active`. `deprecated_valid`, `legacy_embedded` and `self_certified` keep their Normal tier and still cause row 4, as `registry_unavailable` does, and the detail names the key's label. The headline is then the same as the independent verifier's for each of them but `self_certified`, for which the verifier has a headline of its own. A withdrawal does not change the line either: it is a separate axis (**P7**), shown by the withdrawal banner and the Status History. What #10 adds is whether the lifecycle events hold and were all read (§4, #10).
 
 ---
 
@@ -264,7 +266,7 @@ Each `⚖` from the issue brief, resolved with rationale. The guiding distinctio
 
 2. **`rekorCheck: unconfirmed` → Attention, `failed` → Alarm.** A log that cannot be reached is often a passing outage, and Rekor is a *supplementary* log, not the package's content: amber. A proof that is supplied and does not hold for this package rejects it: red.
 
-3. **`keyTrust.deprecated_valid` → Normal.** `verified: true` — the signature is valid under preventive rotation (signed before the key was deprecated). It is not a fresh active-key Verified, but it is not a concern; Normal carries the rotation context calmly (**P7** — don't hide the deprecation behind a green check).
+3. **`keyTrust.deprecated_valid` → Normal.** `verified: true` — the signature is valid under preventive rotation (signed before the key was deprecated). It is not a fresh active-key Verified, but it is not a concern; Normal carries the rotation context calmly (**P7** — don't hide the deprecation behind a green check). For the same reason the Checks line does not read "Verified" over it: the line names the check (§3a).
 
 4. **`keyTrust.unknown_key` → Alarm; `registry_unavailable` → Attention.** A registry that was read and does not list the key rejects the record (§9.1.1, row #5), as `revoked` and `deprecated_invalid` do. A registry that could not be read says nothing about the key: unconfirmed. *(`unknown_key` was Attention until v3.)*
 
