@@ -2,11 +2,13 @@
 // criterion L): one for each npm-package hosting variant's pinned package, one for
 // the bridge's packages. Writes `src/lib/mcp/hosting/lockfiles.generated.ts`.
 //
-// WHEN TO RUN IT. Whenever a hosted source's pin moves (the `version` of an
-// npm-package hosting variant in the router manifest, through a router bump) or `BRIDGE_PACKAGES` moves
-// (`src/lib/mcp/hosting/bridge-source.ts`). `lockfiles.test.ts` fails until it
-// has been re-run, because each lockfile's root must equal the pin it was
-// resolved for. Commit the generated module with the move.
+// WHEN TO RUN IT. Whenever a hosted source is added or its pin moves (the
+// `version` of an npm-package hosting variant in the inventory file) or
+// `BRIDGE_PACKAGES` moves (`src/lib/mcp/hosting/bridge-source.ts`).
+// `lockfiles.test.ts` fails until it has been re-run, because each lockfile's
+// root must equal the pin it was resolved for. Commit the generated module with
+// the move. A lockfile already committed for a pin that has not moved is kept
+// byte for byte; `--all` resolves every one again.
 //
 // WHAT IT DOES. For each directory the sandbox installs, it writes the same
 // `package.json` the lifecycle writes (`install-manifests.ts`, `bridge-source.ts`) into an empty
@@ -27,10 +29,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CIVIC_MANIFEST } from '@typedstandards/civic-typed-router';
+import { isDeepStrictEqual } from 'node:util';
 import { BRIDGE_PACKAGE_JSON } from '../src/lib/mcp/hosting/bridge-source.ts';
 import { pinLockfileKey, pinPackageJson, type NpmLockfile } from '../src/lib/mcp/hosting/install-manifests.ts';
-import { npmPackageVariants } from '../src/lib/mcp/registry.ts';
+import { BRIDGE_LOCKFILE, PIN_LOCKFILES } from '../src/lib/mcp/hosting/lockfiles.generated.ts';
+import { loadedInventory } from '../src/lib/mcp/inventory.ts';
+import { npmPackageVariants, serverEntriesInForce } from '../src/lib/mcp/registry.ts';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(REPO, 'src/lib/mcp/hosting/lockfiles.generated.ts');
@@ -50,15 +54,29 @@ function resolveLockfile(packageJson: string): NpmLockfile {
   }
 }
 
+/**
+ * The committed lockfile, kept as it is when it was resolved for exactly this
+ * `package.json`, so adding a source never moves another's installed packages;
+ * `--all` resolves every one again.
+ */
+const resolveAll = process.argv.includes('--all');
+function lockfileFor(packageJson: string, committed: NpmLockfile | undefined): NpmLockfile {
+  const wanted = (JSON.parse(packageJson) as { dependencies?: Record<string, string> }).dependencies;
+  if (!resolveAll && committed !== undefined && isDeepStrictEqual(committed.packages['']?.dependencies, wanted)) return committed;
+  return resolveLockfile(packageJson);
+}
+
 const pins: Record<string, NpmLockfile> = {};
-// Every npm-package variant of every entry (router 0.4.0, #632 D11): the
-// lockfiles are committed before any configuration is known.
-for (const entry of CIVIC_MANIFEST) {
+// Every npm-package variant of every entry the loaded inventory file admits
+// (router 0.4.0, #632 D11; npstorey/civic-ai-tools#379), the code list's first:
+// the lockfiles are committed before any configuration is known.
+for (const entry of serverEntriesInForce(loadedInventory().admitted)) {
   for (const variant of npmPackageVariants(entry)) {
-    pins[pinLockfileKey(variant)] = resolveLockfile(pinPackageJson(variant));
+    const key = pinLockfileKey(variant);
+    pins[key] = lockfileFor(pinPackageJson(variant), PIN_LOCKFILES[key]);
   }
 }
-const bridge = resolveLockfile(BRIDGE_PACKAGE_JSON);
+const bridge = lockfileFor(BRIDGE_PACKAGE_JSON, BRIDGE_LOCKFILE);
 
 const count = (lock: NpmLockfile) => Object.keys(lock.packages).length - 1;
 const header = [
