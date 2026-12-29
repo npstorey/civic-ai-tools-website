@@ -200,8 +200,8 @@ The library decides what counts, and the page repeats it. Three sentences on the
 | When | The page says |
 |---|---|
 | The withdrawal that counts states no date that can be read | This analysis was withdrawn by the author. The date of the withdrawal could not be read. |
-| A reinstatement from the publisher lifts nothing (Status History) | Reinstatement does not lift the withdrawal: it does not name the latest one. |
-| A signed statement could not be read | A signed statement about this record's status could not be fetched, so the status shown may be out of date. |
+| A reinstatement from the publisher is in `unmatchedReinstatements`, for any reason (Status History) | This reinstatement does not change the record's status. |
+| The status history is `unreadable`: the query failed, or a statement or the record's package was not fetched | This record's status history could not be read in full, so the status shown may be out of date. |
 
 ### #11 captureMethod LABEL — `metadata.captureMethod`
 **Not a tier.** A signature-covered *label* describing how the bytes were captured (spec §9.2 #11 — "signed ≠ verbatim"). Rendered as a neutral informational label adjacent to the signature verdict (#111). `trust-signal.ts` provides plain-language readings in `CAPTURE_METHOD_LABELS` (`chat-flow-stream`, `claude-code-jsonl-readback`, `claude-code-self-report`).

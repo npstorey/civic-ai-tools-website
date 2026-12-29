@@ -485,8 +485,8 @@ export default async function EvidencePage({ params }: PageProps) {
           </div>
         )}
 
-        {/* Status-history notice — shown when the resolver could not read all
-            of the record's signed statements, beside whatever status it did
+        {/* Status-history notice — shown when the resolver could not read the
+            record's status history in full, beside whatever status it did
             resolve. */}
         {historyState === 'unreadable' && (
           <div style={{ marginBottom: '24px' }}>
@@ -643,8 +643,8 @@ export default async function EvidencePage({ params }: PageProps) {
                         record's date is still visible, unlabelled, in the byline. */}
                     {/* #870: one row per withdrawal and reinstatement, in chain
                         order; a record can go through more than one cycle. A
-                        reinstatement that does not lift the withdrawal says
-                        so, and a time that cannot be read is left out. */}
+                        reinstatement that does not change the status says so,
+                        and a time that cannot be read is left out. */}
                     {statusHistory.map((row, i) =>
                       row.kind === 'reinstatement-unmatched' ? (
                         <div key={i}>{REINSTATEMENT_UNMATCHED}</div>

@@ -7,10 +7,11 @@
 // signed chain, every counting withdraw and reinstate node is a row, in chain
 // order (envelope timestamp, ties by nodeId: the order the resolver sorted).
 // A node that is not signer-matched does not move the status (§8.10.3) and is
-// not listed as the author's event. A reinstatement that does not name the
-// latest withdrawal does not lift it (spec v0.1.21 §8.10.1): the resolver lists
-// it in `unmatchedReinstatements`, and its row says so instead of reading as a
-// reinstatement. The legacy columns hold one cycle at most.
+// not listed as the author's event. A reinstatement counts only when it names
+// the latest withdrawal before it and both give a time that can be read (spec
+// v0.1.21 §8.10.1): the resolver lists every other one in
+// `unmatchedReinstatements`, and its row says it does not change the status.
+// The legacy columns hold one cycle at most.
 //
 // Pure: no database, no blob store, so the page and its tests read it alike.
 

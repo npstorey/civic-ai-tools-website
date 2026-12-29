@@ -38,12 +38,12 @@ export const CHECKS = (result: string): string => `Checks: ${result}`;
 /** The withdrawal banner when the withdrawal states no date that can be read. */
 export const WITHDRAWN_UNDATED = 'This analysis was withdrawn by the author. The date of the withdrawal could not be read.';
 
-/** The status history's row for a reinstatement that does not lift the withdrawal. */
-export const REINSTATEMENT_UNMATCHED = 'Reinstatement does not lift the withdrawal: it does not name the latest one.';
+/** The status history's row for every reinstatement the library lists as unmatched. */
+export const REINSTATEMENT_UNMATCHED = "This reinstatement does not change the record's status.";
 
-/** The record page's notice when a status statement could not be fetched. */
+/** The record page's notice when the status history could not be read in full, whichever read failed. */
 export const HISTORY_UNREADABLE_NOTICE =
-  "A signed statement about this record's status could not be fetched, so the status shown may be out of date.";
+  "This record's status history could not be read in full, so the status shown may be out of date.";
 
 /** The withdraw, reinstate and publish routes' refusal (503) when the status history could not be read. */
 export const HISTORY_UNREADABLE_REFUSAL =
