@@ -55,7 +55,8 @@ export function signHash(hash: string, key: FixtureKey, options: { kid?: string 
   };
 }
 
-/** One signed statement. `rawCreatedAt` puts any text in the node's own `metadata.createdAt` before it is hashed. */
+/** One signed statement. `rawCreatedAt` puts any text in the node's own `metadata.createdAt` before it is hashed, and
+ *  leaves `effectiveAt` out, so the statement gives no other time. */
 export function statement(
   key: FixtureKey,
   input: Omit<AttestationInput, 'packageId' | 'signingKeyId'>,
@@ -70,6 +71,7 @@ export function statement(
   let nodeId = built.nodeId;
   if (options.rawCreatedAt !== undefined) {
     node = { ...node, metadata: { ...(node.metadata as Record<string, unknown>), createdAt: options.rawCreatedAt } };
+    delete node.effectiveAt;
     nodeId = computeEnvelopeHash(node);
   }
   return { node, nodeId, type: input.type, signature: options.unsigned ? null : signHash(nodeId, key) };

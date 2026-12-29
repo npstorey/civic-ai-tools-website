@@ -2352,9 +2352,9 @@ function cardAround(html: string, needle: string): string[] {
   return found.classes.split(/\s+/);
 }
 
-test('UX-2 P5 C5: the three banners are P5 tinted cards in the tone each carries: unsigned caution, sealed accent, withdrawn error', () => {
+test('UX-2 P5 C5: the three banners are P5 tinted cards in the tone each carries: unsigned error, sealed accent, withdrawn error', () => {
   const cases: Array<[string, string, string]> = [
-    [HTML.skeleton, 'Unsigned package — no cryptographic commitment', 'ui-card--tone-caution'],
+    [HTML.skeleton, 'Unsigned package — no cryptographic commitment', 'ui-card--tone-error'],
     [HTML.skeleton, 'Sealed — not published', 'ui-card--tone-accent'],
     [HTML.old, 'This analysis was withdrawn by the author on', 'ui-card--tone-error'],
   ];

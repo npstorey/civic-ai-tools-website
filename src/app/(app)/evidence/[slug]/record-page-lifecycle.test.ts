@@ -195,7 +195,7 @@ test('the record page: a dated withdrawal keeps its banner and its rows, and sho
 
 test('the record page: a withdrawal whose time cannot be read is still shown, and says its date could not be read', async () => {
   const lifecycle = lifecycleOf('a withdrawal whose time cannot be read');
-  assert.equal(lifecycle.status, 'withdrawn', 'premise');
+  assert.deepEqual([lifecycle.status, lifecycle.withdrawnAt], ['withdrawn', 'last Tuesday'], 'premise');
   const markup = await serve(lifecycle, 'read');
   assert.ok(text(markup).includes(UNDATED), text(markup).slice(0, 600));
   assert.match(cardAround(markup, 'The date of the withdrawal could not be read.'), /ui-card--tone-error/);

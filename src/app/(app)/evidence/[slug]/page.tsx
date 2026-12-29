@@ -14,7 +14,7 @@ import { eq } from 'drizzle-orm';
 import { getPackage } from '@/lib/storage';
 import type { EvidencePackage } from '@/lib/evidence/packager';
 import { resolveRecordAttestations } from '@/lib/evidence/lifecycle';
-import { lifecycleHistory } from '@/lib/evidence/lifecycle-history';
+import { hasReadableDate, lifecycleHistory } from '@/lib/evidence/lifecycle-history';
 // The layout the record was published under (LAYOUT-WEB W4 P2), looked up
 // among the layout nodes this site holds, for the view's foot line.
 import { publishedLayoutFor } from '@/lib/answer-layout/held';
@@ -39,7 +39,13 @@ import { Card } from '@/components/ui/Card';
 import { Page } from '@/components/ui/Page';
 import { Signal } from '@/components/ui/Signal';
 import { dataReadLine } from '@/lib/evidence/data-read-date';
-import { SIGNED_BY, TIMESTAMPED } from '@/lib/evidence/trust-words';
+import {
+  HISTORY_UNREADABLE_NOTICE,
+  REINSTATEMENT_UNMATCHED,
+  SIGNED_BY,
+  TIMESTAMPED,
+  WITHDRAWN_UNDATED,
+} from '@/lib/evidence/trust-words';
 import CitationBlock from '@/components/evidence/CitationBlock';
 import AttestationSection from '@/components/evidence/AttestationSection';
 import { RecordReviewsProvider } from '@/components/evidence/RecordReviewsProvider';
@@ -285,7 +291,7 @@ export default async function EvidencePage({ params }: PageProps) {
   // the same signed nodes, the layout node the record's publication
   // attestation names (LAYOUT-WEB W4 P2), which the view's foot line compares
   // with the layout it shows.
-  const { lifecycle, publishedLayoutNodeId } =
+  const { state: historyState, lifecycle, publishedLayoutNodeId } =
     await resolveRecordAttestations(record, async () => pkg as unknown as Record<string, unknown> | null);
   const viewModel = adaptRecord({
     stored: pkg,
@@ -311,6 +317,7 @@ export default async function EvidencePage({ params }: PageProps) {
   const evaluationViews = record.basePackageHash
     ? await loadEvaluationViews(record.basePackageHash)
     : [];
+  const statusHistory = lifecycleHistory(lifecycle);
   const fmtDate = (iso: string) =>
     new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 
@@ -393,10 +400,12 @@ export default async function EvidencePage({ params }: PageProps) {
             being signature-gated — no transparency-log entry. Going forward
             the seal/commit gate prevents such rows from being created; a
             historical row is not migrated or relabeled, it renders with this
-            prominent label (and cannot be published — the per-record gate). */}
+            prominent label (and cannot be published — the per-record gate).
+            The error tone: a record supplied with no signature is rejected
+            (specification v0.1.21 section 9.1.1, row #2). */}
         {isUnsignedRecord && (
           <div style={{ marginBottom: '24px' }}>
-          <Card variant="tinted" tone="caution">
+          <Card variant="tinted" tone="error">
             <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
               Unsigned package — no cryptographic commitment
             </div>
@@ -447,13 +456,21 @@ export default async function EvidencePage({ params }: PageProps) {
 
         {/* Withdrawal banner — shown when the resolved lifecycle status is
             withdrawn (from the signed attestation chain, or the legacy columns
-            for pre-PR3 records). */}
-        {lifecycle.status === 'withdrawn' && lifecycle.withdrawnAt && (
+            for pre-PR3 records). A withdrawal that states no date a reader can
+            be shown still withdraws the record, so the banner stands and says
+            the date could not be read. */}
+        {lifecycle.status === 'withdrawn' && (
           <div style={{ marginBottom: '24px' }}>
           <Card variant="tinted" tone="error">
             <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--error)', marginBottom: '6px' }}>
-              This analysis was withdrawn by the author on{' '}
-              {fmtDate(lifecycle.withdrawnAt)}
+              {hasReadableDate(lifecycle.withdrawnAt) ? (
+                <>
+                  This analysis was withdrawn by the author on{' '}
+                  {fmtDate(lifecycle.withdrawnAt)}
+                </>
+              ) : (
+                WITHDRAWN_UNDATED
+              )}
             </div>
             {lifecycle.withdrawnReason && (
               <div style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: '6px' }}>
@@ -463,6 +480,19 @@ export default async function EvidencePage({ params }: PageProps) {
             <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
               The original content and cryptographic proofs are preserved below for transparency.
               {lifecycle.source === 'attestation-chain' && ' This withdrawal is a separately-signed attestation node.'}
+            </div>
+          </Card>
+          </div>
+        )}
+
+        {/* Status-history notice — shown when the resolver could not read all
+            of the record's signed statements, beside whatever status it did
+            resolve. */}
+        {historyState === 'unreadable' && (
+          <div style={{ marginBottom: '24px' }}>
+          <Card variant="tinted" tone="caution">
+            <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+              {HISTORY_UNREADABLE_NOTICE}
             </div>
           </Card>
           </div>
@@ -589,7 +619,7 @@ export default async function EvidencePage({ params }: PageProps) {
               {/* Status History — shown when the record has a withdrawal/reinstatement
                   cycle. Sourced from the resolved lifecycle (signed attestation chain
                   when present, legacy columns otherwise). */}
-              {lifecycle.withdrawnAt && (
+              {statusHistory.length > 0 && (
                 <Section title="Status History">
                   <div style={{
                     padding: '16px 20px', border: '1px solid var(--border-color)',
@@ -612,19 +642,29 @@ export default async function EvidencePage({ params }: PageProps) {
                         the seal/publish split is implementation language. The
                         record's date is still visible, unlabelled, in the byline. */}
                     {/* #870: one row per withdrawal and reinstatement, in chain
-                        order; a record can go through more than one cycle. */}
-                    {lifecycleHistory(lifecycle).map((row, i) => (
-                      <div key={i}>
-                        <strong style={{ color: 'var(--text-primary)' }}>
-                          {row.kind === 'withdrawn' ? 'Withdrawn' : 'Reinstated'}
-                        </strong>
-                        {' on '}
-                        {fmtDate(row.at)}
-                        {row.statedReason && (
-                          <span> — <em>{row.statedReason}</em></span>
-                        )}
-                      </div>
-                    ))}
+                        order; a record can go through more than one cycle. A
+                        reinstatement that does not lift the withdrawal says
+                        so, and a time that cannot be read is left out. */}
+                    {statusHistory.map((row, i) =>
+                      row.kind === 'reinstatement-unmatched' ? (
+                        <div key={i}>{REINSTATEMENT_UNMATCHED}</div>
+                      ) : (
+                        <div key={i}>
+                          <strong style={{ color: 'var(--text-primary)' }}>
+                            {row.kind === 'withdrawn' ? 'Withdrawn' : 'Reinstated'}
+                          </strong>
+                          {hasReadableDate(row.at) && (
+                            <>
+                              {' on '}
+                              {fmtDate(row.at)}
+                            </>
+                          )}
+                          {row.statedReason && (
+                            <span> — <em>{row.statedReason}</em></span>
+                          )}
+                        </div>
+                      ),
+                    )}
                     {lifecycle.source === 'attestation-chain' && (
                       <div style={{ marginTop: '8px', fontSize: '12px', color: 'var(--text-muted)' }}>
                         Lifecycle events above are separately-signed attestation nodes

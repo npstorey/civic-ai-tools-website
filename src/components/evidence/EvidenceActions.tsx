@@ -8,20 +8,11 @@ import { ABOUT_THIS_PACKAGE, CHECKS, SIGNATURE_MEANING } from '@/lib/evidence/tr
 import {
   summarizeIntegrity,
   resolveCaptureMethodLabel,
+  type IntegrityGlanceInput,
 } from '@/lib/evidence/trust-signal';
 import { normalizeVisibility } from '@/lib/evidence/visibility';
 import { downloadRecordPackage, saveBlobAsFile } from '@/lib/evidence/package-download';
 import { buildRecordCitations } from '@/lib/evidence/record-citation';
-import type {
-  KeyTrustResult,
-  BlobRefVerification,
-  TypeResolution,
-  SignerIdentityCheck,
-  CaptureMethodVocabCheck,
-  ContentCanonicalizationResolution,
-  ContentHashCheck,
-  LifecycleResolution,
-} from '@/lib/evidence/verify';
 
 interface EvidenceActionsProps {
   slug: string;
@@ -63,7 +54,7 @@ interface EvidenceActionsProps {
 /**
  * The integrity glance as the "Checks" row (UX-2 P5, X6): the tier and the
  * detail `summarizeIntegrity` computes, the label read as the checks' result
- * (`CHECKS`, ruled: research check 2, C3). No tier word changes.
+ * (`CHECKS`, ruled: research check 2, C3).
  */
 export function checksSignal(result: Parameters<typeof summarizeIntegrity>[0]) {
   const summary = summarizeIntegrity(result);
@@ -138,38 +129,13 @@ export function CitePopover({ title, creatorName, createdAt, slug, brandName, on
 }
 
 /**
- * The verify-route response shape. The #113 in-page glance rolls these checks
- * into ONE worst-tier-wins summary (`summarizeIntegrity`); the full per-check
- * "show the math" is delegated to the neutral verifier at typedstandards.org
- * /verify (ADR-0013 / Q46), reached via the verify badge (#114). The structural
- * superset of `IntegrityGlanceInput`, so the fetched result passes straight in.
- * The upstream interfaces are type-only imports, so this client component pulls
- * in no node:crypto runtime.
+ * What this component reads of the verify route's reply: the members the #113
+ * in-page glance rolls into ONE summary (`summarizeIntegrity`). The full
+ * per-check "show the math" is delegated to the neutral verifier at
+ * typedstandards.org/verify (ADR-0013 / Q46), reached via the verify badge
+ * (#114).
  */
-interface VerifyResult {
-  hashMatch: boolean;
-  signatureValid: boolean | null;
-  rekorVerified: boolean | null;
-  hasTimestamp: boolean;
-  keyTrust: KeyTrustResult | null;
-  blobRefsVerified: boolean | null;
-  blobRefs: BlobRefVerification[];
-  contentCanonicalization: ContentCanonicalizationResolution | null;
-  contentHash: ContentHashCheck | null;
-  nodeId: string | null;
-  typeResolution: TypeResolution | null;
-  signerIdentity: SignerIdentityCheck | null;
-  captureMethodVocab: CaptureMethodVocabCheck | null;
-  lifecycle: LifecycleResolution;
-  details: {
-    storedHash?: string | null;
-    recomputedHash?: string | null;
-    hasSigning: boolean;
-    hasRekor: boolean;
-    rekor?: { logIndex?: number; logEntryUrl?: string } | null;
-    kid?: string;
-  };
-}
+type VerifyResult = IntegrityGlanceInput;
 
 export default function EvidenceActions({
   slug, title, creatorName, createdAt, captureMethod, visibility, commitmentUrl,
@@ -264,9 +230,8 @@ export default function EvidenceActions({
 
   return (
     <>
-      {/* Integrity glance (#113) — a single calm, worst-tier-wins overall
-          verdict, auto-loaded so it is always present (P5's glance layer), not
-          gated behind a click. The full per-check "show the math" is delegated
+      {/* Integrity glance (#113) — a single overall verdict, auto-loaded so it
+          is always present (P5's glance layer), not gated behind a click. The full per-check "show the math" is delegated
           to the neutral verifier at typedstandards.org/verify (ADR-0013 / Q46),
           reached via the verify badge (#114), and is not rendered here. */}
       <div style={{ marginBottom: '16px' }}>
@@ -278,13 +243,14 @@ export default function EvidenceActions({
 
         {verifyState === 'done' && verifyResult && (
           <>
-            {/* Worst-tier-wins summary. Legacy / back-compat checks
-                (legacy_relabeled, legacy_embedded, no timestamp, …) roll up into
-                the calm "Integrity verified" — never amber/red (the load-bearing
-                calm requirement). Amber/red appear only on a genuine
-                unconfirmed/failed check. */}
+            {/* Red when a check rejects the record (specification section
+                9.1.1), amber when none does and one was not affirmed, and the
+                checks are named. Legacy / back-compat checks (legacy_relabeled,
+                legacy_embedded, no timestamp, …) roll up into the calm
+                "Verified" — never amber/red (the load-bearing calm
+                requirement). */}
             {/* UX-2 P5 (X6, "Checks: <result>"; ruled, research check 2 C3): the
-                glance's own label, unchanged, read as the checks' result. */}
+                glance's own label, read as the checks' result. */}
             <TrustSignal {...checksSignal(verifyResult)} />
 
             {/* captureMethod label adjacent to the glance — "signed ≠ verbatim"

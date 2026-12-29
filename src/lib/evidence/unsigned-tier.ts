@@ -14,7 +14,7 @@
 //      (the per-record form: a historical row persisted without a signature
 //      cannot be promoted to public even on a signed instance);
 //   2. mandatory labeling                              → trust-signal.ts
-//      (`NO_SIGNING_KEY_SIGNAL` / `UNSIGNED_PACKAGE_SIGNAL`);
+//      (`NO_SIGNING_KEY_SIGNAL` / `OVERALL_INTEGRITY_SIGNALS.unsigned`);
 //   3. the verifier won't bless it                     → structural (an
 //      unsigned artifact cannot produce "commitment verified").
 //
