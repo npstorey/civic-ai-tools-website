@@ -21,6 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as nodeModule from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { beforeTheErrorOutputLine } from './error-output-line-test-helper.ts';
 
 interface ResolveResult { url: string; format?: string | null; shortCircuit?: boolean }
 type NextResolve = (specifier: string, context?: unknown) => ResolveResult;
@@ -80,12 +81,16 @@ const inventoryHelpers = (await import(pathToFileURL(path.join(SRC, 'lib', 'mcp'
  *  two lines set back reproduces `fac1218b…` at 11,562 bytes); the base version and every source's version do not.
  *  Re-pinned again at S6 B1 (the inventory file loaded): every row gains the file's `place`, and City Record's its
  *  `base`, and nothing else moves: with those two fields taken out the bytes are `8b81e4ae…`, 11,622 bytes, as
- *  `WITHOUT_PLACE_AND_BASE` asserts below. */
+ *  `WITHOUT_PLACE_AND_BASE` asserts below.
+ *  Re-pinned by npstorey/civic-ai-tools#379: the bytes and the hash move by the basis line on NYS Open Legislation's
+ *  error output alone (45 bytes); with that line read back they are the values pinned before, as
+ *  `BEFORE_THE_ERROR_OUTPUT_LINE` asserts below. No basis enters a version. */
 const WITHOUT_PLACE_AND_BASE = { sha256: '8b81e4aebd7b0a72632f09556c0170eaa7c67354ee3fa21d849745d5a033e8b8', length: 11622 };
+const BEFORE_THE_ERROR_OUTPUT_LINE = { sha256: '0629f74e5a5652f4991637fda936de68d2a4b849c205cd3faebf92710304ef1a', length: 12197 };
 const AT_THE_BASE = {
-  bytesSha256: '0629f74e5a5652f4991637fda936de68d2a4b849c205cd3faebf92710304ef1a',
-  length: 12197,
-  hash: '0629f74e5a5652f4991637fda936de68d2a4b849c205cd3faebf92710304ef1a',
+  bytesSha256: 'e3fdc7b81f134592eda8179c13f7f38c1f0489858ccc0c75a921a7894a248d2e',
+  length: 12242,
+  hash: 'e3fdc7b81f134592eda8179c13f7f38c1f0489858ccc0c75a921a7894a248d2e',
   version: 'ce0f4f09dff9d9d998a00cca59b12ee92486752ce9d94ed1eb310eae01c69325',
   sources: {
     socrata: 'ad5fb26f9443c95c520b9523140352a2badc51f6f841db018d8a567f768de3e1',
@@ -123,9 +128,12 @@ test('A5 (pin): over the manifest\'s eight, the bytes /api/flows serves, the has
   // S6 B1: the move is the two fields the inventory file adds to the rows, and nothing else.
   assert.ok(statement.sources.every((s: Mod) => s.place !== undefined), 'a row has no place');
   assert.deepEqual(statement.sources.filter((s: Mod) => s.base !== undefined).map((s: Mod) => [s.sourceId, s.base]), [['nyc-record', 'socrata']]);
+  const before = beforeTheErrorOutputLine(statement);
+  const beforeBytes = Buffer.from(flows.serializeFlowsStatement(before), 'utf8');
+  assert.deepEqual({ sha256: createHash('sha256').update(beforeBytes).digest('hex'), length: beforeBytes.length }, BEFORE_THE_ERROR_OUTPUT_LINE);
   const without = Buffer.from(flows.serializeFlowsStatement({
-    ...statement,
-    sources: statement.sources.map(({ place: _place, base: _base, ...rest }: Mod) => rest), // eslint-disable-line @typescript-eslint/no-unused-vars
+    ...before,
+    sources: before.sources.map(({ place: _place, base: _base, ...rest }: Mod) => rest), // eslint-disable-line @typescript-eslint/no-unused-vars
   }), 'utf8');
   assert.deepEqual({ sha256: createHash('sha256').update(without).digest('hex'), length: without.length }, WITHOUT_PLACE_AND_BASE);
 });

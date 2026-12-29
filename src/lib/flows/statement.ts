@@ -65,6 +65,7 @@ import { ANALYTICS_RECIPIENTS, hostOf } from '../privacy-facts.ts';
 import { resolveExecutorDriverName } from '../sandbox/execute.ts';
 import {
   configuredAddressForSource,
+  HOSTED_SOURCE_KEY_VARIABLE,
   hostingVariantInForce,
   readMcpEnvFromProcess,
   type McpRegistryEnv,
@@ -240,11 +241,14 @@ function sandboxPlatform(basis: string[], statementUrl = VERCEL_SANDBOX, readOn 
  * snapshot (R6 W3): this site's own setting, then Vercel's own statement,
  * quoted with its page and the date it was read.
  */
-const HOSTED_SANDBOX_MEASURED = [
+const HOSTED_SANDBOX_MEASURED = (takesKey: boolean): string[] => [
   `this site's setting: the sandbox is created persistent, keeps its last snapshot, and sets each snapshot to expire ${HOSTED_SNAPSHOT_EXPIRATION_DAYS} days after its last use (src/lib/mcp/hosting/lifecycle.ts:96 SNAPSHOT_EXPIRATION_MS, and :322-329 persistent: true, snapshotExpiration, keepLastSnapshots 1)`,
   `Vercel's statement: "${SANDBOX_SNAPSHOTS_SENTENCE}" (${VERCEL_SANDBOX_SNAPSHOTS}, read ${SANDBOX_SNAPSHOTS_READ_DATE})`,
   "measured: the bridge's own log lines carry error kinds, versions and process ids, never a tool's arguments, and it writes no file per request (src/lib/mcp/hosting/bridge-source.ts)",
-  "not measured: what the source's own server writes to its error output, which reaches the sandbox's command log (bridge-source.ts, stderr: 'inherit')",
+  // The bridge starts a source with a key and one without two ways (npstorey/civic-ai-tools#379).
+  takesKey
+    ? "not measured: what the source's own server writes to its error output, which the bridge reads and passes to the sandbox's command log (bridge-source.ts, stderr: 'pipe', for a source with a key)"
+    : "not measured: what the source's own server writes to its error output, which reaches the sandbox's command log (bridge-source.ts, stderr: 'inherit')",
 ];
 
 /** Measured from the notebook executor's Vercel Sandbox driver. */
@@ -290,7 +294,7 @@ const SOCRATA_PORTAL_OPERATOR: FlowsKeptBy = {
 export const INSTANCE_ROLE_POSTURES: Readonly<Record<string, (host: string | undefined, sourceId: string) => readonly FlowsKeptBy[]>> = {
   'server-operator': (host) => [{ holder: host ? `the operator of ${host}` : "the server's operator", keeps: 'operator-states' }],
   'portal-operator': (_host, sourceId) => (CKAN_SOURCE_IDS.has(sourceId) ? CKAN_PORTAL_OPERATOR_LINES : [SOCRATA_PORTAL_OPERATOR]),
-  'sandbox-platform': () => [sandboxPlatform(HOSTED_SANDBOX_MEASURED, VERCEL_SANDBOX_SNAPSHOTS, SANDBOX_SNAPSHOTS_READ_DATE)],
+  'sandbox-platform': (_host, sourceId) => [sandboxPlatform(HOSTED_SANDBOX_MEASURED(Object.hasOwn(HOSTED_SOURCE_KEY_VARIABLE, sourceId)), VERCEL_SANDBOX_SNAPSHOTS, SANDBOX_SNAPSHOTS_READ_DATE)],
 };
 
 /** What a source's server receives. */
@@ -383,8 +387,10 @@ function sourceRows(inputs: FlowsSourceInputs): FlowsSource[] {
   // holders, while the sandbox recipient keeps the instance-stated ones. Its id
   // is not `source:<id>`, which R6's checks match rows by. A variant with no
   // outbound host (NYC Charter) gains nothing and keeps every holder on its
-  // sandbox recipient, as before. Every entry with an outbound host states one
-  // host and one manifest holder (router 0.6.0).
+  // sandbox recipient, as before. An entry with several outbound hosts (U.S.
+  // Census has three) has one recipient per host, each with the variant's
+  // manifest-stated holders; the surfaces print equal lines of one source once
+  // (`joinedKeptBy`, `../sources/source-name.ts`).
   const upstreamKey = "Hosted source (`<SOURCE>_HOSTING=sandbox`): its sandbox's lifecycle";
   const upstreamReceives = 'the requests the connector makes for data, which can include words from your question';
   const rows: FlowsSource[] = [];

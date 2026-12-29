@@ -32,6 +32,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { h, mount, registerSurfaceHooks, SRC, type HostElement, type Surface } from '../../../components/sources/surface-test-harness.ts';
 import { attr, readText, within } from '../../../components/ui/ui-test-helpers.ts';
+import { beforeTheErrorOutputLine } from '../../../lib/flows/error-output-line-test-helper.ts';
 
 registerSurfaceHooks({ 'next/script': 'export default function Script() { return null; }' });
 
@@ -317,11 +318,13 @@ test('S119: with a database, "What the site keeps" lists the consent as two item
 // reproduces `0c2808ee…`); the version, which no freshness line enters, does not move. Re-pinned again at S6 B1 (the
 // inventory file loaded): every row gains the file's `place`, and City Record's its `base`, and nothing else moves:
 // with those two fields taken out the bytes are `ecf78fb3…`, the value pinned at the router bump. Neither field enters
-// the version.
+// the version. Re-pinned by npstorey/civic-ai-tools#379: the bytes move by the basis line on NYS Open Legislation's
+// error output alone; with that line read back they are `1806b476…`, the value pinned before. No basis enters a version.
 const FLOWS_AT_AF529DF = {
-  sha256: '1806b476affeb2fcfaac60ec582154f0602c076f065f7b98898df2c62ccbfebf',
+  sha256: 'ebff6d279f114d075af1c0021f48b883a6901d675b9eb1fcc8fcc4affa58d349',
   version: '50af798f119d07dd67c24953305634e56c6abcfa26ae44c7f59e19bac4599aa8',
 };
+const FLOWS_BEFORE_THE_ERROR_OUTPUT_LINE_SHA256 = '1806b476affeb2fcfaac60ec582154f0602c076f065f7b98898df2c62ccbfebf';
 const FLOWS_WITHOUT_PLACE_AND_BASE_SHA256 = 'ecf78fb32af6b0d3bb85e7e58eae0440e5df2d98fb2dfdf50f4046f5bc8f9312';
 
 test('GR1-B part 2, KEPT-FLAG (pin): GET /api/flows serves the flows statement af529df served, byte for byte and at the same version', async () => {
@@ -348,7 +351,9 @@ test('GR1-B part 2, KEPT-FLAG (pin): GET /api/flows serves the flows statement a
   const sha256 = crypto.createHash('sha256').update(body).digest('hex');
   assert.deepEqual({ sha256, version: statement.version }, FLOWS_AT_AF529DF, 'the flows statement moved');
   const { serializeFlowsStatement } = (await import('@/lib/flows/statement')) as Mod;
-  const without = serializeFlowsStatement({ ...statement, sources: statement.sources.map(({ place: _place, base: _base, ...rest }) => rest) }); // eslint-disable-line @typescript-eslint/no-unused-vars
+  const before = beforeTheErrorOutputLine(statement);
+  assert.equal(crypto.createHash('sha256').update(serializeFlowsStatement(before)).digest('hex'), FLOWS_BEFORE_THE_ERROR_OUTPUT_LINE_SHA256, 'more than the error-output line moved');
+  const without = serializeFlowsStatement({ ...before, sources: before.sources.map(({ place: _place, base: _base, ...rest }) => rest) }); // eslint-disable-line @typescript-eslint/no-unused-vars
   assert.equal(crypto.createHash('sha256').update(without).digest('hex'), FLOWS_WITHOUT_PLACE_AND_BASE_SHA256, 'more than the place and the base moved');
 });
 

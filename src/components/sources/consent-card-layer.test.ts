@@ -46,6 +46,7 @@ import {
   type Surface,
 } from './surface-test-harness.ts';
 import { FAKE_VERCEL_KV_MODULE } from '../../lib/sources/decision-store-for-tests.ts';
+import { beforeTheErrorOutputLine } from '../../lib/flows/error-output-line-test-helper.ts';
 
 // `next/script` renders nothing outside Next; the analytics module imports it. `@vercel/kv` for the decision route,
 // which the card reads (S4 fix round, GR1-B finding 2: Allow waits on the routing read).
@@ -300,12 +301,19 @@ const sha = (value: unknown) => createHash('sha256').update(typeof value === 'st
  * (`PRIVACY_BEFORE_B2`, asserted below). The statement, its version and its hash do not move, so nobody is asked again.
  * Moved by npstorey/civic-ai-tools#273: the two `privacy` values, by one trace alone, the setting that names the code's
  * repository beside the footer's (`withoutCodeRepoTrace`, asserted below). No text moves, and nobody is asked again.
+ * Moved by npstorey/civic-ai-tools#379: the six sources' `statement` and `hash`, by the basis line on NYS Open
+ * Legislation's error output alone. With that line read back the two values pinned before return
+ * (`SIX_BEFORE_THE_LINE`, asserted below). The version does not move, so nobody is asked again.
  */
+const SIX_BEFORE_THE_LINE = {
+  statement: '54825f3fdcb2fb32d1f329f046954a5d2cc443613841bc32f0e97bcf41e167dc',
+  hash: '9c2ac4a54f04dacd18c52ec5457026ea0bd83f0d4d7ed46e617421c9da99167a',
+};
 const BASE: Record<'six' | 'three', { statement: string; version: string; hash: string; privacy: string }> = {
   six: {
-    statement: '54825f3fdcb2fb32d1f329f046954a5d2cc443613841bc32f0e97bcf41e167dc',
+    statement: '567341f832dd723b59514612df7644f1b32dd72e2afce0eef50a7bb022af8000',
     version: '2489d0dda25a79b3286c380379c6d2c8202e66a77fe5b4f493f558a7ce190f9c',
-    hash: '9c2ac4a54f04dacd18c52ec5457026ea0bd83f0d4d7ed46e617421c9da99167a',
+    hash: 'ad8da0907497c44250fec12a84d1f7f0bcacbfcc4429d5bf0bc515168d9c25b6',
     privacy: 'e4eafb750805cc56e3aa00320a2be8d70d13562058eda7dd7576d9f37ba4ee15',
   },
   three: {
@@ -358,7 +366,9 @@ for (const config of ['six', 'three'] as const) {
       };
       assert.deepEqual(now, BASE[config], 'the statement, its version or hash, or the privacy page moved: a re-ask, or a changed page');
       assert.equal(sha(withoutB2Words(withoutCodeRepoTrace(JSON.stringify(facts.buildPrivacySections(null))))), PRIVACY_BEFORE_B2[config], 'the privacy page moved by more than S6 B2\'s words and the code repository\'s trace');
-      const without = { ...statement, sources: statement.sources.map(({ place: _place, base: _base, ...rest }: Record<string, unknown>) => rest) }; // eslint-disable-line @typescript-eslint/no-unused-vars
+      const before = beforeTheErrorOutputLine(statement, config === 'six' ? 1 : 0);
+      if (config === 'six') assert.deepEqual({ statement: sha(before), hash: statementHash(before) }, SIX_BEFORE_THE_LINE, 'more than the error-output line moved');
+      const without = { ...before, sources: before.sources.map(({ place: _place, base: _base, ...rest }: Record<string, unknown>) => rest) }; // eslint-disable-line @typescript-eslint/no-unused-vars
       assert.equal(statementHash(without), WITHOUT_PLACE_AND_BASE[config], 'more than the place and the base moved');
     });
   });
