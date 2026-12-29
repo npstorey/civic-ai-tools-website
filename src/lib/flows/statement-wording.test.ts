@@ -141,7 +141,7 @@ test('criterion 12 (flag 3): the setting\'s figure is lifecycle.ts\'s SNAPSHOT_E
 // version is still the first entry's.
 //
 // S6 B3: the inventory admits 91 Socrata packs beside the eight, offered wherever Socrata is, so the first entry's
-// configuration also has the 91 rows the newest change log entry lists as added (its rows less the 2026-11-19 entry's):
+// configuration also has the 91 rows the 2026-12-24 change log entry lists as added (its rows less the 2026-11-19 entry's):
 // sources new to that configuration, each arriving Ask first.
 const rowIdsOf = (entry: string) => [...entry.matchAll(/^\| `([a-z0-9-]+)` \| `[0-9a-f]{64}` \|/gm)].map((m) => m[1]);
 const sectionOf = (start: number) => {
@@ -149,11 +149,11 @@ const sectionOf = (start: number) => {
   return start === -1 ? '' : LOG.slice(start + 1, end === -1 ? undefined : end);
 };
 const ROWS_2026_11_19 = rowIdsOf(sectionOf(LOG.indexOf('\n## 2026-11-19')));
-const ADDED_BY_NEWEST = rowIdsOf(sectionOf(LOG.indexOf('\n## '))).filter((id) => !ROWS_2026_11_19.includes(id));
-const NEW_SINCE = ['nyc-record', ...ADDED_BY_NEWEST];
+const ADDED_BY_B3 = rowIdsOf(sectionOf(LOG.indexOf('\n## 2026-12-24'))).filter((id) => !ROWS_2026_11_19.includes(id));
+const NEW_SINCE = ['nyc-record', ...ADDED_BY_B3];
 
-test('criterion 12 (guard, premise): the newest change log entry adds 91 sources', () => {
-  assert.equal(ADDED_BY_NEWEST.length, 91, `the newest entry adds ${ADDED_BY_NEWEST.length} sources`);
+test('criterion 12 (guard, premise): the 2026-12-24 change log entry adds 91 sources', () => {
+  assert.equal(ADDED_BY_B3.length, 91, `the 2026-12-24 entry adds ${ADDED_BY_B3.length} sources`);
 });
 
 test('criterion 12 (guard): the base version and every source version are the first entry\'s', () => {
