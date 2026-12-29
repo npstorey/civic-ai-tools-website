@@ -216,6 +216,26 @@ const TOOL_OPERATION_TYPES: Record<string, string> = {
   // states `unknown`, the honest absence `fetch` takes; the copy names the
   // tool ("Calling get_section...").
   //
+  // THE U.S. CENSUS SERVER'S EIGHT (npstorey/civic-ai-tools#379), measured
+  // against the same readers. Two are typed: `census_list_datasets` lists the
+  // datasets the source holds, narrowed by a word, and `census_get_variable`
+  // states what named variables, a dataset's columns, contain. SIX ARE
+  // DELIBERATELY ABSENT:
+  //   - `census_query_data` returns figures for places. `query` reads its
+  //     `group`, a table's code, as "Counting by" it, and a small `limit` as
+  //     a preview or a sample of the data.
+  //   - `census_compare_geographies` ranks places by a figure. `query` reads
+  //     a small `limit`, the length of the ranking, the same way.
+  //   - `census_search_variables` finds variables. `search` reads "datasets
+  //     about ...".
+  //   - `census_list_geographies` lists the levels a dataset has figures for,
+  //     and `census_list_predicate_values` the codes a filter takes.
+  //     `metadata` reads "columns"; `catalog` and `search` read "datasets".
+  //   - `census_resolve_geography` gives the codes a place name stands for,
+  //     as Data Commons' `resolve_entities` does, which is untyped too.
+  census_list_datasets: 'search',
+  census_get_variable: 'metadata',
+  //
   // `load_source`, the in-loop first-step tool (#644 W1, ADR-0037), is the
   // instance's own step: no source answers it and it reads no data. Its
   // operation type is its own name, the value the harness reads a load span
