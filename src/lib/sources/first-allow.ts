@@ -4,15 +4,16 @@
  *
  * THE LIST IS THE SITE'S. On a site that can ask at the pause, the first-consent card's Allow also enables the sources
  * named here, and every other configured source starts not answered yet. It is keyed by SOURCE ID, not by class: the
- * ruled words name two sources, "Socrata" and "CKAN" (S138[2]), so NYC City Record, a pack in Socrata's class, is not
- * enabled by it. A source named here that this site does not configure is left out. The consent route's
+ * ruled words name "Socrata" and "CKAN" (S138[2]), so NYC City Record, a pack in Socrata's class, is not enabled by it.
+ * U.S. Census is the third (npstorey/civic-ai-tools#379, D1 = A), where the site sets it up. The words count the
+ * sources they name. A source named here that this site does not configure is left out. The consent route's
  * `defaultStates` reads it; the card names the sources from what the route serves (`defaults`), never from this list,
  * so the card names what Allow writes. The card reads this list only through `isFirstAllowSet`, to choose its lead's
  * word. A site that cannot ask keeps the manifest's `consentDefault` for each source, as before.
  *
  * A reader with stored states is not asked again by a change here: the flows statement does not carry the defaults.
  */
-export const FIRST_ALLOW_ENABLES: readonly string[] = ['socrata', 'ckan-server'];
+export const FIRST_ALLOW_ENABLES: readonly string[] = ['socrata', 'ckan-server', 'us-census'];
 
 /**
  * Whether the card's list is exactly the first-Allow sources this site configures (S4 W4 fix round 1, F-1; hub #335,
