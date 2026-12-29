@@ -886,7 +886,7 @@ export const SYSTEM_PROMPT_SIGNALS: Record<SystemPromptStatus, TrustSignalDescri
     tier: 'verified',
     label: 'System prompt carried',
     detail:
-      'This package declares the datHere content profile and carries the system prompt’s text, inline or as a referenced file (#9 checks a referenced file). This check does not establish that the text is the prompt the model ran under.',
+      'This package declares the datHere content profile and carries the system prompt’s text, inline or as a referenced file (#9 checks a referenced file). This check does not establish that the text is the prompt the AI ran under.',
   },
   skillText_absent: {
     tier: 'attention',
