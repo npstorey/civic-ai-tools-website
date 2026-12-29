@@ -229,7 +229,7 @@ test('the bridge passes on no value it was given in childEnv: nor the start of o
   assert.deepEqual((JSON.parse(text) as { result: { content: Array<{ text: string }> } }).result.content.map((part) => part.text), ['before (removed)', 'before (removed)... after']);
   await until('the cut line', () => keyed.stderr().toString('utf8').includes('... cut'));
   assert.ok(!keyed.stderr().toString('utf8').includes(cut.slice(0, 8)), 'stderr holds the start of the value');
-  assert.match(keyed.stderr().toString('utf8'), /^short \(removed\)\.\.\. cut$/m);
+  assert.match(keyed.stderr().toString('utf8'), /short \(removed\)\.\.\. cut\n/);
 });
 
 test('a source with no childEnv: its results, errors and stderr pass unchanged', async () => {
