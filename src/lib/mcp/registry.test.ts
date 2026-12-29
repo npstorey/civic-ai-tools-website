@@ -22,6 +22,7 @@ import {
   type McpServerConfig,
 } from './registry.ts';
 import { buildMcpRequestHeaders } from './client.ts';
+import { dispatchRouter } from './served-sources.ts';
 import { CIVIC_MANIFEST, civicRouter, createCivicRouter } from '@typedstandards/civic-typed-router';
 
 const TEST_ENV = {
@@ -324,8 +325,10 @@ test('#258 C4: with no socrataUrl the registry omits the Socrata server and name
   // source's switch unset (router 0.3.0, #617 P3; router 0.6.0's three more,
   // R8 W3, two since router 0.8.0 made NYC City Record a pack over Socrata), its
   // tools are refused naming its own switch, and nothing else is.
+  // The U.S. Census server is one more, named by the inventory file and not by
+  // the code list (npstorey/civic-ai-tools#379), so its rows are read there.
   const switchedTools = (sourceIds: readonly string[]) => Object.fromEntries(
-    civicRouter.manifest
+    [...civicRouter.manifest, ...dispatchRouter().manifest.filter((e) => e.sourceId === 'us-census')]
       .filter((e) => sourceIds.includes(e.sourceId))
       .flatMap((e) => e.toolNames.map((t) => [`${e.alias}__${t}`, e.configuration.addressVariable])),
   );
@@ -335,16 +338,16 @@ test('#258 C4: with no socrataUrl the registry omits the Socrata server and name
   // 0.12.0 (CKAN-2-WEB P1) the pack is retired and the CKAN server's own
   // seven tools are refused naming it instead.
   assert.deepEqual(
-    buildMcpRegistry({ ...TEST_ENV, nycCharterHosting: 'sandbox', nycCheckbookHosting: 'sandbox', nysLegislationHosting: 'sandbox' }).unconfiguredTools,
+    buildMcpRegistry({ ...TEST_ENV, nycCharterHosting: 'sandbox', nycCheckbookHosting: 'sandbox', nysLegislationHosting: 'sandbox', hostedSources: { 'us-census': 'sandbox' } }).unconfiguredTools,
     switchedTools(['ckan-server']),
   );
   assert.deepEqual(
     buildMcpRegistry({ ...TEST_ENV, nycCharterHosting: 'sandbox' }).unconfiguredTools,
-    switchedTools(['nyc-checkbook', 'nys-legislation', 'ckan-server']),
+    switchedTools(['nyc-checkbook', 'nys-legislation', 'ckan-server', 'us-census']),
   );
   assert.deepEqual(
     buildMcpRegistry(TEST_ENV).unconfiguredTools,
-    switchedTools(['nyc-charter', 'nyc-checkbook', 'nys-legislation', 'ckan-server']),
+    switchedTools(['nyc-charter', 'nyc-checkbook', 'nys-legislation', 'ckan-server', 'us-census']),
   );
   assert.equal(
     Object.values(buildMcpRegistry(TEST_ENV).unconfiguredTools).filter((v) => v === 'NYC_CHARTER_HOSTING').length,

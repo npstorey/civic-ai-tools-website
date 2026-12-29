@@ -24,12 +24,11 @@
 import {
   BOSTON_OPENCONTEXT_TOOL_NAMES,
   CIVIC_MANIFEST,
-  configuredSources,
   DATA_COMMONS_TOOL_NAMES,
   exposedToolName,
   CKAN_SERVER_SOURCE_ID,
   CKAN_TOOL_NAMES,
-  readMcpEnv,
+  readManifestEnv,
   resolveCalledName,
   SOCRATA_TOOL_NAMES,
   type CivicRouter,
@@ -68,6 +67,9 @@ export interface McpServerConfig {
   serverId: string;
 }
 
+/** What offers each configured source: its address, or its switch's value. */
+type ConfiguredSources = ReturnType<CivicRouter['configuredSources']>;
+
 /**
  * The hosting variant in force for `entry` under `configured` (router 0.4.0,
  * ADR-0036; #632 D11): the one selector every reader of a manifest entry's
@@ -76,15 +78,16 @@ export interface McpServerConfig {
  * `variant` is the switch's value (`configuredSources`: `sandbox` for NYC
  * Charter); a source offered by an address is in force as its single remote
  * variant, selected by the address's presence. The router reads none of it.
- * `addresses` is what selection reads: by default the code list's
- * (`configuredSources`); a reader over a loaded manifest passes the router's
- * `manifestConfiguredSources` for it (S6 B1), so a pack the code does not name
- * is keyed by its base's address too.
+ * `addresses` is what selection reads: by default the dispatch router's
+ * (`dispatchRouter().configuredSources`), which holds the code list's
+ * (`configuredSources`) and adds what the loaded manifest names: a source it
+ * offers by a switch of its own, and a pack by its base's address (S6 B1,
+ * npstorey/civic-ai-tools#379). A reader of many entries passes it, read once.
  */
 export function hostingVariantInForce(
   entry: Pick<ManifestEntry, 'sourceId' | 'hostings'>,
   configured: McpRegistryEnv,
-  addresses: ReturnType<typeof configuredSources> = configuredSources(configured),
+  addresses: ConfiguredSources = dispatchRouter().configuredSources(configured),
 ): HostingVariant | undefined {
   const value = addresses[entry.sourceId];
   if (value === undefined || value === '') return undefined;
@@ -100,9 +103,23 @@ export function hostingVariantInForce(
 export function npmPackageVariantInForce(
   entry: Pick<ManifestEntry, 'sourceId' | 'hostings'>,
   configured: McpRegistryEnv,
+  addresses?: ConfiguredSources,
 ): NpmPackageVariant | undefined {
-  const variant = hostingVariantInForce(entry, configured);
+  const variant = hostingVariantInForce(entry, configured, addresses);
   return variant?.kind === 'npm-package' ? variant : undefined;
+}
+
+/**
+ * The sources this module builds from: the code list's, in its order, then
+ * each server entry of `manifest` the code list does not name, in the
+ * manifest's order (npstorey/civic-ai-tools#379). A pack is left out of the
+ * second part, because it has no server, switch or key of its own. The code
+ * list comes first, so an instance with none of the added sources on builds
+ * what it built before, in the same order.
+ */
+export function serverEntriesInForce(manifest: readonly ManifestEntry[] = dispatchRouter().manifest): ManifestEntry[] {
+  const named = new Set(CIVIC_MANIFEST.map((entry) => entry.sourceId));
+  return [...CIVIC_MANIFEST, ...manifest.filter((entry) => entry.base === undefined && !named.has(entry.sourceId))];
 }
 
 /**
@@ -235,6 +252,7 @@ const CKAN_TRUSTED_CLIENT_KEY_HEADER = 'X-Trusted-Client-Key';
  */
 export const HOSTED_SOURCE_KEY_VARIABLE: Readonly<Record<string, string>> = {
   'nys-legislation': 'NYS_LEGISLATION_API_KEY',
+  'us-census': 'CENSUS_API_KEY',
 };
 
 /**
@@ -246,7 +264,11 @@ export const HOSTED_SOURCE_KEY_VARIABLE: Readonly<Record<string, string>> = {
  */
 export function hostedSourceKeyEnv(sourceId: string): Record<string, string> | null {
   if (!Object.hasOwn(HOSTED_SOURCE_KEY_VARIABLE, sourceId)) return {};
-  const value = sourceId === 'nys-legislation' ? presentOrUndefined(process.env.NYS_LEGISLATION_API_KEY) : undefined;
+  const value = sourceId === 'nys-legislation'
+    ? presentOrUndefined(process.env.NYS_LEGISLATION_API_KEY)
+    : sourceId === 'us-census'
+      ? presentOrUndefined(process.env.CENSUS_API_KEY)
+      : undefined;
   return value === undefined ? null : { [HOSTED_SOURCE_KEY_VARIABLE[sourceId]]: value };
 }
 
@@ -278,16 +300,13 @@ const CKAN_TOOLS = [...CKAN_TOOL_NAMES];
  * is not listed because it is required: an instance without it refuses every
  * query up front (`getMissingMcpRoutingError`), so its tools are never
  * withheld from a run that proceeds. Data Commons is not listed because it
- * keeps a coded public default. Read from the package's manifest: an entry
- * whose `configuration.requirement` is `optional`, with its address variable
- * and its routing list.
+ * keeps a coded public default. Read from the manifest in force
+ * (`serverEntriesInForce`): an entry whose `configuration.requirement` is
+ * `optional`, with its address variable and its routing list.
  */
-const OPTIONAL_SOURCES: Record<string, { variable: string; alias: string; tools: readonly string[]; base?: string }> = Object.fromEntries(
-  CIVIC_MANIFEST.filter((entry) => entry.configuration.requirement === 'optional').map((entry) => [
-    entry.sourceId,
-    { variable: entry.configuration.addressVariable, alias: entry.alias, tools: entry.toolNames, ...(entry.base !== undefined ? { base: entry.base } : {}) },
-  ]),
-);
+function optionalSources(entries: readonly ManifestEntry[]): ManifestEntry[] {
+  return entries.filter((entry) => entry.configuration.requirement === 'optional');
+}
 
 /** A source's alias and server identity, from the package's manifest. */
 function manifestIdentity(sourceId: string): { alias: string; serverId: string } {
@@ -391,7 +410,7 @@ export function buildMcpRegistry(env: McpRegistryEnv, selection?: SourceSelectio
       tools: DATA_COMMONS_TOOLS,
       ...manifestIdentity('data-commons'),
     },
-    // Optional: present only when configured (`OPTIONAL_SOURCES`). Unset,
+    // Optional: present only when configured (`optionalSources`). Unset,
     // its tools are recorded in `unconfiguredTools` below, as Socrata's are.
     ...(env.bostonOpencontextUrl
       ? {
@@ -429,8 +448,10 @@ export function buildMcpRegistry(env: McpRegistryEnv, selection?: SourceSelectio
   // previous router built, key for key, and its tools are refused per call
   // below, naming the switch.
   const hosted: Record<string, HostedMcpServer> = {};
-  for (const entry of CIVIC_MANIFEST) {
-    const variant = npmPackageVariantInForce(entry, env);
+  const entries = serverEntriesInForce(router.manifest);
+  const configuredHere = router.configuredSources(env);
+  for (const entry of entries) {
+    const variant = npmPackageVariantInForce(entry, env, configuredHere);
     if (!variant) continue;
     hosted[entry.sourceId] = {
       sourceId: entry.sourceId,
@@ -474,7 +495,7 @@ export function buildMcpRegistry(env: McpRegistryEnv, selection?: SourceSelectio
     const baseVariable = router.manifest.find((entry) => entry.sourceId === target.base)?.configuration.addressVariable;
     if (baseVariable) unconfiguredTools[target.exposedName] = baseVariable;
   }
-  for (const [sourceId, { variable, alias, tools, base }] of Object.entries(OPTIONAL_SOURCES)) {
+  for (const { sourceId, configuration, alias, toolNames, base } of optionalSources(entries)) {
     if (servers[sourceId] || hosted[sourceId]) continue;
     // A pack has no server of its own (CKAN-1 P3, C2): the loop above names its
     // base's variable when the base is not routable, and when it is, the pack's
@@ -485,8 +506,8 @@ export function buildMcpRegistry(env: McpRegistryEnv, selection?: SourceSelectio
     // A keyed source whose switch is on and whose key is not set names the
     // key, the one thing the operator has left to set (R8 W3).
     const missing = env.hostedKeyMissing && Object.hasOwn(env.hostedKeyMissing, sourceId) ? env.hostedKeyMissing[sourceId] : undefined;
-    for (const tool of tools) {
-      unconfiguredTools[exposedToolName(alias, tool)] = missing ?? variable;
+    for (const tool of toolNames) {
+      unconfiguredTools[exposedToolName(alias, tool)] = missing ?? configuration.addressVariable;
     }
   }
 
@@ -556,7 +577,7 @@ export function configuredAddressForSource(
 
 /**
  * Whether a run on an instance configured as `configured` is offered this
- * source: always, unless it is an optional source (`OPTIONAL_SOURCES`) with no
+ * source: always, unless it is an optional source (`optionalSources`) with no
  * configured address. The same condition `buildMcpRegistry` builds the
  * source's server on, so a source is offered exactly when it is routable.
  */
@@ -853,7 +874,7 @@ function presentOrUndefined(raw: string | undefined): string | undefined {
  * Socrata source is simply unconfigured and every query that would route
  * through it refuses, naming the variable. `BOSTON_OPENCONTEXT_MCP_URL` has
  * none either (sprint 238, ruling D2): unset, Boston's OpenContext source is
- * not offered to a run (`OPTIONAL_SOURCES`). Its coded default went because
+ * not offered to a run (`optionalSources`). Its coded default went because
  * that public endpoint refuses every request without a bearer token, so the
  * default only ever produced failed calls. The Data Commons default is a
  * third-party PUBLIC endpoint (Google's hosted Data Commons), not reference
@@ -872,10 +893,11 @@ function presentOrUndefined(raw: string | undefined): string | undefined {
  * builds a configuration with the router's raw reader.
  */
 export function readMcpEnvFromProcess(): McpRegistryEnv {
-  // The package's reader over exactly these eight variables, each read by name
+  // The package's reader over exactly these nine variables, each read by name
   // here so the environment this module reads stays visible
   // (`scripts/env-reads-declared.test.mjs`); `process.env` is never handed over
-  // whole.
+  // whole. A switch the loaded manifest names is read only when it is here:
+  // `hosted-from-the-inventory.test.ts` fails on one that is not.
   const variables: Record<string, string | undefined> = {
     SOCRATA_MCP_URL: process.env.SOCRATA_MCP_URL,
     DATA_COMMONS_MCP_URL: process.env.DATA_COMMONS_MCP_URL,
@@ -890,10 +912,15 @@ export function readMcpEnvFromProcess(): McpRegistryEnv {
     NYC_CHARTER_HOSTING: process.env.NYC_CHARTER_HOSTING,
     NYC_CHECKBOOK_HOSTING: process.env.NYC_CHECKBOOK_HOSTING,
     NYS_LEGISLATION_HOSTING: process.env.NYS_LEGISLATION_HOSTING,
+    // The Census server's (npstorey/civic-ai-tools#379): a source the inventory
+    // file names and the code list does not, so the router reads its switch from
+    // the manifest (`readManifestEnv`) and states it under `hostedSources`.
+    CENSUS_HOSTING: process.env.CENSUS_HOSTING,
   };
+  const manifest = dispatchRouter().manifest;
   const lockedPortal = isPortalLocked() ? (getDefaultPortal() ?? undefined) : undefined;
   const withLock = (configuration: McpRegistryEnv): McpRegistryEnv => (lockedPortal === undefined ? configuration : { ...configuration, lockedPortal });
-  const read = withLock(readMcpEnv(variables));
+  const read = withLock(readManifestEnv(manifest, variables));
   // A keyed source whose switch is on and whose key is not set is NOT
   // CONFIGURED (R8 W3): its switch is withheld from the package's reader, so the
   // router, the registry and the flows statement, which all read this
@@ -901,8 +928,9 @@ export function readMcpEnvFromProcess(): McpRegistryEnv {
   // says so. It is never woken without its key, so a keyless wake never waits
   // out the wake's deadline.
   const hostedKeyMissing: Record<string, string> = {};
-  for (const entry of CIVIC_MANIFEST) {
-    const variant = npmPackageVariantInForce(entry, read);
+  const configuredHere = dispatchRouter().configuredSources(read);
+  for (const entry of serverEntriesInForce(manifest)) {
+    const variant = npmPackageVariantInForce(entry, read, configuredHere);
     if (variant?.keyIn === undefined) continue;
     if (hostedSourceKeyEnv(entry.sourceId) !== null) continue;
     const keyVariable = HOSTED_SOURCE_KEY_VARIABLE[entry.sourceId];
@@ -927,7 +955,7 @@ export function readMcpEnvFromProcess(): McpRegistryEnv {
     ...(ckanTrustedClientKey === undefined ? {} : { ckanTrustedClientKey }),
   });
   if (Object.keys(hostedKeyMissing).length === 0) return withKeys(read);
-  return withKeys({ ...withLock(readMcpEnv(variables)), hostedKeyMissing });
+  return withKeys({ ...withLock(readManifestEnv(manifest, variables)), hostedKeyMissing });
 }
 
 /**

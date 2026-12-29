@@ -117,7 +117,6 @@ const { loadedInventory } = await import('../inventory.ts');
 const registry = await import('../registry.ts');
 const lifecycle = await import('./lifecycle.ts');
 const routing = await import('../routing-mode.ts');
-const { callMcpTool } = await import('../client.ts');
 const { offeredMcpTools, mcpToolsFor } = await import('../tools.ts');
 const { PIN_LOCKFILES } = await import('./lockfiles.generated.ts');
 
@@ -158,6 +157,7 @@ test('switch and key set: the eight tools route to one hosted server, named by t
   });
 });
 
+let clients = 0;
 /** Every surface that refuses the source's tools, each naming `variable`; no sandbox call. */
 async function refusedNaming(env: Record<string, string>, variable: string): Promise<void> {
   await under(env, async () => {
@@ -168,10 +168,13 @@ async function refusedNaming(env: Record<string, string>, variable: string): Pro
     assert.deepEqual(EXPOSED.map((name) => built.unconfiguredTools[name]), EXPOSED.map(() => variable), `a tool is not refused naming ${variable}`);
     const before = created.length;
     const naming = (error: Error & { variable?: string }) => error instanceof registry.McpConfigurationError && error.variable === variable && error.message.includes(variable);
-    await assert.rejects(callMcpTool(EXPOSED[0], {}), naming);
+    // The client builds its registry once, when it is loaded: a copy loaded here
+    // reads this environment.
+    const client = (await import(`../client.ts?refusal=${(clients += 1)}`)) as typeof import('../client.ts');
+    await assert.rejects(client.callMcpTool(EXPOSED[0], {}), naming);
     const directory = routing.directorySet(configured, { enforced: true, states: { socrata: 'on', 'us-census': 'on' } });
     assert.equal(directory.some((entry) => entry.sourceId === 'us-census'), false);
-    const inLoop = await routing.createInLoopRouting({ configured, directory, searchable: directory, rule: routing.DIRECTORY_SET_RULE, selection: ['socrata'] });
+    const inLoop = await routing.createInLoopRouting({ configured, directory, searchable: directory, rule: routing.DIRECTORY_SET_RULE, selection: ['socrata'], callTool: client.callMcpTool });
     assert.equal((await inLoop.loadStep.load('census', { iteration: 1 })).outcome, 'not-offered');
     await assert.rejects(inLoop.executeToolCall(EXPOSED[0], {}), naming);
     assert.equal(created.length, before, 'an unconfigured source made a sandbox call');
