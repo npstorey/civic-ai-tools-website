@@ -52,12 +52,15 @@ test('isMultihashContentHash: external single hex string → false (pre-v0.1)', 
   assert.equal(isMultihashContentHash('deadbeef'), false);
 });
 
-test('isMultihashContentHash: absent / null / array / empty / non-string values → false', () => {
+test('isMultihashContentHash: absent / null / array → false', () => {
   assert.equal(isMultihashContentHash(undefined), false);
   assert.equal(isMultihashContentHash(null), false);
   assert.equal(isMultihashContentHash([]), false);
-  assert.equal(isMultihashContentHash({}), false);
-  assert.equal(isMultihashContentHash({ sha256: 123 }), false);
+});
+
+test('isMultihashContentHash: any JSON object → true, an empty one and a non-string member included (spec v0.1.21 §8.2)', () => {
+  assert.equal(isMultihashContentHash({}), true);
+  assert.equal(isMultihashContentHash({ sha256: 123 }), true);
 });
 
 // --- computeEnvelopeHash() dual-chain (§8.2) ---

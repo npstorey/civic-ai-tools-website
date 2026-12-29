@@ -7,6 +7,7 @@ import type { EvidencePackage } from '@/lib/evidence/packager';
 import { buildCommitmentView } from '@/lib/evidence/commitment';
 import { loadTrustRegistry } from '@/lib/evidence/verify';
 import { loadCarriedLifecycleAttestations } from '@/lib/evidence/lifecycle';
+import { HISTORY_UNREADABLE_VIEW_REFUSAL } from '@/lib/evidence/trust-words';
 import { classifyIdentifier, commitmentAccessError } from '@/lib/evidence/identifier';
 import { fromDbValue } from '@/lib/evidence/visibility';
 import { InstanceIdentityError } from '@/lib/site-config';
@@ -38,7 +39,9 @@ import { InstanceIdentityError } from '@/lib/site-config';
  *
  * Withdrawn packages ARE served (not 404'd): a withdrawn package's base
  * signature still verifies — withdrawal is a separate, separately-signed action.
- * The view carries the lifecycle/withdrawal state alongside the proofs.
+ * The view carries the lifecycle/withdrawal state alongside the proofs. When the
+ * signed statements on that status cannot all be read, the route answers 503 and
+ * serves no view.
  *
  * CORS: open (`Access-Control-Allow-Origin: *`). The proofs are public,
  * read-only, and credential-free, and the verifier is forkable / anyone-can-run
@@ -151,6 +154,12 @@ export async function GET(
   const lifecycleAttestations = record.basePackageHash
     ? await loadCarriedLifecycleAttestations(record.basePackageHash)
     : [];
+  // A statement on the record's status could not be read: no view is served, in any
+  // form, and the refusal is the same for a sealed record. Never cached: the next
+  // read may succeed.
+  if (lifecycleAttestations === 'unreadable') {
+    return jsonResponse({ error: HISTORY_UNREADABLE_VIEW_REFUSAL }, 503, { 'Cache-Control': 'no-store' });
+  }
 
   // Sealed records (civic-ai-tools#71): the commitment IS public, by design.
   // ADR-0010 §4 to §6 (civic-ai-tools, docs/adr/0010-visibility-lifecycle-

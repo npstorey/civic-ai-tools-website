@@ -226,7 +226,7 @@ function manualVerify(
       ? verifyContentHash(pkg, contentCanonicalization, packageHash)
       : null;
   const typeResolution = pkg ? resolvePackageType(pkg) : null;
-  const signerIdentity = pkg ? checkSignerIdentity(pkg, signature.kid, registry) : null;
+  const signerIdentity = pkg ? checkSignerIdentity(pkg, signature.kid, registry, signature.publicKey) : null;
   const captureMethodVocab = pkg ? checkCaptureMethodVocab(pkg) : null;
   return {
     hashMatch,

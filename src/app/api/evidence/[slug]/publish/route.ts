@@ -5,7 +5,8 @@ import { evidenceRecords } from '@/lib/db/schema';
 import { and, eq } from 'drizzle-orm';
 import { getPackage, putPackage, deletePackageBlob } from '@/lib/storage';
 import { emitPublicationPair } from '@/lib/evidence/publication';
-import { resolveLifecycle } from '@/lib/evidence/lifecycle';
+import { resolveRecordAttestations, storedPackage } from '@/lib/evidence/lifecycle';
+import { HISTORY_UNREADABLE_REFUSAL } from '@/lib/evidence/trust-words';
 import type { EvidencePackage } from '@/lib/evidence/packager';
 import { resolveRequestUser, hasPublishScope } from '@/lib/api-auth';
 import { MISSING_PUBLISH_SCOPE_ERROR } from '@/lib/publish-scope';
@@ -40,6 +41,10 @@ import { baseConsentInForce, type ConsentSession } from '@/lib/sources/consent-g
  * publisher tool — NOT protocol-mandatory).
  *
  * Body: { runEvaluation?: boolean, evaluatorModel?: string }
+ *
+ * A record whose status history could not be read answers 503 before any of
+ * this, and nothing is written, signed or sent; a record that no status
+ * statement names goes on.
  *
  * Flow:
  *   1. Default-on adversarial eval (skippable via runEvaluation:false): the
@@ -157,9 +162,13 @@ export async function POST(
   // publishing content whose own author has withdrawn it would assert a
   // visibility the lifecycle chain contradicts. Resolved from the signed
   // attestation chain first (§8.10.4 dual-read) rather than the legacy column
-  // mirror, so this gate stays correct when multi-cycle lifecycle support
-  // (free in the chain by construction) reaches the withdraw/reinstate routes.
-  const lifecycle = await resolveLifecycle(record);
+  // mirror, so this gate stays correct over any number of cycles. A record no
+  // status statement names is not withdrawn and goes on; one whose history
+  // could not be read stops here, before anything is signed, stored or sent.
+  const { state, lifecycle } = await resolveRecordAttestations(record, storedPackage(record.basePackageStorageKey));
+  if (state === 'unreadable') {
+    return NextResponse.json({ error: HISTORY_UNREADABLE_REFUSAL }, { status: 503 });
+  }
   if (lifecycle.status === 'withdrawn') {
     return NextResponse.json(
       { error: 'Analysis is withdrawn; reinstate it before publishing' },

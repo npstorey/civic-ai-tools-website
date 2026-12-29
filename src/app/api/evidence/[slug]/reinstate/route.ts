@@ -16,7 +16,8 @@ import {
   ATTESTATION_WITHDRAWS,
 } from '@/lib/evidence/attestation';
 import { evaluateSealCommitGate } from '@/lib/evidence/unsigned-tier';
-import { resolveLifecycle } from '@/lib/evidence/lifecycle';
+import { resolveRecordAttestations, storedPackage } from '@/lib/evidence/lifecycle';
+import { HISTORY_UNREADABLE_REFUSAL } from '@/lib/evidence/trust-words';
 
 /**
  * POST /api/evidence/[slug]/reinstate
@@ -84,11 +85,15 @@ export async function POST(
     return NextResponse.json({ error: 'Only the creator can reinstate an analysis' }, { status: 403 });
   }
 
-  // Must be withdrawn NOW, read from the newest signer-matched withdraw or
-  // reinstate node in the chain (the legacy columns for a pre-chain record): the
-  // same read as the withdraw route, the record page and verify check #10. Any
-  // number of cycles is allowed (spec §8.10.1; #870).
-  const lifecycle = await resolveLifecycle(record);
+  // Must be withdrawn NOW, by verify-core's answer over the chain (the legacy
+  // columns for a pre-chain record): the same read as the withdraw route, the
+  // record page and verify check #10. Any number of cycles is allowed (spec
+  // §8.10.1; #870). A history that could not be read is refused here, before
+  // anything is signed, stored or sent.
+  const { state, lifecycle } = await resolveRecordAttestations(record, storedPackage(record.basePackageStorageKey));
+  if (state === 'unreadable') {
+    return NextResponse.json({ error: HISTORY_UNREADABLE_REFUSAL }, { status: 503 });
+  }
   if (lifecycle.status !== 'withdrawn') {
     return NextResponse.json({ error: 'Analysis is not withdrawn' }, { status: 400 });
   }

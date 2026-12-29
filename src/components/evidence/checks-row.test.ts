@@ -1,12 +1,12 @@
 // UX-2 P5 (X6's "Checks: <result>"; ruled by research check 2, C3): the
 // integrity glance reads as the checks row once the verify result arrives.
-// `<result>` is the label the glance already computes (`summarizeIntegrity`,
-// `trust-signal.ts:770`), its tier unchanged, so no tier word is new. Driven
-// on the surface harness: the real `EvidenceActions`, its verify request
-// answered by this test.
+// `<result>` is the label the glance computes (`summarizeIntegrity` in
+// `trust-signal.ts`); which label a result gets is driven in
+// `src/lib/evidence/checks-line.test.ts`. Driven on the surface harness: the
+// real `EvidenceActions`, its verify request answered by this test.
 //
 // WHAT MAKES IT ABLE TO FAIL. Two results with different tiers (every check
-// passing; a hash mismatch), so a row that printed a fixed word, or dropped the
+// passing; an altered envelope), so a row that printed a fixed word, or dropped the
 // glance's own label, reads wrong on one of them. A failed request keeps its
 // own sentence and shows no checks row.
 //
@@ -25,10 +25,12 @@ const { summarizeIntegrity } = await import('../../lib/evidence/trust-signal.ts'
 const { CHECKS, SIGNATURE_MEANING } = await import('../../lib/evidence/trust-words.ts');
 
 const PASSING = {
-  hashMatch: true, signatureValid: true, keyTrust: { status: 'active' }, hasTimestamp: true, rekorVerified: true,
-  blobRefsVerified: null, contentCanonicalization: null, contentHash: null, typeResolution: null, signerIdentity: null, captureMethodVocab: null,
+  hashMatch: true, envelopeIntegrity: { status: 'verified' }, signatureValid: true, keyTrust: { status: 'active' }, signingKeyIdConsistency: { status: 'ok' },
+  hasTimestamp: true, rfc3161: { verified: true }, rekorVerified: true, rekorCheck: { status: 'included' }, blobRefsVerified: null, blobRefs: [],
+  contentCanonicalization: { status: 'ok' }, contentHash: { status: 'ok' }, lifecycle: { status: 'active', source: 'none', chain: [] },
+  typeResolution: { status: 'ok' }, signerIdentity: { status: 'ok' }, captureMethodVocab: { status: 'ok' }, contentProfile: { status: 'ok' }, systemPrompt: { status: 'ok' },
 };
-const MISMATCH = { ...PASSING, hashMatch: false };
+const MISMATCH = { ...PASSING, hashMatch: false, envelopeIntegrity: { status: 'altered' } };
 
 const props = {
   slug: 'fixture-slug', title: 'Fixture', creatorName: 'Fixture Author', createdAt: '2026-11-01T00:00:00.000Z',

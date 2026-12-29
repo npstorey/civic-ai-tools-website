@@ -57,9 +57,16 @@ for (const [name, value] of Object.entries(REFERENCE_IDENTITY_ENV)) {
 // what this process would emit.
 const KID = 'platform:evidence-2026-04';
 const NEW_KID = 'platform:evidence-2027-04';
-const PUB = 'MCowBQYDK2VwAyEA-PLACEHOLDER-ACTIVE-KEY';
-const NEW_PUB = 'MCowBQYDK2VwAyEA-PLACEHOLDER-NEW-KEY';
-const OTHER_PUB = 'MCowBQYDK2VwAyEA-PLACEHOLDER-OTHER-KEY';
+// Real public keys, from fixture seeds: a lookup compares the keys' decoded
+// bytes (spec v0.1.21 §8.3.3), so text that is not a key is listed by no entry.
+const fixturePublicKey = (n: number): string =>
+  Buffer.concat([
+    Buffer.from('302a300506032b6570032100', 'hex'),
+    Buffer.from(ed25519.getPublicKey(new Uint8Array(32).fill(n))),
+  ]).toString('base64');
+const PUB = fixturePublicKey(1);
+const NEW_PUB = fixturePublicKey(2);
+const OTHER_PUB = fixturePublicKey(3);
 
 function registryWith(keys: TrustRegistry['keys']): TrustRegistry {
   return { keys };
@@ -570,7 +577,7 @@ const SIGNER_REGISTRY: TrustRegistry = registryWith([
 
 test('checkSignerIdentity: matching identifier → ok', () => {
   const pkg = { signer: { bindingTier: 'platform', identifier: 'platform:civic-ai-tools', displayName: 'Civic AI Tools Platform' } };
-  assert.deepEqual(checkSignerIdentity(pkg, KID, SIGNER_REGISTRY), {
+  assert.deepEqual(checkSignerIdentity(pkg, KID, SIGNER_REGISTRY, PUB), {
     status: 'ok',
     claimed: 'platform:civic-ai-tools',
     registered: 'platform:civic-ai-tools',
@@ -579,14 +586,14 @@ test('checkSignerIdentity: matching identifier → ok', () => {
 
 test('checkSignerIdentity: mismatched identifier → signer_identity_mismatch (fatal)', () => {
   const pkg = { signer: { bindingTier: 'platform', identifier: 'platform:impostor', displayName: 'x' } };
-  const result = checkSignerIdentity(pkg, KID, SIGNER_REGISTRY);
+  const result = checkSignerIdentity(pkg, KID, SIGNER_REGISTRY, PUB);
   assert.equal(result.status, 'signer_identity_mismatch');
   assert.equal(result.claimed, 'platform:impostor');
   assert.equal(result.registered, 'platform:civic-ai-tools');
 });
 
 test('checkSignerIdentity: no envelope signer (pre-v0.1) → no_signer, skip', () => {
-  assert.deepEqual(checkSignerIdentity({}, KID, SIGNER_REGISTRY), { status: 'no_signer' });
+  assert.deepEqual(checkSignerIdentity({}, KID, SIGNER_REGISTRY, PUB), { status: 'no_signer' });
 });
 
 test('checkSignerIdentity: registry entry without signerIdentity → no_registry_identity', () => {
@@ -594,7 +601,7 @@ test('checkSignerIdentity: registry entry without signerIdentity → no_registry
     { kid: KID, publicKey: PUB, status: 'active', activatedAt: '2026-04-15T00:00:00.000Z', deprecatedAt: null, revokedAt: null },
   ]);
   const pkg = { signer: { bindingTier: 'platform', identifier: 'platform:civic-ai-tools', displayName: 'x' } };
-  assert.deepEqual(checkSignerIdentity(pkg, KID, legacyRegistry), {
+  assert.deepEqual(checkSignerIdentity(pkg, KID, legacyRegistry, PUB), {
     status: 'no_registry_identity',
     claimed: 'platform:civic-ai-tools',
   });
@@ -820,7 +827,7 @@ test('resolveLifecycleFromChain: single signer-matched withdraws → withdrawn',
 
 test('resolveLifecycleFromChain: withdraws then reinstates → active, both convenience fields', () => {
   const w = view({ nodeId: 'w', type: ATTESTATION_WITHDRAWS, reason: 'oops', createdAt: '2026-02-01T00:00:00.000Z', effectiveAt: '2026-02-01T00:00:00.000Z' });
-  const re = view({ nodeId: 'r', type: ATTESTATION_REINSTATES, reason: 'fixed', createdAt: '2026-03-01T00:00:00.000Z' });
+  const re = view({ nodeId: 'r', type: ATTESTATION_REINSTATES, reason: 'fixed', createdAt: '2026-03-01T00:00:00.000Z', priorWithdrawalNodeId: 'w' });
   const r = resolveLifecycleFromChain([w, re]);
   assert.equal(r.status, 'active');
   assert.equal(r.withdrawnAt, '2026-02-01T00:00:00.000Z');
@@ -830,11 +837,21 @@ test('resolveLifecycleFromChain: withdraws then reinstates → active, both conv
 
 test('resolveLifecycleFromChain: orders by envelope timestamp regardless of input order', () => {
   const w = view({ nodeId: 'w', type: ATTESTATION_WITHDRAWS, createdAt: '2026-02-01T00:00:00.000Z' });
-  const re = view({ nodeId: 'r', type: ATTESTATION_REINSTATES, createdAt: '2026-03-01T00:00:00.000Z' });
+  const re = view({ nodeId: 'r', type: ATTESTATION_REINSTATES, createdAt: '2026-03-01T00:00:00.000Z', priorWithdrawalNodeId: 'w' });
   const r = resolveLifecycleFromChain([re, w]); // reinstates passed first
   assert.equal(r.status, 'active');             // but withdraws is earlier → latest is reinstates
   assert.equal(r.chain[0].nodeId, 'w');         // sorted ascending
   assert.equal(r.chain[1].nodeId, 'r');
+});
+
+test('resolveLifecycleFromChain: a reinstates that does not name the latest withdrawal lifts nothing (spec v0.1.21 §8.10.1)', () => {
+  const w = view({ nodeId: 'w', type: ATTESTATION_WITHDRAWS, createdAt: '2026-02-01T00:00:00.000Z' });
+  for (const priorWithdrawalNodeId of [undefined, 'another']) {
+    const re = view({ nodeId: 'r', type: ATTESTATION_REINSTATES, createdAt: '2026-03-01T00:00:00.000Z', priorWithdrawalNodeId });
+    const r = resolveLifecycleFromChain([w, re]);
+    assert.equal(r.status, 'withdrawn');
+    assert.deepEqual(r.unmatchedReinstatements, ['r']);
+  }
 });
 
 test('resolveLifecycleFromChain: ties broken by nodeId lexicographic', () => {

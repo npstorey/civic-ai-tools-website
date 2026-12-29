@@ -3,26 +3,40 @@
 //
 // One idea threads the evidence trust-communication surfaces: every verification
 // status renders as `{ tier, icon, plain-language one-liner }`, defined once here
-// and reused. The load-bearing requirement is that a pre-v0.1 (legacy) package —
-// which produces many "not ok but expected" statuses — reads CALM, never as a
-// string of failures. See docs/trust-signal-vocabulary.md for the full taxonomy
-// and the resolved judgment calls.
+// and reused. The load-bearing requirement is that each check of a pre-v0.1
+// (legacy) package — which produces many "not ok but expected" statuses — reads
+// CALM, never as a string of failures. The one-line summary is a separate rule:
+// "Verified" needs a signing key the registry lists as active
+// (`summarizeIntegrity`). See docs/trust-signal-vocabulary.md for the full
+// taxonomy and the resolved judgment calls.
 //
 // Scope discipline (#110): this is presentational vocabulary only. It changes NO
-// verification behavior and is wired into NO live panel — that is #111.
+// verification behavior and holds no rule of its own for what rejects a record.
 //
 // Total coverage holds *by construction*: each status space is keyed with
 // `Record<Status, ...>`, so a status added upstream grows the union type and the
 // compiler then demands a tier here. The status TYPES are the verify-library's
 // source-of-truth const-arrays' element types (e.g. `KEY_TRUST_STATUSES`), and
 // the coverage test iterates those same arrays at runtime — the array and this
-// map cannot drift. The imports below are TYPE-ONLY, so this module carries no
-// runtime dependency on the verify library (and thus no node:crypto): it is pure
-// data and safe to import from a client component (see `<TrustSignal>`).
+// map cannot drift. Two values are read from the library at runtime:
+// `rejectingChecks`, the one table of what rejects a record (specification
+// v0.1.21 section 9.1.1), and `RFC3161_REASON_STATUS`. They come through
+// `./verify-core/index.ts`, which is browser-safe, never through `./verify.ts`,
+// which is not: this module stays safe to import from a client component (see
+// `<TrustSignal>`).
 //
 // Design-principles cited by number (docs/design-principles.md): P1 disclosure ≠
 // validation, P3 no false precision, P5 narrative bridge, P9 user language.
 
+import { rejectingChecks, RFC3161_REASON_STATUS } from './verify-core/index.ts';
+import type {
+  ContentProfileStatus,
+  LifecycleResolution,
+  RekorCheckStatus,
+  SigningKeyIdConsistencyStatus,
+  SystemPromptStatus,
+  VerifyResult,
+} from './verify-core/index.ts';
 import type {
   ContentCanonicalizationStatus,
   ContentHashStatus,
@@ -33,6 +47,7 @@ import type {
   LifecycleStatus,
   LifecycleSource,
 } from './verify.ts';
+import type { LifecycleHistoryState } from './lifecycle.ts';
 import type { BlobRefVerifyReason } from './blob-ref.ts';
 import type { CaptureMethod } from './packager.ts';
 
@@ -119,25 +134,54 @@ export function triKey(v: boolean | null | undefined): TriStateKey {
 // Per-check status → descriptor maps, ordered by spec §9.2 check number.
 // =========================================================================
 
-// --- #1 Envelope integrity (hashMatch: boolean) --------------------------
+// --- #1 Envelope integrity (envelopeIntegrity: status, and why unavailable) --
+//
+// `altered` is the one status that rejects. Bytes that were not there to hash
+// are not altered bytes: a location that could not be fetched is Attention, and
+// content that is private by design is Normal.
 
-export const ENVELOPE_INTEGRITY_SIGNALS: Record<BiStateKey, TrustSignalDescriptor> = {
-  true: {
+export const ENVELOPE_INTEGRITY_KEYS = ['verified', 'altered', 'unfetchable', 'private'] as const;
+export type EnvelopeIntegrityKey = (typeof ENVELOPE_INTEGRITY_KEYS)[number];
+
+export const ENVELOPE_INTEGRITY_SIGNALS: Record<EnvelopeIntegrityKey, TrustSignalDescriptor> = {
+  verified: {
     tier: 'verified',
     label: 'Contents unchanged since signing',
     detail: 'The bytes of this package match the hash that was signed.',
   },
-  false: {
+  altered: {
     tier: 'alarm',
     label: 'Contents changed since signing',
     detail:
       'The recomputed hash does not match the signed package — it may have been altered.',
   },
+  unfetchable: {
+    tier: 'attention',
+    label: 'Content could not be retrieved',
+    detail:
+      'This package names a content location, but its bytes could not be fetched, so the envelope hash was not recomputed. This is an availability problem, not proof of alteration.',
+  },
+  private: {
+    tier: 'normal',
+    label: 'Content is private — integrity can’t be recomputed here',
+    detail:
+      'This package’s content is private, so its bytes can’t be fetched and the envelope hash can’t be recomputed here. The public commitment — signature, signing key, timestamp, and transparency-log entry — is still fully verifiable.',
+  },
 };
-export const resolveEnvelopeIntegrity = (hashMatch: boolean): TrustSignalDescriptor =>
-  ENVELOPE_INTEGRITY_SIGNALS[biKey(hashMatch)];
+export const resolveEnvelopeIntegrity = (
+  integrity: VerifyResult['envelopeIntegrity'],
+): TrustSignalDescriptor =>
+  ENVELOPE_INTEGRITY_SIGNALS[
+    integrity.status !== 'unavailable'
+      ? integrity.status
+      : integrity.reason === 'private'
+        ? 'private'
+        : 'unfetchable'
+  ];
 
 // --- #2 Signature mathematics (signatureValid: boolean | null) -----------
+//
+// No signature supplied rejects the record (section 9.1.1, row #2).
 
 export const SIGNATURE_SIGNALS: Record<TriStateKey, TrustSignalDescriptor> = {
   true: {
@@ -151,9 +195,9 @@ export const SIGNATURE_SIGNALS: Record<TriStateKey, TrustSignalDescriptor> = {
     detail: 'The signature could not be validated against the signing key.',
   },
   null: {
-    tier: 'normal',
+    tier: 'alarm',
     label: 'Not signed',
-    detail: 'This package carries no cryptographic signature.',
+    detail: 'No signature was supplied, so the record is rejected.',
   },
 };
 export const resolveSignature = (v: boolean | null): TrustSignalDescriptor =>
@@ -243,19 +287,28 @@ export const KEY_TRUST_SIGNALS: Record<KeyTrustStatus, TrustSignalDescriptor> = 
   },
   deprecated_invalid: {
     tier: 'alarm',
-    label: 'Signed after the key was rotated out',
-    detail: 'This package was signed after its key was deprecated — it is not trusted.',
+    label: 'Not shown to be signed before the key was rotated out',
+    detail:
+      'The signing key was deprecated, and no verified timestamp or log time shows that this package was signed before that — it is not trusted.',
   },
   revoked: {
     tier: 'alarm',
     label: 'Signed with a revoked key',
     detail: 'The signing key has been revoked — this package is not trusted.',
   },
+  // verify-core 0.18.0 (spec §8.3.3): the entry that decides has a status the
+  // specification does not define.
+  unknown_status: {
+    tier: 'alarm',
+    label: 'Signing key listed with an undefined status',
+    detail:
+      'The trust registry lists the signing key with a status other than active, deprecated or revoked — this package is not trusted.',
+  },
   unknown_key: {
-    tier: 'attention',
+    tier: 'alarm',
     label: 'Signing key not in the trust registry',
     detail:
-      'The signing key is not listed in our published trust registry, so we cannot vouch for it.',
+      'The trust registry does not list the signing key — this package is not trusted.',
   },
   registry_unavailable: {
     tier: 'attention',
@@ -264,7 +317,8 @@ export const KEY_TRUST_SIGNALS: Record<KeyTrustStatus, TrustSignalDescriptor> = 
   },
   // Load-bearing: any package signed with an embedded key that carries no
   // registry kid — genuinely-old packages AND recent ones signed before kid
-  // storage. Must read calm. Speaks ONLY to key trust (P7): the signature
+  // storage. This line must read calm; the summary still names it as not
+  // affirmed (`summarizeIntegrity`). Speaks ONLY to key trust (P7): the signature
   // itself is check #2 and is never asserted here (older copy claimed "its
   // signature verified against its embedded key", which contradicted a #2
   // failure on any no-kid package whose signature did not verify).
@@ -289,13 +343,11 @@ export const KEY_TRUST_SIGNALS: Record<KeyTrustStatus, TrustSignalDescriptor> = 
  * Prominent reading for a package with NO signing key at all. The verify route
  * emits `keyTrust: null` only for an unsigned package (it co-occurs with
  * `signatureValid: null`). Deliberately elevated from calm Normal to Attention
- * in S3a P3 (ADR-0020 §Consequences guard 2, "mandatory labeling"): an
- * unsigned package is the intentional dev tier — legitimate, not proven-bad —
- * but its rendering must be surfaced prominently wherever the package
- * appears, never fold into a calm all-clear. Attention is the honest tier:
- * "unconfirmed, look closer", not Alarm's "provably wrong". Defined here, not
- * hand-rolled in the component, so the tier decision keeps a single source of
- * truth.
+ * in S3a P3 (ADR-0020 §Consequences guard 2, "mandatory labeling"). It speaks
+ * to key trust alone: with no key there is nothing to look up, which is
+ * unconfirmed. That no signature was supplied rejects the record, and check #2
+ * says so (`SIGNATURE_SIGNALS.null`, Alarm). Defined here, not hand-rolled in
+ * the component, so the tier decision keeps a single source of truth.
  */
 export const NO_SIGNING_KEY_SIGNAL: TrustSignalDescriptor = {
   tier: 'attention',
@@ -305,54 +357,132 @@ export const NO_SIGNING_KEY_SIGNAL: TrustSignalDescriptor = {
 };
 
 /** Resolve the trust-registry verdict, folding the unsigned (`null`) case into
- *  the calm `NO_SIGNING_KEY_SIGNAL` so consumers never branch on a missing key. */
+ *  `NO_SIGNING_KEY_SIGNAL` so consumers never branch on a missing key. */
 export function resolveKeyTrust(
   keyTrust: { status: KeyTrustStatus } | null | undefined,
 ): TrustSignalDescriptor {
   return keyTrust ? KEY_TRUST_SIGNALS[keyTrust.status] : NO_SIGNING_KEY_SIGNAL;
 }
 
-// --- #7 Timestamp validity (hasTimestamp: boolean) -----------------------
+// --- #6 Envelope key id against the signed package -----------------------
+//
+// The envelope is not covered by the signature and `metadata.signingKeyId` is,
+// so a difference rejects the record (section 8.3.1). An id the package does not
+// state is unconfirmed; no envelope id leaves nothing to compare.
 
-export const TIMESTAMP_SIGNALS: Record<BiStateKey, TrustSignalDescriptor> = {
-  true: {
+export const SIGNING_KEY_ID_SIGNALS: Record<SigningKeyIdConsistencyStatus, TrustSignalDescriptor> = {
+  ok: {
+    tier: 'verified',
+    label: 'Envelope key id matches the signed package',
+    detail: 'The signature envelope’s kid equals the metadata.signingKeyId inside the signed package.',
+  },
+  signingKeyId_mismatch: {
+    tier: 'alarm',
+    label: 'Envelope key id does not match the signed package',
+    detail:
+      'The signature envelope’s kid differs from the metadata.signingKeyId the package signs. The envelope is not covered by the signature, so it may have been changed after signing — do not trust.',
+  },
+  signingKeyId_absent: {
+    tier: 'attention',
+    label: 'Envelope key id not bound by the package',
+    detail:
+      'The signature envelope carries a kid, but the signed package states no metadata.signingKeyId, so nothing signed confirms it. The standard requires the field; its absence is unconfirmed, not evidence of a change.',
+  },
+  kid_absent: {
+    tier: 'normal',
+    label: 'No envelope key id to compare',
+    detail:
+      'The signature envelope carries no kid, so there is nothing to compare. Earlier-format packages carry none, and it is optional for a signer whose identifier is derived from its key.',
+  },
+};
+
+// --- #7 Timestamp validity (hasTimestamp, rfc3161) -----------------------
+//
+// Read from the token's own verdict, not its presence. Which reasons reject and
+// which are a limit of this verifier is the library's `RFC3161_REASON_STATUS`; a
+// token that did not verify for no reason it holds is `unconfirmed`, as the
+// library reads it.
+
+export const TIMESTAMP_KEYS = ['verified', 'failed', 'unconfirmed', 'absent'] as const;
+export type TimestampKey = (typeof TIMESTAMP_KEYS)[number];
+
+export const TIMESTAMP_SIGNALS: Record<TimestampKey, TrustSignalDescriptor> = {
+  verified: {
     tier: 'verified',
     label: 'Timestamped',
-    detail: 'Carries an RFC 3161 timestamp token.',
+    detail:
+      'Carries an RFC 3161 timestamp token, cryptographically chain-verified to the pinned FreeTSA root — fixing when these bytes existed.',
   },
-  false: {
+  failed: {
+    tier: 'alarm',
+    label: 'Timestamp did not verify',
+    detail:
+      'A timestamp token is present, but its TSA signature or certificate chain did not verify against the pinned root.',
+  },
+  unconfirmed: {
+    tier: 'attention',
+    label: 'Timestamp not confirmed against a pinned authority',
+    detail:
+      'A timestamp token is present, but this verifier could not confirm it against an authority it pins: the authority, its chain, or an algorithm is outside what this verifier pins or checks. That is a limit of this verifier, not a fault found in the token.',
+  },
+  absent: {
     tier: 'normal',
     label: 'No timestamp',
     detail: 'This package carries no timestamp token (common for earlier-format packages).',
   },
 };
-export const resolveTimestamp = (hasTimestamp: boolean): TrustSignalDescriptor =>
-  TIMESTAMP_SIGNALS[biKey(hasTimestamp)];
+export function resolveTimestamp(
+  r: Pick<VerifyResult, 'hasTimestamp' | 'rfc3161'>,
+): TrustSignalDescriptor {
+  if (!r.hasTimestamp) return TIMESTAMP_SIGNALS.absent;
+  if (r.rfc3161?.verified) return TIMESTAMP_SIGNALS.verified;
+  const reason = r.rfc3161?.reason;
+  return TIMESTAMP_SIGNALS[
+    reason !== undefined && Object.hasOwn(RFC3161_REASON_STATUS, reason)
+      ? RFC3161_REASON_STATUS[reason]
+      : 'unconfirmed'
+  ];
+}
 
-// --- #8 Transparency-log inclusion (rekorVerified: boolean | null) -------
+// --- #8 Transparency-log inclusion (rekorCheck: one status) --------------
+//
+// A log that cannot be reached, a proof that is incomplete and a log this
+// verifier does not pin are unconfirmed. A proof supplied that does not hold for
+// this package rejects it. The library decides which it is.
 
-export const REKOR_SIGNALS: Record<TriStateKey, TrustSignalDescriptor> = {
-  true: {
+export const REKOR_SIGNALS: Record<RekorCheckStatus, TrustSignalDescriptor> = {
+  included: {
     tier: 'verified',
     label: 'Recorded in a public transparency log',
-    detail: 'A matching entry was confirmed in the Sigstore Rekor transparency log.',
+    detail:
+      'Merkle inclusion verified offline against the log’s signed checkpoint — this entry is in a log the Sigstore key vouches for.',
   },
-  // Attention, not Alarm: the most common cause is a transient Rekor outage, and
-  // the supplementary log is not the package's content. See the design note.
-  false: {
+  matched: {
+    tier: 'verified',
+    label: 'Recorded in a public transparency log',
+    detail:
+      'A matching entry was confirmed in the Sigstore Rekor transparency log (entry-hash parity; no inclusion proof was carried for offline recomputation).',
+  },
+  failed: {
+    tier: 'alarm',
+    label: 'Transparency-log proof did not verify',
+    detail:
+      'A transparency-log proof is supplied and does not hold for this package: the entry is another package’s, its path does not lead to the stated root, or the log’s signed checkpoint does not match it.',
+  },
+  unconfirmed: {
     tier: 'attention',
     label: 'Transparency-log entry not confirmed',
     detail:
-      'This package references a transparency-log entry that could not be confirmed — the log may be unreachable.',
+      'This package references a transparency-log entry that could not be confirmed: the log may be unreachable, the proof incomplete, or the log one this verifier does not pin.',
   },
-  null: {
+  absent: {
     tier: 'normal',
     label: 'Not in a transparency log',
     detail: 'This package was not recorded in a public transparency log.',
   },
 };
-export const resolveRekor = (v: boolean | null): TrustSignalDescriptor =>
-  REKOR_SIGNALS[triKey(v)];
+export const resolveRekor = (check: { status: RekorCheckStatus }): TrustSignalDescriptor =>
+  REKOR_SIGNALS[check.status];
 
 // --- #9 BlobRef integrity (blobRefsVerified: boolean | null) -------------
 
@@ -373,16 +503,30 @@ export const BLOB_REFS_SIGNALS: Record<TriStateKey, TrustSignalDescriptor> = {
     detail: 'This package stores all fields inline; there is nothing to fetch.',
   },
 };
-export const resolveBlobRefs = (v: boolean | null): TrustSignalDescriptor =>
-  BLOB_REFS_SIGNALS[triKey(v)];
+
+/** #9 when every reference that failed could not be fetched: an availability
+ *  problem, at the tier #1 and #4 give the same fact. */
+export const BLOB_REFS_UNAVAILABLE_SIGNAL: TrustSignalDescriptor = {
+  tier: 'attention',
+  label: 'Referenced content could not be retrieved',
+  detail:
+    'At least one externally-stored field could not be fetched, so its bytes were not checked against its fingerprint. This is an availability problem, not proof of alteration.',
+};
+
+export function resolveBlobRefs(
+  r: Pick<VerifyResult, 'blobRefsVerified' | 'blobRefs'>,
+): TrustSignalDescriptor {
+  const failed = r.blobRefs.filter((ref) => !ref.ok);
+  return failed.length > 0 && failed.every((ref) => ref.reason === 'fetch_failed')
+    ? BLOB_REFS_UNAVAILABLE_SIGNAL
+    : BLOB_REFS_SIGNALS[triKey(r.blobRefsVerified)];
+}
 
 /**
- * #9 BlobRef per-reference failure reasons. Each is a sub-explanation of a
- * failed (Alarm-tier) BlobRef check — surfaced beneath the summary signal when a
- * reference fails. `fetch_failed` is the softest (a transient retrieval failure
- * is possible, paralleling rekor=false); it is tiered Alarm here because a
- * BlobRef is a PRIMARY content carrier whose unavailability breaks the package's
- * content-integrity guarantee, unlike the supplementary Rekor log. See the note.
+ * #9 BlobRef per-reference failure reasons: each explains a reference that did
+ * not check. A malformed reference, or one whose file was fetched and has the
+ * wrong size or hash, rejects the record. `fetch_failed` does not: nothing was
+ * read, so nothing was found altered.
  */
 export const BLOB_REF_REASON_SIGNALS: Record<BlobRefVerifyReason, TrustSignalDescriptor> = {
   invalid_ref: {
@@ -391,9 +535,10 @@ export const BLOB_REF_REASON_SIGNALS: Record<BlobRefVerifyReason, TrustSignalDes
     detail: 'A referenced field does not carry a valid blob reference.',
   },
   fetch_failed: {
-    tier: 'alarm',
+    tier: 'attention',
     label: 'Referenced content could not be retrieved',
-    detail: 'A referenced blob could not be fetched to confirm its integrity.',
+    detail:
+      'A referenced blob could not be fetched, so its integrity was not checked. This is an availability problem, not proof of alteration.',
   },
   size_mismatch: {
     tier: 'alarm',
@@ -474,7 +619,12 @@ export const LIFECYCLE_ATTESTATION_SIGNATURE_SIGNALS: Record<
     detail:
       'A withdrawal or reinstatement claims a signature that does not validate — a forged transition.',
   },
-  null: { tier: 'normal', label: 'Lifecycle event unsigned' },
+  null: {
+    tier: 'alarm',
+    label: 'Lifecycle event unsigned',
+    detail:
+      'A lifecycle event names this record and carries no signature, so nothing shows that its signer made it.',
+  },
 };
 export const LIFECYCLE_ATTESTATION_NODE_ID_SIGNALS: Record<BiStateKey, TrustSignalDescriptor> = {
   true: { tier: 'verified', label: 'Lifecycle event intact' },
@@ -512,6 +662,77 @@ export const LIFECYCLE_ATTESTATION_REKOR_SIGNALS: Record<BiStateKey, TrustSignal
     detail: 'A supplementary check; its absence does not affect the transition.',
   },
 };
+
+/** #10: a carried event, or an entry, that was not affirmed and changes no
+ *  status. Each is Attention; none rejects the record (sections 8.8.1, 8.10.1
+ *  and 8.12.3). */
+export const LIFECYCLE_NOT_AFFIRMED_SIGNALS = {
+  otherRecord: {
+    tier: 'attention',
+    label: 'Lifecycle event names another record',
+    detail:
+      'A lifecycle event carried with this record names a different record, so it was set aside and does not change the status.',
+  },
+  entryWithoutEvent: {
+    tier: 'attention',
+    label: 'Lifecycle entry carries no event',
+    detail:
+      'An entry in the lifecycle events carried with this record holds no event, so it was set aside and does not change the status.',
+  },
+  reinstatementUnmatched: {
+    tier: 'attention',
+    label: 'Reinstatement does not lift the withdrawal',
+    detail:
+      'A reinstatement from the publisher does not name the latest withdrawal before it, or one of the two has a creation time that cannot be read, so it does not change the status.',
+  },
+  publisherKeyUnbound: {
+    tier: 'attention',
+    label: 'Lifecycle event key not bound to the publisher',
+    detail:
+      'The event names the publisher, but its signing key is not bound to the publisher, so it does not change the status. A key the publisher rotated to reads the same way when it cannot be bound here.',
+  },
+  missingField: {
+    tier: 'attention',
+    label: 'Lifecycle event lacks a required field',
+    detail:
+      'The event names the publisher but lacks a field the standard requires of its sub-type, so it does not change the status.',
+  },
+  // This site's own: a statement its index lists whose signed bytes it could
+  // not read, or an index it could not query (`lifecycleHistoryState`).
+  historyUnreadable: {
+    tier: 'attention',
+    label: 'Status history could not be read in full',
+    detail:
+      'This record’s status history could not be read in full, so the status shown may be out of date.',
+  },
+} as const satisfies Record<string, TrustSignalDescriptor>;
+
+/**
+ * The #10 lines a result adds to the glance. The status itself is a separate
+ * axis (P7) with its own page surface, so a withdrawal adds none; a third
+ * party's event adds none either (section 8.10.3). What is read here is whether
+ * the events hold and were all affirmed.
+ */
+export function lifecycleSignals(
+  lifecycle: LifecycleResolution,
+  historyState?: LifecycleHistoryState,
+): TrustSignalDescriptor[] {
+  const out: TrustSignalDescriptor[] = [];
+  const failed = lifecycle.failedAttestations ?? [];
+  if (failed.some((f) => !f.nodeIdMatches)) out.push(LIFECYCLE_ATTESTATION_NODE_ID_SIGNALS.false);
+  if (failed.some((f) => f.signatureValid === false)) out.push(LIFECYCLE_ATTESTATION_SIGNATURE_SIGNALS.false);
+  if (failed.some((f) => f.signatureValid === null)) out.push(LIFECYCLE_ATTESTATION_SIGNATURE_SIGNALS.null);
+  const own = lifecycle.chain.filter((v) => v.namesTarget === true);
+  if (own.some((v) => v.keyBound === false)) out.push(LIFECYCLE_NOT_AFFIRMED_SIGNALS.publisherKeyUnbound);
+  if (own.some((v) => (v.missingFields?.length ?? 0) > 0)) out.push(LIFECYCLE_NOT_AFFIRMED_SIGNALS.missingField);
+  if (lifecycle.unmatchedReinstatements?.length) out.push(LIFECYCLE_NOT_AFFIRMED_SIGNALS.reinstatementUnmatched);
+  if (lifecycle.otherRecordAttestations) out.push(LIFECYCLE_NOT_AFFIRMED_SIGNALS.otherRecord);
+  // A statement that could not be fetched is handed on as an entry with no
+  // event, so the two readings are one fact here and are said once.
+  if (historyState === 'unreadable') out.push(LIFECYCLE_NOT_AFFIRMED_SIGNALS.historyUnreadable);
+  else if (lifecycle.entriesWithoutNode) out.push(LIFECYCLE_NOT_AFFIRMED_SIGNALS.entryWithoutEvent);
+  return out;
+}
 
 // --- #11 captureMethod LABEL (informational — NO tier) -------------------
 //
@@ -614,15 +835,12 @@ export const CAPTURE_METHOD_VOCAB_SIGNALS: Record<
   TrustSignalDescriptor
 > = {
   ok: { tier: 'verified', label: 'Capture method recognized for this profile' },
-  // The sharpest call. The spec says #15 "rejects the node," but the tier governs
-  // how the SIGNAL reads, not conformance (#110 changes no behavior). The
-  // captureMethod label is signature-covered, so an unrecognized value is not an
-  // alteration — it is an unrecognized identifier, like #3 / #12. → Attention.
+  // Rejects the record (section 9.1.1, row #15), so it is Alarm.
   captureMethod_unknown: {
-    tier: 'attention',
+    tier: 'alarm',
     label: 'Capture method not recognized for this profile',
     detail:
-      'The capture-method label is not in the vocabulary that this profile declares. The label is signature-covered, so this is an unrecognized value, not an alteration.',
+      'The capture-method label is not in the vocabulary that this profile declares, and the standard rejects a record whose label is not.',
   },
   producerProfile_bundle_unresolved: {
     tier: 'normal',
@@ -637,145 +855,192 @@ export const CAPTURE_METHOD_VOCAB_SIGNALS: Record<
   },
 };
 
-// --- Overall integrity glance (worst-tier-wins) — #113 -------------------
+// --- #16 content profile -------------------------------------------------
+
+export const CONTENT_PROFILE_SIGNALS: Record<ContentProfileStatus, TrustSignalDescriptor> = {
+  ok: {
+    tier: 'verified',
+    label: 'Content profile recognized',
+    detail: 'The content profile is a known value and agrees with the producer profile.',
+  },
+  contentProfile_absent: {
+    tier: 'normal',
+    label: 'No content profile stated (read as default)',
+    detail: 'This package carries no content-profile label, which the standard reads as “default”.',
+  },
+  contentProfile_unknown: {
+    tier: 'attention',
+    label: 'Unrecognized content profile',
+    detail:
+      'This package names a content profile this verifier does not recognize. The label is signature-covered, so this is an unrecognized value, not an alteration. It is shown, not rejected.',
+  },
+  contentProfile_inconsistent: {
+    tier: 'attention',
+    label: 'Content profile contradicts the producer profile',
+    detail:
+      'The content-profile label and the producer profile disagree, so this package is malformed. Both labels are signature-covered, so this is a producer error, not evidence of alteration; the envelope and signature checks are unaffected.',
+  },
+};
+
+// --- #17 system prompt carried -------------------------------------------
+
+export const SYSTEM_PROMPT_SIGNALS: Record<SystemPromptStatus, TrustSignalDescriptor> = {
+  ok: {
+    tier: 'verified',
+    label: 'System prompt carried',
+    detail:
+      'This package declares the datHere content profile and carries the system prompt’s text, inline or as a referenced file (#9 checks a referenced file). This check does not establish that the text is the prompt the AI ran under.',
+  },
+  skillText_absent: {
+    tier: 'attention',
+    label: 'System prompt not carried',
+    detail:
+      'This package declares the datHere content profile, which requires the system prompt’s text, and does not carry it. This is a producer omission, not evidence of alteration; the envelope, signature and notebook checks are unaffected.',
+  },
+  not_applicable: {
+    tier: 'normal',
+    label: 'No system prompt required',
+    detail:
+      'This package does not declare the datHere content profile, so the standard does not require it to carry the system prompt’s text.',
+  },
+};
+
+// --- Overall integrity glance — #113 -------------------------------------
 //
 // ADR-0013 / Q46 splits verification rendering by disclosure depth: the
-// publishing host renders only a calm GLANCE (this summary); the full §9.2
+// publishing host renders only a GLANCE (this summary); the full §9.2
 // per-check "show the math" is delegated to the neutral verifier at
-// typedstandards.org/verify. This rolls the per-check tiers into ONE of the
-// three summary states the issue names — Verified / Attention / Alarm — by
-// worst-tier-wins, with Normal collapsing into the calm Verified summary.
+// typedstandards.org/verify. The glance answers the specification's one
+// question first (v0.1.21 section 9.1.1): does a check reject the record? The
+// verify library's `rejectingChecks` answers it, so no list of what rejects is
+// kept here. The tiers above, and whether the signing key is confirmed, decide
+// only whether a record that is not rejected reads "Verified" or "Verified,
+// with caveats", and which checks are named.
 //
 // Why Normal → Verified (not its own glance state): a pre-v0.1 legacy package
-// produces only Verified + Normal checks (legacy_relabeled, legacy_embedded,
-// no timestamp, …). The load-bearing calm requirement (§3 of the design note)
-// is that such a package reads calm and affirmative, never amber/red — so with
-// no Attention and no Alarm present, the glance is "Integrity verified". The
+// has many Normal checks (legacy_relabeled, no timestamp, …) that are expected,
+// and none of them puts a caveat on the line (§3 of the design note). The
 // Normal-tier back-compat nuance lives in the delegated per-check verifier, not
 // in the one-line in-page glance (P5: glance here, detail there).
+//
+// Check #5 is the exception. "Verified" says whose key signed, so it needs a
+// key the registry lists as active, as the independent verifier's headline
+// does. A key that was rotated out, is embedded and not listed, or certifies
+// itself keeps its own calm tier, and the line reads "Verified, with caveats"
+// and names it.
 
-const TIER_RANK: Record<TrustTier, number> = {
-  verified: 0,
-  normal: 1,
-  attention: 2,
-  alarm: 3,
-};
-
-/**
- * Dedicated overall glance for an UNSIGNED package (S3a P3; ADR-0020 guard 2
- * "mandatory labeling"). An unsigned package has no signature, no registered
- * key, and — because Rekor logging is signature-gated — no transparency-log
- * entry: there is no cryptographic commitment for the glance to speak to, so
- * the generic "some checks need a closer look" would under-describe the
- * condition. Attention tier (unconfirmed, not proven-bad — the unsigned dev
- * tier is a legitimate producer state per ADR-0020 §B); named explicitly so
- * the label travels with every surface that renders the glance.
- */
-export const UNSIGNED_PACKAGE_SIGNAL: TrustSignalDescriptor = {
-  tier: 'attention',
-  label: 'Unsigned package — no cryptographic commitment',
-  detail:
-    'This package was produced without a signing key (the unsigned dev tier). It carries no signature, no registered key, and no transparency-log entry, so its origin cannot be cryptographically confirmed.',
-};
-
-/**
- * The unsigned-package discriminator: the verify path emits `signatureValid:
- * null` AND `keyTrust: null` together only when the package carries no
- * signature envelope at all. Every signed package — including legacy
- * embedded-key packages — has a non-null keyTrust, so the legacy calm
- * requirement is untouched by this branch.
- */
-export function isUnsignedGlance(
-  r: Pick<IntegrityGlanceInput, 'signatureValid' | 'keyTrust'>,
-): boolean {
-  return r.signatureValid === null && r.keyTrust === null;
-}
-
-/** The three overall-integrity summary states (#113). Disclosure, never
- *  validation (P1): "Integrity verified" speaks to the cryptographic/structural
- *  checks, never to whether the analysis is correct. */
-export const OVERALL_INTEGRITY_SIGNALS: Record<
-  'verified' | 'attention' | 'alarm',
-  TrustSignalDescriptor
-> = {
+/** The overall-integrity summary states: labels RULED, read after `CHECKS`.
+ *  Disclosure, never validation (P1): "Verified" speaks to the
+ *  cryptographic/structural checks, never to whether the analysis is correct.
+ *  `caveats` and `failed` carry no sentence of their own: `summarizeIntegrity`
+ *  names the checks. */
+export const OVERALL_INTEGRITY_SIGNALS = {
   verified: {
     tier: 'verified',
-    label: 'Integrity verified',
+    label: 'Verified',
     detail: 'The integrity checks ran cleanly. You can re-run them yourself in the independent verifier.',
   },
-  attention: {
-    tier: 'attention',
-    label: 'Some checks need a closer look',
-    detail: 'One or more checks could not be confirmed. See the full breakdown in the independent verifier.',
-  },
-  alarm: {
+  caveats: { tier: 'attention', label: 'Verified, with caveats' },
+  failed: { tier: 'alarm', label: 'Verification failed' },
+  unsigned: {
     tier: 'alarm',
-    label: 'Integrity problem detected',
-    detail: 'One or more checks did not pass. See the full breakdown in the independent verifier.',
+    label: 'Not signed',
+    detail: 'No signature was supplied with this record, so it is rejected.',
   },
-};
+  unretrieved: {
+    tier: 'attention',
+    label: 'Content could not be retrieved',
+    detail:
+      'The package’s bytes could not be fetched, so the envelope hash was not recomputed. This is an availability problem, not proof of alteration.',
+  },
+} as const satisfies Record<string, TrustSignalDescriptor>;
 
-/** The verify-result fields the integrity glance rolls up. Structurally a
- *  subset of the verify route's response (and the component's `VerifyResult`),
- *  so the resolved object passes straight in. Status-bearing checks are
- *  optional (absent → skipped) to stay tolerant of partial / legacy results. */
-export interface IntegrityGlanceInput {
-  hashMatch: boolean;
-  signatureValid: boolean | null;
-  keyTrust: { status: KeyTrustStatus } | null;
-  hasTimestamp: boolean;
-  rekorVerified: boolean | null;
-  blobRefsVerified: boolean | null;
-  contentCanonicalization: { status: ContentCanonicalizationStatus } | null;
-  contentHash: { status: ContentHashStatus } | null;
-  typeResolution: { status: TypeResolutionStatus } | null;
-  signerIdentity: { status: SignerIdentityCheckStatus } | null;
-  captureMethodVocab: { status: CaptureMethodVocabStatus } | null;
-}
+/** The verify-result members the glance reads: the ones `rejectingChecks`
+ *  reads, and whether the record's status history was read in full. A subset of
+ *  the verify route's reply, so the fetched reply passes straight in. */
+export type IntegrityGlanceInput = Pick<
+  VerifyResult,
+  | 'envelopeIntegrity'
+  | 'signatureValid'
+  | 'signatureFailReason'
+  | 'contentCanonicalization'
+  | 'contentHash'
+  | 'keyTrust'
+  | 'signingKeyIdConsistency'
+  | 'hasTimestamp'
+  | 'rfc3161'
+  | 'rekorCheck'
+  | 'blobRefsVerified'
+  | 'blobRefs'
+  | 'lifecycle'
+  | 'typeResolution'
+  | 'signerIdentity'
+  | 'captureMethodVocab'
+  | 'contentProfile'
+  | 'systemPrompt'
+> & { lifecycleHistoryState?: LifecycleHistoryState };
 
 /**
- * Collect the per-check descriptors the integrity glance rolls up. Each is
- * resolved through the SAME source-of-truth maps the (delegated) per-check
- * verifier uses, so the in-page glance and the full breakdown can never assign a
- * status a different tier. Lifecycle (#10) is deliberately excluded — it is a
- * separate axis from cryptographic integrity (P7) and has its own page surface
- * (the withdrawal banner + Status History).
+ * Collect the per-check descriptors the glance names, in the order of their
+ * §9.2 numbers. A withdrawal is not among them: the status is a separate axis
+ * from cryptographic integrity (P7) with its own page surface (the withdrawal
+ * banner and the Status History); see `lifecycleSignals` for what #10 adds.
  */
 export function collectIntegrityDescriptors(r: IntegrityGlanceInput): TrustSignalDescriptor[] {
   const d: TrustSignalDescriptor[] = [
-    resolveEnvelopeIntegrity(r.hashMatch),
+    resolveEnvelopeIntegrity(r.envelopeIntegrity),
     resolveSignature(r.signatureValid),
-    resolveKeyTrust(r.keyTrust),
-    resolveTimestamp(r.hasTimestamp),
-    resolveRekor(r.rekorVerified),
-    resolveBlobRefs(r.blobRefsVerified),
   ];
   if (r.contentCanonicalization)
     d.push(CONTENT_CANONICALIZATION_SIGNALS[r.contentCanonicalization.status]);
   if (r.contentHash) d.push(CONTENT_HASH_SIGNALS[r.contentHash.status]);
+  d.push(resolveKeyTrust(r.keyTrust));
+  if (r.signingKeyIdConsistency) d.push(SIGNING_KEY_ID_SIGNALS[r.signingKeyIdConsistency.status]);
+  d.push(resolveTimestamp(r), resolveRekor(r.rekorCheck), resolveBlobRefs(r));
+  d.push(...lifecycleSignals(r.lifecycle, r.lifecycleHistoryState));
   if (r.typeResolution) d.push(TYPE_RESOLUTION_SIGNALS[r.typeResolution.status]);
   if (r.signerIdentity) d.push(SIGNER_IDENTITY_SIGNALS[r.signerIdentity.status]);
   if (r.captureMethodVocab) d.push(CAPTURE_METHOD_VOCAB_SIGNALS[r.captureMethodVocab.status]);
+  if (r.contentProfile) d.push(CONTENT_PROFILE_SIGNALS[r.contentProfile.status]);
+  if (r.systemPrompt) d.push(SYSTEM_PROMPT_SIGNALS[r.systemPrompt.status]);
   return d;
 }
 
 /**
- * Roll the integrity checks into ONE calm overall glance (#113), worst-tier-wins.
- * Alarm if any check alarms; else — for an unsigned package — the dedicated
- * prominent unsigned label (S3a P3, ADR-0020 guard 2: mandatory labeling
- * wherever an unsigned package appears; Attention tier, so it outranks
- * nothing genuinely broken); else Attention if any check needs a closer look;
- * else the calm "Integrity verified" (Verified + Normal back-compat checks
- * both land here, so SIGNED legacy packages read calm — never amber/red).
+ * Roll the checks into ONE overall glance (#113), in this order: a check that
+ * rejects the record, other than a missing signature; no signature supplied;
+ * bytes that could not be fetched; a check that was not affirmed; none of
+ * these. A check was not affirmed when its tier is Attention, and check #5 also
+ * whenever its status is not `active`, whatever its tier. The checks behind
+ * "failed" and "with caveats" are named by their labels.
  */
 export function summarizeIntegrity(r: IntegrityGlanceInput): TrustSignalDescriptor {
-  let worst = 0;
-  for (const d of collectIntegrityDescriptors(r)) {
-    worst = Math.max(worst, TIER_RANK[d.tier]);
+  const checks = collectIntegrityDescriptors(r);
+  const labelsOf = (which: (c: TrustSignalDescriptor) => boolean) => [
+    ...new Set(checks.filter(which).map((c) => c.label)),
+  ];
+  // `rejectingChecks` is typed over the whole result; it reads the members of
+  // `IntegrityGlanceInput` and no other.
+  const rejecting = rejectingChecks(r as VerifyResult);
+
+  if (rejecting.some((c) => c.status !== 'no_signature')) {
+    // A rejecting result with no label of its own is still named, by number.
+    const labels = labelsOf((c) => c.tier === 'alarm');
+    const names = labels.length > 0 ? labels : [...new Set(rejecting.map((c) => `check ${c.check}`))];
+    return { ...OVERALL_INTEGRITY_SIGNALS.failed, detail: `Did not pass: ${names.join(', ')}.` };
   }
-  if (worst >= TIER_RANK.alarm) return OVERALL_INTEGRITY_SIGNALS.alarm;
-  if (isUnsignedGlance(r)) return UNSIGNED_PACKAGE_SIGNAL;
-  if (worst >= TIER_RANK.attention) return OVERALL_INTEGRITY_SIGNALS.attention;
+  if (rejecting.length > 0) return OVERALL_INTEGRITY_SIGNALS.unsigned;
+
+  const keyNotConfirmed = r.keyTrust?.status === 'active' ? null : resolveKeyTrust(r.keyTrust);
+  const unconfirmed = labelsOf(
+    (c) => (c.tier === 'attention' || c === keyNotConfirmed) && c !== ENVELOPE_INTEGRITY_SIGNALS.unfetchable,
+  );
+  const notAffirmed = `Not affirmed: ${unconfirmed.join(', ')}.`;
+  if (checks.includes(ENVELOPE_INTEGRITY_SIGNALS.unfetchable)) {
+    const { detail, ...summary } = OVERALL_INTEGRITY_SIGNALS.unretrieved;
+    return { ...summary, detail: unconfirmed.length > 0 ? `${detail} ${notAffirmed}` : detail };
+  }
+  if (unconfirmed.length > 0) return { ...OVERALL_INTEGRITY_SIGNALS.caveats, detail: notAffirmed };
   return OVERALL_INTEGRITY_SIGNALS.verified;
 }
 
@@ -832,12 +1097,10 @@ export const NOTEBOOK_PROVENANCE_SIGNALS: Record<NotebookProvenance, TrustSignal
 
 // --- Checks not emitted as discrete status fields today ------------------
 //
-// Spec checks #6 (metadata.signingKeyId consistency) and #13 (nodeId
-// cross-check) are NOT surfaced by today's verify route as discrete status
-// codes — it returns `nodeId` only as a recomputed hash string. Their tiers are
-// RESERVED in the design note (a mismatch on either → Alarm) but intentionally
-// have no runtime map here, and the coverage test asserts only the codes the
-// route actually emits. When #6/#13 gain discrete statuses, add their maps here.
+// Spec check #13 (nodeId cross-check) is NOT surfaced by the verify route as a
+// discrete status code — it returns `nodeId` only as a recomputed hash string —
+// and it rejects nothing. It has no runtime map here, and the coverage test
+// asserts only the codes the route actually emits.
 
 // --- Review signature status (attestation_packages) ----------------------
 //

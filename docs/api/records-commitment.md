@@ -36,7 +36,7 @@ GET /api/evidence/<identifier>/commitment       # permanent alias, identical res
 
 - **No authentication.** The proofs are public, read-only, and credential-free.
 - **Method:** `GET` (and `OPTIONS` for CORS preflight). No request body.
-- **Caching:** `Cache-Control: public, max-age=60, s-maxage=60`. The proofs are immutable for a given hash, but lifecycle state (withdrawal/reinstatement) can change after publish, so the window is short.
+- **Caching:** a `200` carries `Cache-Control: public, max-age=60, s-maxage=60`; a `503` carries `no-store`. The proofs are immutable for a given hash, but lifecycle state (withdrawal/reinstatement) can change after publish, so the window is short.
 
 ### CORS
 
@@ -91,7 +91,8 @@ Conditionally-present fields (omitted when absent):
 | `contentHash` | package blob | Multihash digest set (§8.2), e.g. `{ "sha256": "…" }`. |
 | `contentCanonicalization` | package blob | Canonicalization-rule URI (§8.2). |
 | `signerIdentity` | DB `users` | The publishing user's **public GitHub identity** `{ provider: "github", providerId, displayName, profileUrl }` — *informational*. `providerId` is the public GitHub user id, **not** an internal DB id. |
-| `lifecycle` | DB lifecycle columns | Present only when the package has lifecycle history (see below). |
+| `lifecycle` | DB lifecycle columns | The record has been withdrawn at some point (see [Lifecycle](#lifecycle)). Unsigned summary. |
+| `lifecycleAttestations` | signed `attestation/*` nodes | At least one signed statement names the package (see [Lifecycle](#lifecycle)). |
 
 > **`signer` vs `signerIdentity`.** These are two different things and must not be conflated. `signer` is the *envelope-side* identity claim that the signature commits to — a verifier treats `signer.identifier` as the check-#14 subject. `signerIdentity` is the *publishing user's* public GitHub identity, surfaced for human context only. A verifier MUST NOT use the GitHub identity as the signature subject.
 
@@ -99,7 +100,25 @@ Conditionally-present fields (omitted when absent):
 
 ### Lifecycle
 
-`lifecycle` is present only when the package has been withdrawn at some point:
+Two members carry the lifecycle. A verifier resolves the status from the first; the second is a summary for a reader that does not verify.
+
+**`lifecycleAttestations`** holds the signed `attestation/*` statements that name the package (withdrawals, reinstatements and supersessions, and also publication, location and evaluation statements), so a verifier can resolve check #10 offline. Each entry is:
+
+```jsonc
+{
+  "node": { /* the signed statement */ },
+  "nodeId": "…",                  // the statement's hash
+  "signature": { "signature": "…", "publicKey": "…", "algorithm": "…", "kid": "…" },  // null when none is stored
+  "hasTimestamp": true,
+  "hasRekor": true
+}
+```
+
+The endpoint carries the statements and does not say which of them count: that is the verifier's to decide, from each statement's hash, signature, signer and time (spec §8.10 and §9.2, check #10). The member is absent when no statement names the package.
+
+When a withdraws, reinstates or supersedes statement is found and its node cannot be fetched, or the statements cannot be looked up, the endpoint answers `503` and serves no view (see [Errors](#errors)). A statement of another type that cannot be fetched is left out of the list.
+
+**`lifecycle`** is present only when the package has been withdrawn at some point:
 
 ```jsonc
 {
@@ -111,7 +130,7 @@ Conditionally-present fields (omitted when absent):
 }
 ```
 
-A never-withdrawn package omits `lifecycle` entirely. The state is derived from the record row's lifecycle columns, which the withdraw/reinstate routes dual-write alongside the signed `attestation/*` node — the same columns are already public via `/api/records/list` and the detail page. Independent verification of the *signed lifecycle attestation chain itself* (not just the state) is tracked under WS2 / [#119](https://github.com/npstorey/civic-ai-tools-website/issues/119).
+A never-withdrawn package omits `lifecycle` entirely. It is read from the record row's lifecycle columns, which the withdraw and reinstate routes write alongside the signed statement; the same columns are public via `/api/records/list`. No signature covers it, and it does not state a supersession. The columns decide the status only for a record that no withdraws or reinstates statement names (spec §8.10.4); otherwise the status is what the statements in `lifecycleAttestations` resolve to.
 
 > **Withdrawn packages are served, not 404'd.** A withdrawn package's base signature still verifies — withdrawal is a separate, separately-signed action. Independent verification must work on it, so the endpoint returns the full commitment with the `lifecycle` state attached.
 
@@ -123,8 +142,9 @@ A never-withdrawn package omits `lifecycle` entirely. The state is derived from 
 |--------|------|
 | `404 { "error": "Record not found" }` | No row matches the identifier, or the row is not public (`isPublic = false`). |
 | `404 { "error": "No published record package for this identifier" }` | The row exists but never completed publishing (no `basePackageHash`) — nothing to commit to. |
+| `503 { "error": "This record's status history could not be read. Try again." }` | A withdraws, reinstates or supersedes statement that names the package could not be fetched, or the statements could not be looked up. No view is served, in the default form or with `?inline=1`, and the reply is the same for a sealed record. Sent with `Cache-Control: no-store`. Retry later. |
 
-Both message strings were reworded on 2026-08-19 by the vocabulary settlement (they previously read "Evidence not found" and "No published evidence package for this identifier"). The status codes and the conditions that produce them are unchanged; a client discriminating on the message text should discriminate on the status code instead.
+Both `404` message strings were reworded on 2026-08-19 by the vocabulary settlement (they previously read "Evidence not found" and "No published evidence package for this identifier"). The status codes and the conditions that produce them are unchanged; a client discriminating on the message text should discriminate on the status code instead.
 
 All error responses also carry the CORS headers.
 
@@ -164,6 +184,7 @@ curl https://civicaitools.org/api/evidence/noise-trends-in-nyc-last-tuesday-ef1a
 
 ## Change log
 
+- **2026-12-29** — The endpoint answers `503`, and serves no view, when a withdraws, reinstates or supersedes statement that names the package, or the list of statements, cannot be read. See [Errors](#errors). This document now describes `lifecycleAttestations`, the signed statements the view carries. The view's own fields are unchanged.
 - **2026-08-19** — **Vocabulary settlement** (Appendix J of the [Typed Standards specification](https://github.com/npstorey/civic-ai-tools/blob/main/docs/architecture/typed-standards-specification.md); anchor [civic-ai-tools#160](https://github.com/npstorey/civic-ai-tools/issues/160)). `GET /api/records/<hash|slug>/commitment` becomes the canonical path, with `GET /api/evidence/<hash|slug>/commitment` a **permanent alias** serving the identical handler — no deep link stops resolving. The version key becomes `protocolVersion`; views minted earlier carry `evidenceProtocolVersion` and both are valid forever, so a conformant verifier MUST accept either. This publisher emits the canonical key alone on newly minted views, for old and new records alike, because a commitment view is assembled at read time and is not a signed artifact. The two `404` message strings were reworded to the settlement vocabulary (status codes and conditions unchanged). This document was renamed `evidence-commitment.md` → `records-commitment.md`, with the old filename kept as a permanent stub. Not renamed: the `evidence_records` table, the `evidence-packages/` blob prefix, the signing kid, and the legacy trust-registry path — all recorded exemptions in Appendix J.
 - **2026-06-04** — Initial endpoint. Extracted and generalized `buildCommitmentView` from the notebook bundle route into `src/lib/evidence/commitment.ts`; added the public, CORS-open `GET /api/evidence/<hash|slug>/commitment`. WS1 of #116.
 - **2026-06-08** — Added the opt-in `?inline=1` self-contained bundle (inlines `package` + the stamped `trustRegistry`) so the commitment verifies with zero network — the verifier reaches `fullyOffline`. Default form unchanged. #119 Q15a.

@@ -7,17 +7,18 @@ import { getPackage } from '@/lib/storage';
 // the SAME implementation the typedstandards.org browser verifier (WS3) will run,
 // so a tampered package fails identically in both (parity test in
 // verify-core/verify-core.test.ts). The server supplies what only it can: its
-// loaded trust registry, its `fetch`, and — to keep this route's output
-// byte-identical — its server-deeper lifecycle resolution from the signed
-// attestation chain (check #10 at chain depth; verify-core's portable default is
-// state depth).
+// loaded trust registry, its `fetch`, and the lifecycle verify-core resolved
+// over the record's signed statements (check #10 at chain depth), read by the
+// one resolver the record page and the routes that write also use. The reply
+// carries the library's members under their own names; `lifecycleHistoryState`
+// and `details` are this route's.
 import {
   verifyEvidence,
   parseInclusionProof,
   type VerifySignatureEnvelope,
 } from '@/lib/evidence/verify-core';
 import { loadTrustRegistry } from '@/lib/evidence/verify';
-import { resolveLifecycle } from '@/lib/evidence/lifecycle';
+import { resolveRecordAttestations } from '@/lib/evidence/lifecycle';
 import { canReadRecord } from '@/lib/evidence/sealed-access';
 
 export async function GET(
@@ -76,12 +77,9 @@ export async function GET(
 
   // Load the trust registry once (cached; falls back to the build-time embedded
   // copy) and resolve lifecycle at the server's chain depth.
-  const [registry, lifecycleResolution] = await Promise.all([
+  const [registry, { state: lifecycleHistoryState, lifecycle: lifecycleResolution }] = await Promise.all([
     loadTrustRegistry(),
-    resolveLifecycle(
-      record,
-      (pkgJson?.['signer'] as { identifier?: string } | undefined)?.identifier,
-    ),
+    resolveRecordAttestations(record, async () => pkgJson),
   ]);
 
   const result = await verifyEvidence(
@@ -96,17 +94,26 @@ export async function GET(
       rekorEntryBody: record.basePackageRekorEntryBody,
       legacyExternalHash: record.basePackageHash ?? undefined,
     },
-    { registry, fetch: globalThis.fetch, lifecycleResolution },
+    // The registry is this site's own served file (section 8.3.3).
+    { registry, registryProvenance: 'declared-url', fetch: globalThis.fetch, lifecycleResolution },
   );
 
   return NextResponse.json({
     hashMatch: result.hashMatch,
+    // Check #1 with its reason: an altered package and one whose bytes could
+    // not be fetched are not the same result.
+    envelopeIntegrity: result.envelopeIntegrity,
     signatureValid: result.signatureValid,
+    signatureFailReason: result.signatureFailReason,
     rekorVerified: result.rekorVerified,
     // Cryptographic Merkle-inclusion verdict (#119 P1), additive to the hash-parity
     // `rekorVerified`. Null when no usable proof was carried (e.g. da9246 has no
     // Rekor). Data only — the #8 UI/depth-label rendering is unchanged (that is P4).
     rekorInclusion: result.rekorInclusion,
+    // Check #8's one answer, and the log's time as check #5 may read it.
+    rekorCheck: result.rekorCheck,
+    rekorTime: result.rekorTime,
+    rekorIntegratedTime: result.rekorIntegratedTime,
     hasTimestamp: result.hasTimestamp,
     // Cryptographic RFC 3161 TSA verdict (#119 P2a), additive to the presence-only
     // `hasTimestamp`. verifyEvidence runs it from the already-passed token (offline,
@@ -119,14 +126,19 @@ export async function GET(
     // Canonicalization & content-hash checks (spec §9.2 checks #3-#4).
     contentCanonicalization: result.contentCanonicalization,
     contentHash: result.contentHash,
-    // Typed-standards envelope checks (spec §9.2 checks #12-#15).
+    // Typed-standards envelope checks (spec §9.2 checks #6 and #12-#17).
+    signingKeyIdConsistency: result.signingKeyIdConsistency,
     nodeId: result.nodeId,
     typeResolution: result.typeResolution,
     signerIdentity: result.signerIdentity,
     captureMethodVocab: result.captureMethodVocab,
+    contentProfile: result.contentProfile,
+    systemPrompt: result.systemPrompt,
     // Lifecycle check (spec §9.2 check #10, §8.10) — attestation chain or
-    // legacy-column fallback.
+    // legacy-column fallback, and whether the statements behind it were all
+    // read (`none`, `read`, `unreadable`).
     lifecycle: result.lifecycle,
+    lifecycleHistoryState,
     details: {
       storedHash: record.basePackageHash,
       recomputedHash: result.recomputedHash,

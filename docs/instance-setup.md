@@ -12,7 +12,8 @@ registry → environment. Nothing unsigned can reach the `sealed` or `public`
 states, and the application enforces this (ADR-0020 Decisions B/C): with no
 signing key configured, the **seal and publish actions are gated
 off** server-side and in the UI, verification labels unsigned output
-prominently ("Unsigned package — no cryptographic commitment"), and a
+prominently ("Unsigned package — no cryptographic commitment", and "Checks:
+Not signed", since a record with no signature is rejected), and a
 **running-unsigned banner** shows site-wide outside a dev environment
 (`next dev` stays calm). An instance that skips this guide has opted out of
 publishing signed records — a legitimate choice, never a silent one.
