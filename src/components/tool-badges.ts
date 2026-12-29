@@ -5,10 +5,11 @@
  * badge table can be read by a test without rendering JSX (#384).
  *
  * Keys are operation types as `deriveOperationType` (mcp/operation-types.ts)
- * yields them. An operation type with no entry here renders with the card's
- * neutral fallback and no tooltip — absence, not a borrowed sentence — and a
- * call the record does not type at all (`fetch`, by design) never reaches
- * this table.
+ * yields them, and `look up`, the word `shownOperationType` draws for a lookup
+ * the record does not type (#890 item 1): it has a tooltip and the neutral
+ * colours. An operation type with no entry here renders with the card's neutral
+ * fallback and no tooltip — absence, not a borrowed sentence — and any other
+ * call the record does not type never reaches this table.
  *
  * EVERY ENTRY IS PAINTED BY TOKEN NAME. `search` takes the accent family;
  * the other four take the `--op-*` operation-role family, each a hue plus its
@@ -44,4 +45,7 @@ export const OP_BADGE_TOOLTIPS: Record<string, string> = {
   // whose hits carry text. Keyed by the operation type alone: the card passes
   // no tool name.
   search: 'Searching a source for what it holds on this topic',
+  // True of both lookups: `fetch` (a dataset's description or one of its rows)
+  // and `resolve_entities` (places, by name).
+  'look up': 'Looking up one item in a source, or places by their names',
 };

@@ -38,7 +38,7 @@ import { SUMMARY_EXTENSION_KEY, SYNTHESIS_CELL_ROLE } from '../../lib/notebook-a
 // suite can drive this module under Node.
 import { reasonWithoutIdentifier } from '../../lib/streaming.ts';
 import { describeQueryOutcome } from '../../lib/evidence/query-step.ts';
-import { upstreamToolName } from '../../lib/mcp/operation-types.ts';
+import { shownOperationType, upstreamToolName } from '../../lib/mcp/operation-types.ts';
 import type { CapturedToolCall } from '@/hooks/useNotebookStream';
 
 const EXECUTION_EXTENSION_KEY = 'org.civicaitools.execution';
@@ -297,11 +297,12 @@ export function deliberativeTraceLine(
     resultRows: call.resultSummary?.rows,
     resultColumns: call.resultSummary?.columns,
   });
+  const shownType = shownOperationType(call.name, call.operationType);
   return {
     // Read, and shown, by the upstream name (LAYOUT-WEB W2 P2): the name the
     // model called (`socrata__get_data`, ADR-0033) stays where the record
     // states it, and a reader sees `get_data`.
-    label: `${upstreamToolName(call.name)}${call.operationType ? ` (${call.operationType})` : ''}`,
+    label: `${upstreamToolName(call.name)}${shownType ? ` (${shownType})` : ''}`,
     heading: reasonWithoutIdentifier(call.reason) || `Query ${position}`,
     outcome: outcome.kind === 'unrecorded' ? null : outcome.text,
   };

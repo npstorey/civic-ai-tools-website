@@ -154,6 +154,11 @@ export interface PendingPause {
    * `phrase` after a count.
    */
   group?: { n: number; left: number; phrase: string };
+  /**
+   * A source the reader enabled uses the server of a source this answer declined (#896), read from the page's consent
+   * when the answer was given; absent when none does. `serverStillUsed` says which.
+   */
+  serverUsed?: true;
   /** Why the route did not accept one: the question no longer waits, it was answered already, or anything else. */
   failure?: 'gone' | 'decided' | 'other';
   /** The hold is over: its time is up, or the run has moved past it. The entry may still take an answer. */
@@ -391,6 +396,30 @@ function classCounts(sourceId: string, decision: PauseAnswer): PendingPause['gro
 }
 
 /**
+ * Whether a source the reader enabled uses the server of one of `declined` (#896): a pack that is On, not itself
+ * declined, whose base is. Its requests go to that server, so the card cannot say that nothing is sent to the declined
+ * source. With no consent in force no source is enabled, and before the statement is read none is known.
+ */
+export function serverStillUsed(snapshot: Pick<ConsentSnapshot, 'status' | 'pending' | 'statement'>, declined: readonly string[]): boolean {
+  if (snapshot.status?.inForce !== true) return false;
+  const sources = snapshot.statement?.sources ?? [];
+  const states = panelStates(snapshot, sources.map((s) => s.sourceId));
+  return sources.some((s) => s.base !== undefined && declined.includes(s.base) && !declined.includes(s.sourceId) && states[s.sourceId] === 'on');
+}
+
+/** The sources an answer to `payload` declines: one, the one card's members, or a group's but for those it leaves as they are. */
+function declinedBy(payload: ConsentPausePayload, decision: PauseAnswer): string[] {
+  if (decision === 'off') return [payload.source.sourceId];
+  if (decision === 'off-these') return payload.together?.members.map((m) => m.sourceId) ?? [];
+  if (decision !== 'off-class') return [];
+  const scope = pauseScope(snapshot.statement?.sources, payload.source.sourceId);
+  if (scope.kind !== 'class') return [];
+  const own = ownSources(snapshot);
+  const states = panelStates(snapshot, configured());
+  return scope.members.filter((id) => !own.has(id) || states[id] === 'off');
+}
+
+/**
  * Post the reader's answer to a pause, and keep what the route said. Each
  * answer moves the consent (one source enabled or disabled, a class, or every
  * source enabled), so the consent is read again, and the panel and the
@@ -403,6 +432,7 @@ export async function decideConsentPause(key: string, decision: PauseAnswer): Pr
   const afterHold = entry?.holdEnded === true ? { afterHold: true as const } : {};
   // Counted before the write and the read after it, which change what is set on its own.
   const group = entry ? classCounts(entry.payload.source.sourceId, decision) : null;
+  const serverUsed = entry !== null && serverStillUsed(snapshot, declinedBy(entry.payload, decision));
   updatePause(key, { deciding: true });
   let status = 0;
   let moved: boolean | undefined;
@@ -429,6 +459,7 @@ export async function decideConsentPause(key: string, decision: PauseAnswer): Pr
       ...(moved === false ? { moved: false as const } : {}),
       ...(code ? { code } : {}),
       ...(group ? { group } : {}),
+      ...(serverUsed ? { serverUsed: true as const } : {}),
       ...afterHold,
     });
     void refreshConsent();

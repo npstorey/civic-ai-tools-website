@@ -107,8 +107,10 @@ export function getBrandAttribution(): string | null {
 }
 
 /**
- * This instance's own source repository, linked as "GitHub" in the footer.
- * Env: `SITE_BRAND_REPO_URL`; `null` when unset, and the link is omitted.
+ * The repository this instance sends its readers to, linked as "GitHub" in
+ * the footer. It need not hold the site's code: `getCodeRepoUrl` is the one
+ * that does. Env: `SITE_BRAND_REPO_URL`; `null` when unset, and the link is
+ * omitted.
  *
  * It was a hardcoded link to the reference project's hub repo (#259 P4,
  * finding D7). The footer renders on the `(app)` surfaces too, so every
@@ -119,6 +121,21 @@ export function getBrandAttribution(): string | null {
  */
 export function getBrandRepoUrl(): string | null {
   return process.env.SITE_BRAND_REPO_URL || null;
+}
+
+/**
+ * The repository that holds this site's code. The privacy page links it, and
+ * builds the link to a file kept with the code (the dated change log) on it.
+ * Env: `SITE_CODE_REPO_URL`; unset, the footer's repository above; `null`
+ * with neither.
+ *
+ * Two settings, because one instance can have two repositories
+ * (npstorey/civic-ai-tools#273): the reference deployment's footer links its
+ * project's repository, and the change log's link, built on that, named a
+ * file kept in another and answered 404.
+ */
+export function getCodeRepoUrl(): string | null {
+  return process.env.SITE_CODE_REPO_URL || getBrandRepoUrl();
 }
 
 /**

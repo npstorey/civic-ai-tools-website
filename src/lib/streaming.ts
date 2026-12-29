@@ -1798,8 +1798,9 @@ export function formatToolResult(
       switch (loadOutcome) {
         case 'loaded':
           return source ? `Loaded the ${source} source` : 'Loaded a data source';
-        // S4 W2b: C3-O = B's forms, S123[4] and S123[5] (OA-1158); on every record "declined" is a refusal at the
-        // pause (the seat's ruling 7136409623).
+        // On every record "declined" is a refusal at the pause (the seat's ruling 7136409623). It is one load's outcome,
+        // not the question's: a reader can refuse a source and enable it later in the same question, so the words state
+        // the last time the AI asked and nothing after it (#896 part 1).
         case 'declined':
           // GR1-B part 2 (DECLINED-BY-GROUP = A, drafted): refused with its group, on the group answer only.
           if (loadByGroup === true) {
@@ -1815,8 +1816,8 @@ export function formatToolResult(
               : 'A source was not used for this question, because of your answer about another source in its group';
           }
           return source
-            ? `The ${source} source was declined when you were asked, so it was not used for this question`
-            : 'A source declined when you were asked was not used for this question';
+            ? `The ${source} source was not allowed when the AI last asked for it`
+            : 'A source was not allowed when the AI last asked for it';
         case 'not-offered':
           return 'No source was loaded: the request named none this question can use';
         // #644 W2: true whether the reader did not decide in time or could
@@ -2285,7 +2286,7 @@ function describeToolNarrative(
       switch (tool.loadOutcome) {
         case 'loaded':
           return `loaded ${named}`;
-        // S4 W2b: C3-O = B's forms, S124[3] and S124[4] (OA-1158).
+        // The last time the AI asked, as the step's line (#896 part 1).
         case 'declined':
           // GR1-B part 2 (DECLINED-BY-GROUP = A, drafted): refused with its group, on the group answer only.
           if (tool.loadByGroup === true) {
@@ -2299,7 +2300,7 @@ function describeToolNarrative(
               ? `did not use ${named}, because of your answer about another source in its group`
               : 'did not use a source, because of your answer about another source in its group';
           }
-          return source ? `did not use ${named}, which was declined when you were asked` : 'did not use a source declined when you were asked';
+          return source ? `asked to use ${named}, which was not allowed when the AI last asked for it` : 'asked to use a source, which was not allowed when the AI last asked for it';
         case 'not-offered':
           return 'asked for a source this question cannot use';
         case 'no-answer':

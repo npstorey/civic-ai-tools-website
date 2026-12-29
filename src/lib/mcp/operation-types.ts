@@ -269,6 +269,26 @@ export function deriveOperationType(
   return typeof argType === 'string' ? argType : undefined;
 }
 
+/** The word a lookup's type is shown by (#890 item 1). Drawn only: no record states it. */
+export const LOOK_UP = 'look up';
+
+/** The tools that look up a thing the call names and state no operation type, by upstream name. */
+const LOOKUP_TOOLS: ReadonlySet<string> = new Set(['fetch', 'resolve_entities']);
+
+/**
+ * The operation type to SHOW for a call, from the one its record states: the
+ * call card's title, both call labels and the notebook's live line read it.
+ * A lookup's record states no type (or, published, `unknown`), for the reason
+ * `fetch` is absent from the map above; a reader is shown `look up`, which is
+ * true of either thing the source may have answered with. Every other call's
+ * type is returned as it is, `undefined` and `unknown` included. Never write
+ * the result into a record or a trace.
+ */
+export function shownOperationType(toolName: string | undefined, operationType: string | undefined): string | undefined {
+  if (operationType && operationType !== 'unknown') return operationType;
+  return toolName !== undefined && LOOKUP_TOOLS.has(upstreamToolName(toolName)) ? LOOK_UP : operationType;
+}
+
 /**
  * Every operation type `deriveOperationType` can return (#644 W2, LAYOUT-WEB-D's
  * test 2): the name map's values, and the values `get_data`'s `type` argument
