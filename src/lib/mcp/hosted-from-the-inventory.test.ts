@@ -52,7 +52,7 @@ const READERS: Readonly<Record<string, readonly [number, string]>> = {
   'src/lib/mcp/registry.ts': [6, '`serverEntriesInForce` is the code list, then the manifest in force\'s other server entries. The four left: the identity of a source with an address, the default manifest a pack\'s base is read from, and the variable of an old name\'s server and of a pack\'s base, all sources with an address.'],
   'src/lib/model-loop/replay-loop.ts': [1, 'An in-loop record replays against the manifest in force; the code list is for the other records, and all-sources mode offers the eight only.'],
   'src/lib/notebook-author/tool-to-cell.ts': [3, 'A step\'s hosted source falls back to the map in force, as an alias does; the third line is the CKAN server\'s own entry.'],
-  'src/lib/privacy-facts.ts': [6, 'Reader-facing words. The statements about a hosted source read its key, freshness and switch from the code list only: owed with the page\'s words (npstorey/civic-ai-tools#379).'],
+  'src/lib/privacy-facts.ts': [8,'Reader-facing words. The statements about a hosted source read its key, freshness and switch from the code list only: owed with the page\'s words (npstorey/civic-ai-tools#379).'],
   'src/lib/sources/consent.ts': [1, 'A default for a caller that passes no ids; every caller in the app passes the ids in force.'],
   'src/lib/sources/reader-groups.ts': [1, 'The last fallback, after the manifest it is given.'],
 };

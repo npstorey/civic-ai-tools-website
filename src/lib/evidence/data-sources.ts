@@ -133,6 +133,18 @@ export function dataSourceRegistry(runMcpServers?: readonly DatHereMcpServer[]):
       aggregatePortalUrl: recorded ? recorded : hostedServerPurl(retired),
     };
   }
+  // A hosted source of the map in force that nothing above names (one the inventory file names and the code list does
+  // not, npstorey/civic-ai-tools#379): the shape every hosted source has above, from the pin the map states.
+  for (const { sourceId, displayName, runs } of sourceMap().sources) {
+    if (runs === undefined || Object.hasOwn(registry, sourceId)) continue;
+    const recorded = runMcpServers?.find((server) => server.name === sourceId)?.url;
+    registry[sourceId] = {
+      displayName: displayName.replace(/ MCP Server$/, ''),
+      agentTitle: `${sourceId} MCP Server`,
+      catalogType: 'npm-package',
+      aggregatePortalUrl: recorded ? recorded : hostedServerPurl(runs),
+    };
+  }
   // S6 B3 (F1): a pack of the map in force that nothing above names (a pack outside the eight; every pack the code
   // list names already has its entry above, City Record's from its retired server) gets its base's shape, under its
   // own id: dataset-keyed for a dataset-keyed base, its name the file's. Last, so no entry above moves. A call is
