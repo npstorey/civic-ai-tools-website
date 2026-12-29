@@ -28,7 +28,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { canonicalJson, CIVIC_MANIFEST, createCivicRouter, readMcpEnv, sha256Hex, type InventoryDocument, type McpRegistryEnv } from '@typedstandards/civic-typed-router';
+import { canonicalJson, CIVIC_MANIFEST, createCivicRouter, readManifestEnv, readMcpEnv, sha256Hex, type InventoryDocument, type McpRegistryEnv } from '@typedstandards/civic-typed-router';
 import { SOURCE_DESCRIPTIONS } from '../sources/copy.ts';
 import {
   admittedSources,
@@ -37,8 +37,8 @@ import {
   inventoryUnavailableError,
   loadedInventory,
   loadInventory,
-  type LoadedInventory,
 } from './inventory.ts';
+import { readMcpEnvFromProcess } from './registry.ts';
 import { friendlyStreamError } from '../streaming.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -50,8 +50,6 @@ const PLANTED = 'data-cityofchicago-org';
 /** The one tools file the inventory names, by the path its entry states, beside the inventory. */
 const TOOLS_PATH = 'tools/us-census.json';
 const TOOLS_FILE = path.join(path.dirname(FILE), TOOLS_PATH);
-/** `loadInventory` with the tools files it reads. */
-const load: (document: InventoryDocument, sha256?: string, admit?: readonly string[], toolsFiles?: Readonly<Record<string, unknown>>) => LoadedInventory = loadInventory;
 
 /**
  * A NAMED EXCEPTION, npstorey/civic-ai-tools#379: the file's sources this app has no configuration for yet. The app
@@ -118,7 +116,7 @@ test('the tools file, fail closed: one changed byte, or no file, fails the load,
   for (const [label, toolsFiles] of cases) {
     let thrown: unknown;
     try {
-      load(document, INVENTORY_FILE.canonicalSha256, undefined, toolsFiles);
+      loadInventory(document, INVENTORY_FILE.canonicalSha256, undefined, toolsFiles);
     } catch (error) {
       thrown = error;
     }
@@ -127,7 +125,7 @@ test('the tools file, fail closed: one changed byte, or no file, fails the load,
     assert.equal((thrown as InventoryIntegrityError).message, friendlyStreamError({ code: 'mcp_unavailable' }), label);
   }
   // The unchanged bytes load.
-  assert.equal(load(document, INVENTORY_FILE.canonicalSha256, undefined, { [TOOLS_PATH]: JSON.parse(text) }).total, 101);
+  assert.equal(loadInventory(document, INVENTORY_FILE.canonicalSha256, undefined, { [TOOLS_PATH]: JSON.parse(text) }).total, 101);
 });
 
 test('B1-file, fail closed: one changed byte fails the check at load, with the typed error and the reader-facing words only', () => {
@@ -232,11 +230,21 @@ test('with the real file: every source configured offers 99, every admitted one 
 
 test('the named exception, true today: with its switch and its key set, us-census is stated not configured and offered nowhere', () => {
   const { router } = loadedInventory();
-  const switchedOn = readMcpEnv({
-    SOCRATA_MCP_URL: 'https://socrata.fixture.example/mcp',
-    CENSUS_HOSTING: 'sandbox',
-    CENSUS_API_KEY: 'fixture-census-key',
-  });
+  // Read as the app reads its own environment, so the step that makes the app read the switch fails this test.
+  const fixture: Record<string, string> = { SOCRATA_MCP_URL: 'https://socrata.fixture.example/mcp', CENSUS_HOSTING: 'sandbox', CENSUS_API_KEY: 'fixture-census-key' };
+  const saved = Object.keys(fixture).map((name) => [name, process.env[name]] as const);
+  Object.assign(process.env, fixture);
+  let switchedOn: McpRegistryEnv;
+  try {
+    switchedOn = readMcpEnvFromProcess();
+  } finally {
+    for (const [name, value] of saved) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+  // Able to fail: the router offers the source to a configuration that carries the switch.
+  assert.ok(router.offeredSkillSources(readManifestEnv(router.manifest, fixture)).includes('us-census'), 'premise: the switch, read, offers the source');
   const unoffered = router.sourcesOffered(switchedOn, undefined).filter((entry) => NOT_YET_CONFIGURABLE.includes(entry.sourceId));
   assert.deepEqual(unoffered.map((entry) => [entry.sourceId, entry.reason]), [['us-census', 'not-configured']]);
   assert.deepEqual(router.offeredSkillSources(switchedOn).filter((id) => NOT_YET_CONFIGURABLE.includes(id)), []);

@@ -6,7 +6,7 @@
 // `reader-picks-driven.test.ts` drives them: a loopback model and loopback MCP servers, each recording every request.
 // No live endpoint, no credential.
 //
-// THE FIXTURE. The app as it loads: 99 sources. Socrata and Data Commons are configured and every source is On. The picks
+// THE FIXTURE. The app as it loads: 100 sources. Socrata and Data Commons are configured and every source is On. The picks
 // are HealthData.gov and CDC, two Socrata packs of the inventory file outside the eight an `all-sources` run offers.
 //
 // WHAT MAKES IT ABLE TO FAIL. The same picks on the same routes in loop are run, and list exactly those two sources; a
@@ -218,7 +218,7 @@ const toolAliases = (d: Drive): string[] => [...new Set(firstTools(d).map((tool)
 
 test('premise: the site serves both picks, set up and On; neither is one of the eight an all-sources run offers', () => {
   const admitted = loadedInventory().admitted;
-  assert.equal(admitted.length, 99);
+  assert.equal(admitted.length, 100);
   for (const id of OUTSIDE) {
     assert.equal(admitted.find((entry) => entry.sourceId === id)?.base, 'socrata', id);
     assert.ok(!CIVIC_MANIFEST.some((entry) => entry.sourceId === id), id);

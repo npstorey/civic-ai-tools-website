@@ -8,8 +8,8 @@
 //
 // THE SHAPES THAT CAN FAIL. Two runs, one on Claude Haiku 5.5 and one on MiMo-V2.6-Flash, each selecting for itself
 // (B0a = C), so a row that named a fixed model fails one of them. The directory holds 30 sources and the selection lists
-// 12. The total is the 30 the selection was given (S6 B3 second fix leg), which is neither the listed 12, the admitted 99
-// nor the file's 100, so a count read from the wrong number fails. The decoy: a run on a model the map
+// 12. The total is the 30 the selection was given (S6 B3 second fix leg), which is neither the listed 12, the admitted
+// 100 nor the file's 101, so a count read from the wrong number fails. The decoy: a run on a model the map
 // does not name has no listing to report and no row (S6 B3: before GR2-2 the decoy was Claude Sonnet 5.5).
 //
 // Run with: npm test
@@ -122,9 +122,9 @@ const TOTAL: number = DIRECTORY.length;
 
 test('premise: the candidates\' count is the directory\'s length, and neither the file\'s count, the admitted count nor the listed count', () => {
   const loaded = loadedInventory();
-  assert.equal(loaded.total, 100, 'premise: the file holds 100 entries');
+  assert.equal(loaded.total, 101, 'premise: the file holds 101 entries');
   assert.equal(loaded.held.length, 1, 'premise: the loader holds one');
-  assert.equal(loaded.admitted.length, 99, 'premise: the app admits 99');
+  assert.equal(loaded.admitted.length, 100, 'premise: the app admits 100');
   assert.equal(TOTAL, 30);
   assert.notEqual(TOTAL, loaded.total, 'premise: a total read from the file fails');
   assert.notEqual(TOTAL, loaded.admitted.length, 'premise: a total read from the admitted count fails');

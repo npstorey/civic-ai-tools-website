@@ -185,6 +185,24 @@ const AT_ROUTER_0_13_2 = {
   dataCommonsGuidanceHash: '28443820871aec46b97b00df292bafde7d91556c44dc1d0ac8544574e2b9e333',
 };
 
+/** What router 0.15.0 moves (npstorey/civic-ai-tools#379): the prompts alone, by the preamble's Data Commons line and the
+ *  Data Commons and Boston guidance, which now send Census figures to a U.S. Census Bureau source where one is listed.
+ *  No tools hash moves (0.13.2's above still hold). The inventory file `2026-12-28.1` moves none of these. */
+const AT_ROUTER_0_15_0 = {
+  promptWithPortal: '48698d851088dfcc86963392cafcd1f2d830f216bc162f147f2b6d8682b80a6a',
+  promptNoPortal: '916bd1b6a3fa11b75ce3cffcc13adf26482c6c0c2bf1ed292bcd72a21352094b',
+  dataCommonsGuidanceHash: '975307be08efba1448fec55c8b31d039a28c0f9dd77cd45471449f59a3f1637f',
+};
+/** Router 0.15.0's three changed sentences in the Boston OpenContext block, each with 0.13.2's. Undone, and only these,
+ *  the block is the one before, so any other changed byte still fails. */
+const BOSTON_AT_0_15_0: ReadonlyArray<readonly [now: string, before: string]> = [
+  ['**For Boston demographics** (ACS / Census figures), use a U.S. Census Bureau source where one is listed, otherwise Data Commons; for BLS figures, use Data Commons. In Data Commons: Suffolk County',
+    '**Use Data Commons for Boston demographics** — ACS / Census / BLS figures for Boston, Suffolk County'],
+  ['population denominator from a U.S. Census Bureau source where one is listed, otherwise from Data Commons, at tract level',
+    'population denominator from Data Commons at tract level'],
+  ['Boston operational data with tract-level demographics', 'Boston operational data with Data Commons tract-level demographics'],
+];
+
 const ROUTER_VERSION = (JSON.parse(readFileSync(path.join(process.cwd(), 'node_modules/@typedstandards/civic-typed-router/package.json'), 'utf8')) as { version: string }).version;
 
 test('premise: the three sources are configured and the switch is unset', () => {
@@ -204,16 +222,18 @@ test('premise: the three sources are configured and the switch is unset', () => 
   // router component's version is what moves.
   // DC-FIX P3 (hub #255): router 0.13.2. Data Commons' tools, preamble line and guidance move (`AT_ROUTER_0_13_2`), and
   // the router component's version.
-  assert.equal(ROUTER_VERSION, '0.13.2', 'premise: the installed router is the pin this criterion is for');
+  // npstorey/civic-ai-tools#379: router 0.15.0. The prompts move (`AT_ROUTER_0_15_0`), and the router component's version;
+  // `us-census`, in the inventory file and not in the router's eight, adds nothing here.
+  assert.equal(ROUTER_VERSION, '0.15.0','premise: the installed router is the pin this criterion is for');
   for (const [key, text] of Object.entries(withoutPackText)) {
     assert.ok(text.includes('boston_opencontext__ckan__'), `premise: ${key} names Boston OpenContext's tools under the new alias`);
     assert.ok(!text.includes('boston__'), `premise: ${key} names a tool under the old alias, or the pack's`);
   }
 });
 
-test('criterion P: the composed prompt is byte-identical to 3e9717b\'s but for router 0.13.2\'s Data Commons text, with and without a portal', () => {
-  assert.equal(withoutPack.promptWithPortal, AT_ROUTER_0_13_2.promptWithPortal);
-  assert.equal(withoutPack.promptNoPortal, AT_ROUTER_0_13_2.promptNoPortal);
+test('criterion P: the composed prompt is byte-identical to 3e9717b\'s but for router 0.13.2\'s Data Commons text and router 0.15.0\'s Census words, with and without a portal', () => {
+  assert.equal(withoutPack.promptWithPortal, AT_ROUTER_0_15_0.promptWithPortal);
+  assert.equal(withoutPack.promptNoPortal, AT_ROUTER_0_15_0.promptNoPortal);
 });
 
 test('criterion P: the offered tools are byte-identical to 3e9717b\'s but for router 0.13.2\'s Data Commons tools, unlocked and locked', () => {
@@ -250,16 +270,19 @@ test('criterion P: the composition moves exactly the two named facts', async () 
   );
   const OPENCONTEXT_ID = 'opencontext@https://data-mcp.boston.gov/mcp';
   const baseOpenContext = base.find((c) => (c as { id: string }).id === OPENCONTEXT_ID) as { guidanceHash: string };
-  assert.equal(sha(OLD_ALIAS(block)), baseOpenContext.guidanceHash, 'premise: the OpenContext block is the base\'s with the alias renamed');
+  for (const [now] of BOSTON_AT_0_15_0) assert.equal(block.split(now).length, 2, `premise: the OpenContext block holds once: ${now}`);
+  const at0132 = BOSTON_AT_0_15_0.reduce((text, [now, before]) => text.replace(now, () => before), block);
+  assert.equal(sha(OLD_ALIAS(at0132)), baseOpenContext.guidanceHash, 'premise: the OpenContext block is the base\'s with the alias renamed and router 0.15.0\'s three sentences');
   assert.notEqual(sha(block), baseOpenContext.guidanceHash, 'premise: the rename moves the OpenContext block');
   const expected = base.slice(0, -1).map((c) => ((c as { id: string }).id === G0_C1.from ? { ...c, id: G0_C1.to } : c))
     .map((c) => ((c as { id: string }).id === OPENCONTEXT_ID ? { ...c, guidanceHash: sha(block) } : c))
-    // DC-FIX P3 (router 0.13.2): the embedded Data Commons guidance moves its component's hash, and nothing else in it.
-    .map((c) => ((c as { id: string }).id === G0_C1.to ? { ...c, guidanceHash: AT_ROUTER_0_13_2.dataCommonsGuidanceHash } : c));
+    // DC-FIX P3 (router 0.13.2), and router 0.15.0 (npstorey/civic-ai-tools#379): the embedded Data Commons guidance moves
+    // its component's hash, and nothing else in it.
+    .map((c) => ((c as { id: string }).id === G0_C1.to ? { ...c, guidanceHash: AT_ROUTER_0_15_0.dataCommonsGuidanceHash } : c));
   assert.notDeepEqual(expected, base.slice(0, -1), 'premise: the base states Data Commons by its old id');
   assert.deepEqual(observed.components.slice(0, 3), expected, 'a source\'s component moved');
   assert.equal(observed.components.length, base.length + 1);
   assert.equal((observed.components[3] as { id: string }).id, 'nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx');
   assert.deepEqual(base.at(-1), { id: '@typedstandards/civic-typed-router', version: '0.2.0' });
-  assert.deepEqual(observed.components.at(-1), { id: '@typedstandards/civic-typed-router', version: '0.13.2' });
+  assert.deepEqual(observed.components.at(-1), { id: '@typedstandards/civic-typed-router', version: '0.15.0' });
 });

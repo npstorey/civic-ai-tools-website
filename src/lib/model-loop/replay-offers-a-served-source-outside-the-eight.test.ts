@@ -60,7 +60,7 @@ function inLoopRecord(offered: Array<{ sourceId: string; alias: string }>, loade
 
 test('F-B4 premise: the app serves the hundred, and HealthData.gov is a Socrata pack it serves outside the eight', () => {
   const admitted = inventory.loadedInventory().admitted;
-  assert.equal(admitted.length, 99);
+  assert.equal(admitted.length, 100);
   assert.equal(admitted.find((entry) => entry.sourceId === OUTSIDE)?.base, 'socrata');
   assert.ok(!CIVIC_MANIFEST.some((entry) => entry.sourceId === OUTSIDE), 'HealthData.gov is one of the eight');
 });

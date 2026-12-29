@@ -24,6 +24,7 @@ import {
   type McpRegistryEnv,
 } from './registry.ts';
 import { civicRouter, NYC_CHARTER_TOOL_NAMES } from '@typedstandards/civic-typed-router';
+import { loadedInventory } from './inventory.ts';
 import { mcpTools, mcpToolsFor, offeredMcpTools } from './tools.ts';
 import {
   CROSS_SOURCE_PREAMBLE,
@@ -70,6 +71,15 @@ const NEW_HOSTED = civicRouter.manifest.filter((entry) => ['nyc-checkbook', 'nys
 const CODE_SOURCES = <T extends string>(sources: readonly T[]): T[] => sources.filter((id) => id !== 'nyc-record');
 const NEW_HOSTED_EXPOSED = NEW_HOSTED.flatMap((entry) => entry.toolNames.map((tool) => `${entry.alias}__${tool}`));
 const HOSTED_EXPOSED = [...CHARTER_EXPOSED, ...NEW_HOSTED_EXPOSED];
+/**
+ * A NAMED EXCEPTION, npstorey/civic-ai-tools#379: `us-census` is in the inventory file (2026-12-28.1) and not in the
+ * router's code list, and this app reads no switch for it yet. Its eight tools are withheld in every configuration
+ * below, ALL_ON included, and the registry has no refusal that names its switch. The step that adds the switch puts it
+ * in ALL_ON and removes this constant; the offered-and-withheld test fails until it does.
+ */
+const NOT_YET_CONFIGURABLE_EXPOSED = loadedInventory().router.manifest
+  .filter((entry) => entry.sourceId === 'us-census')
+  .flatMap((entry) => entry.toolNames.map((tool) => `${entry.alias}__${tool}`));
 const HOSTED_PREFIXES = ['nyc_charter__', ...NEW_HOSTED.map((entry) => `${entry.alias}__`)];
 
 const UNSET: McpRegistryEnv = { socrataUrl: 'https://socrata.invalid', dataCommonsUrl: 'https://data-commons.invalid' };
@@ -114,14 +124,18 @@ test('offered and withheld agree with the registry, and only optional sources ar
   assert.equal(isSourceOffered({ dataCommonsUrl: 'https://data-commons.invalid' }, 'socrata'), true);
   assert.equal(isSourceOffered(SET, 'nyc-charter'), false);
   assert.equal(isSourceOffered(ALL_ON, 'nyc-charter'), true);
-  assert.deepEqual(withheldToolNames(ALL_ON), []);
+  // The named exception: eight tools withheld with everything else on, and no refusal that names a switch.
+  assert.equal(NOT_YET_CONFIGURABLE_EXPOSED.length, 8);
+  assert.equal(isSourceOffered(ALL_ON, 'us-census'), false);
+  assert.deepEqual(NOT_YET_CONFIGURABLE_EXPOSED.filter((tool) => Object.hasOwn(buildMcpRegistry(UNSET).unconfiguredTools, tool)), [], 'the registry refuses a us-census tool by naming its switch: remove the exception');
+  assert.deepEqual(withheldToolNames(ALL_ON), NOT_YET_CONFIGURABLE_EXPOSED);
   for (const entry of NEW_HOSTED) {
     assert.equal(isSourceOffered(SET, entry.sourceId), false);
     assert.equal(isSourceOffered(ALL_ON, entry.sourceId), true);
   }
-  assert.deepEqual(withheldToolNames(SET), HOSTED_EXPOSED);
-  assert.deepEqual(withheldToolNames(UNSET), [...CKAN_EXPOSED, ...HOSTED_EXPOSED]);
-  assert.deepEqual(withheldToolNames({ dataCommonsUrl: 'https://data-commons.invalid' }), [...CKAN_EXPOSED, ...HOSTED_EXPOSED], 'Socrata tools were withheld');
+  assert.deepEqual(withheldToolNames(SET), [...HOSTED_EXPOSED, ...NOT_YET_CONFIGURABLE_EXPOSED]);
+  assert.deepEqual(withheldToolNames(UNSET), [...CKAN_EXPOSED, ...HOSTED_EXPOSED, ...NOT_YET_CONFIGURABLE_EXPOSED]);
+  assert.deepEqual(withheldToolNames({ dataCommonsUrl: 'https://data-commons.invalid' }), [...CKAN_EXPOSED, ...HOSTED_EXPOSED, ...NOT_YET_CONFIGURABLE_EXPOSED], 'Socrata tools were withheld');
 });
 
 test('the offered tools: configured, the very same array; unset, the list without the six ckan__ tools', () => {

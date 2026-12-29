@@ -104,8 +104,10 @@ const BASE_ROW = await driveRow([
 
 /** Measured at the base (`d040fb7`) by this file, the not-asking half. Re-pinned at S6 B1 (router 0.12.0 to 0.13.1):
  *  the bodies move by the router's moved facts alone (Socrata's and City Record's freshness lines, City Record's pack
- *  1.2), shown by 0.13.1 with those facts set back to 0.12.0's reproducing `85f9b96c…`. */
-const BASE_PIN = { requests: 3, bodies: '6c7e9af84c8b59d1dcf8b45f063dcc69b3abca11b39c643b7db20c5bd1a84202' };
+ *  1.2), shown by 0.13.1 with those facts set back to 0.12.0's reproducing `85f9b96c…`. Re-pinned at the inventory file
+ *  `2026-12-28.1` (npstorey/civic-ai-tools#379), by its Data Commons description in the directory; router 0.15.0 alone
+ *  does not move them. */
+const BASE_PIN = { requests: 3, bodies: 'ec6a6a0586c07e8772dd48dbd8b4928510f2bb550bd6b66b077e2a263f6248e2' };
 
 test('A13 (pin): a row whose plan does not ask runs the base\'s request bodies byte for byte', (t) => {
   const measured = { requests: BASE_ROW.bodies.length, bodies: sha(JSON.stringify(BASE_ROW.bodies)) };

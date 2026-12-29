@@ -1,5 +1,5 @@
 // S6 B1-3 (npstorey/civic-ai-tools#346): the usage table accepts a run that offered every source of the inventory file
-// the app keeps, `2026-12-27.1`.
+// the app keeps, `2026-12-28.1`.
 //
 // THE LIMIT. `usage_counts` is keyed on eight columns, `sources_offered` among them (`src/lib/db/schema.ts`), and a
 // Postgres btree key holds at most 2,704 bytes: the figure B1-0's refused control insert printed in a container
@@ -7,8 +7,8 @@
 // from closed sets, so `sources_offered` is the column that grows with the file.
 //
 // WHAT IS BUILT. `usageRow`, the one builder of the row (`src/lib/usage/count.ts`), for a run offered every source of
-// the file, two ways: the router's own offered list over every entry of the file with every source configured (99 ids:
-// the held server is not configured), and every id of the file with an offering reason (100 ids, the widest value the
+// the file, two ways: the router's own offered list over every entry of the file with every source configured (100 ids:
+// the held server is not configured), and every id of the file with an offering reason (101 ids, the widest value the
 // column can take from this file). Each value's byte length is asserted below 2,704.
 //
 // WHAT MAKES IT ABLE TO FAIL. The same assertion is run over a row built from a planted list of ids past the limit,
@@ -24,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as nodeModule from 'node:module';
-import { CIVIC_KINDS, createCivicRouter, manifestFromInventory, readMcpEnv, type InventoryDocument } from '@typedstandards/civic-typed-router';
+import { civicKinds, createCivicRouter, manifestFromInventory, readManifestEnv, type InventoryDocument } from '@typedstandards/civic-typed-router';
 
 type NextResolve = (specifier: string, context?: unknown) => { url: string };
 const { registerHooks } = nodeModule as unknown as {
@@ -39,14 +39,17 @@ registerHooks({
 const { usageRow } = await import('./count.ts');
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const FILE = path.resolve(HERE, '..', 'mcp', 'inventory', 'civic-inventory.2026-12-27.1.json');
+const FILE = path.resolve(HERE, '..', 'mcp', 'inventory', 'civic-inventory.2026-12-28.1.json');
 const BTREE_KEY_LIMIT = 2704;
 
 const document = JSON.parse(fs.readFileSync(FILE, 'utf8')) as InventoryDocument;
-const manifest = manifestFromInventory(document, CIVIC_KINDS);
+const TOOLS_PATH = 'tools/us-census.json';
+const toolsFiles = { [TOOLS_PATH]: JSON.parse(fs.readFileSync(path.join(path.dirname(FILE), TOOLS_PATH), 'utf8')) as unknown };
+const manifest = manifestFromInventory(document, civicKinds({ toolsFiles }));
 
-/** Every source configured: each address set, each hosting switch on. No request is sent. */
-const EVERY_SOURCE = readMcpEnv({
+/** Every source configured: each address set, each hosting switch on. No request is sent. Read by the router's own
+ *  reader over the file's manifest, which knows the file's switches (`CENSUS_HOSTING`), not by the app's. */
+const EVERY_SOURCE = readManifestEnv(manifest, {
   SOCRATA_MCP_URL: 'https://socrata.example.invalid/mcp',
   DATA_COMMONS_MCP_URL: 'https://api.datacommons.org/mcp',
   BOSTON_OPENCONTEXT_MCP_URL: 'https://boston.example.invalid/mcp',
@@ -54,6 +57,7 @@ const EVERY_SOURCE = readMcpEnv({
   NYC_CHECKBOOK_HOSTING: 'sandbox',
   NYS_LEGISLATION_HOSTING: 'sandbox',
   CKAN_MCP_URL: 'https://ckan.example.invalid/mcp',
+  CENSUS_HOSTING: 'sandbox',
 });
 
 function rowFor(sourcesOffered: ReadonlyArray<{ sourceId: string; reason: unknown }>) {
@@ -75,21 +79,21 @@ function assertUnderLimit(value: string, label: string): number {
   return bytes;
 }
 
-test('B1-3 premise: the file holds a hundred entries, one held', () => {
-  assert.equal(manifest.length, 100);
+test('B1-3 premise: the file holds a hundred and one entries, one held', () => {
+  assert.equal(manifest.length, 101);
   assert.deepEqual(manifest.filter((entry) => entry.held !== undefined).map((entry) => entry.sourceId), ['nyc-record-server']);
 });
 
-test('B1-3: a run offered every source of 2026-12-27.1 builds a sources_offered key below the btree limit', (t) => {
+test('B1-3: a run offered every source of 2026-12-28.1 builds a sources_offered key below the btree limit', (t) => {
   const offered = createCivicRouter(manifest).sourcesOffered(EVERY_SOURCE, undefined);
   const routerRow = rowFor(offered);
-  assert.equal(routerRow.sourcesOffered.split(',').length, 99, 'premise: every source but the held server is offered');
+  assert.equal(routerRow.sourcesOffered.split(',').length, 100, 'premise: every source but the held server is offered');
   const routerBytes = assertUnderLimit(routerRow.sourcesOffered, 'the router\'s offered list');
 
   const everyId = rowFor(manifest.map((entry) => ({ sourceId: entry.sourceId, reason: 'configured' })));
-  assert.equal(everyId.sourcesOffered.split(',').length, 100);
+  assert.equal(everyId.sourcesOffered.split(',').length, 101);
   const everyBytes = assertUnderLimit(everyId.sourcesOffered, 'every id of the file');
-  t.diagnostic(`sources_offered: ${routerBytes} bytes for the router's 99 offered ids; ${everyBytes} bytes for all 100 ids; limit ${BTREE_KEY_LIMIT}`);
+  t.diagnostic(`sources_offered: ${routerBytes} bytes for the router's 100 offered ids; ${everyBytes} bytes for all 101 ids; limit ${BTREE_KEY_LIMIT}`);
 });
 
 test('B1-3, shown able to fail: a planted value past the limit is refused by the same assertion', () => {
