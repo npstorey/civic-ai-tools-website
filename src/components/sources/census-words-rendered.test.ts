@@ -234,6 +234,33 @@ test('the footer\'s line is the notice where Census is set up, 13px in the secon
   setUpCensus(true);
 });
 
+test('with an inventory that fails its check the footer\'s line renders nothing, set up or not, and the failure stays typed', async () => {
+  const { setInventoryForTests, loadedInventory, inventoryUnavailableError } = await load('lib/mcp/inventory.ts');
+  const Notice = (await load('components/CensusNotice.tsx')).default as ComponentType;
+  const { document } = loadedInventory();
+  // One display name changed: the document still builds, and its hash is not the tag's.
+  const changed = { ...document, entries: document.entries.map((entry: Json, i: number) => (i === 0 ? { ...entry, displayName: `${entry.displayName}x` } : entry)) };
+  setInventoryForTests({ document: changed });
+  try {
+    assert.throws(() => loadedInventory(), { name: 'InventoryIntegrityError' }, 'premise: the changed document loaded');
+    const printed: string[] = [];
+    for (const yes of [true, false]) {
+      setUpCensus(yes);
+      const footer = await mount(h(Notice));
+      if (footer.elements().length > 0) printed.push(`Census ${yes ? 'set up' : 'not set up'}: ${footer.text()}`);
+      footer.unmount();
+    }
+    assert.deepEqual(printed, []);
+    assert.equal(inventoryUnavailableError()?.name, 'InventoryIntegrityError');
+  } finally {
+    setInventoryForTests(null);
+    setUpCensus(true);
+  }
+  const after = await mount(h(Notice));
+  assert.equal(after.text(), NOTICE, 'with the file\'s own inventory back, the line is back');
+  after.unmount();
+});
+
 test('the root layout mounts the line once, inside the footer of every page', () => {
   const layout = fs.readFileSync(path.join(SRC, 'app', 'layout.tsx'), 'utf8');
   const footer = layout.slice(layout.indexOf('<footer '), layout.indexOf('</footer>'));
