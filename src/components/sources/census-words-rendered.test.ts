@@ -241,3 +241,26 @@ test('the root layout mounts the line once, inside the footer of every page', ()
   assert.equal(count(layout, '<CensusNotice />'), 1);
   assert.equal(count(footer, '<CensusNotice />'), 1);
 });
+
+test('on a site that can ask, the privacy page counts and names the sources a first Allow enables: one, two and three', async () => {
+  const canAsk = { SOURCE_ROUTING: 'in-loop', KV_REST_API_URL: 'https://kv.fixture.example', KV_REST_API_TOKEN: 'fixture' };
+  const addresses = { SOCRATA_MCP_URL: process.env.SOCRATA_MCP_URL, CKAN_MCP_URL: process.env.CKAN_MCP_URL };
+  Object.assign(process.env, canAsk);
+  try {
+    for (const [removed, sentence] of [
+      [[], 'On this site, your first Allow also enables three data sources, Socrata, CKAN and U.S. Census.'],
+      [['CKAN_MCP_URL'], 'On this site, your first Allow also enables two data sources, Socrata and U.S. Census.'],
+      [['SOCRATA_MCP_URL'], 'On this site, your first Allow also enables two data sources, CKAN and U.S. Census.'],
+      [['SOCRATA_MCP_URL', 'CKAN_MCP_URL'], 'On this site, your first Allow also enables one data source, U.S. Census.'],
+    ] as Array<[string[], string]>) {
+      for (const name of removed) delete process.env[name];
+      const { text } = statementIn(await privacyStatements(), 'consent-1');
+      assert.ok(text.includes(sentence), `without ${removed.join(', ') || 'none'}: ${text}`);
+      assert.equal(count(text, 'your first Allow'), 1);
+      Object.assign(process.env, addresses);
+    }
+  } finally {
+    Object.assign(process.env, addresses);
+    for (const name of Object.keys(canAsk)) delete process.env[name];
+  }
+});
