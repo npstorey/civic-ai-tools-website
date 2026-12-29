@@ -355,7 +355,7 @@ Orphan blobs — uploaded but never referenced by any published package — are 
 | Field              | Description                                                                                               |
 |--------------------|-----------------------------------------------------------------------------------------------------------|
 | `blobRefsVerified` | `true` iff every BlobRef verified, `false` if any did not, `null` if the package contains no references.  |
-| `blobRefs`         | Array of per-reference results. Each entry: `{ field, ref, url, size, contentType, ok, reason? }`. `reason` is one of `invalid_ref`, `fetch_failed`, `size_mismatch`, `hash_mismatch` when `ok` is `false`. |
+| `blobRefs`         | Array of per-reference results. Each entry: `{ field, ref, url, size, contentType, ok, reason? }`. `reason` is one of `invalid_ref`, `fetch_failed`, `size_mismatch`, `hash_mismatch` when `ok` is `false`. `fetch_failed` says nothing was read, not that anything was altered; the other three reject the record. |
 
 External verifiers replicate this check by walking the package JSON for BlobRef objects, fetching each, recomputing SHA-256 over the bytes, and confirming the hash matches the `ref` and the byte length matches `size`. The `src/lib/evidence/blob-ref.ts` helper module exposes `isBlobRef(value)`, `parseBlobRef(ref)`, and `verifyBlobRef(ref)` for this purpose.
 
@@ -463,14 +463,31 @@ Each entry carries a `kid`, the base64 DER public key, and lifecycle metadata (`
 | Status                 | Meaning                                                                                         |
 |------------------------|-------------------------------------------------------------------------------------------------|
 | `active`               | Kid matches an active registry entry — trusted.                                                 |
-| `deprecated_valid`     | Kid matches a deprecated entry, but the package was integrated into Rekor before deprecation.   |
-| `deprecated_invalid`   | Kid matches a deprecated entry and was integrated after deprecation, or has no Rekor timestamp. |
+| `deprecated_valid`     | Kid matches a deprecated entry, and a verified timestamp or log time shows the package was signed before deprecation. |
+| `deprecated_invalid`   | Kid matches a deprecated entry, and no verified timestamp or log time shows that.               |
 | `revoked`              | Kid matches a revoked entry — never trusted, regardless of integration time.                    |
-| `unknown_key`          | `(kid, publicKey)` pair not present in the registry.                                            |
+| `unknown_status`       | The entry's status is not one the specification defines — not trusted.                          |
+| `unknown_key`          | `(kid, publicKey)` pair not present in the registry — not trusted.                              |
 | `registry_unavailable` | Registry could not be loaded (network / build / cache miss).                                    |
 | `legacy_embedded`      | Signature predates the trust registry (no `kid` stored). The embedded public key still verifies mathematically but the registry cannot vouch for it. Rendered as a neutral badge rather than a failure. |
 
 External clients that want to verify packages offline should fetch both the package JSON and the trust registry (from `trustRegistryUrl` in the package's commitment sidecar, or `/.well-known/typed-publisher.json` directly), recompute the SHA-256 hash, verify the Ed25519ph signature against the embedded public key, then look the `(kid, publicKey)` pair up in the registry and apply the same status semantics.
+
+The reply also states, under the names `@typedstandards/verify-core` gives them:
+
+| Member | What it states |
+|--------|----------------|
+| `envelopeIntegrity` | Check #1 with its reason: `{ status }` of `verified`, `altered` or `unavailable`. `hashMatch` is `false` for the last two. |
+| `signatureFailReason` | Why `signatureValid` is `false`, when it is. |
+| `rekorCheck`, `rekorTime` | Check #8's one status (`included`, `matched`, `failed`, `unconfirmed`, `absent`), and the log's time as check #5 may read it. |
+| `signingKeyIdConsistency` | Check #6: the envelope's `kid` against the signed `metadata.signingKeyId`. |
+| `contentProfile`, `systemPrompt` | Checks #16 and #17. |
+| `lifecycle` | Check #10. A statement counts when its hash and signature hold, it names this record, it carries its required fields, and its signer and key are the record's (specification v0.1.21 §8.10). `failedAttestations`, `unmatchedReinstatements`, `otherRecordAttestations` and `entriesWithoutNode` name what did not. |
+| `lifecycleHistoryState` | This site's own member. `none`: no withdraws, reinstates or supersedes statement names the record. `read`: every one was read. `unreadable`: one, or the list of them, could not be read, so `lifecycle` may be out of date. |
+
+The signer a statement is read against is the package's `signer.identifier`. For a package that names none, it is the identity the trust registry records for the key that signed the package (§6.2); where the registry gives none, the statement's key must be the package's own.
+
+Which of these results reject a record is the table in specification §9.1.1; verify-core's `rejectingChecks(result)` applies it to this reply.
 
 ### Signing-side env vars
 
@@ -539,7 +556,9 @@ Withdrawal and reinstatement are shipped and emit conformant `attestation/*` nod
 - **`POST /api/records/:slug/withdraw`** — body `{ "reason": string }` (required, non-empty). Emits a signed `attestation/withdraws/v1` referencing the package's envelope hash by `targetNodeId`, with its own RFC 3161 timestamp and Rekor inclusion, persisted alongside a legacy-column mirror for list/dashboard consumers. Returns `{ withdrawn: true, withdrawnAt, attestationNodeId }`.
 - **`POST /api/records/:slug/reinstate`** — body `{ "reason": string }` (required, non-empty). Emits `attestation/reinstates/v1` carrying `priorWithdrawalNodeId`. Same persistence pattern.
 
-Verifiers resolve lifecycle from the attestation chain first and fall back to the legacy columns only for pre-chain records (spec §8.10.4 dual-read). The bundle and commitment endpoints carry the signed lifecycle envelopes so third-party verifiers resolve the chain offline.
+Both routes, and `POST /api/records/:slug/publish`, read the record's status history before they change anything. When it cannot be read in full, they answer `503` and change nothing (see [Error responses](#error-responses)). A record with no lifecycle statements has a history that reads as empty, and goes on.
+
+Verifiers resolve lifecycle from the attestation chain first and fall back to the legacy columns only for pre-chain records (spec §8.10.4 dual-read). The bundle and commitment endpoints carry the signed lifecycle envelopes so third-party verifiers resolve the chain offline. When the list of statements cannot be read, those endpoints fail rather than serve an empty list.
 
 <a id="committed-mode-publishing-live-since-2026-06-12"></a>
 
@@ -713,6 +732,7 @@ Hosts express the eval requirement in their self-attestation — a `content/host
 | `404`  | `{ "error": "User not found in database" }`                       | Session is valid but the user record has not been provisioned (can occur if `DATABASE_URL` was unset when the user first signed in — a re-sign-in fixes it). |
 | `409`  | `{ "error": "This analysis was persisted without a signature …", "code": "unsigned_package" }` | `POST /api/records/:slug/publish` only: the sealed record predates the unsigned-tier gate and has no base-package signature — it cannot be promoted to `public` even on a signed instance (ADR-0020 Decision C is a property of the package). |
 | `500`  | `{ "error": "<message>" }` with `<message>` from the thrown error | Database, blob storage, or record-package-building failure.                                    |
+| `503`  | `{ "error": "This record's status history could not be read, so nothing was changed. Try again." }` | `POST /api/records/:slug/publish`, `/withdraw` and `/reinstate` only: the record's lifecycle statements, or the package they are read against, could not be read. Nothing is stored, signed, timestamped or logged. Retry later. |
 
 RFC 3161 timestamp and Rekor submission are non-blocking. Failures for either are logged server-side but still return `200` — the resulting record will simply have `null` values for the corresponding database columns. Signing itself is **not** optional as of S3a P3: a missing key is refused up front with the `unsigned_tier` `403` above (previously the record persisted with a `null` signature), while a signing *failure* with a configured key still surfaces as `500`.
 
@@ -888,6 +908,8 @@ These are implementation details that may surprise an external client. None of t
 ---
 
 ## Change log
+
+- **2026-12-29** — **The verify reply gives the verify library's answer for a record's lifecycle, and the lifecycle routes stop when the status history cannot be read** (`@typedstandards/verify-core` 0.19.0, specification v0.1.21 §§6.2, 8.10, 9.1.1). `GET /api/records/:slug/verify` keeps every member and gains `envelopeIntegrity`, `signatureFailReason`, `rekorCheck`, `rekorTime`, `signingKeyIdConsistency`, `contentProfile`, `systemPrompt` and `lifecycleHistoryState`; see [Verify response and `keyTrust`](#verify-response-and-keytrust). A reinstatement lifts only the withdrawal it names. `POST /api/records/:slug/publish`, `/withdraw` and `/reinstate` answer `503` when the history cannot be read. No signed byte, address or commitment of a stored record changes.
 
 - **2026-12-05** — **A publication's evaluation runs only under the publisher's consent** (npstorey/civic-ai-tools#335, S4). With no consent in force on this site, `POST /api/records/:slug/publish` refuses a publish whose evaluation would run with `403 { code: "consent_required" }`, the question routes' typed refusal, before any request to the AI provider; nothing is written or signed. `{ "runEvaluation": false }` publishes as before. A bearer-token publisher's consent is the account's. The interactive `/evaluate` and the summary draft `/generate-summary` read the caller's consent the same way. See [the publication gate](#the-publication-gate-live-since-2026-06-12).
 

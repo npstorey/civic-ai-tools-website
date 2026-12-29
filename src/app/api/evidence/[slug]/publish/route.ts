@@ -42,6 +42,10 @@ import { baseConsentInForce, type ConsentSession } from '@/lib/sources/consent-g
  *
  * Body: { runEvaluation?: boolean, evaluatorModel?: string }
  *
+ * A record whose status history could not be read answers 503 before any of
+ * this, and nothing is written, signed or sent; a record that no status
+ * statement names goes on.
+ *
  * Flow:
  *   1. Default-on adversarial eval (skippable via runEvaluation:false): the
  *      platform runs the six-criterion rubric with its own model credential and
