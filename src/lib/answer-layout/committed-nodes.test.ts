@@ -8,8 +8,8 @@
 // never removed, so the v1 node stays committed beside the v2 node `--apply`
 // adds, and v1 is no longer a built-in. Its fields are `ANSWER_FIRST_V1` below,
 // the spec's §8.14.1 example as the site shipped it until UX-2 P2; v2's are in
-// `version-2-layouts-fixture.ts`, since the built-in became v3. The directory holds two nodes, `770ed52e…` (v1)
-// and `c1ed3951…` (v2), which the script wrote under the instance's key (none
+// `version-2-layouts-fixture.ts`, since the built-in became v3. The directory holds three nodes, `770ed52e…` (v1),
+// `c1ed3951…` (v2) and `a379f5fa…` (v3), which the script wrote under the instance's key (none
 // is committed under a test key); the per-file assertions run over them, as
 // over every node committed after them, and the module agreement below runs
 // over the same files. UX-2 P2 (5), after `--apply`: some committed node is

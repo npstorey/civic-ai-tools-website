@@ -335,10 +335,12 @@ test('criterion 17: on /explore a 429 renders RL-1 in the live run\'s error', as
 
 // --- Fix round 2, A5 (b): the /ask Sandbox block on the daily limit's refusal (owner OA-942; seat #729 6949484128) --
 //
-// THE RULE. For the site's own daily limit's refusal (`rate_limit`), the notebook block holds RL-1 alone: no heading
-// "Couldn't generate a reproducible notebook.", no "You can switch back…" line, no Retry, and it keeps `role="alert"`.
-// Every other kind of error keeps the block as built: the heading, its message, the switch line and Retry (and the
-// notebook's traceback where it has one).
+// THE RULE. For the site's own daily limit's refusal (`rate_limit`), the notebook block holds RL-1 alone, with no way to
+// ask again, and it keeps `role="alert"`. Every other kind of error keeps its message, Retry and the way to Standard.
+//
+// MOVED ON PURPOSE by npstorey/civic-ai-tools#399, which replaced three things in the block: its heading ("Couldn't
+// generate a reproducible notebook.") by the failure's own sentence, first; the "You can switch back to Standard mode…"
+// line by a "Switch to Standard" button; and the exit code by nothing. The block is Standard's own component now.
 //
 // WHAT IS DRIVEN. /ask's surface in a Sandbox session, a question sent, and the notebook route answering per case:
 // the limiter's own HTTP 429; a JSON refusal carrying each other kind's `code`, which `classifyStreamError` reads from
@@ -350,12 +352,12 @@ test('criterion 17: on /explore a 429 renders RL-1 in the live run\'s error', as
 // block rendered at all.
 
 const { STREAM_ERROR_KINDS, friendlyStreamError } = await load('lib/streaming.ts');
-const NB_HEADING = "Couldn't generate a reproducible notebook.";
-const NB_SWITCH = 'You can switch back to Standard mode and try the same question, or retry below.';
+/** The three things the block no longer holds, for any kind. */
+const NB_REPLACED = ["Couldn't generate a reproducible notebook.", 'You can switch back to Standard mode', '(exit '];
 const sse = (events: unknown[]) => new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(''), { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
 
-/** The notebook block after a Sandbox question: the one role="alert" element, with its text and its Retry buttons. */
-async function notebookBlock(answer: () => Response): Promise<{ text: string; retry: number; page: Surface } | null> {
+/** The notebook block after a Sandbox question: the one role="alert" element, with its text and its buttons' words. */
+async function notebookBlock(answer: () => Response): Promise<{ text: string; buttons: string[]; page: Surface } | null> {
   SIGNED_IN();
   answers();
   notebookAnswer = answer;
@@ -366,21 +368,21 @@ async function notebookBlock(answer: () => Response): Promise<{ text: string; re
   const alerts = page.elements().filter((el) => el.props.role === 'alert');
   if (alerts.length === 0) return null;
   assert.equal(alerts.length, 1, `role="alert" blocks: ${alerts.length}`);
-  return { text: textOf(alerts[0]).replace(/[‘’]/g, "'"), retry: within(alerts[0]).filter((el) => el.type === 'button' && textOf(el) === 'Retry').length, page };
+  const text = textOf(alerts[0]).replace(/[‘’]/g, "'");
+  for (const gone of NB_REPLACED) assert.ok(!text.includes(gone), `the block still holds "${gone}": ${text}`);
+  return { text, buttons: within(alerts[0]).filter((el) => el.type === 'button').map((el) => textOf(el)), page };
 }
 
 for (const [shape, answer] of [
   ['the limiter\'s HTTP 429', LIMIT_429],
   ['a stream error event carrying rate_limit', () => sse([{ type: 'error', code: 'rate_limit', message: 'Rate limit exceeded' }])],
 ] as const) {
-  test(`fix round 2, A5 (b): ${shape} renders RL-1 alone in the Sandbox block (no heading, no switch line, no Retry)`, async () => {
+  test(`fix round 2, A5 (b): ${shape} renders RL-1 alone in the Sandbox block (no Retry, no switch)`, async () => {
     const block = await notebookBlock(answer);
     assert.ok(block, 'premise: the refusal rendered a role="alert" block');
     assert.ok(block!.text.includes(RL1) || block!.text.includes(BASE_RL), `premise: the block holds a refusal: ${block!.text}`);
     assert.equal(block!.text, RL1, 'the block holds more than RL-1');
-    assert.ok(!block!.text.includes(NB_HEADING), 'the heading is still there');
-    assert.ok(!block!.text.includes(NB_SWITCH), 'the switch line is still there');
-    assert.equal(block!.retry, 0, 'Retry is still there');
+    assert.deepEqual(block!.buttons, [], 'the block still offers something to press');
   });
 }
 
@@ -399,42 +401,36 @@ test('fix round 2, A5 (premise): the kinds are the seventeen, and the fourteen t
 });
 
 // FIX-1 FX-S2 (OA-1175 (b), Seat ruling 7105927335): a reader whose session ended is asked to sign in again. Its block
-// keeps the heading and the sentence, and holds no switch line and no Retry: asking again needs a sign-in first.
+// is the sentence alone, with no switch and no Retry: asking again needs a sign-in first.
 const S1 = 'You are no longer signed in, so nothing was sent. Sign in again, then ask your question again.';
 for (const [shape, answer] of [
   ["the notebook route's own 401", () => json({ error: 'Authentication required' }, 401)],
   ['a refusal carrying session_ended', () => json({ error: 'fixture session_ended', code: 'session_ended' }, 503)],
 ] as const) {
-  test(`a reader whose session ended is asked to sign in again: ${shape} renders the heading and the sentence, with no switch line and no Retry`, async () => {
+  test(`a reader whose session ended is asked to sign in again: ${shape} renders the sentence, with no switch and no Retry`, async () => {
     const block = await notebookBlock(answer);
     assert.ok(block, 'premise: the refusal rendered a role="alert" block');
-    assert.ok(block!.text.startsWith(NB_HEADING), `the heading is gone: ${block!.text}`);
-    assert.ok(block!.text.includes(S1), `the sentence is gone: ${block!.text}`);
-    assert.ok(!block!.text.includes(NB_SWITCH), `the switch line is still there: ${block!.text}`);
-    assert.equal(block!.retry, 0, 'Retry is still there');
-    assert.equal(block!.text, `${NB_HEADING} ${S1}`, 'the block holds more than the heading and the sentence');
+    assert.equal(block!.text, S1, 'the block holds something other than the sentence');
+    assert.deepEqual(block!.buttons, [], 'the block offers something to press');
   });
 }
 
 for (const kind of KEPT_KINDS) {
-  test(`fix round 2, A5 (b): a ${kind} refusal keeps the block: the heading, its message, the switch line and Retry`, async () => {
+  test(`fix round 2, A5 (b): a ${kind} refusal keeps the block: its message, Retry and the way to Standard`, async () => {
     const block = await notebookBlock(() => json({ error: `fixture ${kind}`, code: kind }, 503));
     assert.ok(block, `premise: a ${kind} refusal rendered a role="alert" block`);
     const message = friendlyStreamError({ message: `fixture ${kind}`, code: kind }) as string;
-    assert.ok(block!.text.startsWith(NB_HEADING), `the heading is gone: ${block!.text}`);
-    assert.ok(block!.text.includes(message.replace(/[‘’]/g, "'")), `the message is gone: ${block!.text}`);
-    assert.ok(block!.text.includes(NB_SWITCH), `the switch line is gone: ${block!.text}`);
-    assert.equal(block!.retry, 1, 'Retry is gone');
+    assert.ok(block!.text.startsWith(message.replace(/[‘’]/g, "'")), `the message is gone, or not first: ${block!.text}`);
+    assert.deepEqual(block!.buttons, ['Retry', 'Switch to Standard'], 'the two ways on');
   });
 }
 
-test('fix round 2, A5 (b): a notebook_execution error event keeps the block with its traceback, the switch line and Retry', async () => {
+test('fix round 2, A5 (b): a notebook_execution error event keeps the block with its reference, its error output, Retry and the way to Standard', async () => {
   const block = await notebookBlock(() => sse([{ type: 'error', code: 'notebook_execution', correlationId: 'fixture-ref', exitCode: 1, traceback: 'Traceback (fixture)' }]));
   assert.ok(block, 'premise: the notebook failure rendered a role="alert" block');
-  assert.ok(block!.text.startsWith(NB_HEADING), `the heading is gone: ${block!.text}`);
-  assert.ok(block!.text.includes('Traceback (fixture)') && block!.text.includes('fixture-ref'), `the traceback is gone: ${block!.text}`);
-  assert.ok(block!.text.includes(NB_SWITCH), 'the switch line is gone');
-  assert.equal(block!.retry, 1, 'Retry is gone');
+  assert.ok(block!.text.startsWith('The notebook stopped with an error, so there is no answer.'), `the message is gone, or not first: ${block!.text}`);
+  assert.ok(block!.text.includes('Traceback (fixture)') && block!.text.includes('Reference fixture-ref.'), `the error output is gone: ${block!.text}`);
+  assert.deepEqual(block!.buttons, ['Retry', 'Switch to Standard'], 'the two ways on');
 });
 
 test('fix round 2, A5: consent_required renders no block (the hook hands it to the consent card), as before', async () => {

@@ -497,11 +497,10 @@ const FRIENDLY_STREAM_COPY: Record<StreamErrorKind, string> = {
   mcp_unavailable:
     'The live data source is temporarily unavailable, so this query couldn’t be completed. Please try again shortly.',
   connection: 'The connection was interrupted before the response finished. Please try again.',
-  // Static fallback only — used when a wire payload carries this kind's code
-  // without the correlation id (a stale client, or the rollout-window /
-  // message-shape fallback tested below). The normal path builds copy with
-  // `notebookExecutionErrorMessage()` instead, so a reader can actually trace
-  // the failure back to its server log line (#271).
+  // True of every failure the kind covers, a sandbox that was never set up included. An event that carries the
+  // notebook's own error output gets `NOTEBOOK_STOPPED` below instead (npstorey/civic-ai-tools#399). The reference and
+  // any output stand under the sentence as items of their own (`RunError`), from the event's own fields; the exit code
+  // is in the server's log line only.
   notebook_execution: 'The notebook could not finish running. Please try again.',
   // R6 W1: a call to a data source the run was not offered. It arises on a
   // replay whose record was not offered that source, and on a run given a
@@ -532,6 +531,13 @@ const FRIENDLY_STREAM_COPY: Record<StreamErrorKind, string> = {
   session_ended: 'You are no longer signed in, so nothing was sent. Sign in again, then ask your question again.',
   generic: 'Something went wrong while running this query. Please try again in a moment.',
 };
+
+/**
+ * The reader's sentence for a notebook that ran and failed (npstorey/civic-ai-tools#399). Only an error event that
+ * carries the notebook's error output shows that it ran (`notebookTracebackForReader`); any other `notebook_execution`
+ * failure reads the table's sentence.
+ */
+export const NOTEBOOK_STOPPED = 'The notebook stopped with an error, so there is no answer.';
 
 /** Map any streaming error into calm, reader-facing copy. Never leaks raw text. */
 export function friendlyStreamError(input: unknown): string {
@@ -571,9 +577,12 @@ export function streamErrorPayload(kind: StreamErrorKind): { message: string; co
 }
 
 /**
- * Reader-facing copy for a notebook execution failure (#271): the exit code
- * (plain, non-sensitive) and a correlation id that ties the reader's report
- * back to the server log line.
+ * The error event's `message` for a notebook execution failure (#271): the
+ * exit code (plain, non-sensitive) and a correlation id that ties a report
+ * back to the server log line. This site's own page does not show it: a
+ * reader gets one of the two sentences above, with the reference and any
+ * traceback under it (npstorey/civic-ai-tools#399). It is for a client that
+ * reads the stream itself.
  *
  * Deliberately takes only these two typed, non-sensitive values as
  * parameters — never a free-text message or the stderr itself — so the copy

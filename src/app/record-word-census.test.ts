@@ -58,6 +58,12 @@ const FILES: readonly string[] = [
   'src/components/evidence/EvidenceIndex.tsx',
   'src/components/notebook/NotebookOutput.tsx',
   'src/components/shared/McpResponseDisplay.tsx',
+  // npstorey/civic-ai-tools#399: the controls that left the two files above, with their words.
+  'src/components/shared/RunProgress.tsx',
+  'src/components/shared/RunError.tsx',
+  'src/components/shared/CutShortBanner.tsx',
+  'src/components/shared/PublishControl.tsx',
+  'src/components/shared/RunFooter.tsx',
   'src/app/(app)/dashboard/page.tsx',
   'src/app/(app)/evidence/[slug]/page.tsx',
   'src/app/(app)/auth/device/page.tsx',
@@ -140,8 +146,8 @@ const ALLOWLIST: readonly Allowed[] = [
   { file: 'src/app/(app)/evidence/[slug]/page.tsx', rows: 'UX-2 P5 (`<Page width="record">`)', reason: 'code value', text: 'record', count: 1 },
   { file: 'src/app/(app)/dashboard/page.tsx', rows: 'UX-2 P4a (`<Page width="record">`; relay 46, R1)', reason: 'code value', text: 'record', count: 1 },
 
-  // NotebookOutput.tsx: "execution record" (C12).
-  { file: 'src/components/notebook/NotebookOutput.tsx', rows: ':241 (C12)', reason: 'keep', text: 'Publishes the executed notebook and its execution record — not a regenerated skeleton.', count: 1 },
+  // NotebookOutput.tsx: the publish note as ruled (npstorey/civic-ai-tools#399, D5), in place of C12's "execution record".
+  { file: 'src/components/notebook/NotebookOutput.tsx', rows: 'D5 (npstorey/civic-ai-tools#399), replacing :241 (C12)', reason: 'ruled copy', text: 'Publishes this answer, the notebook that was run and the record of that run.', count: 1 },
 
   // streaming.ts: rows of a dataset (F18's sense 2).
   { file: 'src/lib/streaming.ts', rows: ':1064', reason: 'sense 2', text: 'bill, law or other legislative record', count: 1 },

@@ -554,11 +554,14 @@ const AFTER_ENVELOPE = [
 
 // --- Criterion 1: the order, on both formats -----------------------------------
 
+/** The actions part's heading under the site's default, an `answer-view/3` layout (npstorey/civic-ai-tools#399); earlier layouts keep "Actions". */
+const ACTIONS_HEADING = 'Check, download or share';
+
 for (const [name, key, answer] of [
   ['A-G format', 'agf', AGF_ANSWER],
   ['old format', 'old', OLD_ANSWER],
 ] as const) {
-  test(`P2 (1) ${name}: header, answer, status row, citation, one closed disclosure, then Status History, Actions, Package hash`, () => {
+  test(`P2 (1) ${name}: header, answer, status row, citation, one closed disclosure, then Status History, the actions, Package hash`, () => {
     const html = HTML[key];
     const title = at(html, '<h1');
     const status = at(html, 'data-part="status-row"');
@@ -574,9 +577,9 @@ for (const [name, key, answer] of [
     assert.equal(occurrences(html, DISCLOSURE_LABEL).length, 1, 'one disclosure');
 
     const history = at(html, heading('Status History'));
-    const actions = at(html, heading('Actions'));
+    const actions = at(html, heading(ACTIONS_HEADING));
     const hash = at(html, 'Package hash: ');
-    assert.ok(d.end <= history && history < actions && actions < hash, 'Status History, Actions, Package hash follow the disclosure, in order');
+    assert.ok(d.end <= history && history < actions && actions < hash, 'Status History, the actions, Package hash follow the disclosure, in order');
 
     assert.doesNotMatch(html.slice(0, d.start), /[A-G] · /, 'a section letter precedes the disclosure');
   });
@@ -614,7 +617,7 @@ test('P2 (1) a record whose package cannot be loaded keeps the parts that need n
   // fails this early, while the module's top-level renders are still running,
   // lets later async tests interleave with them on the stubs' shared globals.
   // Measured on the red: two unrelated tests (R7 P4 a2, W3 P2 (5)) then failed.
-  assert.ok(at(html, heading('Actions')) > d.end, 'Actions renders after the disclosure');
+  assert.ok(at(html, heading(ACTIONS_HEADING)) > d.end, 'the actions render after the disclosure');
   assert.ok(at(html, 'Package hash: ') > d.end, 'the package hash renders after the disclosure (in "About this package", UX-2 P5)');
 });
 
@@ -1321,7 +1324,7 @@ for (const [name, key, pkg] of [
     const history = at(html, heading('Status History'));
     const actions = requirePart(html, 'actions');
     assert.ok(d.end <= history && history < actions.start, 'Status History sits after the disclosure, before the actions');
-    assert.ok(actions.markup.includes(heading('Actions')), 'the actions part is the page’s Actions section');
+    assert.ok(actions.markup.includes(heading(ACTIONS_HEADING)), 'the actions part is the page’s section under its heading');
   });
 
   test(`W3 P2 (1) ${name}: each author line reads §6’s words for what the record states`, () => {
@@ -2025,8 +2028,8 @@ test('W4 P1 the server markup is the instance’s default: its line, and the tog
 
 test('W4 P2 the server markup with a publication attestation naming a node: the page looks it up among the nodes it holds', async () => {
   // The page reads the id from `resolveRecordAttestations` (stubbed above) and
-  // looks it up among the nodes this site holds: the two committed nodes
-  // (`770ed52e…` and `c1ed3951…`), and no URL node, since none is set here. This test's id is
+  // looks it up among the nodes this site holds: the three committed nodes
+  // (`770ed52e…`, `c1ed3951…` and `a379f5fa…`), and no URL node, since none is set here. This test's id is
   // its own fixture, not a committed node's, so it is one the site does not hold.
   globals.__p2PublishedLayoutNodeId = '9'.repeat(64);
   let named: string;
@@ -2581,3 +2584,17 @@ for (const [name, file, layout] of [
     assert.fail(`${name}: the page moved at character ${i}:\n  was: …${golden.slice(Math.max(0, i - 60), i + 80)}…\n  now: …${actual.slice(Math.max(0, i - 60), i + 80)}…`);
   });
 }
+
+test('(h) the heading over the check, the download and the links: "Check, download or share" under a version 3 layout, "Actions" under an earlier one', async () => {
+  for (const [layout, words, other] of [
+    [BUILT_IN_ANSWER_FIRST, 'Check, download or share', 'Actions'],
+    [BUILT_IN_ENVELOPE_ORDER, 'Check, download or share', 'Actions'],
+    [ANSWER_FIRST, 'Actions', 'Check, download or share'],
+    [ENVELOPE_ORDER, 'Actions', 'Check, download or share'],
+  ] as const) {
+    const html = await renderWithInstance(AGF, INSTANCE, { default: layout, offered: [layout] });
+    const part = requirePart(html, 'actions');
+    assert.equal(occurrences(part.markup, heading(words)).length, 1, `${layout.name} v${layout.version}: "${words}"`);
+    assert.equal(occurrences(html, heading(other)).length, 0, `${layout.name} v${layout.version}: not "${other}"`);
+  }
+});

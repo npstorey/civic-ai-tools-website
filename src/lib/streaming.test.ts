@@ -398,19 +398,18 @@ test('#271: notebook_execution is part of the classified-kind round trip', () =>
   assert.equal(friendlyStreamError(payload), payload.message);
 });
 
-test('#271: friendlyStreamError alone collapses a notebook_execution payload to generic copy — why the client rebuilds it from typed fields', () => {
+test('#271: friendlyStreamError alone collapses a notebook_execution payload to generic copy — why the client shows the reference from its own field', () => {
   // This is the exact trap the naive fix would fall into: routing the
   // per-failure message through friendlyStreamError() the same way every
   // other kind does silently drops the correlation id, because
-  // FRIENDLY_STREAM_COPY maps a kind to one fixed string. useNotebookStream's
-  // `error` case special-cases `code === 'notebook_execution'` precisely to
-  // avoid this — it calls notebookExecutionErrorMessage() with the typed
-  // `correlationId` / `exitCode` fields instead of trusting `message`.
+  // FRIENDLY_STREAM_COPY maps a kind to one fixed string. The hooks' `error`
+  // cases read the typed `correlationId` beside the sentence precisely to avoid
+  // this (`runFailure`, useStreamingComparison.ts), and never trust `message`.
   const perFailureMessage = notebookExecutionErrorMessage(2, 'nb-12345678');
   const collapsed = friendlyStreamError({ message: perFailureMessage, code: 'notebook_execution' });
   assert.equal(collapsed, streamErrorPayload('notebook_execution').message);
   assert.ok(
     !collapsed.includes('nb-12345678'),
-    'friendlyStreamError alone drops the correlation id — confirms the client must rebuild it from typed fields',
+    'friendlyStreamError alone drops the correlation id: the client must read it from its own field',
   );
 });

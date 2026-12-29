@@ -37,7 +37,7 @@
 //   - `per-call`: a single call's own portal for that call's own line, cell or
 //     entry — no list. Proven by nothing accumulating it within the next lines.
 //
-// THE COPY HEADER (`McpResponseDisplay.tsx`, #384 P8 F2) is `answered-only`: it
+// THE COPY HEADER (`RunFooter.tsx`, #384 P8 F2) is `answered-only`: it
 // drops refused calls before collecting portals and does NOT list refused-only
 // portals separately. It is a clipboard summary of the answer, not the signed
 // notebook the ruling names, so this guard holds it to the property (no
@@ -210,7 +210,7 @@ const CLASSIFIED: Classified[] = [
   { file: 'src/components/shared/McpResponseDisplay.tsx', text: 'const firstPortal = answered.find(t => t.args.portal)?.args.portal as string | undefined;', kind: 'answered-only', why: 'see above' },
   { file: 'src/components/shared/McpResponseDisplay.tsx', text: 'const portal = (tool.args.portal as string | undefined) || firstPortal;', kind: 'answered-only',
     why: 'linkDatasetIds iterates answered calls only' },
-  { file: 'src/components/shared/McpResponseDisplay.tsx', text: 'toolsCalled.filter(t => !t.failed).map(t => t.args.portal as string).filter(Boolean)', kind: 'answered-only',
+  { file: 'src/components/shared/RunFooter.tsx', text: 'toolsCalled.filter(t => !t.failed).map(t => t.args.portal as string).filter(Boolean)', kind: 'answered-only',
     why: 'the copy header (#384 P8 F2): answered portals only; refused-only portals are omitted, not listed' },
   { file: 'src/components/shared/McpResponseDisplay.tsx', text: 'const p = (toolsCalled.find(t => t.args.portal)?.args.portal as string) || portal || null;', kind: 'notebook-fallback',
     why: 'the chat notebook fallback; generateNotebook uses it only when no call named a portal (two reads on one line)' },
@@ -310,7 +310,7 @@ test('answered-only: a refused call’s portal changes nothing those formatters 
 test('answered-only: sites that cannot be driven carry the filter on their own line or in the collection they iterate', () => {
   for (const site of SITES) {
     const c = CLASSIFIED.find((x) => key(x) === key(site));
-    if (!c || c.kind !== 'answered-only' || c.file !== 'src/components/shared/McpResponseDisplay.tsx') continue;
+    if (!c || c.kind !== 'answered-only' || !c.file.startsWith('src/components/shared/')) continue;
     const source = readFileSync(site.file, 'utf8');
     const filtersHere = /\.filter\(\s*\(?\s*\w+\s*\)?\s*=>\s*!\s*\w+\.failed\s*\)/.test(site.text);
     const iteratesAnswered = /\banswered\b/.test(site.text) || (() => {

@@ -4,8 +4,9 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import ProgressLog from './ProgressLog';
 import McpResponseDisplay from './shared/McpResponseDisplay';
+import RunError from './shared/RunError';
 import { withImageLinks } from './shared/markdown-image-links';
-import type { ProgressLogEntry, ProgressGroup, ToolCall, EvidenceTrace } from '@/hooks/useStreamingComparison';
+import type { ProgressLogEntry, ProgressGroup, RunFailure, ToolCall, EvidenceTrace } from '@/hooks/useStreamingComparison';
 import type { WhereItWentModel } from '@/lib/flows/where-it-went';
 
 interface ResponsePanelProps {
@@ -28,7 +29,13 @@ interface ResponsePanelProps {
   variant: 'without-mcp' | 'with-mcp';
   /** Friendly error copy for this panel (already mapped via friendlyStreamError). */
   error?: string;
+  /** What the panel's error event carried beside its sentence. */
+  failure?: RunFailure;
+  /** Sends the question again; absent while the run is under way. */
+  onRetry?: () => void;
   // Streaming props
+  /** When the run under way was sent; null with none. */
+  startedAt?: number | null;
   progressLog?: ProgressLogEntry[];
   progressGroups?: ProgressGroup[];
   isStreaming?: boolean;
@@ -59,6 +66,9 @@ export default function ResponsePanel({
   isLoading,
   variant,
   error,
+  failure,
+  onRetry,
+  startedAt,
   progressLog,
   progressGroups,
   isStreaming,
@@ -83,20 +93,7 @@ export default function ResponsePanel({
   const showStaticContent = !isMcp && !isStreaming && !isLoading && !!content;
 
   const errorBox = error ? (
-    <div
-      role="alert"
-      style={{
-        padding: '12px 16px',
-        backgroundColor: 'rgba(236, 19, 30, 0.1)',
-        color: 'var(--error)',
-        borderRadius: '4px',
-        border: '1px solid var(--error)',
-        fontSize: '14px',
-        marginBottom: '16px',
-      }}
-    >
-      {error}
-    </div>
+    <RunError message={error} kind={failure?.kind} reference={failure?.reference} output={failure?.output} onRetry={onRetry} spaceBelow={isMcp ? undefined : '16px'} />
   ) : null;
 
   const markdownContent = (text: string, showCursor?: boolean) => (
@@ -180,6 +177,7 @@ export default function ResponsePanel({
           token_limit_exceeded={token_limit_exceeded}
           isComplete={isStreaming ? !!duration_ms : !!content}
           isActive={!!isStreaming && !duration_ms && !error}
+          startedAt={startedAt}
           showFooter={!isLoading && (duration_ms !== undefined || tokens_used !== undefined)}
           portal={portal}
           model={model}
