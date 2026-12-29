@@ -13,6 +13,7 @@ import {
 import { resolveHostLinks } from '@/lib/host-links';
 import { resolveSessionAffordance } from '@/lib/allowed-origins';
 import RunningUnsignedBanner from '@/components/RunningUnsignedBanner';
+import CensusNotice from '@/components/CensusNotice';
 import SponsorLine from '@/components/SponsorLine';
 import { BrandProvider } from '@/components/BrandProvider';
 import { EvidenceOriginProvider } from '@/components/EvidenceOriginProvider';
@@ -411,6 +412,9 @@ export default function RootLayout({
                 <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: '8px 0 0 0' }}>
                   <Link href="/privacy">Privacy</Link>
                 </p>
+                {/* The Census Bureau's notice, only where this instance has
+                    the U.S. Census source set up. */}
+                <CensusNotice />
                 {/* Attribution (A2): who runs THIS deployment, or nothing.
                     The unset branch used to render the reference
                     deployment's own authored byline on every surface of

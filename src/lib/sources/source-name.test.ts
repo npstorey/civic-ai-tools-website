@@ -31,6 +31,8 @@ import ts from 'typescript';
 import { CIVIC_MANIFEST } from '@typedstandards/civic-typed-router';
 import { readerSourceName } from './source-name.ts';
 import { displayNameForSource } from '../evidence/data-sources.ts';
+import { loadedInventory } from '../mcp/inventory.ts';
+import { serverEntriesInForce } from '../mcp/registry.ts';
 import * as copyModule from './copy.ts';
 import * as sourceNameModule from './source-name.ts';
 
@@ -146,7 +148,10 @@ function mapDrift(map: Readonly<Record<string, EntryLike>>, manifest: readonly M
 test('PL criterion 2: the map is pinned to the manifest both ways, and the checker is red on an extra source, a missing entry, a publisher and a link', () => {
   const map = copyExports.SOURCE_DESCRIPTIONS as Record<string, EntryLike> | undefined;
   assert.ok(map && typeof map === 'object', './copy.ts exports no SOURCE_DESCRIPTIONS');
-  const manifest = CIVIC_MANIFEST as unknown as ManifestLike[];
+  // npstorey/civic-ai-tools#379: the manifest in force, the code list's entries and each server the inventory file adds
+  // (U.S. Census). The file's Socrata packs have generated words and no map entry (`../mcp/inventory.test.ts`).
+  const manifest = serverEntriesInForce(loadedInventory().admitted) as unknown as ManifestLike[];
+  assert.deepEqual(manifest.slice(CIVIC_MANIFEST.length).map((e) => e.sourceId), ['us-census'], 'premise: the file adds one server');
   const extra = [...manifest, { sourceId: 'fixture-extra', id: 'fixture-extra@https://github.com/fixture/extra', publisher: 'Fixture' }];
   assert.deepEqual(mapDrift(map!, extra), ['fixture-extra: no map entry'], 'a manifest with an extra entry is not reported');
   const missing = { ...map! };

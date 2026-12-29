@@ -190,8 +190,10 @@ test('every other hosted source keeps its own statement: NYS Open Legislation\'s
 
 test('the Bureau\'s logging statement prints once on the row, the pause card and the privacy page', async () => {
   const row = await textOfRow(CENSUS_SOURCE);
-  assert.ok(row.includes(BUREAU_LINE), `the row: ${row}`);
-  const privacyRow = statementIn(privacyOn, `source-row-${CENSUS}`).text;
+  // The readers put a space where one element's text meets another's: "( its statement ,".
+  const plain = (text: string): string => text.replaceAll('( ', '(').replaceAll(' ,', ',');
+  assert.ok(plain(row).includes(BUREAU_LINE), `the row: ${row}`);
+  const privacyRow = plain(statementIn(privacyOn, `source-row-${CENSUS}`).text);
   assert.ok(privacyRow.includes(`; ${BUREAU_LINE}. How current its data is: ${FRESHNESS}`), `the privacy page: ${privacyRow}`);
   for (const [where, text] of [
     ['the row', row],

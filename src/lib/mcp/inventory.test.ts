@@ -50,12 +50,6 @@ const PLANTED = 'data-cityofchicago-org';
 const TOOLS_PATH = 'tools/us-census.json';
 const TOOLS_FILE = path.join(path.dirname(FILE), TOOLS_PATH);
 
-/**
- * A NAMED EXCEPTION, npstorey/civic-ai-tools#379: admitted sources that are not Socrata packs and have no words of their
- * own yet. No instance sets one's switch. The step that adds the words empties this list; the words test fails until it does.
- */
-const WORDS_OWED = ['us-census'];
-
 test('B1-file, the load: the app\'s loader loads the file under the pinned router: 101 entries, nyc-record-server held', () => {
   assert.equal(inventoryUnavailableError(), null, 'the file failed its check at module load');
   const loaded = loadedInventory();
@@ -257,11 +251,11 @@ test('rider 2: sourcesOffered is built over the seam\'s output: no entry, and no
   assert.throws(() => checkStatedOffered(stated, admitted), assert.AssertionError);
 });
 
-test('the words table holds the sources with words of their own: the eight; every other admitted source but us-census is a Socrata pack whose words are generated', () => {
+test('the words table holds the sources with words of their own: the eight and us-census; every other admitted source is a Socrata pack whose words are generated', () => {
   const loaded = loadedInventory();
-  assert.deepEqual(Object.keys(SOURCE_DESCRIPTIONS).sort(), [...THE_EIGHT].sort());
+  assert.deepEqual(Object.keys(SOURCE_DESCRIPTIONS).sort(), [...THE_EIGHT, 'us-census'].sort());
   const wordless = loaded.admitted.filter((entry) => !Object.hasOwn(SOURCE_DESCRIPTIONS, entry.sourceId) && entry.base !== 'socrata');
-  assert.deepEqual(wordless.map((entry) => entry.sourceId), WORDS_OWED, 'an admitted source has no words of its own and is not a Socrata pack, or a source named as owed has its words');
+  assert.deepEqual(wordless.map((entry) => entry.sourceId), [], 'an admitted source has no words of its own and is not a Socrata pack');
   assert.equal(Object.hasOwn(SOURCE_DESCRIPTIONS, 'nyc-record-server'), false);
 });
 
