@@ -91,7 +91,7 @@ test('the environment tables carry the switch, the key and the bridge secret\'s 
   const hostingRow = rowOf('| `CENSUS_HOSTING` |');
   assert.ok(hostingRow.includes(`its ${['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'][ENTRY.toolNames.length]} \`census__\` tools`), 'the tools');
   assert.ok(hostingRow.includes(`\`${HOSTING.version}+${HOSTING.commit.slice(0, 12)}\` in \`components[]\``), 'the component version a record states');
-  assert.ok(hostingRow.includes('A reader\'s first Allow turns it on.'), 'the first Allow');
+  assert.ok(hostingRow.includes('Where a question can stop to ask ([The consent pause](#the-consent-pause)), a reader\'s first Allow turns it on; elsewhere it starts as Ask first.'), 'the first Allow');
   for (const host of HOSTING.outbound) assert.ok(hostingRow.includes(`\`${host}\``), `the switch\'s row does not name ${host}`);
   const keyRow = rowOf('| `CENSUS_API_KEY` |');
   assert.ok(keyRow.includes('Set it through a pipe, never on a command line'), 'the key is set through a pipe');

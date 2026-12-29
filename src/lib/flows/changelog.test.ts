@@ -299,7 +299,7 @@ test(`the ${NEWEST} entry's consent effect: a consent given against the ${B3} en
   assert.deepEqual(classifyFlowsChange(before, statement).changes, [
     { scope: 'source', rule: 'source-added', effect: 'ask-first', sourceId: 'us-census' },
   ]);
-  assert.ok(entryOf(NEWEST).includes('- Nobody is asked again: U.S. Census is new to every reader\'s consent, and\n  arrives Ask first. A reader\'s first Allow on this site enables it.'), `the ${NEWEST} entry does not state the consent effect as measured`);
+  assert.ok(entryOf(NEWEST).includes('- Nobody is asked again: U.S. Census is new to every reader\'s consent, and\n  arrives Ask first. Where a question can stop to ask, a reader\'s first Allow\n  enables it.'), `the ${NEWEST} entry does not state the consent effect as measured`);
   assert.ok(FIRST_ALLOW_ENABLES.includes('us-census'), 'a first Allow does not enable it');
 });
 
