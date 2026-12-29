@@ -11,7 +11,9 @@
 // entry, NYC Charter's variant under an id, a source id, an alias and a switch
 // that none of the real entries has (the registry keys `hosted` by source id
 // and silently keeps the last of two, and refuses only a shared alias), and
-// `configuredSources` answers its switch. The environment is handed straight
+// `configuredSources` answers its switch, as the package's function and as its
+// routers' (the registry asks the router in force, npstorey/civic-ai-tools#379).
+// The environment is handed straight
 // to the statement builders (`readMcpEnvFromProcess` reads only the real
 // switches).
 //
@@ -67,9 +69,11 @@ const STUB = `
     hostings: charter.hostings.map((variant) => ({ ...variant, package: '@fixture/r8w3-hosted', version: '9.9.9', commit: 'f'.repeat(40) })),
   };
   export const CIVIC_MANIFEST = [...real.CIVIC_MANIFEST, fixture];
-  export function configuredSources(configured) {
-    return { ...real.configuredSources(configured), ...(configured.${FIXTURE.envKey} === 'sandbox' ? { ${JSON.stringify(FIXTURE.sourceId)}: 'sandbox' } : {}) };
-  }
+  const withFixture = (read) => (configured) => ({ ...read(configured), ...(configured.${FIXTURE.envKey} === 'sandbox' ? { ${JSON.stringify(FIXTURE.sourceId)}: 'sandbox' } : {}) });
+  const stubbed = (router) => ({ ...router, configuredSources: withFixture(router.configuredSources) });
+  export const configuredSources = withFixture(real.configuredSources);
+  export const civicRouter = stubbed(real.civicRouter);
+  export const createCivicRouter = (...given) => stubbed(real.createCivicRouter(...given));
 `;
 
 function candidatesFor(base: string): string[] {

@@ -139,16 +139,14 @@ function childEnvironment() {
 }
 // CHILD_ENVIRONMENT_END
 
-// The bridge passes on no value it was given in childEnv: each is taken out of
-// everything the child returns and everything it writes to stderr, as given
-// and as an address, a query string or a JSON string spells it. With no such
-// value there are no forms, and nothing is read or changed.
+// The bridge passes on no value it was given in childEnv, in any form below.
+// With no such value there are no forms, and nothing is read or changed.
 const VALUE_FORMS = [...new Set(CHILD_ENV_NAMES.map((name) => (process.env[name] ?? '').trim()).filter((value) => value !== '').flatMap((value) => {
   const encoded = [encodeURIComponent(value), encodeURI(value), new URLSearchParams([['', value]]).toString().slice(1)];
   return [value, JSON.stringify(value).slice(1, -1), ...encoded, ...encoded.map((form) => form.replace(/%[0-9A-F]{2}/g, (escape) => escape.toLowerCase()))];
 }))].sort((a, b) => b.length - a.length);
 const removeWhole = (text, forms) => forms.reduce((left, form) => left.replaceAll(form, '(removed)'), text);
-// A text cut short can hold only the start of one: 8 characters or more go too.
+// Nor the start of one, of this many characters or more.
 const START = 8;
 function removeStarts(text, forms) {
   const long = forms.filter((form) => form.length > START);

@@ -223,7 +223,7 @@ test('the bridge passes on no value it was given in childEnv: what the child wri
   holdsNone(keyed.stderr().toString('utf8'), 'stderr');
 });
 
-test('the bridge passes on no value it was given in childEnv: nor the start of one, where the child cut its text short', async () => {
+test('the bridge passes on no value it was given in childEnv: nor the start of one', async () => {
   const cut = VALUE.slice(0, 20);
   const text = await keyed.ask('tools/call', { name: 'cut' });
   assert.deepEqual((JSON.parse(text) as { result: { content: Array<{ text: string }> } }).result.content.map((part) => part.text), ['before (removed)', 'before (removed)... after']);
