@@ -47,6 +47,14 @@
 //   - it carries the two signed-bytes sentences the seat's ruling A on leg 3a names: F-B2's, and A's own;
 //   - the S2-B W8 test reads the sources the 2026-10-21 entry did not record as the ones B3's entry adds.
 //
+// npstorey/civic-ai-tools#379: the U.S. Census source, and the basis line on a keyed hosted source's error output. The
+// 2026-12-29 entry is the newest, under the 2026-12-24 entry's configuration with Census's switch and key set:
+//   - it lists the one row it adds, and says the other 98 are the 2026-12-24 entry's: each is compared with that
+//     entry's own table, so a version that moved fails here;
+//   - it states the hash the basis line moves, with Census set up and without it, and that no version moves by it;
+//   - the 2026-12-24 entry is history: its text is held to its bytes at `f088009b`, its consent tests run under its own
+//     configuration, and `CLEARED` gains Census's two variables.
+//
 // Run with: npm test
 
 import { test } from 'node:test';
@@ -55,8 +63,10 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildFlowsStatementFor } from './statement.ts';
+import { buildFlowsStatementFor, statementHash } from './statement.ts';
+import { beforeTheErrorOutputLine } from './error-output-line-test-helper.ts';
 import { classifyFlowsChange, cookieConsentInForce } from '../sources/consent.ts';
+import { FIRST_ALLOW_ENABLES } from '../sources/first-allow.ts';
 import { THE_EIGHT, admitTheEight, admitTheFile } from '../mcp/inventory-test-helpers.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -137,7 +147,12 @@ const ENTRY_TEXT_AT_EB65BA0: Readonly<Record<string, string>> = {
   '2026-11-19': 'c7f6f9c7c22f6402fbc110935c297e89911baaeb1520e69b52c717ebd51bcb18',
 };
 
-for (const [at, texts] of [['f0c1eca', ENTRY_TEXT_AT_F0C1ECA], ['c451a735', ENTRY_TEXT_AT_C451A735], ['eb65ba0', ENTRY_TEXT_AT_EB65BA0]] as const) {
+/** The 2026-12-24 entry's section, its SHA-256 at f088009b (before the 2026-12-29 entry), when it became history. */
+const ENTRY_TEXT_AT_F088009B: Readonly<Record<string, string>> = {
+  '2026-12-24': '633e4b635b174bfd6bcc1b619b865a842c3625be09f1cc4213c7f934e8eec8b3',
+};
+
+for (const [at, texts] of [['f0c1eca', ENTRY_TEXT_AT_F0C1ECA], ['c451a735', ENTRY_TEXT_AT_C451A735], ['eb65ba0', ENTRY_TEXT_AT_EB65BA0], ['f088009b', ENTRY_TEXT_AT_F088009B]] as const) {
   for (const [date, sha] of Object.entries(texts)) {
     test(`the ${date} entry's text is its text at ${at}, byte for byte`, () => {
       const entry = entryOf(date);
@@ -164,7 +179,9 @@ test('the 2026-10-20 entry states the statement\'s date it moved to', () => {
 // --- The newest entry: recomputed -----------------------------------------------------------
 
 /** The newest entry. */
-const NEWEST = '2026-12-24';
+const NEWEST = '2026-12-29';
+/** S6 B3's entry, which lists the 98 rows the newest one adds to. */
+const B3 = '2026-12-24';
 
 /**
  * The configuration the 2026-11-14 entry names: the 2026-10-21 entry's,
@@ -191,8 +208,10 @@ const ENTRY_2026_11_14_ENV: Record<string, string> = {
  * statement reads the address's host only.
  */
 const ENTRY_2026_11_19_ENV: Record<string, string> = { ...ENTRY_2026_11_14_ENV, CKAN_MCP_URL: 'https://ckan-mcp.civicaitools.org' };
-/** The configuration the newest entry names: the 2026-11-19 entry's, unchanged (S6 B3 moves the inventory, not the configuration). */
-const NEWEST_ENTRY_ENV: Record<string, string> = ENTRY_2026_11_19_ENV;
+/** The configuration the 2026-12-24 entry names: the 2026-11-19 entry's, unchanged (S6 B3 moves the inventory, not the configuration). */
+const ENTRY_2026_12_24_ENV: Record<string, string> = ENTRY_2026_11_19_ENV;
+/** The configuration the newest entry names: the 2026-12-24 entry's with U.S. Census set up. The key is read for its presence only. */
+const NEWEST_ENTRY_ENV: Record<string, string> = { ...ENTRY_2026_12_24_ENV, CENSUS_HOSTING: 'sandbox', CENSUS_API_KEY: 'placeholder-key' };
 /**
  * What `resolveAnalytics` (`src/lib/analytics.tsx`) answers for the analytics
  * pair above. The statement reads only its `service`; the `.tsx` module is not
@@ -204,7 +223,7 @@ const CLEARED = [
   'MODEL_API_BASE_URL', 'MODEL_API_KIND', 'SITE_DEPLOYMENT_GUIDE_URL', 'SITE_OPERATOR_STATES_NO_TRAINING', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OIDC_PROVIDER_NAME',
   'DATA_COMMONS_MCP_URL', 'DATA_COMMONS_API_KEY', 'BOSTON_OPENCONTEXT_MCP_URL',
   'NYC_CHARTER_HOSTING', 'NYC_CHECKBOOK_HOSTING', 'NYS_LEGISLATION_HOSTING', 'NYS_LEGISLATION_API_KEY',
-  'CKAN_MCP_URL',
+  'CKAN_MCP_URL', 'CENSUS_HOSTING', 'CENSUS_API_KEY',
 ];
 
 /** The statement under a configuration, with the environment put back after. */
@@ -225,6 +244,8 @@ function statementUnder(env: Record<string, string>) {
 
 /** The statement under the newest entry's configuration. */
 const newestStatement = () => statementUnder(NEWEST_ENTRY_ENV);
+/** The statement under the 2026-12-24 entry's configuration. */
+const statement20261224 = () => statementUnder(ENTRY_2026_12_24_ENV);
 /** The statement under the 2026-11-14 entry's configuration. */
 const statement20261114 = () => statementUnder(ENTRY_2026_11_14_ENV);
 /** The statement under the 2026-11-19 entry's configuration with the inventory admitting the eight, as before S6 B3. */
@@ -239,13 +260,13 @@ function statement20261119AtTheEight() {
 
 /** The source ids a table row of an entry names (`| \`id\` | \`version\` |`), in the entry's order. */
 const rowIdsOf = (entry: string) => [...entry.matchAll(/^\| `([a-z0-9-]+)` \| `[0-9a-f]{64}` \|/gm)].map((m) => m[1]);
-/** The sources the newest entry lists that the 2026-11-19 entry did not record: the ones S6 B3 adds. */
-const addedByNewest = () => rowIdsOf(entryOf(NEWEST)).filter((id) => RECORDED['2026-11-19'].sources[id] === undefined);
+/** The sources the 2026-12-24 entry lists that the 2026-11-19 entry did not record: the ones S6 B3 adds. */
+const addedByB3 = () => rowIdsOf(entryOf(B3)).filter((id) => RECORDED['2026-11-19'].sources[id] === undefined);
 
 /** The seven rows of the 2026-11-19 entry, in its order. */
 const SEVEN = ['socrata', 'data-commons', 'nyc-charter', 'nyc-checkbook', 'nyc-record', 'nys-legislation', 'ckan-server'];
 
-test(`the ${NEWEST} entry is the newest, and its base version, 98 source versions and date are the code's under its configuration`, () => {
+test(`the ${NEWEST} entry is the newest, and its base version, its one added row, its date and its hash are the code's under its configuration`, () => {
   const { statement, anotherId } = newestStatement();
   assert.equal(anotherId.version, statement.version, 'the analytics id reaches the base version');
   const newest = LOG.slice(LOG.indexOf('\n## ') + 1);
@@ -253,25 +274,47 @@ test(`the ${NEWEST} entry is the newest, and its base version, 98 source version
   const entry = entryOf(NEWEST);
   assert.ok(entry.includes(`**Base \`version\`:** \`${statement.version}\``), `the ${NEWEST} entry's base version is not ${statement.version}`);
   assert.equal(statement.version, RECORDED['2026-11-19'].base, 'the base version moved');
-  const ids = statement.sources.map((s) => s.sourceId);
-  assert.deepEqual(ids.slice(0, 7), SEVEN, 'the first seven rows are not the 2026-11-19 entry\'s');
-  const added = ids.slice(7);
-  assert.equal(added.length, 91, `the statement adds ${added.length} rows, not 91`);
-  assert.deepEqual(added.filter((id) => THE_EIGHT.includes(id)), [], 'an added row is one of the eight');
-  assert.deepEqual(rowIdsOf(entry), ids, `the ${NEWEST} entry's rows are not the statement's, in its order`);
+  // The one row this entry adds; the 98 others are the 2026-12-24 entry's, in its order and at its versions.
+  assert.deepEqual(rowIdsOf(entry), ['us-census'], `the ${NEWEST} entry's rows`);
+  const earlier = entryOf(B3);
+  assert.equal(statement.sources.length, 99);
+  assert.deepEqual(statement.sources.map((s) => s.sourceId).filter((id) => id !== 'us-census'), rowIdsOf(earlier), 'the other rows are not the 2026-12-24 entry\'s, in its order');
   for (const source of statement.sources) {
-    assert.ok(entry.includes(`| \`${source.sourceId}\` | \`${source.version}\` |`), `the ${NEWEST} entry's ${source.sourceId} version is not ${source.version}`);
-  }
-  for (const [sourceId, version] of Object.entries(RECORDED['2026-11-19'].sources)) {
-    assert.equal(statement.sources.find((s) => s.sourceId === sourceId)?.version, version, `${sourceId}'s version moved`);
+    const [date, section] = source.sourceId === 'us-census' ? [NEWEST, entry] : [B3, earlier];
+    assert.ok(section.includes(`| \`${source.sourceId}\` | \`${source.version}\` |`), `the ${date} entry's ${source.sourceId} version is not ${source.version}`);
   }
   assert.ok(entry.includes(`**\`date\`:** ${statement.date}`), `the ${NEWEST} entry does not state the statement's date ${statement.date}`);
+  assert.ok(entry.includes(`**Hash:** \`${statementHash(statement)}\``), `the ${NEWEST} entry's hash is not ${statementHash(statement)}`);
 });
 
-// --- S6 B3: the newest entry's consent claims, and its two signed-bytes sentences ---------------
-
-test(`the ${NEWEST} entry's consent effect: a consent given against the 2026-11-19 entry stays in force, and each of the 91 arrives Ask first, re-asking nothing`, () => {
+test(`the ${NEWEST} entry's consent effect: a consent given against the ${B3} entry stays in force, and U.S. Census arrives Ask first, re-asking nothing`, () => {
   const { statement } = newestStatement();
+  const before = statement20261224().statement;
+  const cookie = {
+    v: 1 as const,
+    flows: before.version,
+    states: Object.fromEntries(before.sources.map(({ sourceId, version }) => [sourceId, { state: 'on' as const, since: '2026-12-24', version }])),
+  };
+  assert.deepEqual(cookieConsentInForce(cookie, statement), { inForce: true, reask: { base: false, sources: [] } });
+  assert.deepEqual(classifyFlowsChange(before, statement).changes, [
+    { scope: 'source', rule: 'source-added', effect: 'ask-first', sourceId: 'us-census' },
+  ]);
+  assert.ok(entryOf(NEWEST).includes('- Nobody is asked again: U.S. Census is new to every reader\'s consent, and\n  arrives Ask first. A reader\'s first Allow on this site enables it.'), `the ${NEWEST} entry does not state the consent effect as measured`);
+  assert.ok(FIRST_ALLOW_ENABLES.includes('us-census'), 'a first Allow does not enable it');
+});
+
+test(`the ${NEWEST} entry states the hash the error-output line moves with U.S. Census not set up, and no version moves by it`, () => {
+  const { statement } = statement20261224();
+  const before = beforeTheErrorOutputLine(statement);
+  assert.notEqual(statementHash(before), statementHash(statement), 'premise: the line moves the hash');
+  assert.ok(entryOf(NEWEST).includes(`the hash moves from\n  \`${statementHash(before)}\`\n  to \`${statementHash(statement)}\``), `the ${NEWEST} entry's hashes are not ${statementHash(before)} and ${statementHash(statement)}`);
+  assert.deepEqual(classifyFlowsChange(before, statement).changes, [], 'the line asks a reader again');
+});
+
+// --- S6 B3: the 2026-12-24 entry's consent claims, and its two signed-bytes sentences ---------------
+
+test(`the ${B3} entry's consent effect: a consent given against the 2026-11-19 entry stays in force, and each of the 91 arrives Ask first, re-asking nothing`, () => {
+  const { statement } = statement20261224();
   const recorded = RECORDED['2026-11-19'];
   const cookie = {
     v: 1 as const,
@@ -286,19 +329,21 @@ test(`the ${NEWEST} entry's consent effect: a consent given against the 2026-11-
     classifyFlowsChange(before, statement).changes,
     added.map((sourceId) => ({ scope: 'source', rule: 'source-added', effect: 'ask-first', sourceId })),
   );
-  assert.deepEqual(addedByNewest(), added, `the ${NEWEST} entry does not list the 91 added sources`);
-  assert.ok(entryOf(NEWEST).includes('Nobody is asked again: each of the 91 is new to every reader\'s\n  consent, and arrives Ask first.'), `the ${NEWEST} entry does not state the consent effect as measured`);
+  assert.equal(added.length, 91, `the statement adds ${added.length} rows, not 91`);
+  assert.deepEqual(added.filter((id) => THE_EIGHT.includes(id)), [], 'an added row is one of the eight');
+  assert.deepEqual(addedByB3(), added, `the ${B3} entry does not list the 91 added sources`);
+  assert.ok(entryOf(B3).includes('Nobody is asked again: each of the 91 is new to every reader\'s\n  consent, and arrives Ask first.'), `the ${B3} entry does not state the consent effect as measured`);
 });
 
-test(`the ${NEWEST} entry states the two signed-bytes changes, F-B2's and the seat's ruling A's, one sentence each`, () => {
-  const entry = entryOf(NEWEST);
-  assert.ok(entry.includes('A trace whose pack call has no `mcp.source` now mints a `dataSources` entry\n  for the pack.'), `the ${NEWEST} entry does not carry F-B2's sentence`);
-  assert.ok(entry.includes('A record\'s `sourcesOffered` now states only the sources its run\'s tools\n  offered.'), `the ${NEWEST} entry does not carry ruling A's sentence`);
+test(`the ${B3} entry states the two signed-bytes changes, F-B2's and the seat's ruling A's, one sentence each`, () => {
+  const entry = entryOf(B3);
+  assert.ok(entry.includes('A trace whose pack call has no `mcp.source` now mints a `dataSources` entry\n  for the pack.'), `the ${B3} entry does not carry F-B2's sentence`);
+  assert.ok(entry.includes('A record\'s `sourcesOffered` now states only the sources its run\'s tools\n  offered.'), `the ${B3} entry does not carry ruling A's sentence`);
 });
 
 // The count itself is driven in `src/app/api/source-selection-driven.test.ts` ("the two totals").
-test(`the ${NEWEST} entry says what the running answer's step row counts (W507): the run's candidates, not the file's entries`, () => {
-  assert.ok(entryOf(NEWEST).includes('- The running answer\'s step row, where a model chooses the first list, counts\n  the sources that run could choose from, not the inventory file\'s entries.'), `the ${NEWEST} entry does not carry the step row's sentence`);
+test(`the ${B3} entry says what the running answer's step row counts (W507): the run's candidates, not the file's entries`, () => {
+  assert.ok(entryOf(B3).includes('- The running answer\'s step row, where a model chooses the first list, counts\n  the sources that run could choose from, not the inventory file\'s entries.'), `the ${B3} entry does not carry the step row's sentence`);
 });
 
 test('the 2026-11-14 entry\'s consent effect, as measured under its configuration: a consent given against the 2026-10-21 entry is asked again about City Record and nothing else', () => {
@@ -324,7 +369,7 @@ test('the 2026-11-14 entry\'s consent effect, as measured under its configuratio
 const CKAN_VERSION_AT_C451A735 = '15dd645f0022688f15b45c6d4e8bba980436fa7b4ba70527e8d03dac6b0f7b92';
 
 test(`the 2026-11-19 entry's consent effect: a consent given against the 2026-11-14 entry stays in force, and CKAN arrives Ask first, re-asking nothing`, () => {
-  const { statement } = newestStatement();
+  const { statement } = statement20261224();
   const recorded = RECORDED['2026-11-14'];
   const cookie = {
     v: 1 as const,
@@ -339,7 +384,7 @@ test(`the 2026-11-19 entry's consent effect: a consent given against the 2026-11
 });
 
 test(`the 2026-11-19 entry's consent effect: a consent holding CKAN's state before this change is asked again about CKAN, and about nothing else`, () => {
-  const { statement } = newestStatement();
+  const { statement } = statement20261224();
   const recorded = RECORDED['2026-11-14'];
   const cookie = {
     v: 1 as const,
@@ -384,7 +429,7 @@ test('S2-B W8: under the 2026-10-21 configuration less the retired switch, City 
   const recorded = RECORDED['2026-10-21'];
   assert.equal(statement.version, recorded.base, `the base version moved: ${statement.version}`);
   const unrecorded = statement.sources.filter((s) => recorded.sources[s.sourceId] === undefined).map((s) => s.sourceId);
-  assert.deepEqual(unrecorded, addedByNewest(), `the sources the 2026-10-21 entry did not record are not the ones the ${NEWEST} entry adds`);
+  assert.deepEqual(unrecorded, addedByB3(), `the sources the 2026-10-21 entry did not record are not the ones the ${B3} entry adds`);
   for (const source of statement.sources.filter((s) => s.sourceId !== 'nyc-record' && !unrecorded.includes(s.sourceId))) {
     assert.equal(source.version, recorded.sources[source.sourceId], `${source.sourceId}'s version moved: ${source.version}`);
   }

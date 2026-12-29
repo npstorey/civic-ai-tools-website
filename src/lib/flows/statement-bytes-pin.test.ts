@@ -141,13 +141,13 @@ test('A5 (pin): over the manifest\'s eight, the bytes /api/flows serves, the has
 // S6 B1: the hash moves (the place on every row), so a record citing the hash before B1 reads its statement as a
 // reference from the merge on, as any statement change does (B1-2 lists the hash among the moves).
 //
-// S6 B3 (contract r2 §4, the change-log): at the hundred the statement carries the 91 rows the newest change log
+// S6 B3 (contract r2 §4, the change-log): at the hundred the statement carries the 91 rows the 2026-12-24 change log
 // entry adds, so its hash moves again. Over the eight a record citing that hash still reads as in force; from B3's
 // merge on, the statement this site serves is the hundred's, and the same record reads as a reference, dated and
-// linked, as any statement change does. The newest entry lists every row the hundred adds here.
+// linked, as any statement change does. That entry lists every row the hundred adds here.
 const LOG = fs.readFileSync(path.resolve(SRC, '..', 'docs', 'flows-changelog.md'), 'utf8');
-const NEWEST_ENTRY = (() => {
-  const start = LOG.indexOf('\n## ');
+const B3_ENTRY = (() => {
+  const start = LOG.indexOf('\n## 2026-12-24');
   const end = LOG.indexOf('\n## ', start + 1);
   return LOG.slice(start + 1, end === -1 ? undefined : end);
 })();
@@ -170,7 +170,7 @@ test('A5 (pin): over the eight, an analysis whose record cites that hash still s
   assert.deepEqual(model.statement, { kind: 'in-force' }, 'a record citing the base\'s hash no longer reads as in force over the eight');
 });
 
-test('S6 B3: at the hundred, a record citing the eight\'s hash reads its statement as a reference, and the newest change log entry lists every row the hundred adds', async () => {
+test('S6 B3: at the hundred, a record citing the eight\'s hash reads its statement as a reference, and the 2026-12-24 change log entry lists every row the hundred adds', async () => {
   const statement = await flows.buildFlowsStatement();
   const added = statement.sources.map((s: Mod) => s.sourceId).filter((id: string) => !(id in AT_THE_BASE.sources));
   assert.equal(added.length, 91, `premise: the hundred adds ${added.length} rows to the eight`);
@@ -178,6 +178,6 @@ test('S6 B3: at the hundred, a record citing the eight\'s hash reads its stateme
   const model = whereItWentFromPackage(recordCiting(AT_THE_BASE.hash, '2026-10-20'), statement);
   assert.ok(model, 'premise: the record has a trace');
   assert.deepEqual(model.statement, { kind: 'reference', date: '2026-10-20', url: 'https://site.fixture.example/api/flows' });
-  const listed = [...NEWEST_ENTRY.matchAll(/^\| `([a-z0-9-]+)` \| `[0-9a-f]{64}` \|/gm)].map((m) => m[1]);
-  assert.deepEqual(added.filter((id: string) => !listed.includes(id)), [], 'the newest change log entry does not list a row the hundred adds');
+  const listed = [...B3_ENTRY.matchAll(/^\| `([a-z0-9-]+)` \| `[0-9a-f]{64}` \|/gm)].map((m) => m[1]);
+  assert.deepEqual(added.filter((id: string) => !listed.includes(id)), [], 'the 2026-12-24 change log entry does not list a row the hundred adds');
 });
