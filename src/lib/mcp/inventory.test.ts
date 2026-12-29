@@ -2,15 +2,19 @@
 //
 // WHAT IS CHECKED, in this order (each `node --test` file is its own process, so the first test below is the first
 // read of the file in it):
-//   - B1-file, the load: the app's loader loads the file under the pinned router, 100 entries, `nyc-record-server`
+//   - B1-file, the load: the app's loader loads the file under the pinned router, 101 entries, `nyc-record-server`
 //     held;
-//   - B1-file, byte-identical: the bytes kept here are the tag's (raw SHA-256 `c5927a85…`, 331,367 bytes), and the
-//     router's `canonicalJson` of them hashes to the tag's `.sha256` (`468ab2da…`);
+//   - B1-file, byte-identical: the bytes kept here are the tag's (raw SHA-256 `82c9ba49…`, 338,653 bytes), and the
+//     router's `canonicalJson` of them hashes to the tag's `.sha256` (`612f255e…`);
 //   - B1-file, fail closed: one changed byte fails the check, with the typed error and the reader-facing words only;
+//   - the tools file (npstorey/civic-ai-tools#379): `us-census` is the first entry whose tools are data. Its tools file
+//     is the tag's bytes (raw SHA-256 `42779858…`, 58,547 bytes), and one changed byte in it, or the file's absence,
+//     fails the load closed as the inventory's own does, though the inventory's bytes did not move;
 //   - the seam's removal (S6 B3, B3 contract r2 §4): the app admits every entry of the file the loader did not hold,
-//     99, in the file's order, `nyc-record-server` held; on two configurations (every source configured; production's
+//     100, in the file's order, `nyc-record-server` held; on two configurations (every source configured; production's
 //     set as B1-0 read it from its served statement on 2026-12-18) the app offers exactly 99, or 98 with Boston
-//     OpenContext unset.
+//     OpenContext unset: every admitted source but `us-census`, which this app cannot configure yet
+//     (`NOT_YET_CONFIGURABLE`).
 //
 // WHAT MAKES THE CHECK ABLE TO FAIL. The same two configurations run with a loader that leaves out one pack of the
 // file that production's set would offer (`data-cityofchicago-org`), the eight-source seam's shape, and the same check
@@ -33,6 +37,7 @@ import {
   inventoryUnavailableError,
   loadedInventory,
   loadInventory,
+  type LoadedInventory,
 } from './inventory.ts';
 import { friendlyStreamError } from '../streaming.ts';
 
@@ -42,22 +47,87 @@ const FILE = path.join(ROOT, INVENTORY_FILE.path);
 const THE_EIGHT = ['socrata', 'data-commons', 'boston-opencontext', 'nyc-charter', 'nyc-checkbook', 'nyc-record', 'nys-legislation', 'ckan-server'];
 const PLANTED = 'data-cityofchicago-org';
 
-test('B1-file, the load: the app\'s loader loads the file under the pinned router: 100 entries, nyc-record-server held', () => {
+/** The one tools file the inventory names, by the path its entry states, beside the inventory. */
+const TOOLS_PATH = 'tools/us-census.json';
+const TOOLS_FILE = path.join(path.dirname(FILE), TOOLS_PATH);
+/** `loadInventory` with the tools files it reads. */
+const load: (document: InventoryDocument, sha256?: string, admit?: readonly string[], toolsFiles?: Readonly<Record<string, unknown>>) => LoadedInventory = loadInventory;
+
+/**
+ * A NAMED EXCEPTION, npstorey/civic-ai-tools#379: the file's sources this app has no configuration for yet. The app
+ * admits `us-census`, reads no switch for it and offers it nowhere. The step that adds its switch empties this list;
+ * the test below that sets the switch and the key fails until it does.
+ */
+const NOT_YET_CONFIGURABLE = ['us-census'];
+/**
+ * A NAMED EXCEPTION, npstorey/civic-ai-tools#379: admitted sources that are not Socrata packs and have no words of their
+ * own yet. No reader is offered one. The step that adds the words empties this list; the words test fails until it does.
+ */
+const WORDS_OWED = ['us-census'];
+
+test('B1-file, the load: the app\'s loader loads the file under the pinned router: 101 entries, nyc-record-server held', () => {
   assert.equal(inventoryUnavailableError(), null, 'the file failed its check at module load');
   const loaded = loadedInventory();
-  assert.equal(loaded.total, 100);
-  assert.equal(loaded.manifest.length, 100);
+  assert.equal(loaded.total, 101);
+  assert.equal(loaded.manifest.length, 101);
   assert.deepEqual(loaded.held.map((entry) => entry.sourceId), ['nyc-record-server']);
-  assert.deepEqual(loaded.reference, { id: 'civic', version: '2026-12-27.1+468ab2dae040', hash: INVENTORY_FILE.canonicalSha256 });
+  assert.deepEqual(loaded.reference, { id: 'civic', version: '2026-12-28.1+612f255eb407', hash: INVENTORY_FILE.canonicalSha256 });
 });
 
 test('B1-file, byte-identical: the bytes kept here are the tag\'s, raw and canonical', () => {
   const bytes = fs.readFileSync(FILE);
-  assert.equal(bytes.length, 331367);
+  assert.equal(bytes.length, 338653);
   assert.equal(createHash('sha256').update(bytes).digest('hex'), INVENTORY_FILE.rawSha256);
-  assert.equal(INVENTORY_FILE.rawSha256, 'c5927a85f79f6bab9fad60939e8fd79eb1d539842f6120175d65310dca18e27c');
+  assert.equal(INVENTORY_FILE.rawSha256, '82c9ba490ef9f79c8336962f012f5523a42d8aabe0ca60e629d3402b19bbdc16');
   assert.equal(sha256Hex(canonicalJson(JSON.parse(bytes.toString('utf8')))), INVENTORY_FILE.canonicalSha256);
-  assert.equal(INVENTORY_FILE.canonicalSha256, '468ab2dae040e45b3f139186eef93c4fad65f07f6880c4b80899ad2ec18a868e');
+  assert.equal(INVENTORY_FILE.canonicalSha256, '612f255eb4071a852058eac30616b243b8b1fc33312e1f93bb9c9a32bd8a89db');
+});
+
+test('the tools file, byte-identical: the bytes kept here are the tag\'s, and they are the tools us-census is built from', () => {
+  // The entry's own pin (`toolsRef.sha256`) covers the parsed tools at load. It does not cover white space between
+  // members, which changes no tool; this raw hash does.
+  const bytes = fs.readFileSync(TOOLS_FILE);
+  assert.equal(bytes.length, 58547);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), '427798586348dfb254e8181037b79e27013d7b6c330ff63629d505dbfa118fbb');
+  const entry = loadedInventory().manifest.find((candidate) => candidate.sourceId === 'us-census');
+  assert.ok(entry, 'the file has no us-census entry');
+  assert.deepEqual(entry.toolNames, (JSON.parse(bytes.toString('utf8')) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name));
+  assert.equal(entry.toolNames.length, 8);
+  // Every tools file the inventory names is kept, and no other.
+  const document = JSON.parse(fs.readFileSync(FILE, 'utf8')) as { entries: Array<{ toolsRef?: { file?: string } }> };
+  assert.deepEqual(document.entries.flatMap((candidate) => candidate.toolsRef?.file ?? []), [TOOLS_PATH]);
+  assert.deepEqual(fs.readdirSync(path.dirname(TOOLS_FILE)).filter((name) => name.endsWith('.json')), [path.basename(TOOLS_FILE)]);
+});
+
+test('the tools file, fail closed: one changed byte, or no file, fails the load, with the typed error and the reader-facing words only', () => {
+  const document = JSON.parse(fs.readFileSync(FILE, 'utf8')) as InventoryDocument;
+  const text = fs.readFileSync(TOOLS_FILE, 'utf8');
+  const changedAt = (needle: string, replacement: string): string => {
+    const at = text.indexOf(needle);
+    assert.ok(at > 0, `premise: the tools file holds ${needle}`);
+    const changed = `${text.slice(0, at)}${replacement}${text.slice(at + needle.length)}`;
+    assert.equal(Buffer.byteLength(changed), Buffer.byteLength(text), 'premise: one byte changed, none added');
+    return changed;
+  };
+  const cases: Array<[string, Readonly<Record<string, unknown>>]> = [
+    ['a tool\'s description', { [TOOLS_PATH]: JSON.parse(changedAt('Browse available', 'Browse availably')) }],
+    ['a tool\'s name', { [TOOLS_PATH]: JSON.parse(changedAt('"census_list_datasets"', '"census_list_datasetz"')) }],
+    ['the pinned version', { [TOOLS_PATH]: JSON.parse(changedAt('"0.9.2"', '"0.9.3"')) }],
+    ['no file', {}],
+  ];
+  for (const [label, toolsFiles] of cases) {
+    let thrown: unknown;
+    try {
+      load(document, INVENTORY_FILE.canonicalSha256, undefined, toolsFiles);
+    } catch (error) {
+      thrown = error;
+    }
+    assert.ok(thrown instanceof InventoryIntegrityError, `${label}: the inventory loaded: ${String(thrown)}`);
+    assert.match((thrown as InventoryIntegrityError).detail, /us-census|toolsRef/, `${label}: refused for another reason`);
+    assert.equal((thrown as InventoryIntegrityError).message, friendlyStreamError({ code: 'mcp_unavailable' }), label);
+  }
+  // The unchanged bytes load.
+  assert.equal(load(document, INVENTORY_FILE.canonicalSha256, undefined, { [TOOLS_PATH]: JSON.parse(text) }).total, 101);
 });
 
 test('B1-file, fail closed: one changed byte fails the check at load, with the typed error and the reader-facing words only', () => {
@@ -80,7 +150,7 @@ test('B1-file, fail closed: one changed byte fails the check at load, with the t
     assert.ok(!error.message.includes(leak), `the reader's words carry "${leak}"`);
   }
   // The unchanged bytes load.
-  assert.equal(loadInventory(JSON.parse(text) as InventoryDocument).total, 100);
+  assert.equal(loadInventory(JSON.parse(text) as InventoryDocument).total, 101);
 });
 
 /** Each source configured, Boston's address included. */
@@ -116,9 +186,14 @@ function offeredBy(router: ReturnType<typeof loadedInventory>['router'], configu
   };
 }
 
-/** The file's entries the loader did not hold, in the file's order: the 99 the app admits once the seam is gone. */
+/** The file's entries the loader did not hold, in the file's order: the 100 the app admits once the seam is gone. */
 function offerable(): string[] {
   return loadedInventory().manifest.filter((entry) => entry.held === undefined).map((entry) => entry.sourceId);
+}
+
+/** The admitted sources this app can offer: every one but the named exception's. */
+function configurable(): string[] {
+  return offerable().filter((id) => !NOT_YET_CONFIGURABLE.includes(id));
 }
 
 /** The check: only ids the file offers, and exactly `expected`; every one of the file's stated, with or without a reason. */
@@ -129,11 +204,11 @@ function checkOffered(got: { offered: string[]; stated: string[] }, expected: re
   assert.deepEqual(got.stated, file);
 }
 
-test('the seam\'s removal: the app admits the file\'s 99 entries the loader did not hold, in its order, and nyc-record-server stays held', () => {
+test('the seam\'s removal: the app admits the file\'s 100 entries the loader did not hold, in its order, and nyc-record-server stays held', () => {
   const loaded = loadedInventory();
   const ids = offerable();
-  assert.equal(ids.length, 99);
-  for (const id of [...THE_EIGHT, PLANTED, 'healthdata-gov']) assert.ok(ids.includes(id), `premise: the file offers ${id}`);
+  assert.equal(ids.length, 100);
+  for (const id of [...THE_EIGHT, PLANTED, 'healthdata-gov', 'us-census']) assert.ok(ids.includes(id), `premise: the file offers ${id}`);
   assert.deepEqual(admittedSources(loaded.manifest).map((entry) => entry.sourceId), ids);
   assert.deepEqual(loaded.admitted.map((entry) => entry.sourceId), ids);
   assert.deepEqual(loaded.router.manifest.map((entry) => entry.sourceId), ids);
@@ -142,16 +217,29 @@ test('the seam\'s removal: the app admits the file\'s 99 entries the loader did 
   assert.equal(loaded.admitted.some((entry) => entry.sourceId === 'nyc-record-server'), false, 'the app admits a held entry');
   assert.equal(admittedSources(loaded.manifest, [...ids, 'nyc-record-server']).some((entry) => entry.sourceId === 'nyc-record-server'), false, 'a test\'s narrowing admits a held entry');
   // The file is unchanged: the same bytes, the same reference.
-  assert.deepEqual(loaded.reference, { id: 'civic', version: '2026-12-27.1+468ab2dae040', hash: INVENTORY_FILE.canonicalSha256 });
+  assert.deepEqual(loaded.reference, { id: 'civic', version: '2026-12-28.1+612f255eb407', hash: INVENTORY_FILE.canonicalSha256 });
 });
 
-test('with the real file: every source configured offers all 99; production\'s set offers 98, every one but Boston OpenContext', () => {
+test('with the real file: every source configured offers 99, every admitted one but us-census; production\'s set offers 98, Boston OpenContext out too', () => {
   const { router } = loadedInventory();
-  const ids = offerable();
+  const ids = configurable();
+  assert.equal(ids.length, 99);
   checkOffered(offeredBy(router, EVERY_SOURCE), ids);
   checkOffered(offeredBy(router, PRODUCTION), ids.filter((id) => id !== 'boston-opencontext'));
   assert.equal(offeredBy(router, PRODUCTION).offered.length, 98);
   for (const id of PRODUCTION_SET) assert.ok(offeredBy(router, PRODUCTION).offered.includes(id), `production's set does not offer ${id}`);
+});
+
+test('the named exception, true today: with its switch and its key set, us-census is stated not configured and offered nowhere', () => {
+  const { router } = loadedInventory();
+  const switchedOn = readMcpEnv({
+    SOCRATA_MCP_URL: 'https://socrata.fixture.example/mcp',
+    CENSUS_HOSTING: 'sandbox',
+    CENSUS_API_KEY: 'fixture-census-key',
+  });
+  const unoffered = router.sourcesOffered(switchedOn, undefined).filter((entry) => NOT_YET_CONFIGURABLE.includes(entry.sourceId));
+  assert.deepEqual(unoffered.map((entry) => [entry.sourceId, entry.reason]), [['us-census', 'not-configured']]);
+  assert.deepEqual(router.offeredSkillSources(switchedOn).filter((id) => NOT_YET_CONFIGURABLE.includes(id)), []);
 });
 
 /** Rider 2's check: what the router states as offered names only the seam's ids, each once. */
@@ -175,20 +263,18 @@ test('rider 2: sourcesOffered is built over the seam\'s output: no entry, and no
   assert.throws(() => checkStatedOffered(stated, admitted), assert.AssertionError);
 });
 
-test('the words table holds the sources with words of their own: the eight; every other admitted source is a Socrata pack whose words are generated', () => {
+test('the words table holds the sources with words of their own: the eight; every other admitted source but us-census is a Socrata pack whose words are generated', () => {
   const loaded = loadedInventory();
   assert.deepEqual(Object.keys(SOURCE_DESCRIPTIONS).sort(), [...THE_EIGHT].sort());
-  for (const entry of loaded.admitted) {
-    if (Object.hasOwn(SOURCE_DESCRIPTIONS, entry.sourceId)) continue;
-    assert.equal(entry.base, 'socrata', `${entry.sourceId} has no words of its own and is not a Socrata pack`);
-  }
+  const wordless = loaded.admitted.filter((entry) => !Object.hasOwn(SOURCE_DESCRIPTIONS, entry.sourceId) && entry.base !== 'socrata');
+  assert.deepEqual(wordless.map((entry) => entry.sourceId), WORDS_OWED, 'an admitted source has no words of its own and is not a Socrata pack, or a source named as owed has its words');
   assert.equal(Object.hasOwn(SOURCE_DESCRIPTIONS, 'nyc-record-server'), false);
 });
 
 test('shown able to fail: a loader that leaves out one pack production would offer, the eight-source seam\'s shape, fails both runs', () => {
   const document = JSON.parse(fs.readFileSync(FILE, 'utf8')) as InventoryDocument;
   const narrower = loadInventory(document, INVENTORY_FILE.canonicalSha256, offerable().filter((id) => id !== PLANTED));
-  const ids = offerable();
+  const ids = configurable();
   for (const [label, configured, expected] of [['every source', EVERY_SOURCE, ids], ['production\'s set', PRODUCTION, ids.filter((id) => id !== 'boston-opencontext')]] as const) {
     const got = offeredBy(narrower.router, configured);
     assert.ok(!got.offered.includes(PLANTED), `premise (${label}): the left-out pack is not offered`);
