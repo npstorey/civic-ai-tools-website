@@ -86,6 +86,7 @@ const tools = {
   error: () => { throw { code: -32001, message: 'failed: ' + forms.join(' | '), data: { said: forms } }; },
   lines: async () => { await write(forms.map((form) => 'line ' + form + ' end\n').join('')); return { content: [] }; },
   split: async () => { const bytes = Buffer.from('split ' + GIVEN + ' end\n'); for (const at of [10, 22]) { await write(bytes.subarray(at === 10 ? 0 : 10, at)); await pause(); } await write(bytes.subarray(22)); return { content: [] }; },
+  cut: async () => { const start = GIVEN.slice(0, 20); await write('short ' + start); await pause(); await write('... cut\n'); return { content: ['before ' + start, 'before ' + start + '... after'].map((text) => ({ type: 'text', text })) }; },
   bytes: async () => { await write(Buffer.from([0x61, 0xff, 0x00, 0xc3, 0x0a])); return { content: [] }; },
   last: async () => { await write('no line end ' + GIVEN + ' stop'); setTimeout(() => process.exit(1), 60); return { content: [] }; },
 };
@@ -220,6 +221,15 @@ test('the bridge passes on no value it was given in childEnv: what the child wri
   await until('the last text', () => keyed.stderr().toString('latin1').endsWith(' stop'));
   assert.ok(keyed.stderr().toString('utf8').endsWith('no line end (removed) stop'), 'the child\'s last text is not whole');
   holdsNone(keyed.stderr().toString('utf8'), 'stderr');
+});
+
+test('the bridge passes on no value it was given in childEnv: nor the start of one, where the child cut its text short', async () => {
+  const cut = VALUE.slice(0, 20);
+  const text = await keyed.ask('tools/call', { name: 'cut' });
+  assert.deepEqual((JSON.parse(text) as { result: { content: Array<{ text: string }> } }).result.content.map((part) => part.text), ['before (removed)', 'before (removed)... after']);
+  await until('the cut line', () => keyed.stderr().toString('utf8').includes('... cut'));
+  assert.ok(!keyed.stderr().toString('utf8').includes(cut.slice(0, 8)), 'stderr holds the start of the value');
+  assert.match(keyed.stderr().toString('utf8'), /^short \(removed\)\.\.\. cut$/m);
 });
 
 test('a source with no childEnv: its results, errors and stderr pass unchanged', async () => {
