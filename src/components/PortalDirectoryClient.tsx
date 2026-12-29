@@ -724,16 +724,44 @@ export default function PortalDirectoryClient({
         >
           GitHub Action
         </a>{' '}
-        that queries the Socrata Discovery API and the{' '}
+        that queries the Socrata Discovery API and reads two lists of portals:{' '}
         <a
-          href="https://github.com/commondataio"
+          href="https://github.com/datenoio/dataportals-registry"
           target="_blank"
           rel="noopener noreferrer"
           style={{ color: 'var(--text-muted)' }}
         >
-          commondataio
+          dataportals-registry
         </a>{' '}
-        registry.{' '}
+        by Common Data Index (
+        <a
+          href="https://creativecommons.org/licenses/by/4.0/"
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          CC BY 4.0
+        </a>
+        ), and{' '}
+        <a
+          href="https://dataportals.org/"
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          DataPortals.org
+        </a>{' '}
+        by Open Knowledge Foundation (public domain,{' '}
+        <a
+          href="https://opendatacommons.org/licenses/pddl/1-0/"
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          PDDL 1.0
+        </a>
+        ). From these lists this site keeps only Socrata and CKAN portals and some
+        of the fields, and adds dataset counts.{' '}
         <a
           href="https://github.com/npstorey/civic-ai-tools-website/blob/main/scripts/update-portals.mjs"
           target="_blank"

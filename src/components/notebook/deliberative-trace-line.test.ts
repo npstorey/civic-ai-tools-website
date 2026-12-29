@@ -105,7 +105,8 @@ test('A4: a phrase that names no identifier is kept — a searched phrase in quo
 
 test('A4: the label is the recorded tool name, with its operation type when the record carries one', () => {
   assert.equal(lineOf(ANSWERED_QUERY, 1).label, 'get_data (query)');
-  assert.equal(lineOf(REJECTED_FETCH, 1).label, 'fetch');
+  // #890 item 1: a lookup, whose record states no type, reads "look up" (`look-up-word.test.ts`).
+  assert.equal(lineOf(REJECTED_FETCH, 1).label, 'fetch (look up)');
 });
 
 test('A4: a record carrying no phrase falls back to its number, never to a phrase it did not record', () => {

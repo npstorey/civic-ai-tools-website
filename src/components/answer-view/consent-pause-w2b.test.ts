@@ -331,14 +331,16 @@ async function answer(p: Paused, which: Rendering, label: string): Promise<void>
   await p.page.settle();
 }
 
-/** A cookie at the bound: 274 stored states of 300, Socrata and the last 25 with none (as W1's suite builds it). */
-function atTheBound(statement: Json): string {
+/** A cookie at the bound: 274 stored states of 300, Socrata and the last 25 with none (as W1's suite builds it). `on`: a
+ *  source stored On and set on its own, in place of Ask first (#896), which leaves the cookie as full. */
+function atTheBound(statement: Json, on?: string): string {
   const ids = (statement.sources as Mod[]).map((s) => s.sourceId as string);
   assert.equal(ids.length, 300, 'premise: the hook configures 300 sources');
   const stored = ids.filter((id) => id !== 'socrata').slice(0, 274);
   const versionOf = (id: string) => (statement.sources as Mod[]).find((s) => s.sourceId === id)?.version as string;
-  const value = consent.encodeConsentCookie({ v: 2, flows: statement.version, states: Object.fromEntries(stored.map((id) => [id, { state: 'ask-first', since: '2026-11-01', version: versionOf(id) }])) });
-  assert.equal(`${consent.CONSENT_COOKIE_NAME}=${value}`.length, 4084, 'premise: 274 states take 4,084 bytes');
+  const value = consent.encodeConsentCookie({ v: 2, flows: statement.version, states: Object.fromEntries(stored.map((id) => [id, { state: id === on ? 'on' : 'ask-first', since: '2026-11-01', version: versionOf(id), ...(id === on ? { own: true } : {}) }])) });
+  if (on === undefined) assert.equal(`${consent.CONSENT_COOKIE_NAME}=${value}`.length, 4084, 'premise: 274 states take 4,084 bytes');
+  else assert.ok(stored.includes(on), `premise: ${on} is stored`);
   return value;
 }
 
@@ -510,15 +512,17 @@ test('B3 (red): at 200 with no member set on its own, S12[1] reads S16 in the st
   assert.equal(outcomeIn(need(p.page, 'step card')), `${W.S16} ${POINTER}`);
 });
 
-test('B3 (red; C3 = A): at 200, S13[1] posts off-class and turns Off every Socrata member not set on its own; the one set on its own to On stays On; the step card reads S19[1]', async () => {
+// Moved by #896 part 2: the member set on its own was On here, and a source the reader enabled that uses the declined
+// server now gets C5's words (below). Left at Ask first, it leaves S19[1] as ruled.
+test('B3 (red; C3 = A): at 200, S13[1] posts off-class and turns Off every Socrata member not set on its own; the one set on its own to Ask first stays so; the step card reads S19[1]', async () => {
   hook();
   const flagged = SOCRATA_157.find((id) => id !== AUSTIN && id !== 'socrata')!;
-  const p = await paused({ sourceId: AUSTIN, states: { [flagged]: 'on' }, own: [flagged] });
+  const p = await paused({ sourceId: AUSTIN, states: { [flagged]: 'ask-first' }, own: [flagged] });
   await answer(p, 'prompt', W.S13);
   assert.deepEqual(decisionsPosted(p.net), ['off-class'], 'the fourth answer did not post off-class');
   const states = cookieStates(p.net, p.ids);
   assert.equal(SOCRATA_157.filter((id) => states[id] === 'off').length, 156, 'not 156 members disabled');
-  assert.equal(states[flagged], 'on', 'the source set on its own was moved');
+  assert.equal(states[flagged], 'ask-first', 'the source set on its own was moved');
   assert.equal(outcomeIn(need(p.page, 'step card')), `${W.S19} ${POINTER}`);
 });
 
@@ -796,4 +800,155 @@ test('fix round 2, item 1 (red): a Settings row with a live pause has one "More 
   const card = disclosure(need(p.page, 'step card'), W.S103);
   assert.ok(card, 'the step card lost its disclosure');
   assert.deepEqual(missingFrom(card!.text, ['reach', 'logs', 'hosts', 'privacy', 'offer']), [], `the step card's "${W.S103}" lacks facts: ${card!.text}`);
+});
+
+// =====================================================================================================================
+// #896 part 2 (the owner's ruling of 2026-12-29, C1 to C5): "nothing is sent to it" where a source the reader enabled
+// still sends requests through the declined source's server
+// =====================================================================================================================
+//
+// THE SHAPES THAT CAN FAIL. Production's group of two: Socrata's server, and NYC City Record, a pack on it. The line shows
+// only with the pack On and Socrata declined. Each other shape is driven beside it and keeps today's words byte for byte:
+// the pack at Ask first or Off; the pack declined with Socrata On (nothing runs on a pack); a source of another server
+// declined; a group answer that leaves the server's own source On.
+
+const STILL_SENDS = 'can still send requests through it';
+const C_LINE = 'Data sources you enabled that use its server can still send requests through it.';
+const C_LINES = 'Data sources you enabled that use one of their servers can still send requests through it.';
+const C2 = `You chose Don't enable. It is disabled now. ${C_LINE}`;
+const C3 = `You chose Don't enable. From now on, it is not used for this question. ${C_LINE} It could not be disabled for later questions, because the cookie that keeps your settings is full.`;
+const C4 = `You chose Don't enable. From now on, it is not used for this question. ${C_LINE} It could not be disabled for later questions. You can disable it in Data source settings.`;
+const C5_LEFT = 'One set on its own was left as it is.';
+const C5 = `You chose Don't enable any of the 157. 156 of the 157 sources reached through Socrata are disabled now. ${C_LINES} ${C5_LEFT}`;
+const C5_FULL = `You chose Don't enable any of the 257. From now on, 256 of the 257 sources reached through Socrata are not used for this question. ${C_LINES} ${C5_LEFT} They could not be disabled for later questions, because the cookie that keeps your settings is full.`;
+const C5_NOT_MOVED = `You chose Don't enable any of the 157. From now on, they are not used for this question. ${C_LINES} They could not be disabled for later questions. You can disable them in Data source settings.`;
+
+const PACK_ON = { 'nyc-record': 'on' };
+/** Shapes in which no source the reader enabled uses the declined source's server. */
+const NO_LINE: Array<[string, PauseSetup]> = [
+  ['the pack is at Ask first', { sourceId: 'socrata' }],
+  ['the pack is Off', { sourceId: 'socrata', states: { 'nyc-record': 'off' } }],
+  ['the pack is asked about, its server On', { sourceId: 'nyc-record', states: { socrata: 'on' } }],
+  ['a source of another server is asked about', { sourceId: 'nyc-checkbook', states: { socrata: 'on', 'nyc-record': 'on' } }],
+];
+function unmountAll(): void {
+  for (const page of mounted.splice(0)) page.unmount();
+  mock.timers.reset();
+}
+
+test('#896 C1 (red): before the answer, with a pack On, the prompt says the short line and then the ruled line; the row card, its choices and then the ruled line; "What each answer does" stays as it is', async () => {
+  const p = await paused({ sourceId: 'socrata', states: PACK_ON, panel: true });
+  const prompt = need(p.page, 'prompt');
+  assert.ok(inView(prompt).includes(`${W.S104} ${C_LINE}`), `the prompt: ${inView(prompt)}`);
+  assert.equal(disclosure(prompt, W.S105)?.text, `${W.S105} ${W.S98}`, 'the closed section moved');
+  assert.ok(textOf(need(p.page, 'row card')).includes(`${W.S98} ${C_LINE}`), `the row card: ${textOf(need(p.page, 'row card'))}`);
+  assert.ok(!textOf(need(p.page, 'step card')).includes(STILL_SENDS), 'the step card has no answers, and says the line');
+});
+
+test('#896 C1: where no enabled source uses the declined source\'s server, no card says the line', async () => {
+  for (const [shape, setup] of NO_LINE) {
+    const p = await paused({ ...setup, panel: true });
+    for (const which of ['prompt', 'step card', 'row card'] as const) {
+      assert.ok(!textOf(need(p.page, which)).includes(STILL_SENDS), `${shape}: the ${which}`);
+    }
+    assert.ok(inView(need(p.page, 'prompt')).includes(W.S104), `${shape}: the short line`);
+    unmountAll();
+  }
+});
+
+test('#896 C1: after the hold the card promises nothing about sending, and says no line', async () => {
+  const p = await paused({ sourceId: 'socrata', states: PACK_ON });
+  await p.tick(61_000);
+  const text = textOf(need(p.page, 'step card'));
+  assert.ok(text.includes(`${STILL} ${W.S154}`), 'premise: the after-hold choices');
+  assert.ok(!text.includes(STILL_SENDS), text);
+});
+
+test('#896 C2 (red): Don\'t enable with a pack On reads the ruled words and the pointer; the pack stays On; every other shape reads today\'s', async () => {
+  let p = await paused({ sourceId: 'socrata', states: PACK_ON });
+  await answer(p, 'prompt', W.S100[1]);
+  const states = cookieStates(p.net, p.ids);
+  assert.deepEqual([states.socrata, states['nyc-record']], ['off', 'on'], 'premise: the answer moved Socrata alone');
+  assert.equal(outcomeIn(need(p.page, 'step card')), `${C2} ${POINTER}`);
+  unmountAll();
+  for (const [shape, setup] of NO_LINE) {
+    p = await paused(setup);
+    await answer(p, 'prompt', W.S100[1]);
+    assert.equal(outcomeIn(need(p.page, 'step card')), `${DRAFT.declined} ${POINTER}`, shape);
+    unmountAll();
+  }
+});
+
+test('#896 C3 (red): the cookie full, a pack On: the ruled words, and the sign-in sentence on a site with accounts', async () => {
+  hook(100);
+  for (const accounts of [false, true]) {
+    if (accounts) process.env.DATABASE_URL = 'postgres://fixture.invalid/none';
+    const p = await paused({ sourceId: 'socrata', cookie: (statement) => atTheBound(statement, AUSTIN) });
+    await answer(p, 'prompt', W.S100[1]);
+    assert.equal(outcomeIn(need(p.page, 'step card')), accounts ? `${C3} ${W.S25}` : C3);
+    unmountAll();
+  }
+});
+
+test('#896 C4 (red): the setting not saved, a pack On: the ruled words while the question waits and after the hold', async () => {
+  for (const after of [false, true]) {
+    const p = await paused({ sourceId: 'socrata', states: PACK_ON, signedIn: true });
+    if (after) await p.tick(61_000);
+    const restore = rowWritesThrow();
+    try {
+      await answer(p, after ? 'step card' : 'prompt', W.S100[1]);
+    } finally {
+      restore();
+    }
+    assert.equal(outcomeIn(need(p.page, 'step card')), C4, after ? 'after the hold' : 'while the question waits');
+    unmountAll();
+  }
+});
+
+test('#896: after the hold, a Don\'t enable that moved reads S157 as today, with a pack On', async () => {
+  const p = await paused({ sourceId: 'socrata', states: PACK_ON });
+  await p.tick(61_000);
+  await answer(p, 'step card', W.S100[1]);
+  assert.equal(outcomeIn(need(p.page, 'step card')), `${W.S157} ${POINTER}`);
+});
+
+test('#896 C5 (red): a group answer that leaves a pack On reads the ruled plural line: moved, the cookie full, and not saved', async () => {
+  const flagged = SOCRATA_157.find((id) => id !== AUSTIN && id !== 'socrata')!;
+  hook();
+  let p = await paused({ sourceId: AUSTIN, states: { [flagged]: 'on' }, own: [flagged] });
+  await answer(p, 'prompt', W.S13);
+  const states = cookieStates(p.net, p.ids);
+  assert.deepEqual([states.socrata, states[flagged]], ['off', 'on'], 'premise: the group moved but for the source set on its own');
+  assert.equal(outcomeIn(need(p.page, 'step card')), `${C5} ${POINTER}`);
+  unmountAll();
+
+  p = await paused({ sourceId: AUSTIN, states: { [flagged]: 'on' }, own: [flagged], signedIn: true });
+  const restore = rowWritesThrow();
+  try {
+    await answer(p, 'prompt', W.S13);
+  } finally {
+    restore();
+  }
+  assert.equal(outcomeIn(need(p.page, 'step card')), C5_NOT_MOVED);
+  unmountAll();
+  sessions.server = null;
+  sessions.client = { status: 'unauthenticated', data: null };
+
+  hook(100);
+  p = await paused({ sourceId: 'socrata', cookie: (statement) => atTheBound(statement, AUSTIN) });
+  await answer(p, 'prompt', "Don't enable any of the 257");
+  assert.equal(outcomeIn(need(p.page, 'step card')), C5_FULL);
+});
+
+test('#896 C5: a group answer that leaves the server\'s own source On reads S19 as today', async () => {
+  hook();
+  const p = await paused({ sourceId: AUSTIN, states: { socrata: 'on' }, own: ['socrata'] });
+  await answer(p, 'prompt', W.S13);
+  assert.equal(cookieStates(p.net, p.ids).socrata, 'on', 'premise: Socrata was left On');
+  assert.equal(outcomeIn(need(p.page, 'step card')), `${W.S19} ${POINTER}`);
+});
+
+test('#896 (red): the reply read aloud is the whole ruled outcome, without the pointer', async () => {
+  const arrival = await load('components/shared/answer-arrival.ts');
+  assert.equal(arrival.outcomeSentence(`${C2} ${POINTER}`), C2);
 });

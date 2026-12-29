@@ -17,6 +17,7 @@ const BRAND_VARS = [
   'SITE_BRAND_TAGLINE',
   'SITE_BRAND_ATTRIBUTION',
   'SITE_BRAND_REPO_URL',
+  'SITE_CODE_REPO_URL',
 ];
 
 afterEach(() => {
@@ -134,5 +135,31 @@ describe('parseBrandAccent', () => {
     assert.deepEqual(getBrandAccent(), parseBrandAccent('#0a7a3d'));
     process.env.SITE_BRAND_ACCENT = 'not-a-color';
     assert.equal(getBrandAccent(), null);
+  });
+});
+
+// npstorey/civic-ai-tools#273: on an instance whose footer links one repository and whose code is kept in another, a
+// link to a file of the code built on the footer's setting names a file that is not there. The two settings are read
+// apart. Read through the module namespace, so the red commit loads.
+describe('the repository holding the site\'s code (hub #273)', () => {
+  const HUB = 'https://example.org/alt-city/hub';
+  const CODE = 'https://example.org/alt-city/website';
+  test('set, it is its own answer, and the footer\'s setting does not move', async () => {
+    const { getCodeRepoUrl } = (await import('./brand-config.ts')) as unknown as { getCodeRepoUrl: () => string | null };
+    process.env.SITE_BRAND_REPO_URL = HUB;
+    process.env.SITE_CODE_REPO_URL = CODE;
+    assert.equal(getCodeRepoUrl(), CODE);
+    assert.equal(getBrandRepoUrl(), HUB);
+  });
+  test('unset or empty, it is SITE_BRAND_REPO_URL; with neither, null; set alone, it gives the footer no link', async () => {
+    const { getCodeRepoUrl } = (await import('./brand-config.ts')) as unknown as { getCodeRepoUrl: () => string | null };
+    assert.equal(getCodeRepoUrl(), null);
+    process.env.SITE_BRAND_REPO_URL = HUB;
+    assert.equal(getCodeRepoUrl(), HUB);
+    process.env.SITE_CODE_REPO_URL = '';
+    assert.equal(getCodeRepoUrl(), HUB);
+    delete process.env.SITE_BRAND_REPO_URL;
+    process.env.SITE_CODE_REPO_URL = CODE;
+    assert.equal(getBrandRepoUrl(), null);
   });
 });

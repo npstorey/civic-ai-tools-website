@@ -159,6 +159,8 @@ const CONFIGS: Record<string, Record<string, string>> = {
     NYC_CHARTER_HOSTING: 'sandbox',
     VERCEL_ENV: 'production',
   },
+  // The footer's repository and the code's are two (npstorey/civic-ai-tools#273), as on the reference deployment.
+  'two repositories': { SITE_BRAND_REPO_URL: REPO_URL, SITE_CODE_REPO_URL: 'https://example.test/fixture/code/' },
 };
 
 interface Rendered { html: string; statement: Mod }
@@ -296,6 +298,31 @@ test('criterion 4 (full): the page links the dated change log, kept with the cod
   const links = [...RENDERED.full.html.matchAll(/<a[^>]*href="([^"]+)"/g)].map((m) => m[1]);
   assert.ok(links.some((href) => href.startsWith(REPO_URL) && href.endsWith(CHANGELOG)), `the page does not link ${CHANGELOG} in the repository: ${links.join(', ')}`);
   assert.ok(fs.existsSync(path.join(REPO, CHANGELOG)), `premise: ${CHANGELOG} exists`);
+});
+
+// npstorey/civic-ai-tools#273: the change log is a file of the site's code, so its link is built on the repository that
+// holds the code. Built on the footer's, it named a file that repository does not hold, and answered 404. One repository
+// for both, the shape above, cannot show it.
+test('hub #273 (red): with two repositories, the change log and the source-code links name the code\'s, and none the footer\'s', () => {
+  const html = RENDERED['two repositories'].html;
+  const linksOf = (id: string) => [...(statements(html).find((s) => s.id === id)?.html ?? '').matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(linksOf('consent-changelog'), [`https://example.test/fixture/code/blob/HEAD/${CHANGELOG}`]);
+  assert.deepEqual(linksOf('source-code'), ['https://example.test/fixture/code/']);
+  assert.ok(!html.includes(REPO_URL), 'the page links the footer\'s repository');
+  assert.ok(statements(html).find((s) => s.id === 'source-code')?.text.includes('The code this site runs is open, and anyone can run it themselves: example.test/fixture/code'), 'the sentence moved');
+});
+
+test('hub #273: with SITE_CODE_REPO_URL unset, both links name SITE_BRAND_REPO_URL, as before', () => {
+  const html = RENDERED.full.html;
+  const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]).filter((href) => href.startsWith(REPO_URL));
+  assert.deepEqual(hrefs.sort(), [REPO_URL, `${REPO_URL}/blob/HEAD/${CHANGELOG}`].sort());
+});
+
+test('hub #273: the footer\'s "GitHub" link still reads SITE_BRAND_REPO_URL alone', () => {
+  const layout = fs.readFileSync(path.join(SRC, 'app', 'layout.tsx'), 'utf8');
+  assert.match(layout, /const brandRepoUrl = getBrandRepoUrl\(\);/);
+  assert.match(layout, /<a href=\{brandRepoUrl\}[^>]*>GitHub<\/a>/);
+  assert.ok(!layout.includes('getCodeRepoUrl'), 'the root layout reads the code\'s repository');
 });
 
 // --- Criterion 13: what the site keeps, and what is the operator's to state -----------------------

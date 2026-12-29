@@ -724,7 +724,11 @@ export const ENV_SPEC = [
   // prerender — measured #434 P1: a build with a marker value in each of the
   // four baked all four markers into the HTML of eight static routes.
   // src/lib/brand-config.ts (repo URL) and src/lib/site-config.ts (sponsor).
-  { name: 'SITE_BRAND_REPO_URL', readBy: 'build-and-runtime', tier: 'optional', purpose: 'Footer "GitHub" link — this instance\'s own source repository (unset: no repo link)' },
+  { name: 'SITE_BRAND_REPO_URL', readBy: 'build-and-runtime', tier: 'optional', purpose: 'Footer "GitHub" link — the repository this instance sends its readers to (unset: no repo link)' },
+  // The repository that holds the site's code, where that is not the footer's
+  // (npstorey/civic-ai-tools#273). The privacy page's links to the code and to
+  // its dated change log read it (getCodeRepoUrl, src/lib/brand-config.ts).
+  { name: 'SITE_CODE_REPO_URL', readBy: 'build-and-runtime', tier: 'optional', purpose: 'The repository that holds this site\'s code — the privacy page\'s links to the code and to its change log (unset: SITE_BRAND_REPO_URL is used; with neither, no link)' },
   // The consent surfaces (#632 W3). The deployment guide's public address
   // (D10 = A): the consent card, the Sources panel, the dashboard's Sources
   // tab, `/api/flows` and the privacy page link it; unset, each says this site

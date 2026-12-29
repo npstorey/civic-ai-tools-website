@@ -133,18 +133,19 @@ const iso = (t: number) => new Date(t).toISOString();
 
 interface Paused { page: Surface; net: Net; ids: string[]; tick: (ms: number) => Promise<void> }
 
-/** The clock at T0, every source Ask first, the one card's entry and its report, and the prompt with the step card. */
-async function paused(members: string[]): Promise<Paused> {
+/** The clock at T0, every source Ask first but for `set`, the one card's entry and its report, and the prompt with the
+ *  step card. `moveThrows`: the decision route saves the answer and its move throws. */
+async function paused(members: string[], set: Record<string, string> = {}, moveThrows = false): Promise<Paused> {
   mock.timers.enable({ apis: ['setTimeout', 'Date'], now: T0 });
   const net = installFetch(ORIGIN, {
     '/api/flows': () => flowsRoute.GET(),
-    '/api/sources/consent/decision': (request: Request) => (decisionRoute[request.method] as (r: Request) => Promise<Response>)(request),
+    '/api/sources/consent/decision': (request: Request) => (decisionRoute[request.method] as (r: Request) => Promise<Response>)(moveThrows ? moveFails(request) : request),
     '/api/sources/consent': (request: Request) => (consentRoute[request.method] as (r: Request) => Promise<Response>)(request),
   });
   const statement = (await flows.buildFlowsStatement()) as Json;
   const sources = statement.sources as Mod[];
   const ids = sources.map((s) => s.sourceId as string);
-  const states = Object.fromEntries(ids.map((id) => [id, 'ask-first']));
+  const states = Object.fromEntries(ids.map((id) => [id, set[id] ?? 'ask-first']));
   const written = await fetch('/api/sources/consent', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ states, own: [], flowsVersion: flows.statementHash(statement) }) });
   assert.equal(written.status, 200, `premise: the consent was written: ${await written.text()}`);
   for (const id of members) assert.ok(ids.includes(id), `premise: ${id} is configured`);
@@ -399,4 +400,57 @@ test('B2-3, the one card with one member (red): W315 while it waits, with the pa
   assert.equal(headingOf(card).text, W.W316);
   assert.ok(textOf(card).includes(W.W317), `the card does not say W317: ${textOf(card)}`);
   assert.deepEqual(buttonsIn(card), []);
+});
+
+// #896 part 2 (the owner's ruling of 2026-12-29, C1 and C5): the one card's "nothing is sent to them" where a source the
+// reader enabled, not a member, uses a member's server. NYC City Record runs on Socrata's.
+const STILL_SENDS = 'can still send requests through it';
+const LINE = 'Data sources you enabled that use its server can still send requests through it.';
+const LINES = 'Data sources you enabled that use one of their servers can still send requests through it.';
+const C5 = `You chose Don't enable these five. They are disabled now. ${LINES}`;
+const C5_NOT_MOVED = `You chose Don't enable these five. From now on, they are not used for this question. ${LINES} They could not be disabled for later questions. You can disable them in Data source settings.`;
+const RECORD_ON = { 'nyc-record': 'on' };
+
+test('#896 C1, C5 (red): with NYC City Record On, the one card says the plural line after W302, and after Don\'t enable these', async () => {
+  const p = await paused(FIVE, RECORD_ON);
+  assert.ok(textOf(need(p.page, 'prompt')).includes(`${W.W302} ${LINES}`), textOf(need(p.page, 'prompt')));
+  await answer(p, W.W304);
+  const states = cookieStates(p.net, p.ids);
+  assert.deepEqual([states.socrata, states['nyc-record']], ['off', 'on'], 'premise: the five moved, and not NYC City Record');
+  assert.equal(outcomeIn(need(p.page, 'step card')), `${C5} ${W.T303}`);
+});
+
+test('#896 C5 (red): the same answer whose move did not take reads the ruled words', async () => {
+  const p = await paused(FIVE, RECORD_ON, true);
+  const original = console.error;
+  console.error = () => {};
+  try {
+    await answer(p, W.W304);
+  } finally {
+    console.error = original;
+  }
+  assert.equal(outcomeIn(need(p.page, 'step card')), C5_NOT_MOVED);
+});
+
+test('#896 (red): the one card with one member, Socrata, says the singular line, before and after Don\'t enable', async () => {
+  const p = await paused(['socrata'], RECORD_ON);
+  assert.ok(textOf(need(p.page, 'prompt')).includes(`disables it. ${LINE}`), textOf(need(p.page, 'prompt')));
+  await answer(p, PAIR[1]);
+  assert.equal(outcomeIn(need(p.page, 'step card')), `You chose Don't enable. It is disabled now. ${LINE} ${W.T303}`);
+});
+
+test('#896: no member\'s server is used by an enabled source outside the card: today\'s words', async () => {
+  const four = ['data-commons', 'nyc-charter', 'nyc-checkbook', 'nys-legislation'];
+  for (const [members, set, count] of [
+    [four, { socrata: 'on', 'nyc-record': 'on' }, 'four'],
+    [[...four, 'nyc-record'], { socrata: 'on' }, 'five'],
+    [['socrata', 'nyc-record', 'nyc-charter'], {}, 'three'],
+  ] as Array<[string[], Record<string, string>, string]>) {
+    const p = await paused(members, set);
+    assert.ok(!textOf(need(p.page, 'prompt')).includes(STILL_SENDS), `${members}: ${textOf(need(p.page, 'prompt'))}`);
+    await answer(p, `Don't enable these ${count}`);
+    assert.equal(outcomeIn(need(p.page, 'step card')), `You chose Don't enable these ${count}. They are disabled now, and nothing is sent to them. ${W.T303}`);
+    for (const page of mounted.splice(0)) page.unmount();
+    mock.timers.reset();
+  }
 });

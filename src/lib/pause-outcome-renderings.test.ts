@@ -35,7 +35,8 @@ const RESULT = {
   noAnswerUnnamed: 'A source not enabled was not used. This site could not ask you, or no answer arrived in time.',
   unavailable: 'This site could not load the Boston OpenContext source for this question',
   unavailableUnnamed: 'This site could not load a data source for this question',
-  declined: 'The Boston OpenContext source was declined when you were asked, so it was not used for this question',
+  // Moved by #896 part 1.
+  declined: 'The Boston OpenContext source was not allowed when the AI last asked for it',
 };
 const NARRATIVE = {
   noAnswer: 'did not use the Boston OpenContext source, because this site could not ask you or no answer arrived in time',

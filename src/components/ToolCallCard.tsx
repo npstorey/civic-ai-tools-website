@@ -7,7 +7,7 @@ import { describeQueryOutcome } from '@/lib/evidence/query-step';
 import { citeStepLine, isCitingCall } from '@/lib/cited-values/step-line';
 import type { StepCall } from '@/lib/answer-view/steps';
 import { OP_BADGE_COLORS, OP_BADGE_TOOLTIPS } from './tool-badges';
-import { upstreamToolName } from '@/lib/mcp/operation-types';
+import { shownOperationType, upstreamToolName } from '@/lib/mcp/operation-types';
 
 /**
  * One call's card: the call's fields (`StepCall`, shared by every reader of a
@@ -94,9 +94,10 @@ export default function ToolCallCard({
       resultRows: resultSummary?.rows,
       resultColumns: resultSummary?.columns,
     });
-  // The recorded operation type, else `args.type` (only `get_data` carries
-  // it); nothing for a call the record does not type (`fetch`, by design).
-  const opType = operationType || (args.type as string | undefined) || undefined;
+  // The recorded operation type, else "look up" for a lookup (#890 item 1),
+  // else `args.type` (only `get_data`'s names one); nothing for any other call
+  // the record does not type.
+  const opType = shownOperationType(name, operationType) || (args.type as string | undefined) || undefined;
   // The badge says what the record says: the operation type, else the tool's
   // recorded name, else that the name is missing — never a stand-in such as
   // "call" that reads like a type (#384).

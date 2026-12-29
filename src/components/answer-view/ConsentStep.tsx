@@ -108,7 +108,7 @@ import { pauseScope, type PauseScope } from '@/lib/sources/reader-groups';
 import { readerSourceName, sourceRowLines } from '@/lib/sources/source-name';
 import { KeptByLines } from '@/components/sources/KeptByLine';
 import LocalOnlyOffer from '@/components/sources/LocalOnlyOffer';
-import { decideConsentPause, pauseEntry, useSourceConsent, type PauseAnswer, type PendingPause } from '@/components/sources/useSourceConsent';
+import { decideConsentPause, pauseEntry, serverStillUsed, useSourceConsent, type PauseAnswer, type PendingPause } from '@/components/sources/useSourceConsent';
 
 /**
  * The pause `ConsentPausePrompt` asks about: the newest that holds, whose hold is open, and that has no answer or
@@ -124,6 +124,13 @@ const HEADING_WAITING = { before: 'The AI has asked to use ', after: '. Nothing 
 const HEADING_CLOSED = { before: 'The AI asked to use ', after: '.' } as const;
 /** The full form of a cookie-full outcome's reason (C4 = A). */
 const COOKIE_IS_FULL = 'because the cookie that keeps your settings is full.';
+/**
+ * The ruled line (#896, the owner's ruling of 2026-12-29): a source the reader enabled that uses a declined source's
+ * server still sends requests through it, so where there is one (`serverStillUsed`) these words stand in place of
+ * "nothing is sent to it". For one source, and for several.
+ */
+const SERVER_USED = 'Data sources you enabled that use its server can still send requests through it.';
+const SERVERS_USED = 'Data sources you enabled that use one of their servers can still send requests through it.';
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** "{K} set on {its|their} own {was|were} left as {it is|they are}." (S17, S19, and S27's and S28's clause.) */
 const leftAsIs = (left: number) =>
@@ -185,6 +192,11 @@ export const CONSENT_STEP_TEXT = {
   declined: "You chose Don't enable. Nothing is sent to it, and it is disabled now.",
   /** S30 (C4 = A): after Don't enable while the question waited, because the cookie is full. */
   declinedFull: `You chose Don't enable. From now on, nothing is sent to it for this question. It could not be disabled for later questions, ${COOKIE_IS_FULL}`,
+  /** #896 (C1 to C4): the ruled line, after the choices before an answer, and the three outcomes that carry it. */
+  serverUsed: SERVER_USED,
+  declinedServerUsed: `You chose Don't enable. It is disabled now. ${SERVER_USED}`,
+  declinedFullServerUsed: `You chose Don't enable. From now on, it is not used for this question. ${SERVER_USED} It could not be disabled for later questions, ${COOKIE_IS_FULL}`,
+  declinedNotMovedServerUsed: `You chose Don't enable. From now on, it is not used for this question. ${SERVER_USED} It could not be disabled for later questions. You can disable it in Data source settings.`,
   /** S102 (C3-ALL = A): after "Enable all data sources". */
   allowedAll: 'You chose Enable all data sources. Every data source is enabled now. A source added later is not enabled until you enable it.',
   /** S16 and S17: after S12, the class enabled but for `left` set on their own. */
@@ -201,6 +213,9 @@ export const CONSENT_STEP_TEXT = {
     left === 0
       ? `You chose Don't enable any of the ${countInWords(n)}. The ${countInWords(n)} ${phrase} are disabled now. From now on, nothing is sent to them.`
       : `You chose Don't enable any of the ${countInWords(n)}. ${capital(countInWords(n - left))} of the ${countInWords(n)} ${phrase} are disabled now. From now on, nothing is sent to them. ${leftAsIs(left)}`,
+  /** #896 (C5): S19 with the ruled line. The enabled source is one the answer left as it was, so `left` is never 0. */
+  classDeclinedServerUsed: (n: number, phrase: string, left: number) =>
+    `You chose Don't enable any of the ${countInWords(n)}. ${capital(countInWords(n - left))} of the ${countInWords(n)} ${phrase} are disabled now. ${SERVERS_USED} ${leftAsIs(left)}`,
   /** S27 (C4 = A): after S12, because the cookie is full. */
   classAllowedFull: (n: number, phrase: string, left: number) =>
     `You chose Enable all ${countInWords(n)} ${phrase}. The AI's searches for this question can go to ${left === 0 ? 'them' : `${countInWords(n - left)} of them`}. `
@@ -209,6 +224,10 @@ export const CONSENT_STEP_TEXT = {
   classDeclinedFull: (n: number, phrase: string, left: number) =>
     `You chose Don't enable any of the ${countInWords(n)}. From now on, nothing is sent to ${left === 0 ? `the ${countInWords(n)}` : `${countInWords(n - left)} of the ${countInWords(n)}`} ${phrase} for this question. `
     + `${left === 0 ? '' : `${leftAsIs(left)} `}They could not be disabled for later questions, ${COOKIE_IS_FULL}`,
+  /** #896 (C5): S28 with the ruled line; `left` is never 0, as above. */
+  classDeclinedFullServerUsed: (n: number, phrase: string, left: number) =>
+    `You chose Don't enable any of the ${countInWords(n)}. From now on, ${countInWords(n - left)} of the ${countInWords(n)} ${phrase} are not used for this question. `
+    + `${SERVERS_USED} ${leftAsIs(left)} They could not be disabled for later questions, ${COOKIE_IS_FULL}`,
   /**
    * Drafted in S4 W2b fix round 1 (7239440759), for the words check, built as S126 and S158 are: a class answer, or
    * "Enable all data sources", whose move threw; and "Enable all data sources" refused at the cookie's bound. A class
@@ -222,6 +241,9 @@ export const CONSENT_STEP_TEXT = {
   /** S6 B3, R5 (R5_L36 = A): B3-L36 option A, the class pause's button quoted; it replaces the drafted form above. */
   classDeclinedNotMoved: (n: number) =>
     `You chose Don't enable any of the ${countInWords(n)}. From now on, nothing is sent to them for this question. They could not be disabled for later questions. You can disable them in Data source settings.`,
+  /** #896 (C5): the same with the ruled line. */
+  classDeclinedNotMovedServerUsed: (n: number) =>
+    `You chose Don't enable any of the ${countInWords(n)}. From now on, they are not used for this question. ${SERVERS_USED} They could not be disabled for later questions. You can disable them in Data source settings.`,
   allowedAllNotMoved: 'You chose Enable all data sources, but they could not be enabled for later questions. You can enable them in Data source settings.',
   allowedAllFull: `You chose Enable all data sources, but they could not be enabled for later questions, ${COOKIE_IS_FULL}`,
   /** Item 13: the one pointer, added to an outcome once `change` no longer renders. */
@@ -287,6 +309,11 @@ export const CONSENT_STEP_TEXT = {
       `You chose Enable these ${countInWords(k)}. The AI's searches for this question are sent to them. They could not be enabled for later questions. You can enable them in Data source settings.`,
     declinedNotMoved: (k: number) =>
       `You chose Don't enable these ${countInWords(k)}. From now on, nothing is sent to them for this question. They could not be disabled for later questions. You can disable them in Data source settings.`,
+    /** #896 (C1, C5): the ruled line for several sources, and the two outcomes that carry it. */
+    serverUsed: SERVERS_USED,
+    declinedServerUsed: (k: number) => `You chose Don't enable these ${countInWords(k)}. They are disabled now. ${SERVERS_USED}`,
+    declinedNotMovedServerUsed: (k: number) =>
+      `You chose Don't enable these ${countInWords(k)}. From now on, they are not used for this question. ${SERVERS_USED} They could not be disabled for later questions. You can disable them in Data source settings.`,
   },
 } as const;
 
@@ -294,24 +321,26 @@ export const CONSENT_STEP_TEXT = {
  * The outcome after an answer the route accepted, by its decision, whether it came after the hold, and whether the
  * setting moved (and why not), with S25 after S27 to S30 on a site that keeps consents on accounts (C4 = A). The
  * readings where two taken forms meet are stated in the phase report: S30 (C4 = A) while the question waits and S158[2]
- * after the hold for a full cookie; S158[1] on both for a move that threw.
+ * after the hold for a full cookie; S158[1] on both for a move that threw. `serverUsed` (#896) takes the ruled forms in
+ * place of those that say nothing is sent; an outcome that does not say it is the same either way.
  */
-export function pauseOutcome(slot: Pick<PendingPause, 'decision' | 'moved' | 'code' | 'group' | 'afterHold'> & { payload?: Pick<ConsentPausePayload, 'together'> }, accounts: boolean): string | null {
+export function pauseOutcome(slot: Pick<PendingPause, 'decision' | 'moved' | 'code' | 'group' | 'serverUsed' | 'afterHold'> & { payload?: Pick<ConsentPausePayload, 'together'> }, accounts: boolean): string | null {
   const T = CONSENT_STEP_TEXT;
   const after = slot.afterHold === true;
   const notMoved = slot.moved === false;
   const full = notMoved && slot.code === 'consent_cookie_full';
   const signIn = (text: string) => (accounts ? `${text} ${COOKIE_FULL_TEXT.signIn}` : text);
   const g = slot.group;
+  const used = slot.serverUsed === true;
   switch (slot.decision) {
     case 'allow':
       if (!notMoved) return after ? T.allowedAfter : T.allowed;
       if (full) return after ? T.allowedAfterFull : signIn(T.allowedFull);
       return after ? T.allowedAfterNotMoved : T.allowedNotMoved;
     case 'off':
-      if (!notMoved) return after ? T.declinedAfter : T.declined;
-      if (full) return after ? T.declinedNotMovedFull : signIn(T.declinedFull);
-      return T.declinedNotMoved;
+      if (!notMoved) return after ? T.declinedAfter : used ? T.declinedServerUsed : T.declined;
+      if (full) return after ? T.declinedNotMovedFull : signIn(used ? T.declinedFullServerUsed : T.declinedFull);
+      return used ? T.declinedNotMovedServerUsed : T.declinedNotMoved;
     case 'allow-all':
       if (!notMoved) return T.allowedAll;
       return full ? T.allowedAllFull : T.allowedAllNotMoved;
@@ -321,8 +350,9 @@ export function pauseOutcome(slot: Pick<PendingPause, 'decision' | 'moved' | 'co
       return full ? signIn(T.classAllowedFull(g.n, g.phrase, g.left)) : T.classAllowedNotMoved(g.n, g.phrase);
     case 'off-class':
       if (!g) return T.declined;
-      if (!notMoved) return T.classDeclined(g.n, g.phrase, g.left);
-      return full ? signIn(T.classDeclinedFull(g.n, g.phrase, g.left)) : T.classDeclinedNotMoved(g.n);
+      if (!notMoved) return (used ? T.classDeclinedServerUsed : T.classDeclined)(g.n, g.phrase, g.left);
+      if (full) return signIn((used ? T.classDeclinedFullServerUsed : T.classDeclinedFull)(g.n, g.phrase, g.left));
+      return (used ? T.classDeclinedNotMovedServerUsed : T.classDeclinedNotMoved)(g.n);
     // S6 B2, B2-3: the one card's answers, for its members.
     case 'allow-these': {
       const k = slot.payload?.together?.members.length ?? 0;
@@ -330,7 +360,8 @@ export function pauseOutcome(slot: Pick<PendingPause, 'decision' | 'moved' | 'co
     }
     case 'off-these': {
       const k = slot.payload?.together?.members.length ?? 0;
-      return notMoved ? T.together.declinedNotMoved(k) : T.together.declined(k);
+      if (notMoved) return (used ? T.together.declinedNotMovedServerUsed : T.together.declinedNotMoved)(k);
+      return (used ? T.together.declinedServerUsed : T.together.declined)(k);
     }
     default:
       return null;
@@ -471,6 +502,18 @@ function choicesFor(scope: PauseScope): string {
   if (scope.kind === 'all') return CONSENT_STEP_TEXT.choices;
   if (scope.kind === 'class') return CONSENT_STEP_TEXT.choicesClass(scope.n, scope.phrase);
   return CONSENT_STEP_TEXT.choicesAlone;
+}
+
+/**
+ * The choices in view before an answer, and after them the ruled line (#896, C1) where a source the reader enabled uses
+ * the server of a source the card asks about. The prompt's closed section does not carry the line (the owner's ruling).
+ */
+function shortLine(consent: Parameters<typeof serverStillUsed>[0], pause: Pick<ConsentPausePayload, 'source' | 'together'>, choices?: string): string {
+  const T = CONSENT_STEP_TEXT;
+  const asked = pause.together?.members.map((m) => m.sourceId) ?? [pause.source.sourceId];
+  const several = asked.length > 1;
+  const text = choices ?? (several ? T.together.short : T.short);
+  return serverStillUsed(consent, asked) ? `${text} ${several ? T.together.serverUsed : T.serverUsed}` : text;
 }
 
 /**
@@ -625,7 +668,7 @@ export function ConsentPausePrompt() {
       <div data-part="consent-pause-prompt" role="group" aria-label={heading} style={PROMPT}>
         <div style={{ margin: 0, flex: '1 1 260px' }}>
           <p data-part="consent-heading" style={{ margin: 0, color: 'var(--text-primary)' }}>{heading}</p>
-          <p style={{ margin: '2px 0 0' }}>{k === 1 ? CONSENT_STEP_TEXT.short : CONSENT_STEP_TEXT.together.short}</p>
+          <p style={{ margin: '2px 0 0' }}>{shortLine(consent, entry.payload)}</p>
           <p style={{ margin: '2px 0 0' }}><Pointer sentence={CONSENT_STEP_TEXT.change} /></p>
         </div>
         <TogetherAnswers k={k} compact disabled={entry.deciding} onAnswer={(answer) => { void decideConsentPause(key, answer); }} />
@@ -640,7 +683,7 @@ export function ConsentPausePrompt() {
       <div style={{ margin: 0, flex: '1 1 260px' }}>
         <Heading name={name} waiting style={{ margin: 0, color: 'var(--text-primary)' }} />
         {/* C3-D = C: a short line in view, and what each answer does behind a closed disclosure. */}
-        <p style={{ margin: '2px 0 0' }}>{CONSENT_STEP_TEXT.short}</p>
+        <p style={{ margin: '2px 0 0' }}>{shortLine(consent, entry.payload)}</p>
         <Disclosure summary={CONSENT_STEP_TEXT.whatEachAnswerDoes}>
           <p style={{ margin: '2px 0 0' }}>{choicesFor(scope)}</p>
         </Disclosure>
@@ -744,7 +787,7 @@ export default function ConsentStep({ pause, runMovedOn = false, place = 'steps'
         {promptHolds && !runEnded && <p style={{ margin: '0 0 6px' }}>{CONSENT_STEP_TEXT.wait}</p>}
         {asks && (
           <>
-            <p style={{ margin: '0' }}>{k === 1 ? CONSENT_STEP_TEXT.short : T.short}</p>
+            <p style={{ margin: '0' }}>{shortLine(consent, pause)}</p>
             <p style={{ margin: '2px 0 0' }}><Pointer sentence={CONSENT_STEP_TEXT.change} /></p>
             <p style={{ margin: '2px 0 0' }}>{CONSENT_STEP_TEXT.wait}</p>
             <TogetherAnswers k={k} compact={false} disabled={slot?.deciding === true} onAnswer={(answer) => { void decideConsentPause(key, answer); }} />
@@ -775,7 +818,7 @@ export default function ConsentStep({ pause, runMovedOn = false, place = 'steps'
               <p style={{ margin: '2px 0 0' }}>{CONSENT_STEP_TEXT.afterChoices}</p>
             </>
           ) : (
-            <p style={{ margin: '0' }}>{choicesFor(scope)}</p>
+            <p style={{ margin: '0' }}>{shortLine(consent, pause, choicesFor(scope))}</p>
           )}
           <p style={{ margin: '2px 0 0' }}><Pointer sentence={CONSENT_STEP_TEXT.change} /></p>
           {!holdEnded && <p style={{ margin: '2px 0 0' }}>{CONSENT_STEP_TEXT.wait}</p>}

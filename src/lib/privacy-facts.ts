@@ -103,7 +103,7 @@ import { buildProviders, normalizeIssuer, OIDC_PROVIDER_ID } from './auth-provid
 import { toSignInOptions } from './auth-provider-options.ts';
 import { isSignInGateEnabled } from './auth-allowlist.ts';
 import { RATE_LIMIT_SECRET_VARIABLE, resolveLimit, selectLimit } from './rate-limit.ts';
-import { getBrandAttribution, getBrandRepoUrl } from './brand-config.ts';
+import { getBrandAttribution, getCodeRepoUrl } from './brand-config.ts';
 import { getDirectorySource, getRoadmapSource, isSealOnly } from './site-config.ts';
 import { resolveExecutorDriverName, type ExecutorDriverSetting } from './sandbox/execute.ts';
 import { DEFAULT_BASE_URL, getModelApiBaseUrl } from './model-client.ts';
@@ -1196,9 +1196,12 @@ export function recipientDrift(
 
 // --- The page -----------------------------------------------------------------
 
+/** The settings `getCodeRepoUrl` reads, in its order: the second answers when the first is unset. */
+const CODE_REPO_TRACES: Trace[] = ['env:SITE_CODE_REPO_URL', 'env:SITE_BRAND_REPO_URL'];
+
 function whoRunsThis(): Statement[] {
   const attribution = getBrandAttribution();
-  const repo = getBrandRepoUrl();
+  const repo = getCodeRepoUrl();
   const out: Statement[] = [];
   if (attribution !== null) {
     out.push(
@@ -1210,7 +1213,7 @@ function whoRunsThis(): Statement[] {
       statement(
         'source-code',
         ['The code this site runs is open, and anyone can run it themselves: ', { link: repo, text: repo.replace(/^https?:\/\//, '').replace(/\/$/, '') }, '.'],
-        ['env:SITE_BRAND_REPO_URL'],
+        CODE_REPO_TRACES,
       ),
     );
   }
@@ -1686,15 +1689,15 @@ function readerInputAddresses(): Segment[] {
 }
 
 function cannotTell(): Statement[] {
-  const repo = getBrandRepoUrl();
+  const repo = getCodeRepoUrl();
   return [
     statement('logs', [LOGS_STATEMENT], [c('LOGS_STATEMENT'), 'const:src/lib/streaming.ts#errorLogFacts']),
     statement(
       'not-verifiable',
       [repo !== null ? `${NOT_VERIFIABLE_FROM_OUTSIDE} ${RUN_IT_YOURSELF}` : NOT_VERIFIABLE_FROM_OUTSIDE],
       repo !== null
-        ? [c('NOT_VERIFIABLE_FROM_OUTSIDE'), c('RUN_IT_YOURSELF'), 'env:SITE_BRAND_REPO_URL']
-        : [c('NOT_VERIFIABLE_FROM_OUTSIDE'), 'env:SITE_BRAND_REPO_URL'],
+        ? [c('NOT_VERIFIABLE_FROM_OUTSIDE'), c('RUN_IT_YOURSELF'), ...CODE_REPO_TRACES]
+        : [c('NOT_VERIFIABLE_FROM_OUTSIDE'), ...CODE_REPO_TRACES],
     ),
     listStatement(
       'operator-states',
@@ -1830,7 +1833,7 @@ export function sourceTable(flowsStatement: Pick<FlowsStatement, 'sources'>): Pr
 function consentSections(analytics: AnalyticsConfig | null, canAsk: boolean): PrivacySection[] {
   const accounts = Boolean(process.env.DATABASE_URL);
   const guide = deploymentGuideUrl();
-  const repo = getBrandRepoUrl();
+  const repo = getCodeRepoUrl();
   const [how, again, keep, each, changes] = PRIVACY_CONSENT_SECTIONS;
   // S6 B3, R4: on a failed inventory check (the only error caught here) the page still renders. "Each data source", the
   // section that lists the sources, is replaced whole by B3-L27's section form, and the first-Allow sentence, which
@@ -1892,7 +1895,7 @@ function consentSections(analytics: AnalyticsConfig | null, canAsk: boolean): Pr
   }
   if (repo !== null) {
     at(changes).push(
-      statement('consent-changelog', ['The log: ', { link: `${repo.replace(/\/$/, '')}/blob/HEAD/${FLOWS_CHANGELOG_PATH}`, text: FLOWS_CHANGELOG_PATH }, '.'], ['env:SITE_BRAND_REPO_URL', c('FLOWS_CHANGELOG_PATH')]),
+      statement('consent-changelog', ['The log: ', { link: `${repo.replace(/\/$/, '')}/blob/HEAD/${FLOWS_CHANGELOG_PATH}`, text: FLOWS_CHANGELOG_PATH }, '.'], [...CODE_REPO_TRACES, c('FLOWS_CHANGELOG_PATH')]),
     );
   }
   if (operatorStatesNoTraining()) {

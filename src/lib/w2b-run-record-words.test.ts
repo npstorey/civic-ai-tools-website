@@ -26,17 +26,17 @@ test('S122 (red; C3-O = B): the progress line a pause is shown with: S122[3] whi
   assert.equal(formatConsentPause({ source: CHECKBOOK as never, holds: false }), 'NYC Checkbook is not answered yet, and this question cannot stop to ask you');
 });
 
-test('S123 (red; C3-O = B): the steps\' line for a load not enabled: S123[4] and S123[5] declined, S123[6] with no answer and no name', () => {
-  assert.equal(formatToolResult({ alias: 'nyc_checkbook' }, undefined, LOAD, 'declined'), 'The NYC Checkbook source was declined when you were asked, so it was not used for this question');
-  assert.equal(formatToolResult({ alias: UNKNOWN_ALIAS }, undefined, LOAD, 'declined'), 'A source declined when you were asked was not used for this question');
+test('S123 (red; C3-O = B): the steps\' line for a load not enabled: declined (moved by #896 part 1), S123[6] with no answer and no name', () => {
+  assert.equal(formatToolResult({ alias: 'nyc_checkbook' }, undefined, LOAD, 'declined'), 'The NYC Checkbook source was not allowed when the AI last asked for it');
+  assert.equal(formatToolResult({ alias: UNKNOWN_ALIAS }, undefined, LOAD, 'declined'), 'A source was not allowed when the AI last asked for it');
   assert.equal(formatToolResult({ alias: UNKNOWN_ALIAS }, undefined, LOAD, 'no-answer'), 'A source not enabled was not used. This site could not ask you, or no answer arrived in time.');
 });
 
-test('S124 (red; C3-O = B): the narrative\'s fragment for a declined load: S124[3] named, S124[4] not', () => {
+test('S124 (red; C3-O = B): the narrative\'s fragment for a declined load, named and not (moved by #896 part 1)', () => {
   const named = buildNarrativeSummary([{ name: LOAD, args: { alias: 'nyc_checkbook' }, operationType: 'load_source', loadOutcome: 'declined' }]);
-  assert.ok(named.includes('did not use the NYC Checkbook source, which was declined when you were asked'), named);
+  assert.ok(named.includes('asked to use the NYC Checkbook source, which was not allowed when the AI last asked for it'), named);
   const unnamed = buildNarrativeSummary([{ name: LOAD, args: { alias: UNKNOWN_ALIAS }, operationType: 'load_source', loadOutcome: 'declined' }]);
-  assert.ok(unnamed.includes('did not use a source declined when you were asked'), unnamed);
+  assert.ok(unnamed.includes('asked to use a source, which was not allowed when the AI last asked for it'), unnamed);
 });
 
 test('S125 (red; C3-O = B): the six reasons of "Where this question went", forms 3 to 8', () => {

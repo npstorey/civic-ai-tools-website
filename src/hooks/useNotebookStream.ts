@@ -16,7 +16,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { signOut } from 'next-auth/react';
 import { connectSSE } from '@/lib/sse-client';
-import { NOTEBOOK_STOPPED, classifyStreamError, friendlyStreamError, reasonWithoutIdentifier, type ConsentPausePayload, type StreamErrorKind } from '@/lib/streaming';
+import { NOTEBOOK_STOPPED, classifyStreamError, friendlyStreamError, placesAskedFor, reasonWithoutIdentifier, type ConsentPausePayload, type StreamErrorKind } from '@/lib/streaming';
 import { reportConsentPause, reportConsentRefusal } from '@/components/sources/useSourceConsent';
 import { loadPickerEntries } from '@/components/composer/picks/entries';
 import type { Notebook } from '@/lib/notebook-author';
@@ -35,7 +35,7 @@ import {
 } from '@/lib/answer-view/steps';
 // A tool name reaches the reader through the seam (#599 W3), never in its
 // exposed spelling (LAYOUT-WEB W3 P1 fix 1).
-import { upstreamToolName } from '@/lib/mcp/operation-types';
+import { LOOK_UP, isTool, shownOperationType, upstreamToolName } from '@/lib/mcp/operation-types';
 
 /** A single tool call captured during Phase A — used to populate the
  *  deliberative-trace section of the chat-output A-G renderer. Shape mirrors
@@ -281,7 +281,17 @@ export function useNotebookStream() {
           // named a portal here while the call ran. A dropped phrase leaves
           // the line at the call's name, read by its upstream name.
           const shownReason = reasonWithoutIdentifier(reason);
-          const label = [op || upstreamToolName(name), shownReason ? `(${shownReason})` : null].filter(Boolean).join(' ');
+          // A lookup reads "look up" (#890 item 1), with the places a place
+          // lookup names and nothing else: its phrase would repeat the word,
+          // and `placesAskedFor`'s "places", for a call that names none, adds
+          // nothing to it.
+          const shownType = shownOperationType(name, op);
+          let why = shownReason;
+          if (shownType === LOOK_UP) {
+            const places = isTool(name, 'resolve_entities') ? placesAskedFor(args) : 'places';
+            why = places === 'places' ? undefined : places;
+          }
+          const label = [shownType || upstreamToolName(name), why ? `(${why})` : null].filter(Boolean).join(' ');
           setState((prev) => ({
             ...prev,
             detail: label || prev.detail,

@@ -56,7 +56,7 @@ import {
 import { describeSkillDisclosure } from '../../lib/evidence/skill-disclosure.ts';
 import { earlierSystemPromptHashes } from '../../lib/evidence/prompt-hashes.ts';
 import { dataSourcesLine, datasetLine } from '../../lib/evidence/data-sources-line.ts';
-import { upstreamToolName } from '../../lib/mcp/operation-types.ts';
+import { shownOperationType, upstreamToolName } from '../../lib/mcp/operation-types.ts';
 import { formatModelName, estimateCostUsd } from '../../lib/models.ts';
 import {
   NOTEBOOK_EXTENSION_KEY,
@@ -416,9 +416,11 @@ export function adaptRecord(input: RecordAdapterInput): AnswerViewModel {
         ? { kind: 'answered-by-site' as const, text: /[.!?]$/.test(ownMapLine) ? ownMapLine : `${ownMapLine}.` }
         : describeQueryOutcome(q, { refusedInTrace: fromTrace.refused.has(i) });
     const duration = outcome.kind === 'unrecorded' ? q.duration_ms : undefined;
+    // The recorded type, or "look up" for a lookup, which a record states as `unknown` (#890 item 1).
+    const shownType = shownOperationType(q.tool, q.operationType);
     return {
       // Read, and shown, by the upstream name (W2 P2): the name the model called stays where the record states it.
-      label: `${upstreamToolName(q.tool)}${q.operationType ? ` (${q.operationType})` : ''}`,
+      label: `${upstreamToolName(q.tool)}${shownType ? ` (${shownType})` : ''}`,
       ...(q.datasetId ? { datasetId: q.datasetId } : {}),
       ...(q.portal ? { portal: q.portal } : {}),
       ...(duration !== undefined ? { durationMs: duration } : {}),
