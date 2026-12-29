@@ -320,7 +320,7 @@ async function main(): Promise<void> {
   // envelope's alternate signer claim must match what the local registry
   // binds to the rehearsal kid.
   assert.equal(
-    checkSignerIdentity(pkgJson, sidecarSig.kid, loadedRegistry).status,
+    checkSignerIdentity(pkgJson, sidecarSig.kid, loadedRegistry, sidecarSig.publicKey).status,
     'ok',
     '#14 signer identity must match the local registry entry',
   );

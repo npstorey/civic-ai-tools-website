@@ -251,6 +251,14 @@ export const KEY_TRUST_SIGNALS: Record<KeyTrustStatus, TrustSignalDescriptor> = 
     label: 'Signed with a revoked key',
     detail: 'The signing key has been revoked — this package is not trusted.',
   },
+  // verify-core 0.18.0 (spec §8.3.3): the entry that decides has a status the
+  // specification does not define.
+  unknown_status: {
+    tier: 'alarm',
+    label: 'Signing key listed with an undefined status',
+    detail:
+      'The trust registry lists the signing key with a status other than active, deprecated or revoked — this package is not trusted.',
+  },
   unknown_key: {
     tier: 'attention',
     label: 'Signing key not in the trust registry',
