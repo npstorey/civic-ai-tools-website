@@ -14,6 +14,9 @@
 //   - `read`: every such statement's node was fetched, and the record's package with them.
 //   - `unreadable`: the query failed, a statement's node was not fetched, or the package that states the record's
 //     signer was not. The page says so beside the status it has, and a route that writes stops.
+//
+// The commitment and notebook routes carry the statements for a verifier to resolve (`loadCarriedLifecycleAttestations`).
+// They serve no view when the query failed or a status statement's node was not fetched, by the same reading of a type.
 
 import { db } from '@/lib/db';
 import { attestationNodes } from '@/lib/db/schema';
@@ -100,17 +103,14 @@ export async function resolveRecordAttestations(
     { targetPublicKey: target.targetPublicKey, registry, registryProvenance: 'declared-url' },
   );
 
-  const typed = (types: readonly string[]) =>
-    entries.filter(({ rowType, entry }) => types.includes(rowType) || types.includes(String(entry.node?.type)));
-  const statements = typed(LIFECYCLE_STATUS_ATTESTATION_TYPES);
-  const state = statements.length === 0
+  const state = ofTypes(entries, LIFECYCLE_STATUS_ATTESTATION_TYPES).length === 0
     ? 'none'
-    : pkg === null || statements.some(({ entry }) => entry.node === null) ? 'unreadable' : 'read';
+    : pkg === null || lacksStatusNode(entries) ? 'unreadable' : 'read';
 
   // Section 8.10.4: the columns are honored when no withdraws or reinstates statement is present. What verify-core said
   // of the other nodes (one that does not hold, say) stays in the answer.
   const readsColumns = columns.source === 'legacy-columns'
-    && typed([ATTESTATION_WITHDRAWS, ATTESTATION_REINSTATES]).length === 0
+    && ofTypes(entries, [ATTESTATION_WITHDRAWS, ATTESTATION_REINSTATES]).length === 0
     && (columns.status === 'withdrawn' || chain.status === 'active');
 
   return {
@@ -135,8 +135,18 @@ function rowsNaming(contentNodeId: string): Promise<AttestationRow[]> {
 type CarriedEntry = Omit<FetchedAttestation, 'node'> & { node: Record<string, unknown> | null };
 const isFetched = (entry: CarriedEntry): entry is FetchedAttestation => entry.node !== null;
 
+interface TypedEntry { rowType: string; entry: CarriedEntry }
+
+/** The entries of these types, by the row's type or the signed node's own. A node not fetched has only the row's. */
+const ofTypes = (entries: readonly TypedEntry[], types: readonly string[]): TypedEntry[] =>
+  entries.filter(({ rowType, entry }) => types.includes(rowType) || types.includes(String(entry.node?.type)));
+
+/** Whether a statement that bears on the status (withdraws, reinstates or supersedes) was found and not fetched. */
+const lacksStatusNode = (entries: readonly TypedEntry[]): boolean =>
+  ofTypes(entries, LIFECYCLE_STATUS_ATTESTATION_TYPES).some(({ entry }) => entry.node === null);
+
 /** A row as verify-core's carried entry: the signed node from the store, null when it could not be fetched. */
-async function carriedEntry(row: AttestationRow): Promise<{ rowType: string; entry: CarriedEntry }> {
+async function carriedEntry(row: AttestationRow): Promise<TypedEntry> {
   const node = (await getPackage(row.storageKey).catch(() => null)) as Record<string, unknown> | null;
   return {
     rowType: row.type,
@@ -163,14 +173,28 @@ export type CarriedLifecycleAttestation = FetchedAttestation;
  * the envelope hash, check the signature, and resolve the chain itself — no
  * reference-implementation dependency.
  *
- * A query error is thrown, never answered as an empty list. A node that cannot be
- * fetched has no envelope to carry (section 8.8.1), so it is left out of the reply,
- * and the omission is logged.
+ * A node that cannot be fetched has no envelope to carry (section 8.8.1). Where it is
+ * a statement that bears on the status, or the query failed, the answer is `unreadable`
+ * and the route serves no view: the reply has no member that says a statement is
+ * missing. A statement of another type is left out, and the omission is logged. The
+ * record's package is not read here, so its absence does not make this `unreadable`:
+ * the verifier reads the package itself.
  */
 export async function loadCarriedLifecycleAttestations(
   targetNodeId: string,
-): Promise<CarriedLifecycleAttestation[]> {
-  const entries = await Promise.all((await rowsNaming(targetNodeId)).map(carriedEntry));
+): Promise<CarriedLifecycleAttestation[] | 'unreadable'> {
+  let rows: AttestationRow[];
+  try {
+    rows = await rowsNaming(targetNodeId);
+  } catch (err) {
+    console.warn('[lifecycle] attestation_nodes query failed; no view is served:', errorLogFacts(err));
+    return 'unreadable';
+  }
+  const entries = await Promise.all(rows.map(carriedEntry));
+  if (lacksStatusNode(entries)) {
+    console.warn('[lifecycle] a statement that bears on the status could not be fetched; no view is served');
+    return 'unreadable';
+  }
   const carried = entries.map(({ entry }) => entry).filter(isFetched);
   if (carried.length < entries.length) {
     console.warn(`[lifecycle] ${entries.length - carried.length} of ${entries.length} signed statements could not be fetched and are not carried`);

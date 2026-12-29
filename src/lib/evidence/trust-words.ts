@@ -49,5 +49,8 @@ export const HISTORY_UNREADABLE_NOTICE =
 export const HISTORY_UNREADABLE_REFUSAL =
   "This record's status history could not be read, so nothing was changed. Try again.";
 
+/** The commitment and notebook routes' refusal (503) when a view could not carry the whole status history. */
+export const HISTORY_UNREADABLE_VIEW_REFUSAL = "This record's status history could not be read. Try again.";
+
 /** X9: the disclosure in the actions block. */
 export const ABOUT_THIS_PACKAGE = 'About this package';

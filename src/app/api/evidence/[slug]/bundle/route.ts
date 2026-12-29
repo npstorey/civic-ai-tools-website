@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { getPackage } from '@/lib/storage';
 import type { EvidencePackage } from '@/lib/evidence/packager';
 import { loadCarriedLifecycleAttestations } from '@/lib/evidence/lifecycle';
+import { HISTORY_UNREADABLE_VIEW_REFUSAL } from '@/lib/evidence/trust-words';
 import {
   buildCommitmentView,
   COMMITMENT_NAMESPACE_KEY,
@@ -230,6 +231,13 @@ export async function GET(
   const lifecycleAttestations = record.basePackageHash
     ? await loadCarriedLifecycleAttestations(record.basePackageHash)
     : [];
+  // A statement on the record's status could not be read: no notebook is served.
+  if (lifecycleAttestations === 'unreadable') {
+    return NextResponse.json(
+      { error: HISTORY_UNREADABLE_VIEW_REFUSAL },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
   const metadata = (notebook.metadata as Record<string, unknown>) ?? {};
   metadata[COMMITMENT_NAMESPACE_KEY] = buildCommitmentView(record, creator, pkg, lifecycleAttestations, {
     redactContentSurface: isSealedRecord(record),

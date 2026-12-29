@@ -1,8 +1,9 @@
 // One answer for a record's lifecycle (specification v0.1.21 sections 6.2, 8.10 and 9.2, checks #2, #10 and #14): the
 // verify route, the record page's read and verify-core called directly agree, and a route that writes stops before it
-// writes when the record's history could not be read.
+// writes when the record's history could not be read. The commitment and notebook routes serve no view of it either
+// (section 8.8.1): a view with a status statement left out would state less than the record's history holds.
 //
-// WHAT IS DRIVEN. The real verify, withdraw, reinstate, publish and map-send route handlers, the real resolver
+// WHAT IS DRIVEN. The real verify, withdraw, reinstate, publish, map-send, commitment and bundle route handlers, the real resolver
 // (`src/lib/evidence/lifecycle.ts`), the real node builder and signing under keys made in this process, and verify-core.
 // The seams replaced: `next-auth` and `@/lib/auth` (the session), `@/lib/db` (one record, one user, a statement table,
 // in memory), `@/lib/storage` (an in-memory blob map) and the served registry file (one the test fills). `fetch` is
@@ -54,7 +55,7 @@ const STUB_SOURCE: Record<string, string> = {
     import { evidenceRecords, attestationNodes, users } from '@/lib/db/schema';
     const W = () => globalThis.__lc;
     function rowsOf(table) {
-      if (table === users) return [{ id: W().userId }];
+      if (table === users) return [{ id: W().userId, githubId: 'gh-fixture', displayName: 'Fixture Author', githubProfileUrl: null }];
       if (table === evidenceRecords) return [{ ...W().record }];
       if (table === attestationNodes) {
         if (W().queryFails) throw new Error('fixture: the statement table did not answer');
@@ -197,14 +198,17 @@ const withdrawRoute = (await import('./evidence/[slug]/withdraw/route.ts')) as u
 const reinstateRoute = (await import('./evidence/[slug]/reinstate/route.ts')) as unknown as { POST: Handler };
 const publishRoute = (await import('./evidence/[slug]/publish/route.ts')) as unknown as { POST: Handler };
 const mapRoute = (await import('./map-send/route.ts')) as unknown as { POST: (request: Request) => Promise<Response> };
+const commitmentRoute = (await import('./evidence/[slug]/commitment/route.ts')) as unknown as { GET: Handler };
+const bundleRoute = (await import('./evidence/[slug]/bundle/route.ts')) as unknown as { GET: Handler };
 const { setMapProviderForTests } = (await import('../../lib/output-format/map-send.ts')) as Mod;
 setMapProviderForTests({ base: PROVIDER, timeoutMs: 1000 });
-const { resolveRecordAttestations, loadCarriedLifecycleAttestations } = (await import('../../lib/evidence/lifecycle.ts')) as Mod;
+const { resolveRecordAttestations } = (await import('../../lib/evidence/lifecycle.ts')) as Mod;
 const { clearTrustRegistryCache } = (await import('../../lib/evidence/verify.ts')) as Mod;
 const { verifyRecord, verifyLifecycleChain, rejectingChecks } = (await import('@typedstandards/verify-core')) as Mod;
 
 const SLUG = 'a-fixture-record';
 const PACKAGE_KEY = 'https://storage.invalid/sealed/record';
+const SEALED = { visibility: 'sealed' };
 
 function hold(c: Pick<ParityCase, 'pkg' | 'packageHash' | 'registry' | 'statements'> & { signature: unknown }, over: Row = {}): void {
   G.registry.keys = c.registry;
@@ -379,25 +383,166 @@ test('one answer: the record\'s own key counts only when the record\'s signature
   assert.equal(read.lifecycle.chain[0]?.signerMatchesTarget, false);
 });
 
-test('carried statements: a query that fails is thrown, never an empty list, and a node left out is logged', async () => {
-  const c = parityCases()[1];
-  hold(c);
-  G.queryFails = true;
-  await assert.rejects(loadCarriedLifecycleAttestations(c.packageHash), /the statement table did not answer/);
-  hold(c);
+// --- The two routes that serve a view of the record's proofs (section 8.8.1) ----------------------------------------
+
+/** What `act` logged with `console.warn`, and its answer. */
+async function warnings<T>(act: () => Promise<T>): Promise<{ value: T; warned: string[] }> {
   const warned: string[] = [];
   const warn = console.warn;
-  console.warn = (...args: unknown[]) => { warned.push(args.join(' ')); };
+  console.warn = (...args: unknown[]) => { warned.push(args.map(String).join(' ')); };
   try {
-    assert.equal((await loadCarriedLifecycleAttestations(c.packageHash)).length, c.statements.length);
-    assert.deepEqual(warned, [], 'control: every node carried, nothing logged');
-    G.blobs.delete('https://storage.invalid/statement-0');
-    assert.equal((await loadCarriedLifecycleAttestations(c.packageHash)).length, c.statements.length - 1);
+    return { value: await act(), warned };
   } finally {
     console.warn = warn;
   }
+}
+
+const VIEW_REFUSAL = { error: "This record's status history could not be read. Try again." };
+const VIEW_TITLE = 'A fixture title';
+const VIEW_ROW = {
+  isPublic: true, title: VIEW_TITLE, summary: 'A fixture summary', captureMethod: 'chat-flow-stream', contentProfile: 'datHere',
+  createdAt: new Date('2026-11-01T00:00:00.000Z'),
+};
+const STATUS_TYPES = ['attestation/withdraws/v1', 'attestation/reinstates/v1', 'attestation/supersedes/v1'] as const;
+const OTHER_TYPES = ['attestation/publishes/v1', 'attestation/locatedAt/v1', 'attestation/evaluates/v1'] as const;
+type ViewStatement = (typeof STATUS_TYPES)[number] | (typeof OTHER_TYPES)[number];
+
+/** A record with a notebook, and one statement of each type named, in order; answers the statements' node ids. */
+function viewRecord(types: readonly ViewStatement[], over: Row): string[] {
+  const base = fixturePackage(SITE_KEY, REFERENCE_SIGNER_IDENTITY, 'view-record').pkg;
+  delete base.contentHash;
+  const notebook = { cells: [], metadata: {}, nbformat: 4, nbformat_minor: 5 };
+  const pkg: Row = { ...base, extensions: { 'org.civicaitools.notebook': notebook } };
+  const packageHash = crypto.createHash('sha256').update(JSON.stringify(pkg), 'utf8').digest('hex');
+  const payload: Record<ViewStatement, Row> = {
+    'attestation/withdraws/v1': { reason: 'fixture withdrawal' },
+    'attestation/reinstates/v1': { priorWithdrawalNodeId: 'a'.repeat(64) },
+    'attestation/supersedes/v1': { successorNodeId: 'b'.repeat(64) },
+    'attestation/publishes/v1': { publicationHost: 'fixture.invalid' },
+    'attestation/locatedAt/v1': { uri: PACKAGE_KEY },
+    'attestation/evaluates/v1': {
+      methodology: { testSet: 'fixture', promptSetVersion: 'c'.repeat(64), evaluatorModel: 'fixture' }, scoringRubric: 'fixture',
+      results: { perCriterion: {}, overallScore: 1, assessment: 'fixture' },
+    },
+  };
+  const statements = types.map((type, i) =>
+    statement(SITE_KEY, { type, targetNodeId: packageHash, signer: REFERENCE_SIGNER_IDENTITY, createdAt: `2026-11-0${i + 2}T00:00:00.000Z`, ...payload[type] }));
+  hold({ pkg, packageHash, signature: signHash(packageHash, SITE_KEY), registry: [registryEntry(SITE_KEY, REFERENCE_SIGNER_IDENTITY.identifier)], statements: statements.map((s) => ({ ...s, stored: true })) }, { ...VIEW_ROW, ...over });
+  return statements.map((s) => s.nodeId);
+}
+
+const viewOf = (route: { GET: Handler }, tail: string, over: Row = {}) => ({
+  over,
+  get: () => route.GET(new NextRequest(`${REFERENCE_SITE_ORIGIN}/api/records/${SLUG}/${tail}`), params()),
+});
+/** Every form the two routes answer in. A sealed record's notebook goes to its creator, who is signed in here. */
+const VIEWS = [
+  { name: 'commitment', cors: true, ...viewOf(commitmentRoute, 'commitment') },
+  { name: 'commitment, ?inline=1', cors: true, ...viewOf(commitmentRoute, 'commitment?inline=1') },
+  { name: 'commitment of a sealed record', cors: true, ...viewOf(commitmentRoute, 'commitment', SEALED) },
+  { name: 'commitment of a sealed record, ?inline=1', cors: true, ...viewOf(commitmentRoute, 'commitment?inline=1', SEALED) },
+  { name: 'notebook', cors: false, ...viewOf(bundleRoute, 'bundle') },
+  { name: 'notebook of a sealed record', cors: false, ...viewOf(bundleRoute, 'bundle', SEALED) },
+];
+
+/** The statements a served reply carries, by node id. */
+async function carriedBy(res: Response): Promise<string[]> {
+  const text = await res.text();
+  assert.equal(res.status, 200, text);
+  const body = JSON.parse(text) as Mod;
+  const view = body.metadata?.['org.civicaitools.record'] ?? body;
+  assert.equal(view.packageHash, G.record.basePackageHash, 'the view was served');
+  return ((view.lifecycleAttestations ?? []) as Array<{ nodeId: string }>).map((a) => a.nodeId);
+}
+
+const CORS = ['access-control-allow-origin', 'access-control-allow-methods', 'access-control-allow-headers'];
+
+async function assertRefused(view: (typeof VIEWS)[number]): Promise<void> {
+  const { value: res, warned } = await warnings(view.get);
+  assert.equal(res.status, 503);
   assert.equal(warned.length, 1);
-  assert.match(warned[0], /^\[lifecycle\] 1 of \d+ signed statements could not be fetched/);
+  assert.match(warned[0], /^\[lifecycle\] .*; no view is served/);
+  // The whole body, so nothing of the view, the record or the error is in it.
+  assert.equal(await res.text(), JSON.stringify(VIEW_REFUSAL));
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.match(String(res.headers.get('content-type')), /^application\/json/);
+  assert.equal(res.headers.get('content-disposition'), null);
+  assert.deepEqual(CORS.map((name) => res.headers.get(name)), view.cors ? ['*', 'GET, OPTIONS', 'Content-Type'] : [null, null, null]);
+}
+
+for (const view of VIEWS) {
+  for (const type of STATUS_TYPES) {
+    test(`${view.name}: refused when the node of an ${type} statement cannot be fetched`, async () => {
+      const ids = viewRecord(['attestation/publishes/v1', type], view.over);
+      assert.deepEqual(await carriedBy(await view.get()), ids, 'control: both are carried');
+      G.blobs.delete('https://storage.invalid/statement-1');
+      await assertRefused(view);
+    });
+  }
+
+  for (const type of OTHER_TYPES) {
+    test(`${view.name}: served without an ${type} statement whose node cannot be fetched, and logged`, async () => {
+      const ids = viewRecord(['attestation/withdraws/v1', type], view.over);
+      const all = await warnings(view.get);
+      assert.deepEqual(await carriedBy(all.value), ids, 'control: both are carried');
+      assert.deepEqual(all.warned, [], 'control: nothing logged');
+      G.blobs.delete('https://storage.invalid/statement-1');
+      const { value, warned } = await warnings(view.get);
+      assert.deepEqual(await carriedBy(value), [ids[0]]);
+      assert.equal(warned.length, 1);
+      assert.match(warned[0], /^\[lifecycle\] 1 of 2 signed statements could not be fetched/);
+    });
+  }
+
+  test(`${view.name}: a statement query that fails is refused, whether or not a statement names the record`, async () => {
+    for (const types of [[], ['attestation/withdraws/v1']] as const) {
+      viewRecord(types, view.over);
+      G.queryFails = true;
+      await assertRefused(view);
+    }
+  });
+
+  test(`${view.name}: a record no statement names is served, and carries none`, async () => {
+    viewRecord([], view.over);
+    const { value, warned } = await warnings(view.get);
+    assert.deepEqual(await carriedBy(value), []);
+    assert.deepEqual(warned, []);
+  });
+
+  test(`${view.name}: every statement read, every statement carried`, async () => {
+    const ids = viewRecord([...STATUS_TYPES, ...OTHER_TYPES], view.over);
+    assert.deepEqual(await carriedBy(await view.get()), ids);
+  });
+}
+
+test('commitment: a package that cannot be fetched is no refusal, and the statements are carried', async () => {
+  const ids = viewRecord(['attestation/withdraws/v1'], {});
+  G.blobs.delete(PACKAGE_KEY);
+  const res = await VIEWS[0].get();
+  assert.deepEqual(await carriedBy(res), ids);
+});
+
+test('commitment and notebook: the refusal of a sealed record is the public record\'s, byte for byte', async () => {
+  for (const [open, sealed] of [[VIEWS[0], VIEWS[2]], [VIEWS[1], VIEWS[3]], [VIEWS[4], VIEWS[5]]]) {
+    const texts: string[] = [];
+    for (const view of [open, sealed]) {
+      viewRecord(['attestation/withdraws/v1'], view.over);
+      G.blobs.delete('https://storage.invalid/statement-0');
+      const { value: res } = await warnings(view.get);
+      texts.push(JSON.stringify([res.status, [...res.headers.entries()], await res.text()]));
+    }
+    assert.equal(texts[1], texts[0]);
+    assert.equal(JSON.parse(texts[0])[0], 503);
+  }
+});
+
+test('commitment and notebook: a reader with no access to the record gets the same 404, its history read or not', async () => {
+  for (const { view, over } of [{ view: VIEWS[0], over: { isPublic: false } }, { view: VIEWS[5], over: { ...SEALED, creatorId: 'another-user' } }]) {
+    viewRecord(['attestation/withdraws/v1'], over);
+    G.queryFails = true;
+    const res = await view.get();
+    assert.deepEqual([res.status, await res.json()], [404, { error: 'Record not found' }]);
+  }
 });
 
 // --- Criterion 5: each route that writes, in each state -------------------------------------------------------------
@@ -435,7 +580,6 @@ async function sendMap(): Promise<{ status: number; body: Mod }> {
   return { status: res.status, body: (await res.json()) as Mod };
 }
 
-const SEALED = { visibility: 'sealed' };
 const ROUTES: Array<{
   name: string; act: () => Promise<{ status: number; body: Mod }>;
   /** The record with no statement row, on which the route goes on. */

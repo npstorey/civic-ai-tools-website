@@ -240,6 +240,14 @@ Response:
 - **Content-Disposition:** `attachment; filename="<slug>.ipynb"`
 - **Body:** the enriched notebook serialized as pretty-printed JSON.
 
+The embedded view carries the signed lifecycle statements that name the
+package. When a withdraws, reinstates or supersedes statement is found and
+cannot be fetched, or the statements cannot be looked up, the endpoint returns
+`503` with
+`{ "error": "This record's status history could not be read. Try again." }`
+and `Cache-Control: no-store`, and no notebook. A statement of another type
+that cannot be fetched is left out of the view.
+
 Non-datHere content profiles return `400` with an error message. The
 canonical package URL (Vercel Blob, content-addressable) remains
 authoritative for verification regardless of bundle availability.
@@ -558,7 +566,7 @@ Withdrawal and reinstatement are shipped and emit conformant `attestation/*` nod
 
 Both routes, and `POST /api/records/:slug/publish`, read the record's status history before they change anything. When it cannot be read in full, they answer `503` and change nothing (see [Error responses](#error-responses)). A record with no lifecycle statements has a history that reads as empty, and goes on.
 
-Verifiers resolve lifecycle from the attestation chain first and fall back to the legacy columns only for pre-chain records (spec §8.10.4 dual-read). The bundle and commitment endpoints carry the signed lifecycle envelopes so third-party verifiers resolve the chain offline. When the list of statements cannot be read, those endpoints fail rather than serve an empty list.
+Verifiers resolve lifecycle from the attestation chain first and fall back to the legacy columns only for pre-chain records (spec §8.10.4 dual-read). The bundle and commitment endpoints carry the signed lifecycle envelopes so third-party verifiers resolve the chain offline. When a withdraws, reinstates or supersedes statement, or the list of statements, cannot be read, those endpoints answer `503` and serve no view.
 
 <a id="committed-mode-publishing-live-since-2026-06-12"></a>
 
@@ -733,6 +741,7 @@ Hosts express the eval requirement in their self-attestation — a `content/host
 | `409`  | `{ "error": "This analysis was persisted without a signature …", "code": "unsigned_package" }` | `POST /api/records/:slug/publish` only: the sealed record predates the unsigned-tier gate and has no base-package signature — it cannot be promoted to `public` even on a signed instance (ADR-0020 Decision C is a property of the package). |
 | `500`  | `{ "error": "<message>" }` with `<message>` from the thrown error | Database, blob storage, or record-package-building failure.                                    |
 | `503`  | `{ "error": "This record's status history could not be read, so nothing was changed. Try again." }` | `POST /api/records/:slug/publish`, `/withdraw` and `/reinstate` only: the record's lifecycle statements, or the package they are read against, could not be read. Nothing is stored, signed, timestamped or logged. Retry later. |
+| `503`  | `{ "error": "This record's status history could not be read. Try again." }` | `GET /api/records/:slug/bundle` and `/commitment` only: see [Bundle export](#bundle-export--get-apirecordsslugbundle) and [`records-commitment.md`](./records-commitment.md#errors). |
 
 RFC 3161 timestamp and Rekor submission are non-blocking. Failures for either are logged server-side but still return `200` — the resulting record will simply have `null` values for the corresponding database columns. Signing itself is **not** optional as of S3a P3: a missing key is refused up front with the `unsigned_tier` `403` above (previously the record persisted with a `null` signature), while a signing *failure* with a configured key still surfaces as `500`.
 
@@ -909,7 +918,7 @@ These are implementation details that may surprise an external client. None of t
 
 ## Change log
 
-- **2026-12-29** — **The verify reply gives the verify library's answer for a record's lifecycle, and the lifecycle routes stop when the status history cannot be read** (`@typedstandards/verify-core` 0.19.0, specification v0.1.21 §§6.2, 8.10, 9.1.1). `GET /api/records/:slug/verify` keeps every member and gains `envelopeIntegrity`, `signatureFailReason`, `rekorCheck`, `rekorTime`, `rekorIntegratedTime`, `signingKeyIdConsistency`, `contentProfile`, `systemPrompt` and `lifecycleHistoryState`; see [Verify response and `keyTrust`](#verify-response-and-keytrust). A reinstatement lifts only the withdrawal it names. `POST /api/records/:slug/publish`, `/withdraw` and `/reinstate` answer `503` when the history cannot be read. No signed byte, address or commitment of a stored record changes.
+- **2026-12-29** — **The verify reply gives the verify library's answer for a record's lifecycle, and the lifecycle routes stop when the status history cannot be read** (`@typedstandards/verify-core` 0.19.0, specification v0.1.21 §§6.2, 8.10, 9.1.1). `GET /api/records/:slug/verify` keeps every member and gains `envelopeIntegrity`, `signatureFailReason`, `rekorCheck`, `rekorTime`, `rekorIntegratedTime`, `signingKeyIdConsistency`, `contentProfile`, `systemPrompt` and `lifecycleHistoryState`; see [Verify response and `keyTrust`](#verify-response-and-keytrust). A reinstatement lifts only the withdrawal it names. `POST /api/records/:slug/publish`, `/withdraw` and `/reinstate` answer `503` when the history cannot be read, and so do `GET /api/records/:slug/bundle` and `/commitment`, which serve no view then. No signed byte, address or commitment of a stored record changes.
 
 - **2026-12-05** — **A publication's evaluation runs only under the publisher's consent** (npstorey/civic-ai-tools#335, S4). With no consent in force on this site, `POST /api/records/:slug/publish` refuses a publish whose evaluation would run with `403 { code: "consent_required" }`, the question routes' typed refusal, before any request to the AI provider; nothing is written or signed. `{ "runEvaluation": false }` publishes as before. A bearer-token publisher's consent is the account's. The interactive `/evaluate` and the summary draft `/generate-summary` read the caller's consent the same way. See [the publication gate](#the-publication-gate-live-since-2026-06-12).
 
