@@ -174,14 +174,21 @@ const { resolveRecordAttestations, loadCarriedLifecycleAttestations } = (await i
 const { lifecycleHistory } = (await import('../../lib/evidence/lifecycle-history.ts')) as Mod;
 const { buildCommitmentLifecycle } = (await import('../../lib/evidence/commitment.ts')) as Mod;
 const { verifyLifecycleChain, verifyAttestationNode } = (await import('../../lib/evidence/verify.ts')) as Mod;
-const { evaluateSealCommitGate } = (await import('../../lib/evidence/unsigned-tier.ts')) as Mod;
+const { signPackage } = (await import('../../lib/evidence/signing.ts')) as Mod;
+const { evaluateSealCommitGate } =(await import('../../lib/evidence/unsigned-tier.ts')) as Mod;
 
 const SLUG = 'a-record-withdrawn-twice-870';
 const SESSION = { user: { id: 'gh-fixture-870' } };
 
+/** The record's package, whose `signer` the statements are read against, and its signature by the instance's key. */
+const PACKAGE_KEY = 'https://storage.invalid/content-870';
+const PACKAGE = { signer: REFERENCE_SIGNER_IDENTITY };
+const PACKAGE_SIGNATURE = JSON.stringify(signPackage(CONTENT_NODE_ID));
+
 function freshRecord(over: Row = {}): Row {
   return {
     id: 'r870', slug: SLUG, creatorId: USER_ID, basePackageHash: CONTENT_NODE_ID,
+    basePackageStorageKey: PACKAGE_KEY, basePackageSignature: PACKAGE_SIGNATURE,
     withdrawnAt: null, withdrawnReason: null, withdrawalSignature: null, withdrawalTimestamp: null,
     reinstatedAt: null, reinstatedReason: null, reinstatementSignature: null, reinstatementTimestamp: null,
     ...over,
@@ -192,7 +199,7 @@ function reset(over: Row = {}): void {
   G.session = SESSION;
   G.record = freshRecord(over);
   G.nodes = [];
-  G.blobs = new Map();
+  G.blobs = new Map([[PACKAGE_KEY, PACKAGE]]);
 }
 
 /** Keep each step's timestamps apart, so chain order is the order driven. */
@@ -227,7 +234,7 @@ interface Readers { page: string; history: string[]; listed: boolean; listMarked
 
 async function readAll(): Promise<Readers> {
   const row = storedRow();
-  const { lifecycle } = await resolveRecordAttestations(row, REFERENCE_SIGNER_IDENTITY.identifier);
+  const { lifecycle } = await resolveRecordAttestations(row, async () => PACKAGE);
   const carried = await loadCarriedLifecycleAttestations(CONTENT_NODE_ID);
   const offline = verifyLifecycleChain(carried, CONTENT_NODE_ID, REFERENCE_SIGNER_IDENTITY.identifier, { targetPublicKey: PUBLIC_KEY_B64 });
   return {
@@ -296,7 +303,7 @@ test('#870: the page\'s Status History lists each event in chain order, where th
   await withdraw('first withdrawal');
   await reinstate('reinstated after review');
   await withdraw('second withdrawal');
-  const { lifecycle } = await resolveRecordAttestations(storedRow(), REFERENCE_SIGNER_IDENTITY.identifier);
+  const { lifecycle } = await resolveRecordAttestations(storedRow(), async () => PACKAGE);
   // Before #870 the page printed one "Withdrawn" row from `withdrawnAt` and one "Reinstated" row from `reinstatedAt`:
   // the newest of each, so the second withdrawal stood above the first cycle's reinstatement.
   assert.equal(lifecycle.withdrawnReason, 'second withdrawal');

@@ -1,35 +1,41 @@
-// Lifecycle dual-read orchestrator (spec §8.10, §8.10.4; ADR-0010).
+// A record's lifecycle, read from its signed statements (specification v0.1.21 sections 8.10 and 9.2, check #10).
 //
-// Resolves a content node's current lifecycle status (active / withdrawn) and
-// its history, preferring the signed `attestation/*` chain when present and
-// falling back to the legacy `withdrawnAt` / `reinstatedAt` DB columns for
-// pre-PR3 records — the same dual-read shape as PR2's dual-chain hashing.
+// One resolver, `resolveRecordAttestations`, answers for the record page, the verify route and the four routes that
+// write (withdraw, reinstate, publish, map-send), so all of them read one lifecycle the same way. What counts is
+// verify-core's answer (`verifyLifecycleChain`), against the signer `lifecycle-signer.ts` derives; this module keeps no
+// rule of its own for that.
 //
-// This is the async, DB + Blob orchestration layer. The pure ordering /
-// status-derivation / per-node verification logic lives in `verify.ts` so it is
-// unit-testable; this module fetches the rows, fetches + verifies each signed
-// attestation envelope, and hands the views to that pure logic. Shared by the
-// verify route (check #10) and the detail page so both read lifecycle the same
-// way.
+// The database rows only find the nodes. A signer, reason, date or other value a row holds never stands in for the
+// signed node's own: a node that was not fetched goes to verify-core as an entry that holds none.
+//
+// Three history states, never two (an error is never an empty list):
+//   - `none`: the query answered, and no withdraws, reinstates or supersedes statement names the record. A record that
+//     predates those statements is read from its own columns (section 8.10.4).
+//   - `read`: every such statement's node was fetched, and the record's package with them.
+//   - `unreadable`: the query failed, a statement's node was not fetched, or the package that states the record's
+//     signer was not. The page says so beside the status it has, and a route that writes stops.
 
 import { db } from '@/lib/db';
 import { attestationNodes } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
 import { getPackage } from '@/lib/storage';
-import { type SignerIdentity } from './signing.ts';
-import { getConfiguredSignerIdentity } from '../site-config.ts';
 import { errorLogFacts } from '../streaming.ts';
 import {
-  verifyAttestationNode,
-  resolveLifecycleFromChain,
+  ATTESTATION_REINSTATES,
+  ATTESTATION_WITHDRAWS,
+  LIFECYCLE_STATUS_ATTESTATION_TYPES,
+  loadTrustRegistry,
   resolveLifecycleFromLegacyColumns,
+  verifyLifecycleChain,
   type LifecycleResolution,
 } from './verify.ts';
-import { publishedLayoutNodeId, type RecordAttestationView } from './published-layout.ts';
+import { lifecycleTargetOf, parseStoredSignature } from './lifecycle-signer.ts';
+import { publicationViews, publishedLayoutNodeId, type FetchedAttestation } from './published-layout.ts';
 
-/** The lifecycle-relevant columns this resolver reads from an evidence row. */
+/** The columns this resolver reads from an evidence row. */
 export interface LifecycleRecordColumns {
   basePackageHash: string | null;
+  basePackageSignature: string | null;
   withdrawnAt: Date | null;
   withdrawnReason: string | null;
   reinstatedAt: Date | null;
@@ -38,216 +44,136 @@ export interface LifecycleRecordColumns {
 
 type AttestationRow = typeof attestationNodes.$inferSelect;
 
+/** Whether the record's status history was read (the header above). */
+export type LifecycleHistoryState = 'none' | 'read' | 'unreadable';
+
 /** A record's lifecycle, and the layout node its publication attestation names (or null). */
 export interface RecordAttestations {
+  state: LifecycleHistoryState;
+  /** verify-core's answer over what was read. Under `unreadable` it may be out of date. */
   lifecycle: LifecycleResolution;
   /** LAYOUT-WEB W4 P2: from a verified, signer-matched publishes attestation only (`published-layout.ts`). */
   publishedLayoutNodeId: string | null;
 }
 
 /**
- * Resolve a content node's lifecycle.
+ * Resolve a content node's lifecycle, and from the same nodes the layout its publication attestation names.
  *
- * @param record the evidence row's lifecycle columns + `basePackageHash`
- *   (the content node's nodeId, which attestations reference by `targetNodeId`).
- * @param targetSignerIdentifier the content node's `signer.identifier`, used for
- *   the publisher-only signer-match (§8.12.3). Defaults to the platform signer
- *   identity — correct today since the platform signs every package (§8.5).
- */
-export async function resolveLifecycle(
-  record: LifecycleRecordColumns,
-  targetSignerIdentifier?: string,
-): Promise<LifecycleResolution> {
-  return (await resolveRecordAttestations(record, targetSignerIdentifier)).lifecycle;
-}
-
-/**
- * `resolveLifecycle`, and from the same rows and the same verified views, the
- * layout node id the record's publication attestation names (LAYOUT-WEB W4 P2).
+ * @param record the row's columns; `basePackageHash` is the content node's id, which statements name.
+ * @param loadPackage answers the record's content package, whose `signer` the statements are read against, or null when
+ *   it cannot be fetched (a throw reads the same). It is called only when some attestation row names the record.
  */
 export async function resolveRecordAttestations(
   record: LifecycleRecordColumns,
-  targetSignerIdentifier?: string,
+  loadPackage: () => Promise<Record<string, unknown> | null>,
 ): Promise<RecordAttestations> {
-  const targetNodeId = record.basePackageHash;
-
-  if (targetNodeId) {
-    // Defensive: the attestation_nodes table is added by the PR3 migration,
-    // which is run (user-supervised) BEFORE this code deploys. Should the
-    // deploy-before-migration sequence ever be violated, this query would
-    // fail; we swallow that one error and fall through to the legacy columns
-    // so detail pages + verify keep working (degraded, not down) rather than
-    // 500 site-wide. Any other query failure surfaces the same way.
-    let rows: AttestationRow[] = [];
-    try {
-      rows = await db
-        .select()
-        .from(attestationNodes)
-        .where(eq(attestationNodes.targetNodeId, targetNodeId));
-    } catch (err) {
-      console.warn(
-        '[lifecycle] attestation_nodes query failed; falling back to legacy columns:',
-        errorLogFacts(err),
-      );
-      rows = [];
-    }
-
-    if (rows.length > 0) {
-      // Fallback signer for the §8.12.3 match when the package's own signer
-      // is unavailable: the CONFIGURED platform identity, or — on an
-      // instance that has declared none (#258) — no expectation at all, so
-      // the match honestly reads false rather than crediting attestations to
-      // a reference identity this instance never configured. The empty
-      // string can never equal a real `signer.identifier`.
-      const resolvedSigner =
-        targetSignerIdentifier ??
-        getConfiguredSignerIdentity()?.identifier ??
-        '';
-      const views = await Promise.all(
-        rows.map((row) => buildAttestationView(row, resolvedSigner)),
-      );
-      return { lifecycle: resolveLifecycleFromChain(views), publishedLayoutNodeId: publishedLayoutNodeId(views) };
-    }
-  }
-
-  // §8.10.4 backwards-compat: no attestation envelopes → legacy DB columns.
-  const lifecycle = resolveLifecycleFromLegacyColumns({
+  const contentNodeId = record.basePackageHash;
+  const columns = resolveLifecycleFromLegacyColumns({
     withdrawnAt: record.withdrawnAt?.toISOString() ?? null,
     withdrawnReason: record.withdrawnReason,
     reinstatedAt: record.reinstatedAt?.toISOString() ?? null,
     reinstatedReason: record.reinstatedReason,
   });
-  return { lifecycle, publishedLayoutNodeId: null };
-}
+  if (!contentNodeId) return { state: 'none', lifecycle: columns, publishedLayoutNodeId: null };
 
-/**
- * Fetch one attestation's signed envelope, verify it independently, and build
- * the view. Rendered fields are sourced from the SIGNED node JSON when it can
- * be fetched (the values the signature covers), falling back to the row's
- * denormalized columns/payload if the blob is unavailable.
- */
-async function buildAttestationView(
-  row: AttestationRow,
-  resolvedSigner: string,
-): Promise<RecordAttestationView> {
-  const node = (await getPackage(row.storageKey).catch(() => null)) as Record<
-    string,
-    unknown
-  > | null;
-
-  let sigEnvelope: { signature?: string; publicKey?: string } | null = null;
-  if (row.signature) {
-    try {
-      sigEnvelope = JSON.parse(row.signature);
-    } catch {
-      sigEnvelope = null;
-    }
+  let rows: AttestationRow[];
+  try {
+    rows = await rowsNaming(contentNodeId);
+  } catch (err) {
+    console.warn('[lifecycle] attestation_nodes query failed; the status history is unreadable:', errorLogFacts(err));
+    return { state: 'unreadable', lifecycle: columns, publishedLayoutNodeId: null };
   }
+  if (rows.length === 0) return { state: 'none', lifecycle: columns, publishedLayoutNodeId: null };
 
-  const verdict = node
-    ? verifyAttestationNode(node, row.nodeId, sigEnvelope)
-    : { nodeId: row.nodeId, nodeIdMatches: false, signatureValid: null };
+  const [entries, pkg, registry] = await Promise.all([
+    Promise.all(rows.map(carriedEntry)),
+    loadPackage().catch(() => null),
+    loadTrustRegistry(),
+  ]);
 
-  const payload = (row.payload ?? {}) as Record<string, unknown>;
-  const metadata = (node?.metadata ?? {}) as Record<string, unknown>;
-  const signer = (node?.signer ?? row.signer ?? undefined) as
-    | SignerIdentity
-    | undefined;
+  const target = lifecycleTargetOf({ pkg, packageHash: contentNodeId, signature: record.basePackageSignature, registry });
+  // Every row goes in, whatever its type: verify-core says which statements bear on the status, and which do not hold.
+  const chain = verifyLifecycleChain(
+    entries.map(({ entry }) => entry as FetchedAttestation),
+    contentNodeId,
+    target.signerIdentifier,
+    { targetPublicKey: target.targetPublicKey, registry, registryProvenance: 'declared-url' },
+  );
 
-  // Prefer signed-node values; fall back to the denormalized row payload.
-  const reason =
-    pickString(node?.reason) ?? pickString(payload.reason) ?? undefined;
-  const effectiveAt =
-    pickString(node?.effectiveAt) ?? pickString(payload.effectiveAt) ?? undefined;
-  const priorWithdrawalNodeId =
-    pickString(node?.priorWithdrawalNodeId) ??
-    pickString(payload.priorWithdrawalNodeId) ??
-    undefined;
-  const createdAt =
-    pickString(metadata.createdAt) ?? row.createdAt.toISOString();
-  // LAYOUT-WEB W4 P2: the layout a publication attestation names.
-  const layoutNodeId =
-    row.type === 'attestation/publishes/v1'
-      ? pickString(node?.layoutNodeId) ?? pickString(payload.layoutNodeId)
-      : undefined;
+  const typed = (types: readonly string[]) =>
+    entries.filter(({ rowType, entry }) => types.includes(rowType) || types.includes(String(entry.node?.type)));
+  const statements = typed(LIFECYCLE_STATUS_ATTESTATION_TYPES);
+  const state = statements.length === 0
+    ? 'none'
+    : pkg === null || statements.some(({ entry }) => entry.node === null) ? 'unreadable' : 'read';
+
+  // Section 8.10.4: the columns are honored when no withdraws or reinstates statement is present. What verify-core said
+  // of the other nodes (one that does not hold, say) stays in the answer.
+  const readsColumns = columns.source === 'legacy-columns'
+    && typed([ATTESTATION_WITHDRAWS, ATTESTATION_REINSTATES]).length === 0
+    && (columns.status === 'withdrawn' || chain.status === 'active');
 
   return {
-    nodeId: row.nodeId,
-    type: row.type,
-    signer,
-    createdAt,
-    reason,
-    effectiveAt,
-    priorWithdrawalNodeId,
-    signatureValid: verdict.signatureValid,
-    nodeIdMatches: verdict.nodeIdMatches,
-    hasTimestamp: !!row.rfc3161Timestamp,
-    hasRekor: !!row.rekorEntryId,
-    signerMatchesTarget: !!signer && signer.identifier === resolvedSigner,
-    ...(layoutNodeId !== undefined ? { layoutNodeId } : {}),
+    state,
+    lifecycle: readsColumns ? { ...chain, ...columns, chain: chain.chain } : chain,
+    publishedLayoutNodeId: publishedLayoutNodeId(
+      publicationViews(entries.map(({ entry }) => entry).filter(isFetched), contentNodeId, target, registry),
+    ),
   };
 }
 
-function pickString(v: unknown): string | undefined {
-  return typeof v === 'string' ? v : undefined;
+/** `loadPackage` for a caller that has not read the record's package yet. */
+export function storedPackage(storageKey: string | null): () => Promise<Record<string, unknown> | null> {
+  return async () => (storageKey ? getPackage(storageKey) : null);
+}
+
+/** The rows that name a content node. A query error is the caller's: it is never an empty list. */
+function rowsNaming(contentNodeId: string): Promise<AttestationRow[]> {
+  return db.select().from(attestationNodes).where(eq(attestationNodes.targetNodeId, contentNodeId));
+}
+
+type CarriedEntry = Omit<FetchedAttestation, 'node'> & { node: Record<string, unknown> | null };
+const isFetched = (entry: CarriedEntry): entry is FetchedAttestation => entry.node !== null;
+
+/** A row as verify-core's carried entry: the signed node from the store, null when it could not be fetched. */
+async function carriedEntry(row: AttestationRow): Promise<{ rowType: string; entry: CarriedEntry }> {
+  const node = (await getPackage(row.storageKey).catch(() => null)) as Record<string, unknown> | null;
+  return {
+    rowType: row.type,
+    entry: {
+      node,
+      nodeId: row.nodeId,
+      signature: parseStoredSignature(row.signature),
+      hasTimestamp: !!row.rfc3161Timestamp,
+      hasRekor: !!row.rekorEntryId,
+    },
+  };
 }
 
 /** A signed lifecycle attestation carried in the commitment/bundle so an independent
  *  verifier resolves #10 OFFLINE — verify-core's `verifyLifecycleChain` shape
  *  (civic-ai-tools-website#119 P3). All public: the signed node envelope + its public
  *  signature (no private key, no internal DB ids). */
-export interface CarriedLifecycleAttestation {
-  node: Record<string, unknown>;
-  nodeId: string;
-  signature: { signature?: string; publicKey?: string; algorithm?: string } | null;
-  hasTimestamp: boolean;
-  hasRekor: boolean;
-}
+export type CarriedLifecycleAttestation = FetchedAttestation;
 
 /**
  * Load the signed lifecycle attestation envelopes targeting a content node, for
  * CARRYING (not resolving) in the commitment/bundle. Each is the signed node JSON
  * (from blob) + its stored nodeId + signature, so an offline verifier can recompute
  * the envelope hash, check the signature, and resolve the chain itself — no
- * reference-implementation dependency. A node whose blob can't be fetched is skipped
- * (it can't be carried as a self-contained envelope). Returns [] on any query error
- * (same degrade-not-down posture as `resolveLifecycle`).
+ * reference-implementation dependency.
+ *
+ * A query error is thrown, never answered as an empty list. A node that cannot be
+ * fetched has no envelope to carry (section 8.8.1), so it is left out of the reply,
+ * and the omission is logged.
  */
 export async function loadCarriedLifecycleAttestations(
   targetNodeId: string,
 ): Promise<CarriedLifecycleAttestation[]> {
-  let rows: AttestationRow[] = [];
-  try {
-    rows = await db
-      .select()
-      .from(attestationNodes)
-      .where(eq(attestationNodes.targetNodeId, targetNodeId));
-  } catch {
-    return [];
-  }
-
-  const carried: CarriedLifecycleAttestation[] = [];
-  for (const row of rows) {
-    const node = (await getPackage(row.storageKey).catch(() => null)) as Record<
-      string,
-      unknown
-    > | null;
-    if (!node) continue;
-    let signature: CarriedLifecycleAttestation['signature'] = null;
-    if (row.signature) {
-      try {
-        signature = JSON.parse(row.signature);
-      } catch {
-        signature = null;
-      }
-    }
-    carried.push({
-      node,
-      nodeId: row.nodeId,
-      signature,
-      hasTimestamp: !!row.rfc3161Timestamp,
-      hasRekor: !!row.rekorEntryId,
-    });
+  const entries = await Promise.all((await rowsNaming(targetNodeId)).map(carriedEntry));
+  const carried = entries.map(({ entry }) => entry).filter(isFetched);
+  if (carried.length < entries.length) {
+    console.warn(`[lifecycle] ${entries.length - carried.length} of ${entries.length} signed statements could not be fetched and are not carried`);
   }
   return carried;
 }

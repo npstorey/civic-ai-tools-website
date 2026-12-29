@@ -103,7 +103,8 @@ const STUB_SOURCE: Record<string, string> = {
   '@/lib/evidence/publication': `
     export async function emitPublicationPair() { ${rec('emitPublicationPair')} return { publishesNodeId: 'p', locatedAtNodeId: 'l' }; }`,
   '@/lib/evidence/lifecycle': `
-    export async function resolveLifecycle() { ${rec('resolveLifecycle')} return { status: 'active' }; }`,
+    export const storedPackage = () => async () => null;
+    export async function resolveRecordAttestations() { ${rec('resolveRecordAttestations')} return { state: 'none', lifecycle: { status: 'active' } }; }`,
   '@/lib/evidence/adversarial-eval': `
     export async function runAdversarialEval() { ${rec('runAdversarialEval')} return { ok: true, results: {} }; }
     export async function emitEvaluationAttestation() { ${rec('emitEvaluationAttestation')} return { evaluationNodeId: 'e' }; }`,
@@ -245,7 +246,7 @@ const drivePublish = () => {
 
 const label = (v: string | typeof ABSENT) => (v === ABSENT ? 'an absent visibility' : JSON.stringify(v));
 const REACHED_BY_A_PUBLIC_PUBLISH = ['putPackage', 'signPackage', 'getRfc3161Timestamp', 'db.insert', 'emitPublicationPair'];
-const REACHED_BY_A_PROMOTION = ['db.select', 'resolveLifecycle', 'getPackage', 'baseConsentInForce', 'runAdversarialEval', 'emitEvaluationAttestation', 'db.update', 'putPackage', 'emitPublicationPair'];
+const REACHED_BY_A_PROMOTION = ['db.select', 'resolveRecordAttestations', 'getPackage', 'baseConsentInForce', 'runAdversarialEval', 'emitEvaluationAttestation', 'db.update', 'putPackage', 'emitPublicationPair'];
 
 test('#552: both /api/records segments dispatch to the handlers driven here', () => {
   assert.equal(recordsAlias.POST, recordsRoute.POST);

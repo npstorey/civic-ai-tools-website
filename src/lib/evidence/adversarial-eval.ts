@@ -170,7 +170,8 @@ export interface EvaluationAttestationView {
  * Load the `attestation/evaluates/v1` nodes targeting a content node, for the
  * detail page. Each is re-verified from its signed blob; rendered fields come
  * from the SIGNED node JSON when fetchable, falling back to the row payload.
- * Returns [] on any query error (degrade-not-down, like resolveLifecycle).
+ * Returns [] on any query error (degrade-not-down). An evaluation bears on no
+ * lifecycle status, so `lifecycle.ts` does not read these views.
  */
 export async function loadEvaluationViews(
   targetNodeId: string,

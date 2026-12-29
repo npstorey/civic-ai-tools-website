@@ -33,5 +33,21 @@ export const TIMESTAMPED = 'Timestamped · registered on the public transparency
  */
 export const CHECKS = (result: string): string => `Checks: ${result}`;
 
+// The lifecycle sentences (specification v0.1.21 sections 8.10 and 9.2, check #10), RULED.
+
+/** The withdrawal banner when the withdrawal states no date that can be read. */
+export const WITHDRAWN_UNDATED = 'This analysis was withdrawn by the author. The date of the withdrawal could not be read.';
+
+/** The status history's row for a reinstatement that does not lift the withdrawal. */
+export const REINSTATEMENT_UNMATCHED = 'Reinstatement does not lift the withdrawal: it does not name the latest one.';
+
+/** The record page's notice when a status statement could not be fetched. */
+export const HISTORY_UNREADABLE_NOTICE =
+  "A signed statement about this record's status could not be fetched, so the status shown may be out of date.";
+
+/** The withdraw, reinstate and publish routes' refusal (503) when the status history could not be read. */
+export const HISTORY_UNREADABLE_REFUSAL =
+  "This record's status history could not be read, so nothing was changed. Try again.";
+
 /** X9: the disclosure in the actions block. */
 export const ABOUT_THIS_PACKAGE = 'About this package';

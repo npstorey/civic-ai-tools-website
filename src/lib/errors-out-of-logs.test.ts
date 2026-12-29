@@ -520,7 +520,7 @@ const SITES: Site[] = [
   { file: 'src/app/api/evidence/route.ts', anchor: "'[api/evidence] publication-pair emission failed (non-fatal):'", bind: 'err' },
   { file: 'src/app/api/evidence/route.ts', anchor: "'Evidence publish error:'", bind: 'error' },
   { file: 'src/app/api/rate-limit/route.ts', anchor: "'Rate limit API error:'", bind: 'error' },
-  { file: 'src/lib/evidence/lifecycle.ts', anchor: "'[lifecycle] attestation_nodes query failed; falling back to legacy columns:'", bind: 'err' },
+  { file: 'src/lib/evidence/lifecycle.ts', anchor: "'[lifecycle] attestation_nodes query failed; the status history is unreadable:'", bind: 'err' },
   { file: 'src/lib/evidence/signing.ts', anchor: "'[signing] RFC 3161 timestamp failed:'", bind: 'err' },
   { file: 'src/lib/evidence/signing.ts', anchor: "'[signing] Rekor publish failed:'", bind: 'err' },
   { file: 'src/lib/mcp/client.ts', anchor: 'Could not parse initialize response body for instructions:', bind: (carried) => ({ error: carried, server: { sourceId: 'socrata' } }) },

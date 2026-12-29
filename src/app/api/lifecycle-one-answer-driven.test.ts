@@ -199,7 +199,7 @@ const publishRoute = (await import('./evidence/[slug]/publish/route.ts')) as unk
 const mapRoute = (await import('./map-send/route.ts')) as unknown as { POST: (request: Request) => Promise<Response> };
 const { setMapProviderForTests } = (await import('../../lib/output-format/map-send.ts')) as Mod;
 setMapProviderForTests({ base: PROVIDER, timeoutMs: 1000 });
-const { resolveRecordAttestations } = (await import('../../lib/evidence/lifecycle.ts')) as Mod;
+const { resolveRecordAttestations, loadCarriedLifecycleAttestations } = (await import('../../lib/evidence/lifecycle.ts')) as Mod;
 const { clearTrustRegistryCache } = (await import('../../lib/evidence/verify.ts')) as Mod;
 const { verifyRecord, verifyLifecycleChain, rejectingChecks } = (await import('@typedstandards/verify-core')) as Mod;
 
@@ -377,6 +377,27 @@ test('one answer: the record\'s own key counts only when the record\'s signature
   assert.equal(read.state, 'read');
   assert.equal(read.lifecycle.status, 'active');
   assert.equal(read.lifecycle.chain[0]?.signerMatchesTarget, false);
+});
+
+test('carried statements: a query that fails is thrown, never an empty list, and a node left out is logged', async () => {
+  const c = parityCases()[1];
+  hold(c);
+  G.queryFails = true;
+  await assert.rejects(loadCarriedLifecycleAttestations(c.packageHash), /the statement table did not answer/);
+  hold(c);
+  const warned: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => { warned.push(args.join(' ')); };
+  try {
+    assert.equal((await loadCarriedLifecycleAttestations(c.packageHash)).length, c.statements.length);
+    assert.deepEqual(warned, [], 'control: every node carried, nothing logged');
+    G.blobs.delete('https://storage.invalid/statement-0');
+    assert.equal((await loadCarriedLifecycleAttestations(c.packageHash)).length, c.statements.length - 1);
+  } finally {
+    console.warn = warn;
+  }
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /^\[lifecycle\] 1 of \d+ signed statements could not be fetched/);
 });
 
 // --- Criterion 5: each route that writes, in each state -------------------------------------------------------------

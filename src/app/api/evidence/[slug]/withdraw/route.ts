@@ -12,7 +12,8 @@ import {
 } from '@/lib/evidence/signing';
 import { buildAttestationNode, ATTESTATION_WITHDRAWS } from '@/lib/evidence/attestation';
 import { evaluateSealCommitGate } from '@/lib/evidence/unsigned-tier';
-import { resolveLifecycle } from '@/lib/evidence/lifecycle';
+import { resolveRecordAttestations, storedPackage } from '@/lib/evidence/lifecycle';
+import { HISTORY_UNREADABLE_REFUSAL } from '@/lib/evidence/trust-words';
 
 /**
  * POST /api/evidence/[slug]/withdraw
@@ -86,11 +87,15 @@ export async function POST(
 
   // Refuse only a record that is withdrawn NOW. A record may be withdrawn,
   // reinstated and withdrawn again any number of times (spec §8.10.1: "no
-  // spec-level cycle limit"; #870). The current status is read from the newest
-  // signer-matched withdraw or reinstate node in the chain (the legacy columns
-  // for a pre-chain record), the same read as the record page, verify check
-  // #10 and the publish gate, never from whether `withdrawnAt` was ever set.
-  const lifecycle = await resolveLifecycle(record);
+  // spec-level cycle limit"; #870). The current status is verify-core's answer
+  // over the chain (the legacy columns for a pre-chain record), the same read
+  // as the record page, verify check #10 and the publish gate, never from
+  // whether `withdrawnAt` was ever set. A history that could not be read is
+  // refused here, before anything is signed, stored or sent.
+  const { state, lifecycle } = await resolveRecordAttestations(record, storedPackage(record.basePackageStorageKey));
+  if (state === 'unreadable') {
+    return NextResponse.json({ error: HISTORY_UNREADABLE_REFUSAL }, { status: 503 });
+  }
   if (lifecycle.status === 'withdrawn') {
     return NextResponse.json({ error: 'Analysis is already withdrawn' }, { status: 400 });
   }

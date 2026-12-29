@@ -280,11 +280,13 @@ export default async function EvidencePage({ params }: PageProps) {
   // present, else the legacy withdrawn/reinstated columns (§8.10.4). The banner
   // and Status History below render from the resolved status + history rather
   // than the raw columns, so post-PR3 records surface their signed chain while
-  // pre-PR3 records keep rendering from their columns. From the same verified
-  // rows, the layout node the record's publication attestation names
-  // (LAYOUT-WEB W4 P2), which the view's foot line compares with the layout
-  // it shows.
-  const { lifecycle, publishedLayoutNodeId } = await resolveRecordAttestations(record, renderPkg?.signer?.identifier);
+  // pre-PR3 records keep rendering from their columns. It is the read the
+  // verify route and the routes that write use, over the same package. From
+  // the same signed nodes, the layout node the record's publication
+  // attestation names (LAYOUT-WEB W4 P2), which the view's foot line compares
+  // with the layout it shows.
+  const { lifecycle, publishedLayoutNodeId } =
+    await resolveRecordAttestations(record, async () => pkg as unknown as Record<string, unknown> | null);
   const viewModel = adaptRecord({
     stored: pkg,
     resolution,

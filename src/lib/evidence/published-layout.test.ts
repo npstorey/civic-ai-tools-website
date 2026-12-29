@@ -1,11 +1,12 @@
 // LAYOUT-WEB W4 P2, the amendment's (b) and reading 7: the record page reads
 // `layoutNodeId` from the record's publication attestation, only from one
-// whose signature verified and whose signer matches the target's, preferring
-// the signed node's value over the row's payload.
+// whose signature verified and whose signer matches the target's. The value is
+// the signed node's, never the row's payload.
 //
 // WHAT IS DRIVEN. The real `resolveRecordAttestations` (`lifecycle.ts`), which
-// builds a view of every attestation row and verifies each signed node, and
-// the selection beside it (`published-layout.ts`). Two modules are replaced by
+// fetches the signed node behind every attestation row, and the views and the
+// selection beside it (`published-layout.ts`). The record is signed by the
+// same key as its attestation, so that key is bound to its signer. Two modules are replaced by
 // module hooks: `@/lib/db` answers the rows a case sets, and `@/lib/storage`
 // answers the signed node stored under a row's key. The publication
 // attestation is built by produce-core and signed by a throwaway Ed25519 key
@@ -80,7 +81,7 @@ const SIGNER = { bindingTier: 'platform', identifier: 'platform:w4p2-fixture', d
 const TARGET = 'e'.repeat(64);
 const SIGNED_ID = '1'.repeat(64);
 const PAYLOAD_ID = '2'.repeat(64);
-const RECORD = { basePackageHash: TARGET, withdrawnAt: null, withdrawnReason: null, reinstatedAt: null, reinstatedReason: null };
+const RECORD = { basePackageHash: TARGET, basePackageSignature: JSON.stringify(signEnvelopeHash(TARGET, KEY, KID)), withdrawnAt: null, withdrawnReason: null, reinstatedAt: null, reinstatedReason: null };
 
 /** One publishes row and its stored signed node; `layoutNodeId` on the node when given, `payloadId` on the row. */
 function publishesRow(opts: { layoutNodeId?: string; payloadId?: string; alterSignature?: boolean } = {}) {
@@ -104,8 +105,25 @@ function publishesRow(opts: { layoutNodeId?: string; payloadId?: string; alterSi
 
 async function read(rows: unknown[], signer = SIGNER.identifier) {
   g.__w4p2Rows = rows;
-  return resolveRecordAttestations(RECORD, signer);
+  return resolveRecordAttestations(RECORD, async () => ({ signer: { identifier: signer } }));
 }
+
+test('W4 P2 (b) a node that could not be fetched, or that names no layout: the row’s payload does not stand in', async () => {
+  const unfetched = publishesRow({ layoutNodeId: SIGNED_ID, payloadId: PAYLOAD_ID });
+  assert.equal((await read([{ ...unfetched, storageKey: 'blob/absent' }])).publishedLayoutNodeId, null);
+  assert.equal((await read([publishesRow({ payloadId: PAYLOAD_ID })])).publishedLayoutNodeId, null);
+  assert.equal((await read([unfetched])).publishedLayoutNodeId, SIGNED_ID, 'control: the same row, its node fetched');
+});
+
+test('W4 P2 (b) a key that is not bound to the signer the node names: no layoutNodeId is read', async () => {
+  const row = publishesRow({ layoutNodeId: SIGNED_ID });
+  g.__w4p2Rows = [row];
+  const load = async () => ({ signer: { identifier: SIGNER.identifier } });
+  const otherKey = crypto.generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64');
+  const signedByAnother = { ...RECORD, basePackageSignature: JSON.stringify(signEnvelopeHash(TARGET, otherKey, KID)) };
+  assert.equal((await resolveRecordAttestations(signedByAnother, load)).publishedLayoutNodeId, null);
+  assert.equal((await resolveRecordAttestations(RECORD, load)).publishedLayoutNodeId, SIGNED_ID, 'control: the record’s own key');
+});
 
 test('W4 P2 (b) a verified, signer-matched publishes attestation: the signed node’s layoutNodeId, over the row’s payload', async () => {
   const r = await read([publishesRow({ layoutNodeId: SIGNED_ID, payloadId: PAYLOAD_ID })]);

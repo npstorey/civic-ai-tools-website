@@ -127,7 +127,7 @@ test('#552 C1: POST /api/records/:slug/publish refuses beside the signing gate, 
   // SIGNED attestation/evaluates/v1 node — and every write.
   for (const after of [
     '.from(evidenceRecords)',
-    'resolveLifecycle(',
+    'resolveRecordAttestations(',
     'await request.json()',
     'getPackage(',
     'getMissingModelCredentialError(',

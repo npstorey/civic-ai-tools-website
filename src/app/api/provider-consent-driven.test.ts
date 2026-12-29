@@ -123,7 +123,9 @@ const PUBLISH_ONLY: Record<string, string> = {
   '@/lib/evidence/unsigned-tier': `
     export function evaluateSealCommitGate() { return null; }
     export function evaluateUnsignedRecordPublishGate() { return null; }`,
-  '@/lib/evidence/lifecycle': `export async function resolveLifecycle() { return { status: 'active' }; }`,
+  '@/lib/evidence/lifecycle': `
+    export const storedPackage = () => async () => null;
+    export async function resolveRecordAttestations() { return { state: 'none', lifecycle: { status: 'active' } }; }`,
   '@/lib/evidence/publication': `
     export async function emitPublicationPair() {
       globalThis.__providerConsent.writes.push('emitPublicationPair');

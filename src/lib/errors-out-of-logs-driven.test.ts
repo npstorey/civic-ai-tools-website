@@ -20,7 +20,7 @@
 //   bound parameter into the error's message. Driven into
 //   `/api/auth/device/code` (#506: the client's name, bound beside both
 //   generated codes), `/api/evidence` (the reader's title, as the slug the
-//   route queries for) and `resolveLifecycle`.
+//   route queries for) and `resolveRecordAttestations`.
 //
 //   A MALFORMED BODY. `JSON.parse` quotes what it rejects. Driven into
 //   `/api/compare` and `/api/compare-stream`.
@@ -341,10 +341,10 @@ const EVIDENCE = await drive(() => evidenceRoute.POST(post('/api/evidence', {
 }) as never));
 
 // The lifecycle resolver's attestation query.
-const { resolveLifecycle } = await import('./evidence/lifecycle.ts');
-const LIFECYCLE_LINES = await captureConsole(() => resolveLifecycle({
-  basePackageHash: CANARY, withdrawnAt: null, withdrawnReason: null, reinstatedAt: null, reinstatedReason: null,
-}));
+const { resolveRecordAttestations } = await import('./evidence/lifecycle.ts');
+const LIFECYCLE_LINES = await captureConsole(() => resolveRecordAttestations({
+  basePackageHash: CANARY, basePackageSignature: null, withdrawnAt: null, withdrawnReason: null, reinstatedAt: null, reinstatedReason: null,
+}, async () => null));
 
 // A source's malformed initialize body, then its reason phrase on a tool call.
 const mcpClient = await import('./mcp/client.ts');
@@ -452,7 +452,7 @@ test('premise: every drive reached its failure, and the carrier held the canary'
 const DRIVES: Array<[string, string[], string, RegExp]> = [
   ['/api/auth/device/code — ORM, the insert beside both codes (#506)', DEVICE.lines, CANARY, /\[api\/auth\/device\/code\] insert failed after retries/],
   ['/api/evidence — ORM, the slug built from the title', EVIDENCE.lines, CANARY, /Evidence publish error:/],
-  ['resolveLifecycle — ORM, the attestation query', LIFECYCLE_LINES, CANARY, /\[lifecycle\] attestation_nodes query failed/],
+  ['resolveRecordAttestations — ORM, the attestation query', LIFECYCLE_LINES, CANARY, /\[lifecycle\] attestation_nodes query failed/],
   ['mcp/client.ts — a source’s malformed initialize body', INSTRUCTIONS_LINES, JSON_CANARY, /Could not parse initialize response body/],
   ['mcp/client.ts — a source’s reason phrase on a tool call', REASON_LINES, CANARY, /Server error:/],
   ['socrata-skill.ts — the skill fetch failing on the source’s reason phrase', SKILL_LINES, CANARY, /\[Skill\] Failed to fetch skill guidance/],

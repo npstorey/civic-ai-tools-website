@@ -4,7 +4,7 @@ import { db } from '@/lib/db';
 import { evidenceRecords } from '@/lib/db/schema';
 import { getPackageText } from '@/lib/storage';
 import { canReadRecord } from '@/lib/evidence/sealed-access';
-import { resolveLifecycle } from '@/lib/evidence/lifecycle';
+import { resolveRecordAttestations } from '@/lib/evidence/lifecycle';
 import { errorLogFacts } from '@/lib/streaming';
 import { getEvidenceSiteOrigin } from '@/lib/site-config';
 import { originFromHostValue } from '@/lib/host-routing';
@@ -33,7 +33,8 @@ import {
  * site by); a request that is not from the site's own pages; a body that names anything but one kept run map or one
  * record; a hash the store does not hold, or stored bytes that do not hash to it or fail the packager's map check; a
  * record the reader may not read (`canReadRecord`), or with no drawn map, or whose map fails that check; a record its
- * author withdrew (the seat's R2), read by `resolveLifecycle`, the lifecycle the record page and the publish route read.
+ * author withdrew (the seat's R2), read by `resolveRecordAttestations`, the lifecycle the record page and the publish
+ * route read; a record whose status history could not be read (502 `failed`).
  *
  * THE SITE'S OWN PAGES. A browser states where a request came from in `Origin` and `Sec-Fetch-Site`. A request is
  * refused when its `Origin` is not one of the site's origins, when its `Sec-Fetch-Site` is not `same-origin`, and when
@@ -79,7 +80,7 @@ function namedMap(body: unknown): { run: string } | { record: string } | null {
 
 /**
  * A record's drawn map, as its stored package carries it; null when the reader may not read it, it has none, or its
- * author withdrew it.
+ * author withdrew it. Throws when the package or the record's status history could not be read.
  */
 async function recordMapBytes(request: NextRequest, slug: string): Promise<string | null> {
   const rows = await db
@@ -88,6 +89,7 @@ async function recordMapBytes(request: NextRequest, slug: string): Promise<strin
       visibility: evidenceRecords.visibility,
       creatorId: evidenceRecords.creatorId,
       basePackageHash: evidenceRecords.basePackageHash,
+      basePackageSignature: evidenceRecords.basePackageSignature,
       withdrawnAt: evidenceRecords.withdrawnAt,
       withdrawnReason: evidenceRecords.withdrawnReason,
       reinstatedAt: evidenceRecords.reinstatedAt,
@@ -100,9 +102,11 @@ async function recordMapBytes(request: NextRequest, slug: string): Promise<strin
   if (!(await canReadRecord(request, rows[0]))) return null;
   const text = await getPackageText(rows[0].basePackageStorageKey);
   if (text === null) throw new Error('the record\'s package could not be read');
-  const pkg = JSON.parse(text) as { extensions?: Record<string, unknown>; signer?: { identifier?: string } };
-  // R2: the page's read (`resolveRecordAttestations`, with the package's signer), so the route and the page agree.
-  if ((await resolveLifecycle(rows[0], pkg.signer?.identifier)).status === 'withdrawn') return null;
+  const pkg = JSON.parse(text) as { extensions?: Record<string, unknown> };
+  // R2: the page's read, so the route and the page agree.
+  const { state, lifecycle } = await resolveRecordAttestations(rows[0], async () => pkg);
+  if (state === 'unreadable') throw new Error('the record\'s status history could not be read');
+  if (lifecycle.status === 'withdrawn') return null;
   const ext = pkg.extensions?.[OUTPUT_FORMAT_EXTENSION_KEY] as { preset?: { id?: unknown; version?: unknown }; outcome?: { drawn?: unknown }; map?: unknown } | undefined;
   const preset = ext?.preset;
   if (!preset || typeof preset.id !== 'string' || typeof preset.version !== 'string') return null;
