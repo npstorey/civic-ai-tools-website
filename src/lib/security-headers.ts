@@ -4,7 +4,7 @@
  * Set from `next.config.ts`'s `headers()` on every path, so every response
  * carries them: pages, the record page, `/ask`, sign-in, the talk decks (a
  * route handler) and the API. `src/proxy.ts` is not used: its matcher skips
- * `/api/`, `/_next/` and `/.well-known/`, and it decides routing, not headers.
+ * the built static files, and it decides access and routing, not headers.
  * The policy is read at build, as the analytics tag is.
  *
  * THE POLICY, four directives:

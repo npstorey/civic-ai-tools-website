@@ -2,7 +2,8 @@
  * Host-topology routing (app front-door v0.1.0, P3).
  *
  * Pure decision logic for which routes each HOST serves. `src/proxy.ts`
- * is a thin adapter over `decideRoute`; everything testable lives here, with
+ * asks the site gate, then `bypassesHostRouting`, then `decideRoute`, and
+ * applies the answer; everything testable about routing lives here, with
  * no Next.js imports so the module runs under `node --test` and in the edge
  * runtime alike.
  *
@@ -419,23 +420,21 @@ export function resolveHostRole(
  * it is an outage for every browser caller, preflights included. They
  * serve directly on whichever spelling was addressed.
  *
- * It deliberately DUPLICATES the matcher exclusions in `src/proxy.ts`
- * rather than trusting them. The matcher already keeps these requests out
- * of the proxy entirely — that is the primary mechanism and it is the one
- * that runs in production — but the matcher is a deployment-time
- * optimization living in a different file, while this function is the
- * documented authority for what happens to a request. Encoding the
- * exemption in both places means a future edit to the matcher cannot
+ * It deliberately DUPLICATES `bypassesHostRouting` below rather than
+ * trusting it. That function already keeps these requests out of
+ * `decideRoute` — it is the primary mechanism and the one that runs in
+ * production — but it is the proxy's question, while `decideRoute` is the
+ * documented authority for what happens to a request it is asked about.
+ * Encoding the exemption in both places means a future edit to one cannot
  * silently reintroduce the defect.
  *
  * `/health` (#443) joins the EXACT list below rather than this one, and
- * the matcher's exclusion for it is anchored (`health$`) to match. The
- * duplication above is only worth what its two halves agreeing is worth:
- * a `/health` PREFIX here would exempt `/health/anything` from
- * canonicalization while the anchored matcher still sent it through the
- * proxy, which is the drift this pair exists to prevent. There is one
- * health address at the root, it has no children, and both files say so
- * the same way.
+ * the bypass for it is anchored (`health$`) to match. The duplication
+ * above is only worth what its two halves agreeing is worth: a `/health`
+ * PREFIX here would exempt `/health/anything` from canonicalization while
+ * the anchored bypass still sent it to `decideRoute`, which is the drift
+ * this pair exists to prevent. There is one health address at the root, it
+ * has no children, and both lists say so the same way.
  */
 export const CANONICALIZATION_EXEMPT_PREFIXES = [
   '/api',
@@ -463,6 +462,35 @@ export const CANONICALIZATION_EXEMPT_PATHS = [
 export function isCanonicalizationExempt(pathname: string): boolean {
   if (CANONICALIZATION_EXEMPT_PATHS.some((p) => p === pathname)) return true;
   return CANONICALIZATION_EXEMPT_PREFIXES.some((p) => underPath(pathname, p));
+}
+
+/**
+ * The paths the proxy serves without asking `decideRoute`: they serve on every
+ * host, whatever the topology.
+ * - /api/*           — the full API family serves on both hosts
+ * - /_next/*         — build assets, image optimizer, RSC payloads
+ * - /.well-known/*   — the trust registry must resolve on every host
+ * - favicon.ico, robots.txt
+ * - /health          — the root-level liveness probe (#443)
+ *
+ * Until #550 this expression was the proxy's matcher, which kept these
+ * requests out of the proxy altogether. The site gate has to see them, so the
+ * proxy now runs for them and asks this first. `src/proxy.test.ts` holds it to
+ * the former matcher, path by path.
+ *
+ * Its extent is that matcher's, edges included. The exclusions are
+ * prefix-with-slash: bare `/api` and bare `/.well-known` DO reach
+ * `decideRoute`. Neither names a route; both classify as unclassified and
+ * serve. `favicon.ico` and `robots.txt` are not anchored. `health$` IS: it is
+ * one address with no children, so `/healthcare` and `/health/x` reach
+ * `decideRoute`, which is what lets `CANONICALIZATION_EXEMPT_PATHS` state the
+ * same exemption as an exact path. Its twin `/api/health` needs no entry;
+ * `api/` covers it.
+ */
+const HOST_ROUTING_BYPASS = /^\/(?:api\/|_next\/|\.well-known\/|favicon\.ico|robots\.txt|health$)/;
+
+export function bypassesHostRouting(pathname: string): boolean {
+  return HOST_ROUTING_BYPASS.test(pathname);
 }
 
 /**
@@ -539,7 +567,7 @@ function decidePathAction(role: 'app' | 'marketing', pathname: string): RouteAct
       return WITHHOLD;
     default:
       // app-private, the dual-served record pages (either address), and
-      // unclassified (assets, API under a non-excluded matcher miss, unknown
+      // unclassified (assets, an API path asked here directly, unknown
       // URLs → natural 404).
       return SERVE;
   }

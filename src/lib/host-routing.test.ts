@@ -22,6 +22,7 @@ import {
   bareHost,
   canonicalHostRedirect,
   classifyPath,
+  bypassesHostRouting,
   decideRoute,
   isCanonicalizationExempt,
   normalizeHost,
@@ -40,7 +41,6 @@ import {
   CANONICALIZATION_EXEMPT_PATHS,
   MARKETING_PATHS,
 } from './host-routing.ts';
-import { readFileSync } from 'node:fs';
 
 // --- Fixtures ----------------------------------------------------------------
 
@@ -887,10 +887,11 @@ test('canonicalize: the CORS-sensitive families are exempt on every host spellin
   );
 });
 
-test('the exemption list mirrors the proxy matcher exclusions', () => {
-  // If this drifts, #263 can come back through the other file. The matcher
-  // in src/proxy.ts excludes exactly: api/, _next/, .well-known/,
-  // favicon.ico, robots.txt, health$.
+test('the exemption list mirrors what the proxy keeps out of host routing', () => {
+  // If this drifts, #263 can come back through the other list. The proxy
+  // keeps exactly these from decideRoute (`bypassesHostRouting`): api/,
+  // _next/, .well-known/, favicon.ico, robots.txt, health$.
+  // `src/proxy.test.ts` holds that set to the matcher it replaced.
   //
   // BOTH constants are asserted whole. Before #443 only the prefix list
   // was, which meant a path could be added to the exact list without any
@@ -900,8 +901,8 @@ test('the exemption list mirrors the proxy matcher exclusions', () => {
     [...CANONICALIZATION_EXEMPT_PATHS],
     ['/favicon.ico', '/robots.txt', '/health'],
     '/health is the root-level liveness probe (#443). It belongs in the EXACT list, not ' +
-      'under a prefix: the matcher excludes it as `health$`, and a prefix here would exempt ' +
-      '/health/x from canonicalization while the matcher still sent it through the proxy.',
+      'under a prefix: the proxy keeps it out as `health$`, and a prefix here would exempt ' +
+      '/health/x from canonicalization while the proxy still sent it to decideRoute.',
   );
   for (const p of [
     '/api',
@@ -929,24 +930,18 @@ test('the exemption list mirrors the proxy matcher exclusions', () => {
   }
 });
 
-test('the health exemption is anchored the same way in both files', () => {
-  // The duplication between this module and src/proxy.ts is only worth
-  // what the two halves AGREEING is worth, and #443's entry is the first
-  // one whose two halves could disagree about their extent. So this reads
-  // the matcher rather than restating it: /health is excluded, and the
-  // paths that merely start with those letters are not.
-  const proxySource = readFileSync(new URL('../proxy.ts', import.meta.url), 'utf8');
-  const matcher = proxySource.match(/matcher:\s*\['([^']+)'\]/);
-  assert.notEqual(matcher, null, 'src/proxy.ts declares no single-entry matcher this test can read');
-  const reaches = (p: string) => new RegExp(`^${matcher![1]}$`).test(p);
-
-  assert.equal(reaches('/health'), false, '/health must not reach the proxy');
+test('the health exemption is anchored the same way in both lists', () => {
+  // The duplication between the exemptions and `bypassesHostRouting` is only
+  // worth what the two halves AGREEING is worth, and #443's entry is the
+  // first one whose two halves could disagree about their extent: /health is
+  // kept out, and the paths that merely start with those letters are not.
+  assert.equal(bypassesHostRouting('/health'), true, '/health must not reach decideRoute');
   for (const p of ['/healthcare', '/health/x']) {
     assert.equal(
-      reaches(p),
-      true,
-      `${p} must still reach the proxy — the matcher's health exclusion is anchored, and ` +
-        'this module states the same exemption as an exact path so that the two agree',
+      bypassesHostRouting(p),
+      false,
+      `${p} must still reach decideRoute — the health entry is anchored, and the ` +
+        'exemption states it as an exact path so that the two agree',
     );
     assert.equal(isCanonicalizationExempt(p), false, p);
   }

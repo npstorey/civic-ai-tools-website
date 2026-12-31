@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
-// Explicit .ts extension: this module is also loaded by the plain-Node test
+// Explicit .ts extensions: this module is also loaded by the plain-Node test
 // runner (`src/lib/security-headers.test.ts`), which does not resolve
 // extensionless imports.
+import { MAX_BLOB_SIZE_BYTES } from "./src/lib/body-size-cap.ts";
 import { securityHeaderRoutes } from "./src/lib/security-headers.ts";
 
 /**
@@ -34,8 +35,14 @@ const nextConfig: NextConfig = {
   // (on since 2026-10-27, beside the weekly version updates in
   // `.github/dependabot.yml`) and the dependency census. An upgrade is then a
   // change of its own, not a stop in the middle of another.
+  //
+  // `proxyClientMaxBodySize`: Next copies the body of every request the proxy
+  // sees, keeps the first 10 MB unless told otherwise, and drops the rest with
+  // a console warning; the route reads a short body. The proxy sees the API
+  // (`src/proxy.ts`), so the limit is what the app accepts for one upload.
   experimental: {
     agentUpgrade: false,
+    proxyClientMaxBodySize: MAX_BLOB_SIZE_BYTES,
   },
   // The site enforces its Content-Security-Policy, and sends a
   // Referrer-Policy, on every path (`src/lib/security-headers.ts`). The

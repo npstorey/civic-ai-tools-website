@@ -329,7 +329,7 @@ what your env file can do with it:
 
 | Spelling | What it means | Examples |
 | --- | --- | --- |
-| bare `NAME:` | Pass-through. Set in the container only when your environment has it, **absent otherwise** — which matters, because for several variables absence is the configured state, not a missing value. | the model-endpoint set (`MODEL_API_KEY` and its prior-era `OPENROUTER_API_KEY`, `MODEL_API_KIND`, `MODEL_API_BASE_URL`, `MODEL_API_VERSION`, `MODEL_API_AUTH`, `MODEL_CATALOG`, `MODEL_CATALOG_PATH`), `SOCRATA_MCP_URL`, the signing pair, `NEXTAUTH_SECRET`, the OAuth credentials, `CRON_SECRET`, `SIGN_IN_ALLOWLIST`, `ROADMAP_RAW_URL`, the host-topology trio, the registry-URL overrides, the branding set, the tuning knobs |
+| bare `NAME:` | Pass-through. Set in the container only when your environment has it, **absent otherwise** — which matters, because for several variables absence is the configured state, not a missing value. | the model-endpoint set (`MODEL_API_KEY` and its prior-era `OPENROUTER_API_KEY`, `MODEL_API_KIND`, `MODEL_API_BASE_URL`, `MODEL_API_VERSION`, `MODEL_API_AUTH`, `MODEL_CATALOG`, `MODEL_CATALOG_PATH`), `SOCRATA_MCP_URL`, the signing pair, `NEXTAUTH_SECRET`, the OAuth credentials, `CRON_SECRET`, `SIGN_IN_ALLOWLIST`, `ROADMAP_RAW_URL`, the host-topology trio, the site password set, the registry-URL overrides, the branding set, the tuning knobs |
 | `${NAME:-default}` | Overridable, with a working local default if you say nothing. | the Postgres and object-store credentials (`POSTGRES_PASSWORD`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` — placeholder defaults you are expected to replace), host ports, bucket name, `S3_PUBLIC_BASE_URL`, `APP_BIND` / `APP_PORT`, the executor image tag, the identity variables that carry a local default, `NEXTAUTH_URL`, the GC knobs |
 | a literal value | Hardcoded wiring. Changing it means editing the compose file, not your env file. | the three driver selectors, `S3_ENDPOINT`, the constructed `DATABASE_URL` |
 
@@ -1731,6 +1731,9 @@ built](#usable-not-just-built) for what an unset topology gates and
 [Host topology](#host-topology-optional) for the full variable set),
 `SITE_NOINDEX` (unset/empty = indexable, the standard web default; see
 [Indexing](#indexing-optional)),
+the site password set (`SITE_GATE_USERNAME`, `SITE_GATE_PASSWORD`,
+`SITE_ASK_SIGNED_OUT`, and `SITE_HIDE_COMPARISON`, which also works without it;
+unset = no password asked; see [Site password](#site-password-optional)),
 the remaining content-source overrides (`DIRECTORY_DATA_URL`,
 `ROADMAP_GITHUB_URL` — with `DIRECTORY_DATA_URL` unset, `/directory`
 serves the shared community index with attribution; `ROADMAP_GITHUB_URL`
@@ -2103,8 +2106,8 @@ and simply do not serve.
 
 Set the variables below to serve that marketing face anyway, or to split
 it onto a separate host from the gated app surface. The decision logic
-lives in `src/lib/host-routing.ts` (unit-tested; `src/proxy.ts` is a thin
-adapter over it).
+lives in `src/lib/host-routing.ts` (unit-tested; `src/proxy.ts` applies it,
+after the [site password](#site-password-optional)).
 
 | Variable | Required? | Meaning |
 | --- | --- | --- |
@@ -2249,6 +2252,75 @@ compose path that is the usual one-file, one-command story: `SITE_NOINDEX`
 appears in both the app service's `build.args` and its `environment`,
 resolved from your `--env-file`, so `docker compose --env-file … up -d
 --build` supplies both sides at once.
+
+## Site password (optional)
+
+An instance shown before it is open to everyone can ask for one username and
+password for the whole site. With neither setting present nothing is asked and
+nothing changes. The decision is
+[`src/lib/site-gate.ts`](../src/lib/site-gate.ts), applied to every request in
+`src/proxy.ts`.
+
+| Variable | Meaning |
+| --- | --- |
+| `SITE_GATE_USERNAME` | The username. Not blank, no `:`, no space or line break at either end. |
+| `SITE_GATE_PASSWORD` | The password. Not blank, no space or line break at either end. |
+| `SITE_ASK_SIGNED_OUT` | `on` (any case): while the site password is in force, `/ask` shows a signed-out reader the question form instead of the sign-in panel. Without a working site password it does nothing. Set `SITE_HIDE_COMPARISON` with it: a signed-out reader who asks for the comparison has no menu item to turn it off again in that tab, and each later question then makes two model calls. Unset or `off`: the sign-in panel. |
+| `SITE_HIDE_COMPARISON` | `on` (any case): `/ask` does not offer or show the comparison answer, with or without the site password. It changes the page, not what the API accepts. Unset or `off`: offered. |
+
+All four are read at run time, so none is a build argument: set them and
+restart.
+
+**Set both gate settings or neither.** If either name is present and not
+usable, even blank, the site refuses every request with a 503 until both are
+right or both are gone. In an env file, leave the lines out or commented; do
+not leave them blank. `scripts/preflight-env.mjs` fails on every such case and
+names the setting. It also names a switch set to anything but `on` or `off`,
+and says when `SITE_ASK_SIGNED_OUT` is on without a working site password.
+
+**Serve the site over HTTPS.** The browser sends the username and password
+with every request, encoded and not encrypted.
+
+**What is checked.** Every page and every API route, in every method, and the
+files under `public/`. The site's own sign-in is separate and comes after: the
+password does not sign anyone in. A browser on another site cannot read this
+one's records, and on a split host the marketing header shows signed out.
+
+**What stays open:**
+
+| Path | Why |
+| --- | --- |
+| `/health`, `/api/health` | Probes. Point a platform's or a balancer's probe at one of them; any other path answers 401. They answer while the settings are not usable too. |
+| `/_next/static/*`, `/favicon.ico`, `/robots.txt` | Built code and styles, the same for every reader, and two files with no content of the site's. |
+| `/.well-known/*` | The public keys and answer layouts a record is verified with. If `ANSWER_LAYOUT_URL` names an address on this same instance, it must be under this path. |
+| `POST /api/auth/device/code`, `POST /api/auth/device/token` | A publishing tool asks for its token here, before it holds one. A token is issued only after a signed-in person approves the code, on a page the password covers. |
+
+**Programs that hold a token** send it in place of the password, on these
+routes only, and the route checks the token as it always does:
+`POST /api/records`, `POST /api/records/<slug>/publish`, the same two under
+`/api/evidence`, and `POST /api/blob/upload-token`, with a publishing token; and
+`GET /api/cron/blob-gc` with `CRON_SECRET`, which the compose file's scheduler
+sends. Any other program sends the username and password: `curl -u`, for
+example, on the commands elsewhere in this guide.
+
+**A cache in front of the site.** Answers the password opened carry
+`Cache-Control: private, no-store`, so a cache that honors the header keeps
+none of them. The image optimizer (`/_next/image`) sends its own header, which
+lets a shared cache keep an image. If a CDN or a caching proxy sits in front,
+turn its caching off for this site except `/_next/static/*`, and set no rule
+that stores an answer regardless of its headers.
+
+With the password in force the optimizer cannot read a file under `public/`:
+it asks for the file without the reader's headers and is refused. The site
+uses it only for account pictures, which come from another host.
+
+**The daily question limit.** A signed-out reader is counted by network
+address, `ANONYMOUS_RATE_LIMIT` questions a day (10 when unset; `0` also means
+10), and the shared username does not change that. People testing from one
+office usually share an address, and so share the count. With
+`SITE_ASK_SIGNED_OUT` on, set the limit to the number of testers at one address
+times ten. Someone who signs in has a count of their own. Without the counter
+store (`KV_REST_API_URL`, `KV_REST_API_TOKEN`) each server process counts alone.
 
 ## Database and migrations
 
@@ -2671,6 +2743,9 @@ your longest replay until
 [#533](https://github.com/npstorey/civic-ai-tools-website/issues/533) changes
 these routes.
 
+**Large requests.** Set a request body limit on the reverse proxy in front of the
+site. The largest body the site accepts is 100 MB.
+
 ## Outbound traffic through an egress proxy
 
 On a network where outbound traffic must leave through a proxy, set the
@@ -2940,6 +3015,8 @@ Two facts worth restating from the deploy side:
 - `PUBLISHER_SIGNING_KEY` is the most sensitive value your instance
   holds. Keep it in your secret manager; never commit it, paste it into
   an agent session, or bake it into an image.
+
+If you remove the signing key from a site that already holds published records, its privacy page no longer includes most of the sentences about those records.
 
 ### Outbound destinations the signing leg needs
 

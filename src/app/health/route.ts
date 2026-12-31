@@ -15,9 +15,9 @@
 // instead of silently prerendering one of the two addresses.
 //
 // Unlike `/api/health`, this path does not inherit the `/api` prefix's
-// exemptions: it is listed in `CANONICALIZATION_EXEMPT_PATHS`
-// (`src/lib/host-routing.ts`) and excluded from the matcher in
-// `src/proxy.ts`, both asserted. A probe follows no redirect.
+// exemptions: it is listed in `CANONICALIZATION_EXEMPT_PATHS` and in
+// `bypassesHostRouting`, both in `src/lib/host-routing.ts` and both
+// asserted. A probe follows no redirect.
 export const dynamic = 'force-dynamic';
 
 export { GET } from '../api/health/route.ts';

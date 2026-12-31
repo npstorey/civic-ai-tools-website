@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { grantClientUpload } from '@/lib/storage';
 import { resolveRequestUser, hasPublishScope } from '@/lib/api-auth';
+import { MAX_BLOB_SIZE_BYTES } from '@/lib/body-size-cap';
+import { evaluateSealCommitGate, type SealCommitGateRefusal } from '@/lib/evidence/unsigned-tier';
 import { MISSING_PUBLISH_SCOPE_ERROR } from '@/lib/publish-scope';
 
 /**
@@ -37,12 +39,6 @@ import { MISSING_PUBLISH_SCOPE_ERROR } from '@/lib/publish-scope';
 
 const PATHNAME_PATTERN = /^evidence-refs\/[0-9a-f]{64}(?:\.[a-z0-9]+)?$/;
 
-// 100 MB covers the realistic content types we anticipate (full outputs,
-// traces, multi-turn transcripts). Individual Vercel Blob objects can be
-// up to 5 TB, so the cap is deliberately conservative to contain the blast
-// radius if a session cookie is leaked.
-const MAX_BLOB_SIZE_BYTES = 100 * 1024 * 1024;
-
 const ALLOWED_CONTENT_TYPES = [
   'application/json',
   'text/plain',
@@ -50,6 +46,20 @@ const ALLOWED_CONTENT_TYPES = [
   // Permissive fallback for uploaders that don't set content-type.
   'application/octet-stream',
 ];
+
+/**
+ * A refusal that carries its own status and body. Thrown from the policy
+ * callback, which both storage drivers call before granting anything and whose
+ * throw both let through unchanged, and answered as it is by the `catch`.
+ */
+class UploadRefused extends Error {
+  readonly refusal: SealCommitGateRefusal;
+  constructor(refusal: SealCommitGateRefusal) {
+    super(refusal.body.error);
+    this.name = 'UploadRefused';
+    this.refusal = refusal;
+  }
+}
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const body: unknown = await request.json();
@@ -76,6 +86,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           throw new Error(MISSING_PUBLISH_SCOPE_ERROR);
         }
 
+        // What is uploaded here is a part of a record, so a site that cannot
+        // sign one grants no upload: the check POST /api/evidence makes, at
+        // the same point, with the same answer.
+        const gate = evaluateSealCommitGate();
+        if (gate) {
+          throw new UploadRefused(gate);
+        }
+
         // Pathname validation: lock uploads to `evidence-refs/<sha256>[.ext]`.
         // The 64-hex segment is the content hash the client advertises;
         // the final proof is the verifier downstream checking the content
@@ -99,6 +117,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     });
     return NextResponse.json(jsonResponse);
   } catch (error) {
+    if (error instanceof UploadRefused) {
+      return NextResponse.json(error.refusal.body, { status: error.refusal.status });
+    }
     // handleUpload relies on a non-200 for its retry contract on the
     // onUploadCompleted leg; 400 is the convention surfaced in the docs.
     const message = error instanceof Error ? error.message : 'Upload token error';

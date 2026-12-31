@@ -325,13 +325,30 @@ function withoutOf4MapSend(lines: string[]): string[] {
   return out.map((line) => line.replace(traces, '').replace(sentence, ''));
 }
 
+/**
+ * npstorey/civic-ai-tools-website#550: with nothing configured a site cannot sign, and its page states no record, so the
+ * golden's "default" configuration took other sentences and a third, "signing", holds the page with the signing pair
+ * set. What this test pins is the page as it was with nothing configured, which is the signing page without the one
+ * statement a key adds, the transparency log's, found exactly once. The golden is read back to that and "full", so every
+ * line below is still read against the base.
+ */
+function beforeCannotSign(text: string): string {
+  type Section = { statements: { id: string }[] };
+  const { signing, full, ...rest } = JSON.parse(text) as Record<string, Section[]>;
+  assert.deepEqual(Object.keys(rest), ['default'], 'premise: the golden holds three configurations');
+  const isLog = (s: { id: string }) => s.id === 'recipient-transparency-log';
+  assert.equal(signing.flatMap((section) => section.statements).filter(isLog).length, 1, 'premise: the transparency log stated once');
+  const before = signing.map((section) => ({ ...section, statements: section.statements.filter((s) => !isLog(s)) }));
+  return `${JSON.stringify({ default: before, full }, null, 2)}\n`;
+}
+
 test('criterion 3 (H2): the privacy golden moves on exactly H2\'s five lines and S4 W2c\'s S119; :15 and :248 equal the base', () => {
   // OF4 (website #810): the Map format's button's statements are read out first (`withoutOf4MapSend`).
   // S2-B (W10) added `source-row-nyc-record` inside "Each data source", and S4 W2c (npstorey/civic-ai-tools#335; C5 =
   // A, criterion B5) makes that section the class table, which `privacy-source-table.test.ts` pins. Both are read out
   // by cutting the section's block in each configuration; every other line is H2's.
   // S4 W2d's statements are read out first (moved by ND-M-2 B and NA-2 B, `withoutW2dAnalytics`).
-  const { lines: uncut, cut } = withoutEachDataSource(withoutW2dAnalytics(withoutOf4MapSend(fs.readFileSync(GOLDEN, 'utf8').split('\n'))));
+  const { lines: uncut, cut } = withoutEachDataSource(withoutW2dAnalytics(withoutOf4MapSend(beforeCannotSign(fs.readFileSync(GOLDEN, 'utf8')).split('\n'))));
   assert.equal(cut, 2, 'premise: the golden has "Each data source" in both configurations');
   // CKAN-2-WEB P2 (OA-1043, M4 = A): two lines gain one sentence, the definition of "not read", after the one of "not
   // stated". Read without it, every line is H2's: the sentence is removed here, and nowhere else. (S4 W2c's table key

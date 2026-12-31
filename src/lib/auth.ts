@@ -5,6 +5,7 @@ import type { NextAuthOptions } from 'next-auth';
 import './signin-proxy.ts';
 import { buildProviders, normalizeIssuer, providerAccountKey, OIDC_PROVIDER_ID } from './auth-providers';
 import { isSignInAllowed } from './auth-allowlist';
+import { signInPageHref } from './sign-in-page.ts';
 import { db } from '@/lib/db';
 import { users } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
@@ -55,7 +56,7 @@ export const authOptions: NextAuthOptions = {
       // NextAuth's built-in AccessDenied flow — HTTP 403 at
       // /api/auth/error?error=AccessDenied, reading "Access Denied — You do
       // not have permission to sign in." with a link back to the sign-in page
-      // (`pages.signIn`, i.e. `/`). No custom error page is configured: the
+      // (`pages.signIn`, i.e. `signInPageHref`). No custom error page is configured: the
       // built-in copy is already accurate and unblamed, and a bespoke page
       // would be new public surface for no gain at this tier.
       if (!isSignInAllowed(accountKey)) return false;
@@ -123,7 +124,8 @@ export const authOptions: NextAuthOptions = {
     },
   },
   pages: {
-    signIn: '/',
+    // `/`, or the sign-in panel by name where `/ask` is the question form signed out (#550). Read per request.
+    get signIn() { return signInPageHref(process.env); },
   },
   secret: process.env.NEXTAUTH_SECRET,
 };

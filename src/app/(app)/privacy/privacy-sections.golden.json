@@ -147,24 +147,9 @@
       "heading": "What the site keeps",
       "statements": [
         {
-          "id": "prompt-text",
-          "trace": "const:src/lib/privacy-facts.ts#HASH_ONLY_RECORD_WORDS const:src/lib/privacy-facts.ts#HASH_ONLY_CHOICE_LABEL const:src/lib/db/schema.ts#promptVisibilityEnum const:src/lib/notebook.ts#WITHHELD_QUESTION_TEXT const:src/app/api/evidence/route.ts#POST",
-          "text": "When you publish, you choose whether the record includes your question's text or only a fingerprint (a hash) of it. The publish dialog describes that choice, Hash only, in these words. The analysis keeps a fingerprint of your question instead of its text. Anyone who knows or guesses the exact wording can confirm it matches. The answer, summary and data queries may still contain its words."
-        },
-        {
-          "id": "record-title",
-          "trace": "const:src/lib/privacy-facts.ts#RECORD_TITLE_IS_PUBLIC const:src/app/api/evidence/route.ts#POST",
-          "text": "The title is public and becomes the address of the analysis."
-        },
-        {
-          "id": "seal-only",
-          "trace": "env:SITE_SEAL_ONLY const:src/lib/privacy-facts.ts#SEALED_FINGERPRINT_LOOKUP const:src/app/api/evidence/[slug]/commitment/route.ts#GET const:src/lib/evidence/commitment.ts#buildCommitmentView",
-          "text": "A record you publish publicly is listed on this site and anyone can read it. A record you seal is stored and signed, but not listed or shown publicly, though anyone who has its address can still look up its fingerprint."
-        },
-        {
-          "id": "upload-cleanup",
-          "trace": "env:CRON_SECRET",
-          "text": "This site has no cleanup configured. Parts of a record uploaded while it is being prepared are kept even if the record is never published."
+          "id": "publishing-not-set-up",
+          "trace": "const:src/lib/privacy-facts.ts#PUBLISHING_NOT_SET_UP env:PUBLISHER_SIGNING_KEY env:PUBLISHER_KEY_ID env:PUBLISHER_SIGNER_IDENTIFIER env:PUBLISHER_SIGNER_DISPLAY_NAME const:src/lib/evidence/unsigned-tier.ts#isSigningConfigured",
+          "text": "This site is not set up to publish answers."
         }
       ]
     },
@@ -183,24 +168,9 @@
           "text": "The data source Data Commons, at api.datacommons.org , receives the searches and queries the AI writes to answer your question. These can include words from your question. How current its data is: Live API over published statistical releases: a figure changes only when an agency publishes a new release, and each carries its release vintage (the ACS releases annually)."
         },
         {
-          "id": "recipient-blob-vercel",
-          "trace": "env:BLOB_DRIVER const:src/lib/privacy-facts.ts#DEFAULT_BLOB_DRIVER",
-          "text": "Published records, and the parts of a record uploaded while it is being prepared, are stored with Vercel Blob, a file storage service."
-        },
-        {
-          "id": "recipient-timestamp",
-          "trace": "env:TIMESTAMP_AUTHORITY_URL const:src/lib/evidence/signing.ts#DEFAULT_TIMESTAMP_AUTHORITY_URL",
-          "text": "When a record is published, a fingerprint of it (a hash, not its contents) is sent to the timestamp service at freetsa.org . That service returns proof of when the record existed."
-        },
-        {
           "id": "recipient-verification-read",
           "trace": "env:BLOB_DRIVER",
           "text": "When a record is checked, the site reads the record's stored parts back from where they are stored. Nothing you send goes with that read."
-        },
-        {
-          "id": "recipient-content-sources",
-          "trace": "env:DIRECTORY_DATA_URL env:ROADMAP_RAW_URL const:src/lib/site-config.ts#COMMUNITY_DIRECTORY_DATA_URL",
-          "text": "To show its directory of data sources, the site reads a list from raw.githubusercontent.com . Nothing you send goes with those reads."
         },
         {
           "id": "recipient-counter-memory",
@@ -1122,6 +1092,264 @@
           "id": "not-verifiable",
           "trace": "const:src/lib/privacy-facts.ts#NOT_VERIFIABLE_FROM_OUTSIDE const:src/lib/privacy-facts.ts#RUN_IT_YOURSELF env:SITE_CODE_REPO_URL env:SITE_BRAND_REPO_URL",
           "text": "Nobody, including this site, can check a hosted service's logging from outside. That is why the code is open: you can run it yourself and see exactly what it does."
+        },
+        {
+          "id": "operator-states",
+          "trace": "const:src/lib/privacy-facts.ts#OPERATOR_STATES const:src/lib/privacy-facts.ts#OPERATOR_STATES_ITEMS",
+          "text": "This site cannot read the following, so they are the operator's to state: how long the operator and each service named on this page keep what they receive the operator's account settings with the AI provider, including whether that provider may keep or learn from what it receives which plan this site's hosting account is on, which sets how long its logs are kept any legal position"
+        }
+      ]
+    }
+  ],
+  "signing": [
+    {
+      "id": "consent-1",
+      "heading": "How consent works",
+      "statements": [
+        {
+          "id": "consent-1",
+          "trace": "const:src/lib/sources/copy.ts#PRIVACY_CONSENT_SECTIONS",
+          "text": "Before your first question, we ask once whether this site may send questions onward. Your question is not sent beyond this site before you answer. Allow: your question is sent to the AI provider. A data source is used only if it is enabled, or if you choose Enable when asked. Don't allow: nothing is sent. You are asked again when you send a question. You can enable or disable each data source in Data source settings at any time. After you withdraw consent, we send no questions until you agree again. Withdrawing cannot take back a question already sent."
+        },
+        {
+          "id": "consent-kept",
+          "trace": "env:DATABASE_URL const:src/lib/sources/copy.ts#KEPT_WITHOUT_ACCOUNTS",
+          "text": "We keep your answer in a cookie, named below, until this browser session ends."
+        },
+        {
+          "id": "consent-cookie",
+          "trace": "const:src/lib/sources/consent.ts#CONSENT_COOKIE_NAME const:src/lib/sources/copy.ts#COOKIE_HOLDS",
+          "text": "The consent cookie is named civic-source-consent . It holds your choices and the versions of this statement they refer to, never who you are."
+        },
+        {
+          "id": "consent-withdraw",
+          "trace": "env:DATABASE_URL const:src/lib/sources/copy.ts#WITHDRAW_WITHOUT_ACCOUNTS",
+          "text": "To withdraw consent, open Data source settings."
+        }
+      ]
+    },
+    {
+      "id": "consent-2",
+      "heading": "When we ask again",
+      "statements": [
+        {
+          "id": "consent-2",
+          "trace": "const:src/lib/sources/copy.ts#PRIVACY_CONSENT_SECTIONS",
+          "text": "Your answer covers the list of recipients as it was when you answered. We ask again when a recipient changes in a way your answer may not cover. For example: a recipient is added, a recipient says it keeps more, or a source moves to a different host."
+        },
+        {
+          "id": "consent-notify",
+          "trace": "env:DATABASE_URL const:src/lib/sources/copy.ts#NOTIFY_WITHOUT_ACCOUNTS",
+          "text": "A recipient may also be removed, or say it keeps less. Your answer is kept in a cookie, so we may ask again instead."
+        }
+      ]
+    },
+    {
+      "id": "consent-3",
+      "heading": "What recipients keep",
+      "statements": [
+        {
+          "id": "consent-3",
+          "trace": "const:src/lib/sources/copy.ts#PRIVACY_CONSENT_SECTIONS",
+          "text": "For each recipient, we state what it says it keeps, and for how long when it gives a time. Where it says so on a page, we give that page and the date we read it. If a provider says nothing, we write \"not stated.\" If we have not read a recipient's page, we write \"not read.\" Nobody, including this site, can check a hosted service's logging from outside. That is why there is another option. You can also run this whole system on your own computer, with your own model and data sources."
+        },
+        {
+          "id": "consent-guide",
+          "trace": "env:SITE_DEPLOYMENT_GUIDE_URL const:src/lib/sources/copy.ts#NO_GUIDE_SENTENCE",
+          "text": "This site does not name a deployment guide."
+        }
+      ]
+    },
+    {
+      "id": "use",
+      "heading": "Using the site",
+      "statements": [
+        {
+          "id": "sign-in",
+          "trace": "env:GITHUB_CLIENT_ID env:GITHUB_CLIENT_SECRET env:OIDC_ISSUER env:OIDC_CLIENT_ID env:OIDC_CLIENT_SECRET env:OIDC_PROVIDER_NAME",
+          "text": "This site offers no sign-in."
+        },
+        {
+          "id": "daily-limits",
+          "trace": "env:ANONYMOUS_RATE_LIMIT env:AUTHENTICATED_RATE_LIMIT env:APP_TIER_RATE_LIMIT env:SIGN_IN_ALLOWLIST const:src/lib/privacy-facts.ts#DEFAULT_ANONYMOUS_LIMIT const:src/lib/privacy-facts.ts#DEFAULT_AUTHENTICATED_LIMIT",
+          "text": "Without signing in you can ask 10 questions a day."
+        },
+        {
+          "id": "limit-reason",
+          "trace": "const:src/lib/privacy-facts.ts#LIMIT_REASON",
+          "text": "Each question is answered by an AI working with live data sources, and every answer costs money. That is why the number of questions per day is limited."
+        }
+      ]
+    },
+    {
+      "id": "consent-4",
+      "heading": "Each data source",
+      "statements": [
+        {
+          "id": "consent-4",
+          "trace": "const:src/lib/sources/copy.ts#PRIVACY_CONSENT_SECTIONS",
+          "text": "Sources that share a server are listed as a group. A server is the connector this site reaches a source through. A group is the source the server belongs to, and the other sources reached through it. A source that shares no server is listed by itself. Each group's line gives how many sources it has, where it runs, who holds its logs and what they say they keep. Each source's own line gives what the source is, who publishes its server, and how current its data is. In a group, it is in the list under the group's line. Where we read the holder's own page, the logs line gives that page and the date we read it."
+        },
+        {
+          "id": "source-table-heads",
+          "trace": "const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE",
+          "text": "Group or source How many sources Where it runs Who holds its logs, and what each says it keeps"
+        },
+        {
+          "id": "source-table-row-data-commons",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE const:src/lib/sources/reader-groups.ts#readerBlocks env:SOCRATA_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL",
+          "text": "Data Commons one api.datacommons.org Google says it keeps what it receives (how long: varies by kind of data and use; the statement gives no period) ( its statement , read 2026-10-18)"
+        },
+        {
+          "id": "source-table-more-data-commons",
+          "trace": "const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE const:src/lib/sources/reader-groups.ts#readerBlocks",
+          "text": "This source's own line"
+        },
+        {
+          "id": "source-row-data-commons",
+          "trace": "const:src/lib/flows/statement.ts#buildFlowsStatementFor const:src/lib/sources/copy.ts#SOURCE_DESCRIPTIONS const:src/lib/sources/copy.ts#REACH_SENTENCE env:SOCRATA_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL",
+          "text": "Data Commons: public statistics from government agencies and international organizations, gathered by Google. This site reaches it through an MCP server, a connector that Google publishes, running at api.datacommons.org. Who holds its logs: Google says it keeps what it receives (how long: varies by kind of data and use; the statement gives no period) ( its statement , read 2026-10-18). How current its data is: Live API over published statistical releases: a figure changes only when an agency publishes a new release, and each carries its release vintage (the ACS releases annually)."
+        },
+        {
+          "id": "source-table-key",
+          "trace": "const:src/lib/sources/copy.ts#PRIVACY_SOURCE_TABLE const:src/lib/sources/copy.ts#NOT_STATED_DEFINED const:src/lib/sources/copy.ts#NOT_READ_DEFINED",
+          "text": "If a provider says nothing, we write \"not stated.\" If we have not read a recipient's page, we write \"not read.\""
+        }
+      ]
+    },
+    {
+      "id": "consent-5",
+      "heading": "Changes",
+      "statements": [
+        {
+          "id": "consent-5",
+          "trace": "const:src/lib/sources/copy.ts#PRIVACY_CONSENT_SECTIONS",
+          "text": "A dated log of every change to where a question can go is kept with the site's code. You can use it to check the version your consent refers to."
+        }
+      ]
+    },
+    {
+      "id": "links",
+      "heading": "What connects your activity to you",
+      "statements": [
+        {
+          "id": "daily-key",
+          "trace": "env:RATE_LIMIT_SECRET const:src/lib/rate-limit.ts#RATE_LIMIT_SECRET_VARIABLE env:GITHUB_CLIENT_ID env:GITHUB_CLIENT_SECRET env:OIDC_ISSUER env:OIDC_CLIENT_ID env:OIDC_CLIENT_SECRET env:OIDC_PROVIDER_NAME",
+          "text": "To count your questions, the site makes a code for each day. The code is made from your network address, the date and a secret only the operator holds. Your address is not stored with the count. The code changes every day, so counts from different days cannot be matched to each other without the secret. The operator, who holds the secret, could work out which code belongs to a given address on a given day."
+        },
+        {
+          "id": "browser-storage",
+          "trace": "const:src/lib/query-presentation.ts#MODE_STORAGE_KEY const:src/lib/query-presentation.ts#COMPARISON_STORAGE_KEY const:src/lib/query-presentation.ts#LAYOUT_STORAGE_KEY",
+          "text": "Your browser keeps three display choices for the current tab: notebook or standard mode, whether the comparison is shown, and which layout an answer is shown under. They are stored under civicaitools.notebookMode , civicaitools.showComparison and civicaitools.answerLayout ."
+        }
+      ]
+    },
+    {
+      "id": "stored",
+      "heading": "What the site keeps",
+      "statements": [
+        {
+          "id": "prompt-text",
+          "trace": "const:src/lib/privacy-facts.ts#HASH_ONLY_RECORD_WORDS const:src/lib/privacy-facts.ts#HASH_ONLY_CHOICE_LABEL const:src/lib/db/schema.ts#promptVisibilityEnum const:src/lib/notebook.ts#WITHHELD_QUESTION_TEXT const:src/app/api/evidence/route.ts#POST",
+          "text": "When you publish, you choose whether the record includes your question's text or only a fingerprint (a hash) of it. The publish dialog describes that choice, Hash only, in these words. The analysis keeps a fingerprint of your question instead of its text. Anyone who knows or guesses the exact wording can confirm it matches. The answer, summary and data queries may still contain its words."
+        },
+        {
+          "id": "record-title",
+          "trace": "const:src/lib/privacy-facts.ts#RECORD_TITLE_IS_PUBLIC const:src/app/api/evidence/route.ts#POST",
+          "text": "The title is public and becomes the address of the analysis."
+        },
+        {
+          "id": "seal-only",
+          "trace": "env:SITE_SEAL_ONLY const:src/lib/privacy-facts.ts#SEALED_FINGERPRINT_LOOKUP const:src/app/api/evidence/[slug]/commitment/route.ts#GET const:src/lib/evidence/commitment.ts#buildCommitmentView",
+          "text": "A record you publish publicly is listed on this site and anyone can read it. A record you seal is stored and signed, but not listed or shown publicly, though anyone who has its address can still look up its fingerprint."
+        },
+        {
+          "id": "upload-cleanup",
+          "trace": "env:CRON_SECRET",
+          "text": "This site has no cleanup configured. Parts of a record uploaded while it is being prepared are kept even if the record is never published."
+        }
+      ]
+    },
+    {
+      "id": "recipients",
+      "heading": "Who receives what",
+      "statements": [
+        {
+          "id": "recipient-model",
+          "trace": "env:MODEL_API_BASE_URL const:src/lib/model-client.ts#DEFAULT_BASE_URL const:src/lib/privacy-facts.ts#DEFAULT_MODEL_PROVIDER_NAME",
+          "text": "Your question, and the data the sources return for it, are sent to the AI provider OpenRouter, at openrouter.ai ."
+        },
+        {
+          "id": "recipient-source-data-commons",
+          "trace": "env:SOCRATA_MCP_URL env:DATA_COMMONS_MCP_URL env:BOSTON_OPENCONTEXT_MCP_URL const:@typedstandards/civic-typed-router#CIVIC_MANIFEST",
+          "text": "The data source Data Commons, at api.datacommons.org , receives the searches and queries the AI writes to answer your question. These can include words from your question. How current its data is: Live API over published statistical releases: a figure changes only when an agency publishes a new release, and each carries its release vintage (the ACS releases annually)."
+        },
+        {
+          "id": "recipient-blob-vercel",
+          "trace": "env:BLOB_DRIVER const:src/lib/privacy-facts.ts#DEFAULT_BLOB_DRIVER",
+          "text": "Published records, and the parts of a record uploaded while it is being prepared, are stored with Vercel Blob, a file storage service."
+        },
+        {
+          "id": "recipient-timestamp",
+          "trace": "env:TIMESTAMP_AUTHORITY_URL const:src/lib/evidence/signing.ts#DEFAULT_TIMESTAMP_AUTHORITY_URL",
+          "text": "When a record is published, a fingerprint of it (a hash, not its contents) is sent to the timestamp service at freetsa.org . That service returns proof of when the record existed."
+        },
+        {
+          "id": "recipient-transparency-log",
+          "trace": "env:TRANSPARENCY_LOG_URL env:PUBLISHER_SIGNING_KEY env:PUBLISHER_KEY_ID const:src/lib/evidence/signing.ts#DEFAULT_TRANSPARENCY_LOG_URL const:src/lib/privacy-facts.ts#TRANSPARENCY_LOG_PERMANENCE",
+          "text": "The fingerprint and this site's signature over it are also entered in the transparency log at rekor.sigstore.dev . A transparency log is public and append-only: anyone can look an entry up, and entries are not removed."
+        },
+        {
+          "id": "recipient-verification-read",
+          "trace": "env:BLOB_DRIVER",
+          "text": "When a record is checked, the site reads the record's stored parts back from where they are stored. Nothing you send goes with that read."
+        },
+        {
+          "id": "recipient-content-sources",
+          "trace": "env:DIRECTORY_DATA_URL env:ROADMAP_RAW_URL const:src/lib/site-config.ts#COMMUNITY_DIRECTORY_DATA_URL",
+          "text": "To show its directory of data sources, the site reads a list from raw.githubusercontent.com . Nothing you send goes with those reads."
+        },
+        {
+          "id": "recipient-counter-memory",
+          "trace": "env:KV_REST_API_URL env:KV_REST_API_TOKEN",
+          "text": "The daily question counts, kept under the codes described above, are held in the server's memory only."
+        },
+        {
+          "id": "recipient-executor-vercel-sandbox",
+          "trace": "env:EXECUTOR_DRIVER const:src/lib/sandbox/execute.ts#resolveExecutorDriverName const:src/lib/privacy-facts.ts#NOTEBOOK_PURPOSE const:src/lib/privacy-facts.ts#NOTEBOOK_CARRIES_QUESTION const:src/lib/notebook-author/synthesize.ts#synthesizeNotebook const:src/lib/notebook-author/prompt.ts#buildCell0Source",
+          "text": "In notebook mode, the AI writes a notebook (a short program) to answer your question, and the site runs it. The notebook requests its data from the public data portals it names. The notebook sent to run includes your question's text. Each notebook runs in a Vercel Sandbox, a short-lived computer the site starts for the run."
+        },
+        {
+          "id": "held-function-logs-operator",
+          "trace": "env:VERCEL_ENV const:src/lib/privacy-facts.ts#PLATFORM_HELD_RECIPIENTS const:src/lib/privacy-facts.ts#LOGS_STATEMENT const:src/lib/flows/statement.ts#PLATFORM_HELD_KINDS",
+          "text": "This site's own logs are kept by whoever runs its server. The site's own logs record which steps ran, how long they took, how large their results were, and the kind of any error. They do not record your question, the queries sent to data sources, or what the sources returned. How long they are kept is the operator's to state."
+        }
+      ]
+    },
+    {
+      "id": "basis",
+      "heading": "How this page is written",
+      "statements": [
+        {
+          "id": "basis",
+          "trace": "const:src/lib/privacy-facts.ts#PAGE_BASIS",
+          "text": "What this site does with what you send it. Every line is read from the site's own settings or its code when the page is served, or from a named page with the date it was read."
+        }
+      ]
+    },
+    {
+      "id": "limits",
+      "heading": "What this page cannot tell you",
+      "statements": [
+        {
+          "id": "logs",
+          "trace": "const:src/lib/privacy-facts.ts#LOGS_STATEMENT const:src/lib/streaming.ts#errorLogFacts",
+          "text": "The site's own logs record which steps ran, how long they took, how large their results were, and the kind of any error. They do not record your question, the queries sent to data sources, or what the sources returned."
+        },
+        {
+          "id": "not-verifiable",
+          "trace": "const:src/lib/privacy-facts.ts#NOT_VERIFIABLE_FROM_OUTSIDE env:SITE_CODE_REPO_URL env:SITE_BRAND_REPO_URL",
+          "text": "Nobody, including this site, can check a hosted service's logging from outside."
         },
         {
           "id": "operator-states",

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { horizontalShift, verticalPlacement } from './menu-placement';
 
@@ -83,6 +83,8 @@ export interface MenuItem {
    * full-width button (a link when it has an `href`). Omitted, an ordinary item.
    */
   kind?: 'heading' | 'rule' | 'footer' | 'button';
+  /** #550: a button item's link, clicked: called before `onSelect` and before the browser follows the link. */
+  onFollow?: (event: ReactMouseEvent<HTMLAnchorElement>) => void;
 }
 
 export interface MenuProps {
@@ -296,7 +298,7 @@ export function Menu({
     );
     if (item.kind === 'button') {
       return [item.href ? (
-        <a key={item.id} href={item.href} role="menuitem" className="ui-menu-item ui-menu-item--button" tabIndex={-1} onClick={() => choose(item.id)}>
+        <a key={item.id} href={item.href} role="menuitem" className="ui-menu-item ui-menu-item--button" tabIndex={-1} onClick={(event) => { item.onFollow?.(event); choose(item.id); }}>
           {content}
         </a>
       ) : (

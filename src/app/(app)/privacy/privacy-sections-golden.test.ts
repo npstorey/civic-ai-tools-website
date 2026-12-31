@@ -28,6 +28,11 @@
 // REWRITTEN AT CENSUS P3 (npstorey/civic-ai-tools#379): its diff is "of its own" in the full configuration's one sandbox
 // statement, and nothing else.
 //
+// REWRITTEN AT npstorey/civic-ai-tools-website#550: with nothing configured a site cannot sign, and its page says so in
+// one line and states no record, so the "default" configuration moves by the sentences ruled for such a site. The "full"
+// configuration is byte-identical. A third, "signing", sets the signing pair and nothing else; its text was written from
+// the tree before that change (a35a1a6015de7f29d523f130b61753d0bf91f074), so it holds the page a signing site had.
+//
 // Run with: npm test
 //   (or: node --test --experimental-strip-types 'src/app/(app)/privacy/privacy-sections-golden.test.ts')
 
@@ -80,7 +85,15 @@ const FULL: Record<string, string> = {
   PUBLISHER_SITE_ORIGIN: 'https://site.example.test',
 };
 
-const CONFIGS: Record<string, Record<string, string>> = { default: {}, full: FULL };
+const CONFIGS: Record<string, Record<string, string>> = {
+  default: {},
+  full: FULL,
+  // #550: nothing configured but the signing pair (made up, unusable).
+  signing: {
+    PUBLISHER_SIGNING_KEY: 'fixture', // gitleaks:allow
+    PUBLISHER_KEY_ID: 'fixture',
+  },
+};
 
 interface GoldenSection {
   id: string;
@@ -135,7 +148,7 @@ if (process.env.P7_PRIVACY_GOLDEN === 'write') {
 
 const golden = JSON.parse(fs.readFileSync(GOLDEN, 'utf8')) as Record<string, GoldenSection[]>;
 
-test('the golden holds sections with statements in both configurations (it can fail)', () => {
+test('the golden holds sections with statements in every configuration (it can fail)', () => {
   for (const name of Object.keys(CONFIGS)) {
     assert.ok(golden[name]?.length > 5, `${name}: the golden holds the page's sections`);
     assert.ok(golden[name].every((s) => s.heading !== '' && s.statements.length > 0), `${name}: every golden section has a heading and statements`);

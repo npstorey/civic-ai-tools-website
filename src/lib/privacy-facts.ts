@@ -98,7 +98,8 @@ import type { CatalogEntry } from './model-catalog.ts';
 import { FIRST_ALLOW_ENABLES } from './sources/first-allow.ts';
 import { readerBlocks } from './sources/reader-groups.ts';
 import { ANALYTICS_NOTICE_KEY, type AnalyticsNoticeForm } from './analytics-notice.ts';
-import { readHostRoutingConfig } from './host-routing.ts';
+import { instanceServesMarketing, readHostRoutingConfig } from './host-routing.ts';
+import { askSignedOutInForce, hidesComparison } from './site-gate.ts';
 import { generatedPackWhatLine, joinedKeptBy, keepsText, readerSourceName, sourceRowLines, sourceWhere } from './sources/source-name.ts';
 import { users } from './db/schema.ts';
 import { buildProviders, normalizeIssuer, OIDC_PROVIDER_ID } from './auth-providers.ts';
@@ -261,8 +262,65 @@ export const CREATOR_ATTRIBUTION =
   'A record you publish publicly shows your name, as your sign-in provider gives it, and a link to your profile with that provider, ' +
   'to anyone who opens it. The public list of records shows your name.';
 
+// --- #550: a site that cannot sign, and a question page open to signed-out readers ---
+//
+// A site with no signing key (`isSigningConfigured`) publishes nothing, so this page says so in one line and leaves out
+// the sentences about publishing, sealing and records. A sentence that appears because of a setting traces the setting;
+// a sentence as it reads on a site that signs keeps the traces it had.
+
+/** The first line of "What the site keeps" on a site that cannot sign. */
+export const PUBLISHING_NOT_SET_UP = 'This site is not set up to publish answers.';
+
+/** The store's sentence on a site that cannot sign and keeps maps: the maps are all it holds there. */
+export const MAPS_IN_VERCEL_BLOB = 'The maps this site keeps for answers drawn as a map are stored with Vercel Blob, a file storage service.';
+export const MAPS_IN_OPERATOR_STORE =
+  'The maps this site keeps for answers drawn as a map are stored in a file store the operator runs or rents.';
+
+/** The database's sentence on a site that cannot sign: accounts, and no records (the owner's ruling of 2026-12-31). */
+export const ACCOUNTS_IN_NEON = 'Accounts are kept in a Postgres database run by a managed database service (Neon).';
+export const ACCOUNTS_IN_OPERATOR_DATABASE = 'Accounts are kept in a Postgres database the operator runs or rents.';
+
+/** After the daily limits, where a signed-out reader is offered the question form (`askSignedOutInForce`). */
+export const SHARED_ADDRESS_COUNT = 'People who share a network address share one count.';
+
+/** What a sentence that appears because the site cannot sign traces: every setting `isSigningConfigured` reads. */
+const CANNOT_SIGN_TRACES: Trace[] = [
+  'env:PUBLISHER_SIGNING_KEY',
+  'env:PUBLISHER_KEY_ID',
+  'env:PUBLISHER_SIGNER_IDENTIFIER',
+  'env:PUBLISHER_SIGNER_DISPLAY_NAME',
+  'const:src/lib/evidence/unsigned-tier.ts#isSigningConfigured',
+];
+
+const ASK_SIGNED_OUT_TRACES: Trace[] = [
+  'env:SITE_ASK_SIGNED_OUT',
+  'env:SITE_GATE_USERNAME',
+  'env:SITE_GATE_PASSWORD',
+  'const:src/lib/site-gate.ts#askSignedOutInForce',
+];
+
+/**
+ * Whether the page describes the site as one whose question page needs a sign-in: it cannot sign, offers a sign-in, has
+ * no home page, and does not offer the question form signed out.
+ */
+function questionPageNeedsSignIn(signInOffered: boolean): boolean {
+  return signInOffered && !isSigningConfigured() && !instanceServesMarketing(process.env) && !askSignedOutInForce(process.env);
+}
+
+const NEEDS_SIGN_IN_TRACES: Trace[] = [
+  ...CANNOT_SIGN_TRACES,
+  'env:APP_ONLY',
+  'env:MARKETING_HOST',
+  'env:SERVE_MARKETING',
+  'const:src/lib/host-routing.ts#instanceServesMarketing',
+  ...ASK_SIGNED_OUT_TRACES,
+];
+
 /** The lead of the list of what else the site keeps for a signed-in account. */
 export const ALSO_KEPT = 'The site also keeps:';
+
+/** The one item below that a site which cannot sign keeps nothing of. */
+export const ATTESTATION_TEXT_KEPT = 'the text you write when you withdraw or reinstate a record, or add a review to one';
 
 /**
  * Each item is a column the page test pins: `deviceCodes.clientName`;
@@ -273,7 +331,7 @@ export const ALSO_KEPT = 'The site also keeps:';
 export const ALSO_KEPT_ITEMS: readonly string[] = [
   'the name a program gives itself when you approve it to sign in for you from another device, such as a command-line tool',
   'the name you give each API token (a key a program uses to publish for you), with what it is allowed to do and when it was last used',
-  'the text you write when you withdraw or reinstate a record, or add a review to one',
+  ATTESTATION_TEXT_KEPT,
   // R6 W3: the consent row (`source_consents`, `drizzle/0017_source_consents.sql`). S4 W2c (npstorey/civic-ai-tools#335):
   // S119[1] and S119[2], the one item split in two, in the ruled pairs' words. GR1-B part 2 (KEPT-FLAG = A): S119[1]
   // names the set-on-its-own flag the stored entry carries. Not part of the flows statement, so no reader is asked again.
@@ -744,6 +802,11 @@ export function mapKeptCleaned(hours: number): string {
   return `A daily cleanup deletes it once it is ${hours} hours old, whether or not you publish the answer. A published analysis carries its own copy of the map.`;
 }
 
+/** #550: the same on a site that cannot sign, where no answer is published. */
+export function mapKeptCleanedUnpublished(hours: number): string {
+  return `A daily cleanup deletes it once it is ${hours} hours old.`;
+}
+
 /** S8b's last sentence: an instance with no cleanup. */
 export const MAP_KEPT_NO_CLEANUP = 'This site has no cleanup set up, so it keeps every one.';
 
@@ -758,6 +821,13 @@ function withKeptMaps(sentence: string): Segment[] {
 /** The traces `withKeptMaps` adds, when it adds its sentence. */
 function keptMapsTraces(): Trace[] {
   return mapSendOffered() ? [c('MAP_KEPT_IN_STORE'), ...MAP_SEND_TRACES] : [];
+}
+
+/** #550: a store's statements on a site that cannot sign: its maps' sentence where it keeps maps, and nothing otherwise. */
+function mapsAloneInStore(id: string, name: 'MAPS_IN_VERCEL_BLOB' | 'MAPS_IN_OPERATOR_STORE', storeTraces: Trace[]): Statement[] {
+  if (!mapSendOffered()) return [];
+  const sentence = name === 'MAPS_IN_VERCEL_BLOB' ? MAPS_IN_VERCEL_BLOB : MAPS_IN_OPERATOR_STORE;
+  return [statement(id, [sentence], [...storeTraces, c(name), ...MAP_SEND_TRACES, ...CANNOT_SIGN_TRACES])];
 }
 
 // --- The recipients: one key per outbound-kinds row ---------------------------
@@ -838,27 +908,29 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
       ];
     }),
 
-  'Object store, `BLOB_DRIVER=vercel-blob`': () =>
-    (process.env.BLOB_DRIVER || DEFAULT_BLOB_DRIVER) === 'vercel-blob'
-      ? [
-          statement(
-            'recipient-blob-vercel',
-            withKeptMaps('Published records, and the parts of a record uploaded while it is being prepared, are stored with Vercel Blob, a file storage service.'),
-            ['env:BLOB_DRIVER', c('DEFAULT_BLOB_DRIVER'), ...keptMapsTraces()],
-          ),
-        ]
-      : [],
+  'Object store, `BLOB_DRIVER=vercel-blob`': ({ signing }) => {
+    if ((process.env.BLOB_DRIVER || DEFAULT_BLOB_DRIVER) !== 'vercel-blob') return [];
+    if (!signing) return mapsAloneInStore('recipient-blob-vercel', 'MAPS_IN_VERCEL_BLOB', ['env:BLOB_DRIVER', c('DEFAULT_BLOB_DRIVER')]);
+    return [
+      statement(
+        'recipient-blob-vercel',
+        withKeptMaps('Published records, and the parts of a record uploaded while it is being prepared, are stored with Vercel Blob, a file storage service.'),
+        ['env:BLOB_DRIVER', c('DEFAULT_BLOB_DRIVER'), ...keptMapsTraces()],
+      ),
+    ];
+  },
 
-  'Object store, `BLOB_DRIVER=s3`': () =>
-    process.env.BLOB_DRIVER === 's3'
-      ? [
-          statement(
-            'recipient-blob-s3',
-            withKeptMaps('Published records, and the parts of a record uploaded while it is being prepared, are stored in a file store the operator runs or rents.'),
-            ['env:BLOB_DRIVER', ...keptMapsTraces()],
-          ),
-        ]
-      : [],
+  'Object store, `BLOB_DRIVER=s3`': ({ signing }) => {
+    if (process.env.BLOB_DRIVER !== 's3') return [];
+    if (!signing) return mapsAloneInStore('recipient-blob-s3', 'MAPS_IN_OPERATOR_STORE', ['env:BLOB_DRIVER']);
+    return [
+      statement(
+        'recipient-blob-s3',
+        withKeptMaps('Published records, and the parts of a record uploaded while it is being prepared, are stored in a file store the operator runs or rents.'),
+        ['env:BLOB_DRIVER', ...keptMapsTraces()],
+      ),
+    ];
+  },
 
   // OF4 (website #810): the map provider, on a reader's click only.
   'Map provider, on a click (`/api/map-send`)': () =>
@@ -876,18 +948,18 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
         ]
       : [],
 
-  'Signing services': ({ signing }) => [
-    statement(
-      'recipient-timestamp',
-      [
-        'When a record is published, a fingerprint of it (a hash, not its contents) is sent to the timestamp service at ',
-        { code: hostOf(timestampAuthorityUrl()) },
-        '. That service returns proof of when the record existed.',
-      ],
-      ['env:TIMESTAMP_AUTHORITY_URL', 'const:src/lib/evidence/signing.ts#DEFAULT_TIMESTAMP_AUTHORITY_URL'],
-    ),
-    ...(signing
+  'Signing services': ({ signing }) =>
+    signing
       ? [
+          statement(
+            'recipient-timestamp',
+            [
+              'When a record is published, a fingerprint of it (a hash, not its contents) is sent to the timestamp service at ',
+              { code: hostOf(timestampAuthorityUrl()) },
+              '. That service returns proof of when the record existed.',
+            ],
+            ['env:TIMESTAMP_AUTHORITY_URL', 'const:src/lib/evidence/signing.ts#DEFAULT_TIMESTAMP_AUTHORITY_URL'],
+          ),
           statement(
             'recipient-transparency-log',
             [
@@ -904,8 +976,7 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
             ],
           ),
         ]
-      : []),
-  ],
+      : [],
 
   "Verification's read of a blob-referenced field": () => [
     statement(
@@ -915,7 +986,9 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
     ),
   ],
 
-  'Directory and roadmap content sources': () => {
+  'Directory and roadmap content sources': ({ signing }) => {
+    // #550: a site with no home page serves neither page, and one that cannot sign leaves the sentence out.
+    if (!signing && !instanceServesMarketing(process.env)) return [];
     const roadmap = getRoadmapSource();
     return [
       statement(
@@ -1006,24 +1079,24 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
       );
     }),
 
-  'Database, `DB_DRIVER=neon-http`': () =>
+  'Database, `DB_DRIVER=neon-http`': ({ signing }) =>
     process.env.DATABASE_URL && (process.env.DB_DRIVER || DEFAULT_DB_DRIVER) === 'neon-http'
       ? [
           statement(
             'recipient-database-neon',
-            ['Accounts and records are kept in a Postgres database run by a managed database service (Neon).'],
-            ['env:DATABASE_URL', 'env:DB_DRIVER', c('DEFAULT_DB_DRIVER')],
+            [signing ? 'Accounts and records are kept in a Postgres database run by a managed database service (Neon).' : ACCOUNTS_IN_NEON],
+            ['env:DATABASE_URL', 'env:DB_DRIVER', c('DEFAULT_DB_DRIVER'), ...(signing ? [] : [c('ACCOUNTS_IN_NEON'), ...CANNOT_SIGN_TRACES])],
           ),
         ]
       : [],
 
-  'Database, `DB_DRIVER=node-postgres`': () =>
+  'Database, `DB_DRIVER=node-postgres`': ({ signing }) =>
     process.env.DATABASE_URL && process.env.DB_DRIVER === 'node-postgres'
       ? [
           statement(
             'recipient-database-postgres',
-            ['Accounts and records are kept in a Postgres database the operator runs or rents.'],
-            ['env:DATABASE_URL', 'env:DB_DRIVER'],
+            [signing ? 'Accounts and records are kept in a Postgres database the operator runs or rents.' : ACCOUNTS_IN_OPERATOR_DATABASE],
+            ['env:DATABASE_URL', 'env:DB_DRIVER', ...(signing ? [] : [c('ACCOUNTS_IN_OPERATOR_DATABASE'), ...CANNOT_SIGN_TRACES])],
           ),
         ]
       : [],
@@ -1254,11 +1327,15 @@ function whoRunsThis(): Statement[] {
 function signInAndLimits(): Statement[] {
   const options = toSignInOptions(buildProviders());
   const limits = dailyLimits();
+  const needsSignIn = questionPageNeedsSignIn(options.length > 0);
+  const names = list(options.map((o) => o.name));
   const out: Statement[] = [];
   out.push(
     options.length === 0
       ? statement('sign-in', ['This site offers no sign-in.'], SIGN_IN_TRACES)
-      : statement('sign-in', [`You can use this site without signing in, or sign in with ${list(options.map((o) => o.name))}.`], SIGN_IN_TRACES),
+      : needsSignIn
+        ? statement('sign-in', [`To use the question page, sign in with ${names}.`], [...SIGN_IN_TRACES, ...NEEDS_SIGN_IN_TRACES])
+        : statement('sign-in', [`You can use this site without signing in, or sign in with ${names}.`], SIGN_IN_TRACES),
   );
   if (options.length > 0 && limits.gated) {
     out.push(
@@ -1266,23 +1343,39 @@ function signInAndLimits(): Statement[] {
     );
   }
   out.push(
-    statement(
-      'daily-limits',
-      [
-        `Without signing in you can ask ${limits.anonymous} questions a day` +
-          (options.length > 0 ? `; signed in, ${limits.signedIn}.` : '.'),
-      ],
-      [
-        'env:ANONYMOUS_RATE_LIMIT',
-        'env:AUTHENTICATED_RATE_LIMIT',
-        'env:APP_TIER_RATE_LIMIT',
-        'env:SIGN_IN_ALLOWLIST',
-        c('DEFAULT_ANONYMOUS_LIMIT'),
-        c('DEFAULT_AUTHENTICATED_LIMIT'),
-      ],
-    ),
-    statement('limit-reason', [LIMIT_REASON], [c('LIMIT_REASON')]),
+    needsSignIn
+      ? statement(
+          'daily-limits',
+          [`Signed in, you can ask ${limits.signedIn} questions a day.`],
+          [
+            'env:AUTHENTICATED_RATE_LIMIT',
+            'env:APP_TIER_RATE_LIMIT',
+            'env:SIGN_IN_ALLOWLIST',
+            c('DEFAULT_AUTHENTICATED_LIMIT'),
+            ...SIGN_IN_TRACES,
+            ...NEEDS_SIGN_IN_TRACES,
+          ],
+        )
+      : statement(
+          'daily-limits',
+          [
+            `Without signing in you can ask ${limits.anonymous} questions a day` +
+              (options.length > 0 ? `; signed in, ${limits.signedIn}.` : '.'),
+          ],
+          [
+            'env:ANONYMOUS_RATE_LIMIT',
+            'env:AUTHENTICATED_RATE_LIMIT',
+            'env:APP_TIER_RATE_LIMIT',
+            'env:SIGN_IN_ALLOWLIST',
+            c('DEFAULT_ANONYMOUS_LIMIT'),
+            c('DEFAULT_AUTHENTICATED_LIMIT'),
+          ],
+        ),
   );
+  if (askSignedOutInForce(process.env)) {
+    out.push(statement('shared-address-count', [SHARED_ADDRESS_COUNT], [c('SHARED_ADDRESS_COUNT'), ...ASK_SIGNED_OUT_TRACES]));
+  }
+  out.push(statement('limit-reason', [LIMIT_REASON], [c('LIMIT_REASON')]));
   return out;
 }
 
@@ -1354,30 +1447,51 @@ function whatLinksActivity(): Statement[] {
     );
   }
   out.push(
-    statement(
-      'browser-storage',
-      [
-        'Your browser keeps three display choices for the current tab: notebook or standard mode, whether the comparison is shown, ' +
-          'and which layout an answer is shown under. They are stored under ',
-        { code: MODE_STORAGE_KEY },
-        ', ',
-        { code: COMPARISON_STORAGE_KEY },
-        ' and ',
-        { code: LAYOUT_STORAGE_KEY },
-        '.',
-      ],
-      [
-        'const:src/lib/query-presentation.ts#MODE_STORAGE_KEY',
-        'const:src/lib/query-presentation.ts#COMPARISON_STORAGE_KEY',
-        'const:src/lib/query-presentation.ts#LAYOUT_STORAGE_KEY',
-      ],
-    ),
+    hidesComparison(process.env)
+      ? statement(
+          'browser-storage',
+          [
+            'Your browser keeps two display choices for the current tab: notebook or standard mode, and which layout an answer is shown under. ' +
+              'They are stored under ',
+            { code: MODE_STORAGE_KEY },
+            ' and ',
+            { code: LAYOUT_STORAGE_KEY },
+            '.',
+          ],
+          [
+            'const:src/lib/query-presentation.ts#MODE_STORAGE_KEY',
+            'const:src/lib/query-presentation.ts#LAYOUT_STORAGE_KEY',
+            'env:SITE_HIDE_COMPARISON',
+          ],
+        )
+      : statement(
+          'browser-storage',
+          [
+            'Your browser keeps three display choices for the current tab: notebook or standard mode, whether the comparison is shown, ' +
+              'and which layout an answer is shown under. They are stored under ',
+            { code: MODE_STORAGE_KEY },
+            ', ',
+            { code: COMPARISON_STORAGE_KEY },
+            ' and ',
+            { code: LAYOUT_STORAGE_KEY },
+            '.',
+          ],
+          [
+            'const:src/lib/query-presentation.ts#MODE_STORAGE_KEY',
+            'const:src/lib/query-presentation.ts#COMPARISON_STORAGE_KEY',
+            'const:src/lib/query-presentation.ts#LAYOUT_STORAGE_KEY',
+          ],
+        ),
   );
   return out;
 }
 
 function whatIsStored(): Statement[] {
+  const signing = isSigningConfigured();
   const out: Statement[] = [];
+  if (!signing) {
+    out.push(statement('publishing-not-set-up', [PUBLISHING_NOT_SET_UP], [c('PUBLISHING_NOT_SET_UP'), ...CANNOT_SIGN_TRACES]));
+  }
   if (process.env.DATABASE_URL) {
     const columns = Object.keys(getTableColumns(users)).map((key) => ACCOUNT_COLUMNS[key] ?? key);
     out.push(
@@ -1385,11 +1499,11 @@ function whatIsStored(): Statement[] {
         'account-row',
         ['When you sign in, the site keeps an account. It holds:'],
         columns.map((column): Segment[] => [column]),
-        ['env:DATABASE_URL', 'const:src/lib/db/schema.ts#users', c('ACCOUNT_COLUMNS')],
-        ['Every record you publish is stored with your account as its creator.'],
+        ['env:DATABASE_URL', 'const:src/lib/db/schema.ts#users', c('ACCOUNT_COLUMNS'), ...(signing ? [] : CANNOT_SIGN_TRACES)],
+        signing ? ['Every record you publish is stored with your account as its creator.'] : undefined,
       ),
     );
-    if (!isSealOnly()) {
+    if (signing && !isSealOnly()) {
       out.push(
         statement(
           'creator-attribution',
@@ -1408,23 +1522,61 @@ function whatIsStored(): Statement[] {
       listStatement(
         'also-kept',
         [ALSO_KEPT],
-        ALSO_KEPT_ITEMS.map((item): Segment[] => [item]),
-        [
-          'env:DATABASE_URL',
-          c('ALSO_KEPT'),
-          c('ALSO_KEPT_ITEMS'),
-          c('ATTESTATION_TEXT_IS_SERVED'),
-          'const:src/lib/db/schema.ts#deviceCodes',
-          'const:src/lib/db/schema.ts#apiTokens',
-          'const:src/lib/db/schema.ts#attestationNodes',
-          'const:src/lib/db/schema.ts#sourceConsents',
-          'const:src/lib/evidence/attestation.ts#buildAttestationNode',
-          'const:src/lib/evidence/expert-attestation.ts#buildExpertAttestationPayload',
-        ],
-        [ATTESTATION_TEXT_IS_SERVED],
+        ALSO_KEPT_ITEMS.filter((item) => signing || item !== ATTESTATION_TEXT_KEPT).map((item): Segment[] => [item]),
+        signing
+          ? [
+              'env:DATABASE_URL',
+              c('ALSO_KEPT'),
+              c('ALSO_KEPT_ITEMS'),
+              c('ATTESTATION_TEXT_IS_SERVED'),
+              'const:src/lib/db/schema.ts#deviceCodes',
+              'const:src/lib/db/schema.ts#apiTokens',
+              'const:src/lib/db/schema.ts#attestationNodes',
+              'const:src/lib/db/schema.ts#sourceConsents',
+              'const:src/lib/evidence/attestation.ts#buildAttestationNode',
+              'const:src/lib/evidence/expert-attestation.ts#buildExpertAttestationPayload',
+            ]
+          : [
+              'env:DATABASE_URL',
+              c('ALSO_KEPT'),
+              c('ALSO_KEPT_ITEMS'),
+              'const:src/lib/db/schema.ts#deviceCodes',
+              'const:src/lib/db/schema.ts#apiTokens',
+              'const:src/lib/db/schema.ts#sourceConsents',
+              ...CANNOT_SIGN_TRACES,
+            ],
+        signing ? [ATTESTATION_TEXT_IS_SERVED] : undefined,
       ),
     );
   }
+  const graceHours = ORPHAN_GRACE_MS / (60 * 60 * 1000);
+  if (signing) out.push(...whatARecordKeeps(graceHours));
+  // OF4 (website #810): the map this site keeps for the map's button, and how long, by the cleanup this instance runs.
+  if (mapSendOffered()) {
+    const keptTraces: Trace[] = [c('MAP_KEPT'), 'const:src/lib/output-format/map-send.ts#storeRunMap', ...MAP_SEND_TRACES];
+    const cleanupTraces: Trace[] = ['env:CRON_SECRET', 'const:src/lib/evidence/blob-gc.ts#ORPHAN_GRACE_MS'];
+    out.push(
+      !process.env.CRON_SECRET
+        ? statement(
+            'map-kept',
+            [`${MAP_KEPT} ${MAP_KEPT_NO_CLEANUP}`],
+            [...keptTraces, c('MAP_KEPT_NO_CLEANUP'), 'env:CRON_SECRET'],
+          )
+        : signing
+          ? statement('map-kept', [`${MAP_KEPT} ${mapKeptCleaned(graceHours)}`], [...keptTraces, c('mapKeptCleaned'), ...cleanupTraces])
+          : statement(
+              'map-kept',
+              [`${MAP_KEPT} ${mapKeptCleanedUnpublished(graceHours)}`],
+              [...keptTraces, c('mapKeptCleanedUnpublished'), ...cleanupTraces, ...CANNOT_SIGN_TRACES],
+            ),
+    );
+  }
+  return out;
+}
+
+/** What publishing or sealing an answer keeps and shows. Stated only on a site that can sign (#550). */
+function whatARecordKeeps(graceHours: number): Statement[] {
+  const out: Statement[] = [];
   out.push(
     statement(
       'prompt-text',
@@ -1471,7 +1623,6 @@ function whatIsStored(): Statement[] {
           ['env:SITE_SEAL_ONLY', ...SEALED_FINGERPRINT_TRACES],
         ),
   );
-  const graceHours = ORPHAN_GRACE_MS / (60 * 60 * 1000);
   out.push(
     process.env.CRON_SECRET
       ? statement(
@@ -1488,23 +1639,6 @@ function whatIsStored(): Statement[] {
           ['env:CRON_SECRET'],
         ),
   );
-  // OF4 (website #810): the map this site keeps for the map's button, and how long, by the cleanup this instance runs.
-  if (mapSendOffered()) {
-    const keptTraces: Trace[] = [c('MAP_KEPT'), 'const:src/lib/output-format/map-send.ts#storeRunMap', ...MAP_SEND_TRACES];
-    out.push(
-      process.env.CRON_SECRET
-        ? statement(
-            'map-kept',
-            [`${MAP_KEPT} ${mapKeptCleaned(graceHours)}`],
-            [...keptTraces, c('mapKeptCleaned'), 'env:CRON_SECRET', 'const:src/lib/evidence/blob-gc.ts#ORPHAN_GRACE_MS'],
-          )
-        : statement(
-            'map-kept',
-            [`${MAP_KEPT} ${MAP_KEPT_NO_CLEANUP}`],
-            [...keptTraces, c('MAP_KEPT_NO_CLEANUP'), 'env:CRON_SECRET'],
-          ),
-    );
-  }
   return out;
 }
 
