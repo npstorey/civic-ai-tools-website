@@ -12,7 +12,7 @@ import {
 import QuerySurface from '@/components/shared/QuerySurface';
 import SourceLanding from '@/components/SourceLanding';
 import AskSignInPanel from './AskSignInPanel';
-import { askSignedOutInForce } from '@/lib/site-gate';
+import { askSignedOutInForce, hidesComparison } from '@/lib/site-gate';
 import { pageTitle } from '@/lib/brand-config';
 import { hasPublishedEvidence } from '@/lib/db/creator-evidence';
 
@@ -47,7 +47,8 @@ import { hasPublishedEvidence } from '@/lib/db/creator-evidence';
  *     standard runs pass `mcpOnly` so only the with-data arm executes. The
  *     visitor restores the comparison per session — via the demoted element
  *     or the harness menu's Compare item — and restored runs execute both arms
- *     exactly as the apex always has.
+ *     exactly as the apex always has. An instance can leave the comparison
+ *     out (`SITE_HIDE_COMPARISON`, #550): then neither is offered here.
  *   - NOTEBOOK BY DEFAULT (same decision set). `defaultMode="notebook"`
  *     starts the form in executed-sandbox mode; an explicit mode choice is
  *     session-sticky and wins over the default. The apex default mode is
@@ -169,6 +170,7 @@ export default async function AskPage({ searchParams }: AskPageProps) {
         leg H, A1 = A); the note returns on the next visit, until the first publish. */}
     <QuerySurface
       presentation="answer-first"
+      comparisonHidden={hidesComparison(process.env)}
       defaultMode="notebook"
       advancedOptions={signedOut ? 'hidden-signed-out' : 'always'}
       heading={<h1 style={{ fontSize: '28px', fontWeight: 700, marginBottom: '8px' }}>Ask a question</h1>}

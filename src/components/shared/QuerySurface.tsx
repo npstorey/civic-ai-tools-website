@@ -103,6 +103,12 @@ interface QuerySurfaceProps {
    */
   presentation?: QuerySurfacePresentation;
   /**
+   * On an answer-first mount, no comparison at all (#550, `SITE_HIDE_COMPARISON`, read by the page on the server): no
+   * item in the menu, no control on an answer, and a choice stored in the tab is not read, so a question is one model
+   * call. Default false, every mount as before; the home page passes nothing.
+   */
+  comparisonHidden?: boolean;
+  /**
    * The response mode the form starts in when the visitor has made no
    * explicit choice. Default `'standard'` — every existing mount's
    * behavior; `/ask` passes `'notebook'` (Q62 G0). An explicit mode choice
@@ -130,6 +136,7 @@ export default function QuerySurface({
   heading,
   framingStyle,
   presentation = 'comparison',
+  comparisonHidden = false,
   defaultMode = 'standard',
   advancedOptions = 'always',
   prefillFromAddress = false,
@@ -170,7 +177,9 @@ export default function QuerySurface({
     COMPARISON_STORAGE_KEY,
     parseStoredComparison,
   );
-  const comparisonRestored = comparisonChoice === 'on';
+  /** This mount lets a reader restore the comparison: answer-first, and the instance does not hide it (#550). */
+  const comparisonRestorable = answerFirstConfigured && !comparisonHidden;
+  const comparisonRestored = !comparisonHidden && comparisonChoice === 'on';
   // Presentation follows the run, not the toggle: flipping the toggle
   // mid-result must not reshape an already-rendered answer (a restored
   // comparison has nothing to show for a run whose without-data arm never
@@ -340,7 +349,7 @@ export default function QuerySurface({
       defaultMode={defaultMode}
       advancedOptions={advancedOptions}
       comparisonControl={
-        answerFirstConfigured
+        comparisonRestorable
           ? {
               restored: comparisonRestored,
               onChange: (restored) => setComparisonChoice(restored ? 'on' : 'off'),
@@ -418,9 +427,9 @@ export default function QuerySurface({
             // The run's own error block, above, offers it where the run failed as a whole.
             onRetry={running || streaming.error ? undefined : handleStandardRetry}
             answerFirst={answerFirstActive}
-            onRunComparison={answerFirstConfigured && !lastRunMapped ? handleRunComparison : undefined}
-            // OF3b (C3 = A): a map run offers no comparison to run.
-            comparisonOffered={!lastRunMapped}
+            onRunComparison={comparisonRestorable && !lastRunMapped ? handleRunComparison : undefined}
+            // OF3b (C3 = A): a map run offers no comparison to run; nor does a mount whose comparison is hidden (#550).
+            comparisonOffered={!lastRunMapped && !comparisonHidden}
           />
         </div>
       )}
