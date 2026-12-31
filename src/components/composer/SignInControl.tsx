@@ -16,6 +16,7 @@ import { signIn } from 'next-auth/react';
 import { useHostLinks } from '@/components/HostLinksProvider';
 import { useSignInOptions } from '@/components/SignInOptionsProvider';
 import { resolveSignInAffordance } from '@/lib/auth-provider-options';
+import { carrySourceOnClick } from '@/lib/sign-in-intent';
 
 /** Where sign-in goes: a link, or a provider's sign-in started in place; null where none is offered. */
 export type SignInAction = { kind: 'link'; href: string } | { kind: 'start'; providerId: string } | null;
@@ -38,6 +39,6 @@ export function startSignIn(providerId: string): void {
 /** The decision as one control: an `<a>`, or a `<button>` that starts the sign-in in place; nothing where none. */
 export function SignInControl({ action, style, children }: { action: SignInAction; style?: CSSProperties; children: ReactNode }) {
   if (action === null) return null;
-  if (action.kind === 'link') return <a href={action.href} style={style}>{children}</a>;
+  if (action.kind === 'link') return <a href={action.href} onClick={carrySourceOnClick} style={style}>{children}</a>;
   return <button type="button" onClick={() => startSignIn(action.providerId)} style={style}>{children}</button>;
 }

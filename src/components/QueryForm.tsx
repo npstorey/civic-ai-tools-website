@@ -260,7 +260,8 @@ export default function QueryForm({
   // the instance does not offer, or any with the setting off, is Auto, and Auto sends no format.
   // Fold 7 (the owner's D+C, OA-1283): only a mount that offers formats reads them (`outputFormatOffered`, `/ask`).
   const instanceFormats = useOfferedOutputFormats();
-  const offeredFormats = outputFormatOffered ? instanceFormats : null;
+  // Nor does the menu's signed-out form, which has no Output format item: a stored choice is not sent from it (#550).
+  const offeredFormats = outputFormatOffered && !hideAdvanced ? instanceFormats : null;
   const [storedFormat, setStoredFormat] = useSessionChoice<string>(OUTPUT_FORMAT_STORAGE_KEY, parseStoredOutputFormat);
   const chosenFormat = chosenOutputFormat(storedFormat, offeredFormats);
 

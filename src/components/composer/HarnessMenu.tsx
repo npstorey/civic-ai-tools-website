@@ -54,6 +54,7 @@ import type { Model } from '@/lib/model-list';
 import type { QueryMode } from '@/lib/query-presentation';
 import { NOTEBOOK_MODE_UNAVAILABLE_REASON, type NotebookModeAffordance } from '@/lib/notebook-availability';
 import { SETTINGS_HREF } from '@/lib/sources/copy';
+import { carrySourceOnClick } from '@/lib/sign-in-intent';
 import { canPauseToAsk, useSourceConsent, type ConsentSnapshot } from '@/components/sources/useSourceConsent';
 import { startSignIn, useSignInAction } from './SignInControl';
 import { chooseAuto, choosePicking, usePicks } from './picks/store';
@@ -233,7 +234,7 @@ export default function HarnessMenu({ variant, models, model, onModel, session, 
       id: ID.signIn,
       kind: 'button',
       label: SIGN_IN_FOR_MORE,
-      ...(signInAction?.kind === 'link' ? { href: signInAction.href } : {}),
+      ...(signInAction?.kind === 'link' ? { href: signInAction.href, onFollow: carrySourceOnClick } : {}),
     });
   } else {
     items.push(modelItem, sources, ...(formatItem ? [formatItem] : []));

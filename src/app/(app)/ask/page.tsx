@@ -5,6 +5,7 @@ import { toSignInOptions } from '@/lib/auth-provider-options';
 import {
   SIGN_IN_INTENT_PARAM,
   askCallbackUrl,
+  asksForSignInPanel,
   readSignInIntent,
   shouldAutoSignIn,
 } from '@/lib/sign-in-intent';
@@ -64,7 +65,8 @@ import { hasPublishedEvidence } from '@/lib/db/creator-evidence';
  * works). Such a reader gets the surface below in the shape the home page
  * gives a signed-out one (`advancedOptions="hidden-signed-out"`): standard
  * runs, and sign-in offered beside the choices that need it. An address that
- * asks for sign-in still renders the prompt.
+ * asks for sign-in still renders the prompt: `?signin=1` from a link, or
+ * `?signin=panel` from the server's own redirects (`signInPageHref`).
  *
  * THE PROMPT'S BUTTONS ARE DERIVED HERE, ON THE SERVER (P4b). This page
  * asks `buildProviders()` what the instance actually configured and narrows
@@ -107,12 +109,12 @@ export default async function AskPage({ searchParams }: AskPageProps) {
   const session = await getServerSession();
   const signedOut = !session?.user;
   const params = await searchParams;
-  const hasIntent = readSignInIntent(params[SIGN_IN_INTENT_PARAM]);
+  const signInParam = params[SIGN_IN_INTENT_PARAM];
 
-  if (signedOut && (hasIntent || !askSignedOutInForce(process.env))) {
+  if (signedOut && (asksForSignInPanel(signInParam) || !askSignedOutInForce(process.env))) {
     const options = toSignInOptions(buildProviders());
     const autoSignIn = shouldAutoSignIn({
-      hasIntent,
+      hasIntent: readSignInIntent(signInParam),
       signedOut,
       optionCount: options.length,
     });
