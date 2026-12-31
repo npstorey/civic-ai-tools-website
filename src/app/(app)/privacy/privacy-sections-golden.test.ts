@@ -25,6 +25,9 @@
 // else: the group's row and its disclosure's head read 93 for two; B3-L31 and 91 B3-L32 lines are added after the two
 // full lines, which are unchanged; no statement is removed. The default configuration is byte-identical.
 //
+// REWRITTEN AT CENSUS P3 (npstorey/civic-ai-tools#379): its diff is "of its own" in the full configuration's one sandbox
+// statement, and nothing else.
+//
 // Run with: npm test
 //   (or: node --test --experimental-strip-types 'src/app/(app)/privacy/privacy-sections-golden.test.ts')
 

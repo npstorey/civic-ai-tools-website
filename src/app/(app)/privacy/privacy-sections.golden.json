@@ -1089,7 +1089,7 @@
         {
           "id": "held-sandbox-platform-nyc-charter",
           "trace": "env:NYC_CHARTER_HOSTING const:src/lib/privacy-facts.ts#PLATFORM_HELD_RECIPIENTS const:src/lib/flows/statement.ts#PLATFORM_HELD_KINDS const:src/lib/mcp/hosting/lifecycle.ts#wakeHostedSource const:src/lib/flows/sandbox-snapshots.ts#HOSTED_SNAPSHOT_EXPIRATION_DAYS const:src/lib/mcp/hosting/bridge-source.ts#BRIDGE_SOURCE",
-          "text": "The data source NYC Charter, Laws and Rules runs in a Vercel Sandbox that this site keeps between uses. When the sandbox stops, it keeps a copy of its files, which this site sets to expire 30 days after its last use. Vercel says snapshots expire 30 days after their last use by default (its sandbox snapshots page, read 2026-10-20). Vercel's sandbox pages do not say what else it keeps of what runs there. The program this site runs beside the source writes no searches or queries to the sandbox's logs. What the source's own software writes there has not been checked."
+          "text": "The data source NYC Charter, Laws and Rules runs in a Vercel Sandbox that this site keeps between uses. When the sandbox stops, it keeps a copy of its files, which this site sets to expire 30 days after its last use. Vercel says snapshots expire 30 days after their last use by default (its sandbox snapshots page, read 2026-10-20). Vercel's sandbox pages do not say what else it keeps of what runs there. The program this site runs beside the source writes no searches or queries of its own to the sandbox's logs. What the source's own software writes there has not been checked."
         },
         {
           "id": "recipient-analytics-plausible",
