@@ -11,6 +11,7 @@ import {
 import QuerySurface from '@/components/shared/QuerySurface';
 import SourceLanding from '@/components/SourceLanding';
 import AskSignInPanel from './AskSignInPanel';
+import { askSignedOutInForce } from '@/lib/site-gate';
 import { pageTitle } from '@/lib/brand-config';
 import { hasPublishedEvidence } from '@/lib/db/creator-evidence';
 
@@ -56,6 +57,15 @@ import { hasPublishedEvidence } from '@/lib/db/creator-evidence';
  * the gate is at sign-in (`SIGN_IN_ALLOWLIST`), and an off-list account
  * never gets a session to arrive with.
  *
+ * SIGNED OUT WITH THE FORM (#550). An instance shown before it is open to
+ * everyone can ask for one username and password in front of the whole site,
+ * and offer this form to a reader who has passed it
+ * (`askSignedOutInForce`: `SITE_ASK_SIGNED_OUT=on` while that password
+ * works). Such a reader gets the surface below in the shape the home page
+ * gives a signed-out one (`advancedOptions="hidden-signed-out"`): standard
+ * runs, and sign-in offered beside the choices that need it. An address that
+ * asks for sign-in still renders the prompt.
+ *
  * THE PROMPT'S BUTTONS ARE DERIVED HERE, ON THE SERVER (P4b). This page
  * asks `buildProviders()` what the instance actually configured and narrows
  * the configs — which carry client secrets and callbacks, and can never
@@ -95,13 +105,15 @@ interface AskPageProps {
 
 export default async function AskPage({ searchParams }: AskPageProps) {
   const session = await getServerSession();
+  const signedOut = !session?.user;
+  const params = await searchParams;
+  const hasIntent = readSignInIntent(params[SIGN_IN_INTENT_PARAM]);
 
-  if (!session?.user) {
+  if (signedOut && (hasIntent || !askSignedOutInForce(process.env))) {
     const options = toSignInOptions(buildProviders());
-    const params = await searchParams;
     const autoSignIn = shouldAutoSignIn({
-      hasIntent: readSignInIntent(params[SIGN_IN_INTENT_PARAM]),
-      signedOut: true,
+      hasIntent,
+      signedOut,
       optionCount: options.length,
     });
 
@@ -139,7 +151,7 @@ export default async function AskPage({ searchParams }: AskPageProps) {
   // block existed, because a read-only orientation aid is never worth
   // failing — or slowing the recovery of — the page over.
   let showFirstRunOrientation = false;
-  if (session.user.id) {
+  if (session?.user?.id) {
     try {
       showFirstRunOrientation = !(await hasPublishedEvidence(session.user.id));
     } catch {
@@ -149,13 +161,14 @@ export default async function AskPage({ searchParams }: AskPageProps) {
 
   return (
     <>
-    {/* "Ask with this source" lands here signed in, with `?source=` (UX-2 P6 + P10, item 7). */}
+    {/* "Ask with this source" lands here, with `?source=` (UX-2 P6 + P10, item 7). */}
     <SourceLanding />
     {/* The h1 handed to the surface apart from the lede and the note, which give way at the first send (UX-2 P3b-1
         leg H, A1 = A); the note returns on the next visit, until the first publish. */}
     <QuerySurface
       presentation="answer-first"
       defaultMode="notebook"
+      advancedOptions={signedOut ? 'hidden-signed-out' : 'always'}
       heading={<h1 style={{ fontSize: '28px', fontWeight: 700, marginBottom: '8px' }}>Ask a question</h1>}
       framingStyle={{ marginBottom: '24px' }}
     >
