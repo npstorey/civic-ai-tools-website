@@ -47,8 +47,9 @@ registerSurfaceHooks({
     'export async function signIn() {}',
     'export async function signIn(id, options) { globalThis.__askSignIns.push({ id: id ?? null, callbackUrl: options?.callbackUrl ?? null }); }',
   ),
-  '@/lib/auth-providers': 'export function buildProviders() { return globalThis.__askProviders; }',
-  '@/lib/db/creator-evidence': 'export async function hasPublishedEvidence() { return globalThis.__askPublished; }',
+  'next/image': 'export default function Image() { return null; }',
+  '@/lib/auth-providers':'export function buildProviders() { return globalThis.__askProviders; }',
+  '@/lib/db/creator-evidence': 'export async function hasPublishedEvidence() { return globalThis.__askPublished; } export async function findDbUserByAccountKey() { return null; }',
 });
 
 // --- The instance and the tab ------------------------------------------------------------------------------------
@@ -95,6 +96,18 @@ const AskPage = (await load('app/(app)/ask/page.tsx')).default as (props: { sear
 const Home = (await load('app/(marketing)/page.tsx')).default as ComponentType;
 const { HostLinksProvider } = await load('components/HostLinksProvider.tsx');
 const { SignInOptionsProvider } = await load('components/SignInOptionsProvider.tsx');
+const { OutputFormatProvider } = await load('components/OutputFormatProvider.tsx');
+const { OUTPUT_FORMAT_STORAGE_KEY, offeredOutputFormats, storedOutputFormatValue } = await load('lib/output-format/registry.ts');
+const Header = (await load('components/Header.tsx')).default as ComponentType<Json>;
+const { resolveAskHref, resolveDashboardHref, resolvePublicSiteHref, APP_ROOT_ACTION } = await load('lib/host-routing.ts');
+const { resolveHostLinks } = await load('lib/host-links.ts');
+const { resolveSessionAffordance } = await load('lib/allowed-origins.ts');
+// By file, so these are the real ones: the pages take `@/lib/auth` by name, which is the stub above.
+const DashboardPage = (await load('app/(app)/dashboard/page.tsx')).default as (props: Json) => Promise<ReactElement>;
+const DevicePage = (await load('app/(app)/auth/device/page.tsx')).default as (props: { searchParams: Promise<Params> }) => Promise<ReactElement>;
+const { authOptions } = await load('lib/auth.ts');
+// next-auth's own handler, by file: the package does not export it by name.
+const { AuthHandler } = (await import(pathToFileURL(path.join(SRC, '../node_modules/next-auth/core/index.js')).href)) as Mod;
 const { cancelConsentPauses } = await load('components/sources/useSourceConsent.ts');
 const flowsRoute = await load('app/api/flows/route.ts');
 const consentRoute = await load('app/api/sources/consent/route.ts');
@@ -116,7 +129,7 @@ const sse = (events: Json[]) => new Response(events.map((e) => `data: ${JSON.str
 let sent: Array<{ path: string; body: Json }> = [];
 const TOOL_CALL = { name: 'get_data', operationType: 'query', args: { type: 'query', portal: 'data.cityofnewyork.us', dataset_id: 'fixt-0001' }, duration_ms: 1 };
 
-interface Mounting { settings?: Json; providers?: Option[]; signedIn: boolean; firstRun?: boolean; signInHref?: string | null }
+interface Mounting { settings?: Json; providers?: Option[]; signedIn: boolean; firstRun?: boolean; signInHref?: string | null; formats?: unknown }
 
 async function mountOn(element: () => Promise<ReactElement>, m: Mounting): Promise<Surface> {
   for (const name of CASE_SETTINGS) delete env[name];
@@ -135,7 +148,11 @@ async function mountOn(element: () => Promise<ReactElement>, m: Mounting): Promi
       const body = JSON.parse(await request.text() || '{}') as Json;
       sent.push({ path: '/api/compare-stream', body });
       const panels = body.mcpOnly ? ['withMcp'] : ['withoutMcp', 'withMcp'];
-      return sse(panels.map((panel) => ({ type: 'complete', panel, data: { content: `A fixture answer (${panel}).`, duration_ms: 1, tools_called: panel === 'withMcp' ? [TOOL_CALL] : [] } })));
+      return sse([
+        ...panels.map((panel) => ({ type: 'complete', panel, data: { content: `A fixture answer (${panel}).`, duration_ms: 1, tools_called: panel === 'withMcp' ? [TOOL_CALL] : [] } })),
+        // The run's trace, which makes the finished answer one that can be published.
+        { type: 'trace', panel: 'withMcp', data: { steps: [] } },
+      ]);
     },
     '/api/query-notebook': async (request: Request) => {
       sent.push({ path: '/api/query-notebook', body: JSON.parse(await request.text() || '{}') as Json });
@@ -145,7 +162,9 @@ async function mountOn(element: () => Promise<ReactElement>, m: Mounting): Promi
   const states = Object.fromEntries(SOURCE_IDS.map((id) => [id, 'on']));
   const consent = await fetch('/api/sources/consent', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ states, flowsVersion: statementHash(statement) }) });
   assert.equal(consent.status, 200, 'premise: the consent write');
-  const s = await mount(h(HostLinksProvider, { value: { marketingOrigin: '', signInHref: m.signInHref ?? null } }, h(SignInOptionsProvider, { value: G.__askProviders }, await element())));
+  const page = await element();
+  const withFormats = m.formats === undefined ? page : h(OutputFormatProvider, { value: m.formats }, page);
+  const s = await mount(h(HostLinksProvider, { value: { marketingOrigin: '', signInHref: m.signInHref ?? null } }, h(SignInOptionsProvider, { value: G.__askProviders }, withFormats)));
   mounted.push(s);
   await settle(s);
   return s;
@@ -315,4 +334,169 @@ test('#550: /ask?source=<id> signed out opens that source\'s settings on the for
   sessions.pushed.length = 0;
   await askAt('/ask?source=not-a-source', { ...READER, settings: { ...GATE, ...ON } });
   assert.deepEqual(sessions.pushed, []);
+});
+
+test('#550: an output format stored in the tab by a signed-in visit is not sent by the signed-out form, whose menu does not show it', async () => {
+  const formats = offeredOutputFormats({ SITE_OUTPUT_FORMAT: 'on' });
+  assert.ok(formats?.length > 0, 'premise: a format is offered');
+  storage.set(OUTPUT_FORMAT_STORAGE_KEY, storedOutputFormatValue(formats[0]));
+  storage.set(MODE_STORAGE_KEY, 'standard');
+  const settings = { ...GATE, ...ON };
+  const signedOut = await askAt('/ask', { ...READER, settings, formats });
+  await ask(signedOut, 'How many permits were issued last year?');
+  await ask(await askAt('/ask', { ...ACCOUNT, settings, formats }), 'How many permits were issued last year?');
+  assert.deepEqual(sent.map((q) => q.body.outputFormat ?? null), [null, { id: formats[0].id, version: formats[0].version }], 'signed out, then signed in');
+});
+
+// --- Every way to sign in, with the form in force ------------------------------------------------------------------
+//
+// THE CENSUS. What sends a reader to sign in is one of three things: a provider started in place (`signIn(id)`), a link
+// built from `resolveHostLinks` or `resolveSignInAffordance` (both hold `/ask?signin=1`), or a redirect from the server
+// (next-auth's `pages.signIn`, which is also where a failed sign-in returns, and the dashboard's for a signed-out
+// reader). The record page's "Add one" is the second kind, from the same two resolvers, and is not driven here.
+
+const IN_FORCE = { ...GATE, ...ON };
+
+/** Where an address on this site leaves a signed-out reader. `/` is followed as the app host's proxy does. */
+async function landing(address: string, providers: Option[], settings: Json = IN_FORCE): Promise<string> {
+  const opened = new URL(address, ORIGIN);
+  const onAsk = opened.pathname === '/' ? new URL(APP_ROOT_ACTION.destination, ORIGIN) : opened;
+  assert.equal(onAsk.pathname, '/ask', `${address} does not open /ask`);
+  const from = G.__askSignIns.length;
+  const s = await askAt(`${onAsk.pathname}${onAsk.search}`, { ...READER, settings, providers });
+  const started = G.__askSignIns.slice(from).map((c) => c.id);
+  return started.length > 0 ? `starts ${started.join(' ')}` : shape(s);
+}
+
+/** A click on a control: the providers it starts, and the address its link opens after its own click handler ran. */
+async function press(s: Surface, control: HostElement): Promise<string> {
+  const from = G.__askSignIns.length;
+  if (control.type !== 'a') {
+    await s.click(control);
+    const started = G.__askSignIns.slice(from).map((c) => `${c.id} -> ${c.callbackUrl ?? 'the current address'}`);
+    return `starts ${started.join(' ')}`;
+  }
+  const anchor = { href: new URL(String(control.props.href), ORIGIN).href };
+  (control.props.onClick as ((event: unknown) => void) | undefined)?.({ currentTarget: anchor, target: anchor, preventDefault() {}, stopPropagation() {}, button: 0 });
+  return anchor.href;
+}
+
+const controlsReading = (s: Surface, words: RegExp): HostElement[] => s.elements().filter((el) => (el.type === 'a' || el.type === 'button') && words.test(textOf(el)));
+
+/** The signed-out form's own ways to sign in, after an answer: the account line, the menu's button, the publish control. */
+async function formControls(address: string, m: Partial<Mounting>): Promise<Record<string, string>> {
+  const s = await askAt(address, { ...READER, settings: IN_FORCE, ...m });
+  await ask(s, 'How many permits were issued last year?');
+  const line = controlsReading(s, /^Sign in$/);
+  const publish = controlsReading(s, /^Sign in to publish$/);
+  assert.deepEqual([line.length, publish.length], [1, 1], `premise: the account line's and the publish control's: ${s.text().slice(-600)}`);
+  const read = { 'account line': await press(s, line[0]), publish: await press(s, publish[0]) };
+  const menu = (await openMenu(s)).filter((el) => /^Sign in for more options$/.test(textOf(el)));
+  assert.equal(menu.length, 1, 'premise: the menu\'s sign-in item');
+  return { ...read, menu: await press(s, menu[0]) };
+}
+
+test('#550 census: from the signed-out form, each way to sign in starts the one provider, or opens the panel that lists two', async () => {
+  assert.deepEqual(await formControls('/ask', { providers: ONE }), {
+    'account line': 'starts github -> the current address', publish: 'starts github -> the current address', menu: 'starts github -> the current address',
+  });
+  const panel = `${ORIGIN}/ask?signin=1`;
+  assert.deepEqual(await formControls('/ask', { providers: TWO }), { 'account line': panel, publish: panel, menu: panel });
+  assert.equal(await landing(panel, TWO), 'panel');
+  // An instance with an app host links to it, whatever the number of providers.
+  const across = { signInHref: `${ORIGIN}/ask?signin=1` };
+  assert.deepEqual(await formControls('/ask', { providers: ONE, ...across }), { 'account line': panel, publish: panel, menu: panel });
+  assert.equal(await landing(panel, ONE), 'starts github');
+});
+
+test('#550 census: from /ask?source=<id>, each of those keeps the source, as the header\'s sign-in does', async () => {
+  const id = SOURCE_IDS[0];
+  const kept = `${ORIGIN}/ask?signin=1&source=${encodeURIComponent(id)}`;
+  assert.deepEqual(await formControls(`/ask?source=${encodeURIComponent(id)}`, { providers: TWO }), { 'account line': kept, publish: kept, menu: kept });
+  // In place, next-auth returns to the current address, which holds it.
+  assert.deepEqual(await formControls(`/ask?source=${encodeURIComponent(id)}`, { providers: ONE }), {
+    'account line': 'starts github -> the current address', publish: 'starts github -> the current address', menu: 'starts github -> the current address',
+  });
+});
+
+test('#550 census: the header\'s sign-in, in every topology, starts the provider or opens the panel', async () => {
+  const read: Record<string, string> = {};
+  const topologies: Array<[string, Record<string, string>]> = [
+    ['one host', {}], ['app only', { APP_ONLY: '1' }], ['two hosts', { APP_HOST: 'site.fixture.example', MARKETING_HOST: 'www.fixture.example' }],
+  ];
+  for (const [name, topology] of topologies) {
+    for (const providers of [ONE, TWO]) {
+      const links = resolveHostLinks(topology);
+      const probe = resolveSessionAffordance(topology);
+      const s = await mountOn(async () => h(Header, {
+        dashboardHref: resolveDashboardHref(topology), askHref: resolveAskHref(topology), publicSiteHref: resolvePublicSiteHref(topology),
+        marketingOrigin: links.marketingOrigin, signInHref: links.signInHref, brandName: 'Fixture Site', showRoadmap: true, signInOptions: providers,
+        ...(probe !== null ? { sessionProbe: probe } : {}),
+      }), { ...READER, settings: IN_FORCE, providers });
+      const control = s.elements().find((el) => (el.type === 'a' || el.type === 'button') && String(el.props.className ?? '').includes('ui-button-primary'));
+      assert.ok(control, `premise: the header's sign-in control (${name})`);
+      const opened = await press(s, control);
+      read[`${name}, ${providers.length}`] = opened.startsWith('starts') ? 'starts github' : await landing(opened, providers);
+    }
+  }
+  assert.deepEqual(read, {
+    'one host, 1': 'starts github', 'one host, 2': 'panel',
+    'app only, 1': 'starts github', 'app only, 2': 'panel',
+    'two hosts, 1': 'starts github', 'two hosts, 2': 'panel',
+  });
+});
+
+test('#550 census: the page that approves a device keeps its own panel, and its own return address', async () => {
+  for (const providers of [ONE, TWO]) {
+    const s = await mountOn(() => DevicePage({ searchParams: Promise.resolve({ user_code: 'BCDF-GHJK' }) }), { ...READER, settings: IN_FORCE, providers });
+    assert.deepEqual(panelButtons(s), providers.map((p) => `Sign in with ${p.name}`));
+    G.__askSignIns.length = 0;
+    await s.click(s.button('Sign in with GitHub'));
+    assert.match(G.__askSignIns[0].callbackUrl ?? '', /^\/auth\/device\?user_code=/);
+  }
+});
+
+/** Where next-auth's own sign-in page sends a reader, which is also where a failed sign-in ends. */
+async function nextAuthSignInPage(settings: Json, error?: string): Promise<string> {
+  for (const name of CASE_SETTINGS) delete env[name];
+  Object.assign(env, settings);
+  env.NEXTAUTH_URL = ORIGIN;
+  try {
+    const answer = await AuthHandler({
+      req: new Request(`${ORIGIN}/api/auth/signin${error ? `?error=${error}` : ''}`),
+      options: { ...authOptions, secret: 'fixture secret' }, // gitleaks:allow
+    });
+    return String(answer.redirect);
+  } finally {
+    delete env.NEXTAUTH_URL;
+  }
+}
+async function dashboardSignedOut(settings: Json): Promise<string> {
+  for (const name of CASE_SETTINGS) delete env[name];
+  Object.assign(env, settings);
+  sessions.server = null;
+  return DashboardPage({}).then(() => 'rendered', (error: Error) => error.message.replace(/^redirect /, ''));
+}
+
+test('#550 census: a failed sign-in and a signed-out visit to the dashboard show the panel, and start nothing on their own', async () => {
+  const read: Record<string, string> = {};
+  for (const providers of [ONE, TWO]) {
+    read[`failed sign-in, ${providers.length}`] = await landing(await nextAuthSignInPage(IN_FORCE, 'OAuthCallback'), providers);
+    read[`next-auth's sign-in page, ${providers.length}`] = await landing(await nextAuthSignInPage(IN_FORCE), providers);
+    read[`dashboard, ${providers.length}`] = await landing(await dashboardSignedOut(IN_FORCE), providers);
+  }
+  // Not "starts github" with one provider: a provider that fails would be started again after each failure.
+  assert.deepEqual(read, {
+    'failed sign-in, 1': 'panel', "next-auth's sign-in page, 1": 'panel', 'dashboard, 1': 'panel',
+    'failed sign-in, 2': 'panel', "next-auth's sign-in page, 2": 'panel', 'dashboard, 2': 'panel',
+  });
+});
+
+test('#550 census: with the form not in force, those two addresses are what they were, byte for byte', async () => {
+  const callback = encodeURIComponent(ORIGIN);
+  for (const settings of [{}, { ...GATE }, { ...ON }, { ...GATE, SITE_GATE_PASSWORD: '', ...ON }]) {
+    const name = JSON.stringify(Object.keys(settings));
+    assert.equal(await nextAuthSignInPage(settings, 'OAuthCallback'), `/?callbackUrl=${callback}&error=OAuthCallback`, name);
+    assert.equal(await dashboardSignedOut(settings), '/', name);
+  }
 });
