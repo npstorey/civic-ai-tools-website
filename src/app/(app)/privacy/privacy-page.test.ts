@@ -221,6 +221,31 @@ const CONFIGS: Record<string, Record<string, string>> = {
     SIGN_IN_ALLOWLIST: 'fixture',
     DATABASE_URL: 'fixture',
   },
+  // #550: a site that cannot sign, with every part whose sentence that changes; and the question form open to signed-out
+  // readers with the comparison hidden. Every page guard runs over them.
+  'cannot sign': {
+    GITHUB_CLIENT_ID: 'fixture',
+    GITHUB_CLIENT_SECRET: 'fixture',
+    DATABASE_URL: 'fixture',
+    CRON_SECRET: 'fixture',
+    SITE_OUTPUT_FORMAT: 'on',
+    PUBLISHER_SITE_ORIGIN: 'https://site.example.test',
+  },
+  'question form open signed out': {
+    SITE_GATE_USERNAME: 'fixture',
+    SITE_GATE_PASSWORD: 'fixture', // gitleaks:allow
+    SITE_ASK_SIGNED_OUT: 'on',
+    SITE_HIDE_COMPARISON: 'on',
+    BLOB_DRIVER: 's3',
+    SITE_OUTPUT_FORMAT: 'on',
+    PUBLISHER_SITE_ORIGIN: 'https://site.example.test',
+  },
+};
+
+// #550: the signing pair, made up and unusable. A test of a sentence about records renders a site that can sign.
+const SIGNS: Record<string, string> = {
+  PUBLISHER_SIGNING_KEY: 'fixture', // gitleaks:allow
+  PUBLISHER_KEY_ID: 'fixture',
 };
 
 // Every optional part on, so no section is checked only in its absent form.
@@ -576,7 +601,11 @@ test('default: unset parts are omitted or stated as absent, never filled in', ()
     assert.ok(!ids.includes(id), `default: a "${id}" statement rendered with nothing configured`);
   }
   const page = text(html);
-  assert.match(page, /no cleanup configured/);
+  // #550: with no signing key the page says nothing of a record's uploaded parts, so the absent cleanup is stated only
+  // on a site that can sign; the unset key is itself stated.
+  assert.match(page, /This site is not set up to publish answers\./);
+  assert.doesNotMatch(page, /no cleanup configured/);
+  assert.match(text(render(SIGNS)), /no cleanup configured/);
   assert.match(page, /held in the server's memory only/);
   assert.match(page, /Vercel Sandbox/, 'default: the default executor is not stated');
 });
@@ -761,7 +790,7 @@ test('the executor statements say the notebook sent to run includes the question
 
 test("the page states a published record's creator attribution, and the list builder bears it out", async () => {
   assert.equal(typeof facts.CREATOR_ATTRIBUTION, 'string', 'privacy-facts.ts exports no CREATOR_ATTRIBUTION');
-  const withDb = render({ DATABASE_URL: 'fixture', GITHUB_CLIENT_ID: 'fixture', GITHUB_CLIENT_SECRET: 'fixture' });
+  const withDb = render({ ...SIGNS, DATABASE_URL: 'fixture', GITHUB_CLIENT_ID: 'fixture', GITHUB_CLIENT_SECRET: 'fixture' });
   assert.equal(statementOf(withDb, 'creator-attribution')?.text, facts.CREATOR_ATTRIBUTION);
   assert.equal(statementOf(RENDERED.full, 'creator-attribution'), undefined, 'seal-only: the attribution of a public record is stated, but nothing is public');
   const { buildRecordListItems } = await import(pathToFileURL(path.join(SRC, 'lib', 'evidence', 'record-list.ts')).href);
@@ -826,8 +855,8 @@ test("what the platform keeps of a hosted data source is stated by the held stat
 
 test("the sealed-record sentence says the record's fingerprint can still be looked up", () => {
   assert.equal(typeof facts.SEALED_FINGERPRINT_LOOKUP, 'string', 'privacy-facts.ts exports no SEALED_FINGERPRINT_LOOKUP');
-  for (const name of ['default', 'full']) {
-    const sealed = statementOf(RENDERED[name], 'seal-only');
+  for (const [name, html] of [['the signing pair alone', render(SIGNS)], ['full', RENDERED.full]]) {
+    const sealed = statementOf(html, 'seal-only');
     assert.ok(sealed?.text.includes(facts.SEALED_FINGERPRINT_LOOKUP), `${name}: the fingerprint lookup is not stated`);
   }
 });
@@ -841,9 +870,12 @@ test("the daily limits stated are the limiter's, by default and overridden", asy
   const signedIn = await rateLimit.checkRateLimit('fixture-account', true);
   assert.equal(anonymous.limit, facts.DEFAULT_ANONYMOUS_LIMIT);
   assert.equal(signedIn.limit, facts.DEFAULT_AUTHENTICATED_LIMIT);
-  const limits = statements(render({ GITHUB_CLIENT_ID: 'fixture', GITHUB_CLIENT_SECRET: 'fixture', ANONYMOUS_RATE_LIMIT: '3', AUTHENTICATED_RATE_LIMIT: '7' }))
-    .find((s) => s.id === 'daily-limits');
+  const overridden = { GITHUB_CLIENT_ID: 'fixture', GITHUB_CLIENT_SECRET: 'fixture', ANONYMOUS_RATE_LIMIT: '3', AUTHENTICATED_RATE_LIMIT: '7' };
+  const limits = statements(render({ ...SIGNS, ...overridden })).find((s) => s.id === 'daily-limits');
   assert.match(limits?.text ?? '', /ask 3 questions a day; signed in, 7\./);
+  // #550: where the question page needs a sign-in, the signed-in limit alone, overridden the same way.
+  const signedInOnly = statements(render(overridden)).find((s) => s.id === 'daily-limits');
+  assert.equal(signedInOnly?.text, 'Signed in, you can ask 7 questions a day.');
 });
 
 test("the cookie names stated are the sign-in library's defaults, and src overrides none", () => {

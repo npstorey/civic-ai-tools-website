@@ -47,7 +47,13 @@ async function readPage(config: Record<string, string>): Promise<Read[]> {
   }
 }
 
-const ON = { SITE_OUTPUT_FORMAT: 'on', PUBLISHER_SITE_ORIGIN: 'https://maps-site.example.test', CRON_SECRET: 'fixture' };
+// #550: these texts name records, so every fixture here is a site that can sign (made-up, unusable values). The page of a
+// site that cannot is `privacy-cannot-sign.test.ts`.
+const SIGNS = {
+  PUBLISHER_SIGNING_KEY: 'fixture', // gitleaks:allow
+  PUBLISHER_KEY_ID: 'fixture',
+};
+const ON = { ...SIGNS, SITE_OUTPUT_FORMAT: 'on', PUBLISHER_SITE_ORIGIN: 'https://maps-site.example.test', CRON_SECRET: 'fixture' };
 const P = 'Squidmaps';
 /** S10's nine sentences, in the ruled order. */
 const SEND = [
@@ -123,8 +129,8 @@ test('OF4 criterion 4 (red): with the button offered, the store\'s statement say
 });
 
 for (const [name, config] of [
-  ['the setting off', { PUBLISHER_SITE_ORIGIN: 'https://maps-site.example.test', CRON_SECRET: 'fixture' }],
-  ['no site origin', { SITE_OUTPUT_FORMAT: 'on', CRON_SECRET: 'fixture' }],
+  ['the setting off', { ...SIGNS, PUBLISHER_SITE_ORIGIN: 'https://maps-site.example.test', CRON_SECRET: 'fixture' }],
+  ['no site origin', { ...SIGNS, SITE_OUTPUT_FORMAT: 'on', CRON_SECRET: 'fixture' }],
 ] as const) {
   test(`OF4 criterion 4 (pin): with ${name}, the page says nothing of the button, and the store's statement is as it was`, async () => {
     const reads = await readPage(config);

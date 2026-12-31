@@ -60,6 +60,7 @@ const READ = [
   'MODEL_API_KIND', 'VERCEL_ENV', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET',
   'NEXT_PUBLIC_ANALYTICS_SERVICE', 'NEXT_PUBLIC_ANALYTICS_ID', 'APP_HOST', 'NEXTAUTH_URL',
   'SITE_DEPLOYMENT_GUIDE_URL', 'SITE_OPERATOR_STATES_NO_TRAINING', 'DATABASE_URL', 'EXECUTOR_DRIVER', 'EXECUTOR_LAMBDA_REGION',
+  'PUBLISHER_SIGNING_KEY', 'PUBLISHER_KEY_ID',
 ];
 
 type Config = 'six' | 'three' | 'two';
@@ -331,6 +332,26 @@ const PRIVACY_BEFORE_B2: Record<'six' | 'three', string> = {
   six: 'c21cb08476e58238c48e7efa1ea9bad54a58d3a0f706bc415c394dae033de625',
   three: '8f9210f3ac121b1c337e2eea8df00485163651a702c7b356b16cd633601b57c6',
 };
+/**
+ * The page's statements on a site that can sign (npstorey/civic-ai-tools-website#550). The values above were pinned with
+ * no signing key, when the page stated records all the same; a site with no key now states none, so the pinned page is a
+ * signing site's. The one statement a key adds to it, the transparency log's, is taken out, found exactly once, and the
+ * values above are unedited.
+ */
+const SIGNS = {
+  PUBLISHER_SIGNING_KEY: 'fixture', // gitleaks:allow
+  PUBLISHER_KEY_ID: 'fixture',
+};
+async function signingSitePage(env: Record<string, string>): Promise<unknown> {
+  const sections = await under({ ...env, ...SIGNS }, () => facts.buildPrivacySections(null) as { statements: { id: string }[] }[]);
+  let taken = 0;
+  const page = sections.map((section) => ({
+    ...section,
+    statements: section.statements.filter((s) => s.id !== 'recipient-transparency-log' || !(taken += 1)),
+  }));
+  assert.equal(taken, 1, 'premise: the transparency log stated once on a signing site');
+  return page;
+}
 /** The code repository's trace (npstorey/civic-ai-tools#273) read out, found exactly once. */
 function withoutCodeRepoTrace(json: string): string {
   const now = '"env:SITE_CODE_REPO_URL",';
@@ -369,14 +390,15 @@ for (const config of ['six', 'three'] as const) {
       const statement = await buildFlowsStatement();
       const HOSTED = Object.keys(buildMcpRegistry(readMcpEnvFromProcess()).hosted).length;
       assert.ok(HOSTED > 0, 'premise: the configuration runs a hosted source');
+      const page = await signingSitePage(ENV[config]);
       const now = {
         statement: sha(statement),
         version: statement.version,
         hash: statementHash(statement),
-        privacy: sha(facts.buildPrivacySections(null)),
+        privacy: sha(page),
       };
       assert.deepEqual(now, BASE[config], 'the statement, its version or hash, or the privacy page moved: a re-ask, or a changed page');
-      assert.equal(sha(withoutOwnWriting(withoutB2Words(withoutCodeRepoTrace(JSON.stringify(facts.buildPrivacySections(null)))), HOSTED)), PRIVACY_BEFORE_B2[config], 'the privacy page moved by more than S6 B2\'s words, the code repository\'s trace and "of its own"');
+      assert.equal(sha(withoutOwnWriting(withoutB2Words(withoutCodeRepoTrace(JSON.stringify(page))), HOSTED)), PRIVACY_BEFORE_B2[config], 'the privacy page moved by more than S6 B2\'s words, the code repository\'s trace and "of its own"');
       const before = beforeTheErrorOutputLine(statement, config === 'six' ? 1 : 0);
       if (config === 'six') assert.deepEqual({ statement: sha(before), hash: statementHash(before) }, SIX_BEFORE_THE_LINE, 'more than the error-output line moved');
       const without = { ...before, sources: before.sources.map(({ place: _place, base: _base, ...rest }: Record<string, unknown>) => rest) }; // eslint-disable-line @typescript-eslint/no-unused-vars

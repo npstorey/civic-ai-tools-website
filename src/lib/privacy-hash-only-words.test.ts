@@ -168,9 +168,25 @@ test('PW2 criterion 5 (S4, S6): the two shared sentences read their ruled words 
   assert.ok(squash(dialog.text()).includes(S6_TITLE_RULED), `the dialog does not say: ${S6_TITLE_RULED}`);
 });
 
-test('the page states both, with nothing configured', () => {
-  const statements = facts.buildPrivacySections(null).flatMap((section: { statements: { id: string; parts: unknown[] }[] }) => section.statements);
-  const said = (id: string) => statements.find((s) => s.id === id)?.parts.filter((p): p is string => typeof p === 'string').join('') ?? '';
+// #550: a site that cannot sign publishes nothing and states neither (`privacy-cannot-sign.test.ts`), so the pair is set.
+test('the page states both, with nothing configured but the signing pair', () => {
+  const pair = {
+    PUBLISHER_SIGNING_KEY: 'fixture', // gitleaks:allow
+    PUBLISHER_KEY_ID: 'fixture',
+  };
+  const saved = Object.fromEntries(Object.keys(pair).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, pair);
+  let sections: { statements: { id: string; parts: unknown[] }[] }[];
+  try {
+    sections = facts.buildPrivacySections(null);
+  } finally {
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+  const statements = sections.flatMap((section) => section.statements);
+  const said =(id: string) => statements.find((s) => s.id === id)?.parts.filter((p): p is string => typeof p === 'string').join('') ?? '';
   assert.ok(said('prompt-text').includes(facts.HASH_ONLY_RECORD_WORDS), `the page's hash-only statement reads: ${said('prompt-text')}`);
   assert.equal(said('record-title'), facts.RECORD_TITLE_IS_PUBLIC);
 });
