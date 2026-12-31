@@ -310,9 +310,20 @@ test('OF4 criterion 2 (red): a kept map\'s key is evidence-refs/<sha256>.map.jso
     const res = await uploadRoute.POST(new NextRequest(`${SITE}/api/blob/upload-token`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }));
     return res.status;
   };
+  // A grant needs a site that can sign (#550): a made-up key, unusable, read for its presence only.
+  const signs = {
+    PUBLISHER_SIGNING_KEY: 'fixture-not-a-key', // gitleaks:allow
+    PUBLISHER_KEY_ID: 'fixture-kid',
+    PUBLISHER_SIGNER_BINDING_TIER: 'self-asserted',
+    PUBLISHER_SIGNER_IDENTIFIER: 'site.fixture.example',
+    PUBLISHER_SIGNER_DISPLAY_NAME: 'Fixture publisher',
+    PUBLISHER_PLATFORM_AGENT_TITLE: 'Fixture platform',
+  };
   try {
-    assert.equal(await grant(`evidence-refs/${MAP_HASH}.json`), 200, 'premise: the grant serves a one-extension key');
-    assert.equal(await grant(pathname), 400, 'an upload grant would write the kept map\'s key');
+    await withEnv(signs, async () => {
+      assert.equal(await grant(`evidence-refs/${MAP_HASH}.json`), 200, 'premise: the grant serves a one-extension key');
+      assert.equal(await grant(pathname), 400, 'an upload grant would write the kept map\'s key');
+    });
   } finally { G.user = null; }
 });
 
