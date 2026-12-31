@@ -2310,6 +2310,10 @@ lets a shared cache keep an image. If a CDN or a caching proxy sits in front,
 turn its caching off for this site except `/_next/static/*`, and set no rule
 that stores an answer regardless of its headers.
 
+With the password in force the optimizer cannot read a file under `public/`:
+it asks for the file without the reader's headers and is refused. The site
+uses it only for account pictures, which come from another host.
+
 **The daily question limit.** A signed-out reader is counted by network
 address, `ANONYMOUS_RATE_LIMIT` questions a day (10 when unset; `0` also means
 10), and the shared username does not change that. People testing from one
