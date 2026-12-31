@@ -179,8 +179,8 @@ test('with the gate off every request passes', () => {
 
 test('a switch is on for "on", in any case and trimmed; anything else is off, and named', () => {
   for (const raw of ['on', 'ON', ' On ']) assert.equal(readSwitch(raw), 'on', JSON.stringify(raw));
-  for (const raw of [undefined, '', '  ']) assert.equal(readSwitch(raw), 'off', JSON.stringify(raw));
-  for (const raw of ['1', 'true', 'yes', 'off', 'onn']) assert.equal(readSwitch(raw), 'unrecognized', raw);
+  for (const raw of [undefined, '', '  ', 'off', ' OFF']) assert.equal(readSwitch(raw), 'off', JSON.stringify(raw));
+  for (const raw of ['1', 'true', 'yes', 'onn']) assert.equal(readSwitch(raw), 'unrecognized', raw);
   assert.equal(hidesComparison({ SITE_HIDE_COMPARISON: 'on' }), true);
   assert.equal(hidesComparison({ SITE_HIDE_COMPARISON: '1' }), false);
   assert.equal(hidesComparison({}), false);
