@@ -111,7 +111,7 @@ const { AuthHandler } = (await import(pathToFileURL(path.join(SRC, '../node_modu
 const { cancelConsentPauses } = await load('components/sources/useSourceConsent.ts');
 const flowsRoute = await load('app/api/flows/route.ts');
 const consentRoute = await load('app/api/sources/consent/route.ts');
-const { MODE_STORAGE_KEY } = await load('lib/query-presentation.ts');
+const { COMPARISON_STORAGE_KEY, MODE_STORAGE_KEY } = await load('lib/query-presentation.ts');
 const { buildFlowsStatement,statementHash } = await load('lib/flows/statement.ts');
 const statement = await buildFlowsStatement();
 const SOURCE_IDS: string[] = statement.sources.map((s: { sourceId: string }) => s.sourceId);
@@ -490,6 +490,83 @@ test('#550 census: a failed sign-in and a signed-out visit to the dashboard show
     'failed sign-in, 1': 'panel', "next-auth's sign-in page, 1": 'panel', 'dashboard, 1': 'panel',
     'failed sign-in, 2': 'panel', "next-auth's sign-in page, 2": 'panel', 'dashboard, 2': 'panel',
   });
+});
+
+// --- SITE_HIDE_COMPARISON -------------------------------------------------------------------------------------------
+//
+// On, `/ask` has no comparison: no item in the menu, no control on an answer, and a choice stored in the tab before the
+// setting is not read, so every question is one model call. The home page is the comparison, and is as it was. Each
+// reading starts from a stored "on", the one state in which a surface that only hid its controls would still compare.
+
+const HIDE = { SITE_HIDE_COMPARISON: 'on' };
+const COMPARE_ITEM = /^Compare with a second harness/;
+const RUN_COMPARISON = /Without data tools/;
+
+/** What a page offers and sends about the comparison, for one question asked with `stored` in the tab. */
+async function comparisonOn(open: (m: Mounting) => Promise<Surface>, m: Mounting, stored: 'on' | null): Promise<Json> {
+  storage.clear();
+  storage.set(MODE_STORAGE_KEY, 'standard');
+  if (stored !== null) storage.set(COMPARISON_STORAGE_KEY, stored);
+  sent = [];
+  const s = await open(m);
+  const item = (await menuRows(s)).some((row) => COMPARE_ITEM.test(row));
+  await ask(s, 'How many permits were issued last year?');
+  const control = controlsReading(s, RUN_COMPARISON).length > 0;
+  const text = s.text();
+  s.unmount();
+  mounted.splice(mounted.indexOf(s), 1);
+  return {
+    item, control,
+    oneAnswer: sent.map((q) => q.body.mcpOnly === true),
+    answers: ['withoutMcp', 'withMcp'].filter((panel) => text.includes(`A fixture answer (${panel}).`)),
+  };
+}
+const onAsk = (m: Mounting): Promise<Surface> => askAt('/ask', m);
+/** Who asks: signed in, signed out with a provider, and signed out with none, whose menu is the full one. */
+const ASKERS: Array<[string, Mounting]> = [
+  ['signed in', { ...ACCOUNT }], ['signed out, one provider', { ...READER, providers: ONE }], ['signed out, no provider', { ...READER, providers: NONE }],
+];
+
+test('#550: with SITE_HIDE_COMPARISON on, /ask offers no comparison, and a stored "on" is not read: every question is one model call', async () => {
+  const read: Json = {};
+  const want: Json = {};
+  for (const [who, m] of ASKERS) {
+    for (const stored of ['on', null] as const) {
+      read[`${who}, stored ${stored}`] = await comparisonOn(onAsk, { ...m, settings: { ...IN_FORCE, ...HIDE } }, stored);
+      want[`${who}, stored ${stored}`] = { item: false, control: false, oneAnswer: [true], answers: ['withMcp'] };
+    }
+  }
+  // The password has no part in it: a signed-in reader with the setting alone.
+  read['no password'] = await comparisonOn(onAsk, { ...ACCOUNT, settings: HIDE }, 'on');
+  want['no password'] = { item: false, control: false, oneAnswer: [true], answers: ['withMcp'] };
+  assert.deepEqual(read, want);
+});
+
+test('#550: with SITE_HIDE_COMPARISON off, unset or not a value, /ask offers the comparison and runs a stored "on" with both answers', async () => {
+  for (const settings of [{}, { SITE_HIDE_COMPARISON: 'off' }, { SITE_HIDE_COMPARISON: 'true' }]) {
+    const read: Json = {};
+    for (const [who, m] of ASKERS) {
+      for (const stored of ['on', null] as const) read[`${who}, stored ${stored}`] = await comparisonOn(onAsk, { ...m, settings: { ...IN_FORCE, ...settings } }, stored);
+    }
+    // The menu's signed-out form has no item for it; with no provider the full menu is shown. The control is on a
+    // one-answer run only.
+    const both = { control: false, oneAnswer: [false], answers: ['withoutMcp', 'withMcp'] };
+    const one = { control: true, oneAnswer: [true], answers: ['withMcp'] };
+    assert.deepEqual(read, {
+      'signed in, stored on': { item: true, ...both }, 'signed in, stored null': { item: true, ...one },
+      'signed out, one provider, stored on': { item: false, ...both }, 'signed out, one provider, stored null': { item: false, ...one },
+      'signed out, no provider, stored on': { item: true, ...both }, 'signed out, no provider, stored null': { item: true, ...one },
+    }, JSON.stringify(settings));
+  }
+});
+
+test('#550: the home page compares, with SITE_HIDE_COMPARISON on as with it off', async () => {
+  for (const settings of [{}, HIDE, { ...IN_FORCE, ...HIDE }]) {
+    for (const [who, m] of ASKERS) {
+      const read = await comparisonOn(homeAt, { ...m, settings }, null);
+      assert.deepEqual(read, { item: false, control: false, oneAnswer: [false], answers: ['withoutMcp', 'withMcp'] }, `${who} ${JSON.stringify(Object.keys(settings))}`);
+    }
+  }
 });
 
 test('#550 census: with the form not in force, those two addresses are what they were, byte for byte', async () => {
