@@ -59,14 +59,25 @@ export function proxy(request: NextRequest) {
     });
   }
 
-  if (bypassesHostRouting(pathname)) return NextResponse.next();
+  const response = bypassesHostRouting(pathname) ? NextResponse.next() : routeByHost(request);
+  // Next sends a prerendered page with `s-maxage`, which lets a shared cache in
+  // front keep it and answer a later request that brought no password. So what
+  // the password opened says it may not be stored. Under `next start` this
+  // value stands in place of the page's, the file's or the route's own; the
+  // image optimizer (`/_next/image`) is the one that keeps its own
+  // (docs/deploy.md, "Site password").
+  if (gate.by === 'password') response.headers.set('Cache-Control', 'private, no-store');
+  return response;
+}
 
+/** Host-topology routing, for the requests that reach it. */
+function routeByHost(request: NextRequest): NextResponse {
   const action = decideRoute(
     // The raw Host header, not nextUrl.hostname: on hosted platforms the
     // parsed URL can reflect the deployment's internal host rather than
     // the one the visitor addressed.
     request.headers.get('host'),
-    pathname,
+    request.nextUrl.pathname,
     readHostRoutingConfig(process.env),
     // Only a canonicalizing redirect consumes this; see decideRoute.
     request.nextUrl.search,
