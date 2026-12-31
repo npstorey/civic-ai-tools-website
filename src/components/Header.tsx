@@ -17,7 +17,7 @@ import type { SessionAffordanceTarget } from '@/lib/allowed-origins';
 import { Menu, type MenuItem } from '@/components/ui/Menu';
 import { Sheet } from '@/components/ui/Sheet';
 import { SETTINGS_HREF } from '@/lib/sources/copy';
-import { carryAskSource } from '@/lib/sign-in-intent';
+import { carrySourceOnClick } from '@/lib/sign-in-intent';
 
 const NAV_LINK_STYLE: React.CSSProperties = {
   color: 'var(--text-secondary)',
@@ -46,17 +46,6 @@ const DRAWER_GROUP_LABEL_STYLE: React.CSSProperties = {
 };
 
 const ARROW_STYLE: React.CSSProperties = { fontSize: '11px', marginLeft: '4px', color: 'var(--text-muted)' };
-
-/**
- * A sign-in link clicked on `/ask?source=<id>` carries the source to the panel it opens, so the sign-in that panel
- * starts returns to `/ask?source=<id>` (#790 item 2). The link's `href` is changed as the click is handled, before the
- * browser follows it, so the markup is the same on every page and render; anywhere else it is left as rendered.
- */
-function carrySourceOnClick(event: React.MouseEvent<HTMLAnchorElement>): void {
-  const anchor = event.currentTarget;
-  const next = carryAskSource(anchor.href, window.location.href);
-  if (next !== anchor.href) anchor.href = next;
-}
 
 interface NavLink {
   id: string;

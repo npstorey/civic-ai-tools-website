@@ -40,6 +40,15 @@ export function readSignInIntent(value: string | string[] | undefined): boolean 
   return value === '1';
 }
 
+/** The parameter's other value (#550): show the sign-in panel, and start nothing. `signInPageHref` writes it. */
+export const SIGN_IN_PANEL_VALUE = 'panel';
+
+/** Whether the address asks for the sign-in panel: the intent above, or the panel by name. */
+export function asksForSignInPanel(value: string | string[] | undefined): boolean {
+  if (readSignInIntent(value)) return true;
+  return Array.isArray(value) ? value.includes(SIGN_IN_PANEL_VALUE) : value === SIGN_IN_PANEL_VALUE;
+}
+
 /**
  * Should the sign-in panel start the flow on its own?
  *
@@ -96,4 +105,16 @@ export function carryAskSource(href: string, pageHref: string): string {
   if (target.pathname !== '/ask' || target.searchParams.has('source')) return href;
   target.searchParams.set('source', source);
   return target.href;
+}
+
+/**
+ * A sign-in link clicked on `/ask?source=<id>` carries the source to the panel it opens, so the sign-in that panel
+ * starts returns to `/ask?source=<id>` (#790 item 2). The link's `href` is changed as the click is handled, before the
+ * browser follows it, so the markup is the same on every page and render; anywhere else it is left as rendered. The
+ * header's links use it, and the question form's (#550), which a signed-out reader can have on `/ask`.
+ */
+export function carrySourceOnClick(event: { currentTarget: { href: string } }): void {
+  const anchor = event.currentTarget;
+  const next = carryAskSource(anchor.href, window.location.href);
+  if (next !== anchor.href) anchor.href = next;
 }

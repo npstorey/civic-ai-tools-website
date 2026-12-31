@@ -28,6 +28,7 @@ import { useDefaultPortalArg, usePortalLocked } from '@/components/DefaultPortal
 import { useNotebooksOffered } from '@/components/NotebookModeProvider';
 import { notebookModeAffordance } from '@/lib/notebook-availability';
 import { useOfferedOutputFormats } from '@/components/OutputFormatProvider';
+import { usePublishingOffered } from '@/components/PublishingOfferedProvider';
 import {
   OUTPUT_FORMAT_STORAGE_KEY,
   chosenOutputFormat,
@@ -220,6 +221,7 @@ export default function QueryForm({
   // 'standard' when the user is not authenticated.
   const { status: authStatus } = useSession();
   const isAuthenticated = authStatus === 'authenticated';
+  const publishingOffered = usePublishingOffered();
   // #547: an instance that runs no notebooks (EXECUTOR_DRIVER=none,
   // server-resolved, threaded through the root layout) shows the mode
   // unavailable with its reason, signed in or not, and runs standard mode.
@@ -260,7 +262,8 @@ export default function QueryForm({
   // the instance does not offer, or any with the setting off, is Auto, and Auto sends no format.
   // Fold 7 (the owner's D+C, OA-1283): only a mount that offers formats reads them (`outputFormatOffered`, `/ask`).
   const instanceFormats = useOfferedOutputFormats();
-  const offeredFormats = outputFormatOffered ? instanceFormats : null;
+  // Nor does the menu's signed-out form, which has no Output format item: a stored choice is not sent from it (#550).
+  const offeredFormats = outputFormatOffered && !hideAdvanced ? instanceFormats : null;
   const [storedFormat, setStoredFormat] = useSessionChoice<string>(OUTPUT_FORMAT_STORAGE_KEY, parseStoredOutputFormat);
   const chosenFormat = chosenOutputFormat(storedFormat, offeredFormats);
 
@@ -570,7 +573,8 @@ export default function QueryForm({
           <LoadedPickerPanel docked={docked} />
         </>
       ) : null}
-      firstTimeLine={showFirstTimeLine ? (isAuthenticated ? 'signed-in' : 'signed-out') : null}
+      // The signed-in line says to publish; where the page does not offer it (#550), the line is the signed-out one.
+      firstTimeLine={showFirstTimeLine ? (isAuthenticated && publishingOffered ? 'signed-in' : 'signed-out') : null}
       accountLine={accountLine}
       guard={{
         cardOpen,

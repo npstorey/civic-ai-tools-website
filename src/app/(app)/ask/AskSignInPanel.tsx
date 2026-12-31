@@ -63,6 +63,7 @@ export default function AskSignInPanel({
   options,
   autoSignIn = false,
   callbackUrl = '/ask',
+  publishingOffered = true,
 }: {
   options: SignInOption[];
   autoSignIn?: boolean;
@@ -71,6 +72,8 @@ export default function AskSignInPanel({
    * the signed-in page lands at it. Built by the server page (`askCallbackUrl`), a same-origin path.
    */
   callbackUrl?: string;
+  /** Whether the instance signs what it publishes, read by the server page (#550); without it, no word about publishing. */
+  publishingOffered?: boolean;
 }) {
   const [autoSigningIn, setAutoSigningIn] = useState(autoSignIn);
   const firedRef = useRef(false);
@@ -123,8 +126,9 @@ export default function AskSignInPanel({
       ) : (
         <>
           <p style={{ fontSize: '14px', marginBottom: '16px', lineHeight: 1.5 }}>
-            Sign in to ask a question against live public data and publish the
-            result.
+            {publishingOffered
+              ? 'Sign in to ask a question against live public data and publish the result.'
+              : 'Sign in to ask a question against live public data.'}
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
             {options.map((option) => (

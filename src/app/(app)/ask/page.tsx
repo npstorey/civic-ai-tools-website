@@ -5,12 +5,16 @@ import { toSignInOptions } from '@/lib/auth-provider-options';
 import {
   SIGN_IN_INTENT_PARAM,
   askCallbackUrl,
+  asksForSignInPanel,
   readSignInIntent,
   shouldAutoSignIn,
 } from '@/lib/sign-in-intent';
 import QuerySurface from '@/components/shared/QuerySurface';
 import SourceLanding from '@/components/SourceLanding';
+import { PublishingOfferedProvider } from '@/components/PublishingOfferedProvider';
+import { isSigningConfigured } from '@/lib/evidence/unsigned-tier';
 import AskSignInPanel from './AskSignInPanel';
+import { askSignedOutInForce, hidesComparison } from '@/lib/site-gate';
 import { pageTitle } from '@/lib/brand-config';
 import { hasPublishedEvidence } from '@/lib/db/creator-evidence';
 
@@ -45,7 +49,8 @@ import { hasPublishedEvidence } from '@/lib/db/creator-evidence';
  *     standard runs pass `mcpOnly` so only the with-data arm executes. The
  *     visitor restores the comparison per session — via the demoted element
  *     or the harness menu's Compare item — and restored runs execute both arms
- *     exactly as the apex always has.
+ *     exactly as the apex always has. An instance can leave the comparison
+ *     out (`SITE_HIDE_COMPARISON`, #550): then neither is offered here.
  *   - NOTEBOOK BY DEFAULT (same decision set). `defaultMode="notebook"`
  *     starts the form in executed-sandbox mode; an explicit mode choice is
  *     session-sticky and wins over the default. The apex default mode is
@@ -55,6 +60,23 @@ import { hasPublishedEvidence } from '@/lib/db/creator-evidence';
  * a redirect here would close a loop. This is not the access gate either:
  * the gate is at sign-in (`SIGN_IN_ALLOWLIST`), and an off-list account
  * never gets a session to arrive with.
+ *
+ * SIGNED OUT WITH THE FORM (#550). An instance shown before it is open to
+ * everyone can ask for one username and password in front of the whole site,
+ * and offer this form to a reader who has passed it
+ * (`askSignedOutInForce`: `SITE_ASK_SIGNED_OUT=on` while that password
+ * works). Such a reader gets the surface below in the shape the home page
+ * gives a signed-out one (`advancedOptions="hidden-signed-out"`): standard
+ * runs, and sign-in offered beside the choices that need it. An address that
+ * asks for sign-in still renders the prompt: `?signin=1` from a link, or
+ * `?signin=panel` from the server's own redirects (`signInPageHref`).
+ *
+ * WITH NO SIGNING KEY, NOTHING HERE SAYS AN ANSWER CAN BE PUBLISHED (#550).
+ * `isSigningConfigured()` is read at each request, for the description, the
+ * prompt, the framing and the "Getting started" note below, and handed to
+ * the surface's publish control and first-time line by
+ * `PublishingOfferedProvider`. This page only: the home page mounts the same
+ * surface without it. With a key every word is as it was.
  *
  * THE PROMPT'S BUTTONS ARE DERIVED HERE, ON THE SERVER (P4b). This page
  * asks `buildProviders()` what the instance actually configured and narrows
@@ -83,11 +105,18 @@ import { hasPublishedEvidence } from '@/lib/db/creator-evidence';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata: Metadata = {
-  title: pageTitle('Ask'),
-  description:
-    'Ask a question about public data and publish the answer as a signed analysis, as a package anyone can verify.',
-};
+/**
+ * Read per request, as the page is: with no signing key the answer cannot be
+ * published as a signed analysis, so the page does not say it can (#550).
+ */
+export function generateMetadata(): Metadata {
+  return {
+    title: pageTitle('Ask'),
+    description: isSigningConfigured()
+      ? 'Ask a question about public data and publish the answer as a signed analysis, as a package anyone can verify.'
+      : 'Ask a question about public data and get an answer built from live sources.',
+  };
+}
 
 interface AskPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -95,13 +124,16 @@ interface AskPageProps {
 
 export default async function AskPage({ searchParams }: AskPageProps) {
   const session = await getServerSession();
+  const signedOut = !session?.user;
+  const params = await searchParams;
+  const signInParam = params[SIGN_IN_INTENT_PARAM];
+  const publishingOffered = isSigningConfigured();
 
-  if (!session?.user) {
+  if (signedOut && (asksForSignInPanel(signInParam) || !askSignedOutInForce(process.env))) {
     const options = toSignInOptions(buildProviders());
-    const params = await searchParams;
     const autoSignIn = shouldAutoSignIn({
-      hasIntent: readSignInIntent(params[SIGN_IN_INTENT_PARAM]),
-      signedOut: true,
+      hasIntent: readSignInIntent(signInParam),
+      signedOut,
       optionCount: options.length,
     });
 
@@ -118,12 +150,12 @@ export default async function AskPage({ searchParams }: AskPageProps) {
             lineHeight: 1.5,
           }}
         >
-          This is the signed-in workspace: ask a question in plain language,
-          get an answer built from live public data, and publish it as a
-          signed analysis anyone can verify independently.
+          {publishingOffered
+            ? 'This is the signed-in workspace: ask a question in plain language, get an answer built from live public data, and publish it as a signed analysis anyone can verify independently.'
+            : 'This is the signed-in workspace: ask a question in plain language and get an answer built from live public data.'}
         </p>
         {/* #790 item 2: a sign-in started at `?source=<id>` returns to it, so the signed-in page lands at that source. */}
-        <AskSignInPanel options={options} autoSignIn={autoSignIn} callbackUrl={askCallbackUrl(params.source)} />
+        <AskSignInPanel options={options} autoSignIn={autoSignIn} callbackUrl={askCallbackUrl(params.source)} publishingOffered={publishingOffered} />
       </div>
     );
   }
@@ -137,9 +169,10 @@ export default async function AskPage({ searchParams }: AskPageProps) {
   // Failure closes to today's render: a session missing its account key or a
   // database error renders the surface exactly as it rendered before this
   // block existed, because a read-only orientation aid is never worth
-  // failing — or slowing the recovery of — the page over.
+  // failing — or slowing the recovery of — the page over. The block is about
+  // publishing, so with no signing key it is not shown and not looked up.
   let showFirstRunOrientation = false;
-  if (session.user.id) {
+  if (publishingOffered && session?.user?.id) {
     try {
       showFirstRunOrientation = !(await hasPublishedEvidence(session.user.id));
     } catch {
@@ -148,14 +181,16 @@ export default async function AskPage({ searchParams }: AskPageProps) {
   }
 
   return (
-    <>
-    {/* "Ask with this source" lands here signed in, with `?source=` (UX-2 P6 + P10, item 7). */}
+    <PublishingOfferedProvider value={publishingOffered}>
+    {/* "Ask with this source" lands here, with `?source=` (UX-2 P6 + P10, item 7). */}
     <SourceLanding />
     {/* The h1 handed to the surface apart from the lede and the note, which give way at the first send (UX-2 P3b-1
         leg H, A1 = A); the note returns on the next visit, until the first publish. */}
     <QuerySurface
       presentation="answer-first"
+      comparisonHidden={hidesComparison(process.env)}
       defaultMode="notebook"
+      advancedOptions={signedOut ? 'hidden-signed-out' : 'always'}
       heading={<h1 style={{ fontSize: '28px', fontWeight: 700, marginBottom: '8px' }}>Ask a question</h1>}
       framingStyle={{ marginBottom: '24px' }}
     >
@@ -167,9 +202,9 @@ export default async function AskPage({ searchParams }: AskPageProps) {
           maxWidth: '650px',
         }}
       >
-        Ask in plain language. The answer is built from live public data, and
-        you can publish it as a signed analysis anyone can verify
-        independently.
+        {publishingOffered
+          ? 'Ask in plain language. The answer is built from live public data, and you can publish it as a signed analysis anyone can verify independently.'
+          : 'Ask in plain language. The answer is built from live public data.'}
       </p>
       {showFirstRunOrientation && (
         <div
@@ -197,6 +232,6 @@ export default async function AskPage({ searchParams }: AskPageProps) {
         </div>
       )}
     </QuerySurface>
-    </>
+    </PublishingOfferedProvider>
   );
 }

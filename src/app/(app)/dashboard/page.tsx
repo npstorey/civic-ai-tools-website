@@ -11,6 +11,7 @@ import { readRecordReviews } from '@/lib/evidence/expert-rating-read';
 import { isSigningConfigured } from '@/lib/evidence/unsigned-tier';
 import { isSealOnly } from '@/lib/site-config';
 import { pageTitle } from '@/lib/brand-config';
+import { signInPageHref } from '@/lib/sign-in-page';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,7 +47,8 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   const initialTab = params?.tab === 'sources' ? 'sources' : 'evidence';
   const session = await getServerSession();
   if (!session?.user?.id) {
-    redirect('/');
+    // `/`, or the sign-in panel by name where `/ask` is the question form signed out (#550).
+    redirect(signInPageHref(process.env));
   }
 
   // Account key → internal user row, via the shared by-creator data path
