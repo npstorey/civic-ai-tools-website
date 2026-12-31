@@ -2265,7 +2265,7 @@ nothing changes. The decision is
 | --- | --- |
 | `SITE_GATE_USERNAME` | The username. Not blank, no `:`, no space or line break at either end. |
 | `SITE_GATE_PASSWORD` | The password. Not blank, no space or line break at either end. |
-| `SITE_ASK_SIGNED_OUT` | `on` (any case): while the site password is in force, `/ask` shows a signed-out reader the question form instead of the sign-in panel. Without a working site password it does nothing. Unset or `off`: the sign-in panel. |
+| `SITE_ASK_SIGNED_OUT` | `on` (any case): while the site password is in force, `/ask` shows a signed-out reader the question form instead of the sign-in panel. Without a working site password it does nothing. Set `SITE_HIDE_COMPARISON` with it: a signed-out reader who asks for the comparison has no menu item to turn it off again in that tab, and each later question then makes two model calls. Unset or `off`: the sign-in panel. |
 | `SITE_HIDE_COMPARISON` | `on` (any case): `/ask` does not offer or show the comparison answer, with or without the site password. It changes the page, not what the API accepts. Unset or `off`: offered. |
 
 All four are read at run time, so none is a build argument: set them and
