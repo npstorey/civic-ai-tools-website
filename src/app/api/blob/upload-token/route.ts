@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { grantClientUpload } from '@/lib/storage';
 import { resolveRequestUser, hasPublishScope } from '@/lib/api-auth';
+import { MAX_BLOB_SIZE_BYTES } from '@/lib/body-size-cap';
 import { MISSING_PUBLISH_SCOPE_ERROR } from '@/lib/publish-scope';
 
 /**
@@ -36,12 +37,6 @@ import { MISSING_PUBLISH_SCOPE_ERROR } from '@/lib/publish-scope';
  */
 
 const PATHNAME_PATTERN = /^evidence-refs\/[0-9a-f]{64}(?:\.[a-z0-9]+)?$/;
-
-// 100 MB covers the realistic content types we anticipate (full outputs,
-// traces, multi-turn transcripts). Individual Vercel Blob objects can be
-// up to 5 TB, so the cap is deliberately conservative to contain the blast
-// radius if a session cookie is leaked.
-const MAX_BLOB_SIZE_BYTES = 100 * 1024 * 1024;
 
 const ALLOWED_CONTENT_TYPES = [
   'application/json',
