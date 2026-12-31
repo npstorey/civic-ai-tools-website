@@ -326,9 +326,12 @@ test('#550: a Session type stored in the tab by a signed-in visit does not make 
 });
 
 test('#550: the signed-out form shows no "Getting started" note, whose steps need an account', async () => {
-  const s = await askAt('/ask', { ...READER, settings: { ...GATE, ...ON }, firstRun: true });
+  // With a signing key: without one, no reader is shown it.
+  const settings = { ...GATE, ...ON, ...KEY };
+  const s = await askAt('/ask', { ...READER, settings, firstRun: true });
   assert.equal(shape(s), 'form');
   assert.doesNotMatch(s.text(), /Getting started/);
+  assert.match((await askAt('/ask', { ...ACCOUNT, settings, firstRun: true })).text(), /Getting started/, 'the twin: signed in, the first time');
 });
 
 test('#550: /ask?source=<id> signed out opens that source\'s settings on the form, as signed in and as the home page does', async () => {
