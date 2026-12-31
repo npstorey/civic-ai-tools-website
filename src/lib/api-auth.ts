@@ -5,6 +5,7 @@ import { getServerSession } from '@/lib/server-session';
 import { db } from '@/lib/db';
 import { apiTokens, users } from '@/lib/db/schema';
 import { isTrustedRequestOrigin } from '@/lib/allowed-origins';
+import { PUBLISH_TOKEN_PREFIX, parseBearerHeader } from '@/lib/bearer-header';
 import { scopesAuthorizePublish } from '@/lib/publish-scope';
 
 /**
@@ -19,7 +20,7 @@ import { scopesAuthorizePublish } from '@/lib/publish-scope';
  *    writes carry `X-Auth-Deprecated: cookie` as a gentle nudge.
  */
 
-const TOKEN_PREFIX = 'evpub_';
+const TOKEN_PREFIX = PUBLISH_TOKEN_PREFIX;
 const TOKEN_RANDOM_BYTES = 24; // 24 bytes → 32 base64url chars → ~192 bits
 const TOKEN_PREFIX_LENGTH = 12; // "evpub_" + 6 random chars, stored for UI
 
@@ -185,16 +186,15 @@ async function resolveCookie(): Promise<AuthResult | null> {
 export async function resolveRequestUser(
   request: NextRequest,
 ): Promise<AuthResult | null> {
-  const header = request.headers.get('authorization');
-  if (header) {
-    const match = header.match(/^Bearer\s+(\S+)$/i);
-    if (match) {
-      const bearer = await resolveBearer(match[1]);
-      if (bearer) return bearer;
-      // A bearer header was present but invalid — don't silently fall
-      // through to cookie auth, since the caller clearly intended bearer.
-      return null;
-    }
+  // The parser is shared with the site gate, which lets a request through to
+  // this check on the header's shape: see src/lib/bearer-header.ts.
+  const token = parseBearerHeader(request.headers.get('authorization'));
+  if (token !== null) {
+    const bearer = await resolveBearer(token);
+    if (bearer) return bearer;
+    // A bearer header was present but invalid — don't silently fall
+    // through to cookie auth, since the caller clearly intended bearer.
+    return null;
   }
   return resolveCookie();
 }
