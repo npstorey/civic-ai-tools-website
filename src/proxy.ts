@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { decideRoute, readHostRoutingConfig } from '@/lib/host-routing';
+import { bypassesHostRouting, decideRoute, readHostRoutingConfig } from '@/lib/host-routing';
+import { GATE_CHALLENGE, GATE_MESSAGES, decideSiteGate, readSiteGate } from '@/lib/site-gate';
 
 /**
  * The framework's own not-found route. Next's App Router always builds one
@@ -35,14 +36,37 @@ const NOT_FOUND_ROUTE = '/_not-found';
  * every request a pass-through — is now spelled `SERVE_MARKETING=1`, which
  * governs hosts matching neither `APP_HOST` nor `MARKETING_HOST` and is
  * what keeps preview deployments serving both route groups.
+ *
+ * THE SITE GATE COMES FIRST (#550). An instance can ask for one username and
+ * password for the whole site; `src/lib/site-gate.ts` decides, and a request
+ * it refuses is answered here, before any routing. With neither setting
+ * present it passes everything.
  */
 export function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const gate = decideSiteGate(
+    { method: request.method, pathname, authorization: request.headers.get('authorization') },
+    readSiteGate(process.env),
+  );
+  if (gate.kind === 'refuse') {
+    return new NextResponse(GATE_MESSAGES[gate.status], {
+      status: gate.status,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+        ...(gate.status === 401 ? { 'WWW-Authenticate': GATE_CHALLENGE } : {}),
+      },
+    });
+  }
+
+  if (bypassesHostRouting(pathname)) return NextResponse.next();
+
   const action = decideRoute(
     // The raw Host header, not nextUrl.hostname: on hosted platforms the
     // parsed URL can reflect the deployment's internal host rather than
     // the one the visitor addressed.
     request.headers.get('host'),
-    request.nextUrl.pathname,
+    pathname,
     readHostRoutingConfig(process.env),
     // Only a canonicalizing redirect consumes this; see decideRoute.
     request.nextUrl.search,
@@ -95,38 +119,30 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   /*
-   * Everything EXCEPT the surfaces that serve on every host regardless of
-   * topology and must never pay the middleware toll:
-   * - /api/*           — the full API family serves on both hosts
-   * - /_next/*         — build assets, image optimizer, RSC payloads
-   * - /.well-known/*   — the trust registry must resolve on every host
-   * - favicon.ico, robots.txt
-   * - /health          — the root-level liveness probe (#443)
+   * Everything EXCEPT the built static files. The matcher is fixed at build,
+   * so it cannot depend on whether an instance sets a password: every request
+   * the gate must be able to refuse has to match on every instance, `/api/*`
+   * and public-folder files included. With the gate off such a request costs
+   * one short run of the function above and nothing else.
    *
-   * Public-folder files that still match (e.g. /bpmn/*, /talks/*, root
-   * SVGs) fall through decideRoute unclassified and are served unchanged —
-   * the matcher is an optimization, the function is the authority.
+   * `/_next/static/` is left out because the gate never checks it, and no
+   * spelling of another address falls under the exclusion. Next asks the
+   * matcher about the path as received and again decoded, and runs the proxy
+   * when either matches, so `/_next%2Fstatic/…` is seen; it resolves dot
+   * segments first; and a path that does begin `/_next/static/` is looked up
+   * whole in the lists of built files and routes (as received, decoded and
+   * re-encoded), where only static files carry that prefix. Read in Next
+   * 16.5.3: `server/lib/router-utils/resolve-routes.js` and `filesystem.js`.
    *
-   * The /api/ and /.well-known/ exclusions are load-bearing for #263, not
-   * just a performance nicety: they are why a cross-origin fetch of an
-   * evidence commitment or the trust registry meets a real response on
-   * EITHER host spelling instead of a redirect it cannot follow. Because
-   * that matters, `host-routing.ts` re-states the same exemption in
-   * `CANONICALIZATION_EXEMPT_PREFIXES`, so editing this regex alone cannot
-   * bring the defect back.
+   * Which of these requests go on to `decideRoute` is
+   * `bypassesHostRouting` in `src/lib/host-routing.ts`. That exclusion is
+   * load-bearing for #263: it is why a cross-origin fetch of an evidence
+   * commitment or the trust registry meets a real response on EITHER host
+   * spelling instead of a redirect it cannot follow.
    *
-   * Note the exclusions are prefix-with-slash: bare `/api` and bare
-   * `/.well-known` DO reach the proxy. Neither names a route; both
-   * classify as unclassified and serve, so the behavior is unchanged.
-   *
-   * `health$` is ANCHORED, unlike every other entry: `/health` is one
-   * address with no children, so the exclusion is the exact path and
-   * `/healthcare` or `/health/x` would still reach the proxy. That is
-   * what lets `host-routing.ts` state the same exemption as an EXACT
-   * path (`CANONICALIZATION_EXEMPT_PATHS`) rather than a prefix — the
-   * two halves of the duplication describe the same set, which is the
-   * only way the duplication is worth having. Its twin `/api/health`
-   * needs no entry; `api/` already covers it.
+   * Public-folder files (e.g. /bpmn/*, root SVGs) fall through decideRoute
+   * unclassified and are served unchanged — the matcher is an optimization,
+   * the functions are the authority.
    */
-  matcher: ['/((?!api/|_next/|\\.well-known/|favicon\\.ico|robots\\.txt|health$).*)'],
+  matcher: ['/((?!_next/static/).*)'],
 };

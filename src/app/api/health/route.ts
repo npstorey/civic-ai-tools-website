@@ -35,9 +35,10 @@
  * re-exports this `GET` for platforms whose probe path is fixed at the
  * root. The two addresses share one function object (asserted), so they
  * cannot drift. `/api/health` inherits its host-canonicalization and
- * proxy-matcher exemptions from the `/api` prefix; `/health` needs both
+ * host-routing exemptions from the `/api` prefix; `/health` needs both
  * stated explicitly, and they are — in `CANONICALIZATION_EXEMPT_PATHS`
- * (`src/lib/host-routing.ts`) and in the matcher in `src/proxy.ts`. A
+ * and in `bypassesHostRouting`, both in `src/lib/host-routing.ts`. Both
+ * addresses also stay open under a site password (`src/lib/site-gate.ts`). A
  * probe follows no redirect: on a non-canonical host spelling an
  * unexempted `/health` would answer 307 and the platform would read the
  * instance as down.
