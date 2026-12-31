@@ -5,7 +5,8 @@
 // password work (`askSignedOutInForce`). Without them, or with them misconfigured, the page is the panel, as it is with
 // the password alone. The form is the surface a signed-in reader gets, in the shape the home page gives a signed-out
 // reader: a standard run, the harness menu's signed-out form, no Session type, no Output format. An address that asks
-// for sign-in (`?signin=1`) still gets the panel.
+// for sign-in (`?signin=1`) still gets the panel. Two more settings of the same page follow, each with its own rule
+// above its tests: `SITE_HIDE_COMPARISON`, and an instance with no signing key.
 //
 // WHAT IS REAL. The `/ask` page (its async server component), `QuerySurface`, `QueryForm`, the harness menu, the hooks
 // that send a question, the consent and flows routes, and the home page it is compared with. STUBS: the session, the
@@ -56,6 +57,8 @@ registerSurfaceHooks({
 
 const env = process.env as Record<string, string | undefined>;
 const GATE: Json = { SITE_GATE_USERNAME: 'reader', SITE_GATE_PASSWORD: 'fixture password' }; // gitleaks:allow
+/** An instance that signs. The setting's presence is what is read, so the value is no key. */
+const KEY: Json = { PUBLISHER_SIGNING_KEY: 'fixture', PUBLISHER_KEY_ID: 'fixture:1' }; // gitleaks:allow
 const CASE_SETTINGS = [
   'SITE_GATE_USERNAME', 'SITE_GATE_PASSWORD', 'SITE_ASK_SIGNED_OUT', 'SITE_HIDE_COMPARISON',
   'PUBLISHER_SIGNING_KEY', 'PUBLISHER_KEY_ID', 'EVIDENCE_SIGNING_KEY', 'EVIDENCE_KEY_ID',
@@ -92,7 +95,8 @@ Object.assign(globalThis as Json, {
 type Mod = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const load = async (rel: string): Promise<Mod> => (await import(pathToFileURL(path.join(SRC, rel)).href)) as Mod;
 type Params = Record<string, string | string[] | undefined>;
-const AskPage = (await load('app/(app)/ask/page.tsx')).default as (props: { searchParams: Promise<Params> }) => Promise<ReactElement>;
+const askModule = await load('app/(app)/ask/page.tsx');
+const AskPage = askModule.default as (props: { searchParams: Promise<Params> }) => Promise<ReactElement>;
 const Home = (await load('app/(marketing)/page.tsx')).default as ComponentType;
 const { HostLinksProvider } = await load('components/HostLinksProvider.tsx');
 const { SignInOptionsProvider } = await load('components/SignInOptionsProvider.tsx');
@@ -355,7 +359,8 @@ test('#550: an output format stored in the tab by a signed-in visit is not sent 
 // (next-auth's `pages.signIn`, which is also where a failed sign-in returns, and the dashboard's for a signed-out
 // reader). The record page's "Add one" is the second kind, from the same two resolvers, and is not driven here.
 
-const IN_FORCE = { ...GATE, ...ON };
+/** With a signing key: an instance with none shows a signed-out reader no publish control (the last section). */
+const IN_FORCE = { ...GATE, ...ON, ...KEY };
 
 /** Where an address on this site leaves a signed-out reader. `/` is followed as the app host's proxy does. */
 async function landing(address: string, providers: Option[], settings: Json = IN_FORCE): Promise<string> {
@@ -492,6 +497,15 @@ test('#550 census: a failed sign-in and a signed-out visit to the dashboard show
   });
 });
 
+test('#550 census: with the form not in force, those two addresses are what they were, byte for byte', async () => {
+  const callback = encodeURIComponent(ORIGIN);
+  for (const settings of [{}, { ...GATE }, { ...ON }, { ...GATE, SITE_GATE_PASSWORD: '', ...ON }]) {
+    const name = JSON.stringify(Object.keys(settings));
+    assert.equal(await nextAuthSignInPage(settings, 'OAuthCallback'), `/?callbackUrl=${callback}&error=OAuthCallback`, name);
+    assert.equal(await dashboardSignedOut(settings), '/', name);
+  }
+});
+
 // --- SITE_HIDE_COMPARISON -------------------------------------------------------------------------------------------
 //
 // On, `/ask` has no comparison: no item in the menu, no control on an answer, and a choice stored in the tab before the
@@ -569,11 +583,127 @@ test('#550: the home page compares, with SITE_HIDE_COMPARISON on as with it off'
   }
 });
 
-test('#550 census: with the form not in force, those two addresses are what they were, byte for byte', async () => {
-  const callback = encodeURIComponent(ORIGIN);
-  for (const settings of [{}, { ...GATE }, { ...ON }, { ...GATE, SITE_GATE_PASSWORD: '', ...ON }]) {
-    const name = JSON.stringify(Object.keys(settings));
-    assert.equal(await nextAuthSignInPage(settings, 'OAuthCallback'), `/?callbackUrl=${callback}&error=OAuthCallback`, name);
-    assert.equal(await dashboardSignedOut(settings), '/', name);
+// --- An instance with no signing key ---------------------------------------------------------------------------------
+//
+// THE RULE. With no key an answer cannot be published, so `/ask` does not say it can: the page's description, the
+// sign-in panel, the line above the form, the "Getting started" note, a signed-out reader's publish control, and the
+// line under the box after a first answer. Every other word on the page is the one an instance with a key shows. So
+// each page is read whole, twice, and the one is the other with these sentences exchanged and nothing else: a word
+// lost, added or changed anywhere on either page fails. The key's words are written out here, so a change to them
+// fails too. The home page says what it said.
+
+const A1 = {
+  key: 'Ask a question about public data and publish the answer as a signed analysis, as a package anyone can verify.',
+  none: 'Ask a question about public data and get an answer built from live sources.',
+};
+const A2 = {
+  key: 'This is the signed-in workspace: ask a question in plain language, get an answer built from live public data, and publish it as a signed analysis anyone can verify independently.',
+  none: 'This is the signed-in workspace: ask a question in plain language and get an answer built from live public data.',
+};
+const A3 = {
+  key: 'Sign in to ask a question against live public data and publish the result.',
+  none: 'Sign in to ask a question against live public data.',
+};
+const A4 = {
+  key: 'Ask in plain language. The answer is built from live public data, and you can publish it as a signed analysis anyone can verify independently.',
+  none: 'Ask in plain language. The answer is built from live public data.',
+};
+const A5 = {
+  key: 'Getting started. Ask a question below and the answer is assembled from live public data, with every query it ran shown alongside the result. When an answer is worth keeping, publish it. Publishing creates a signed analysis: a permanent record of the answer and how it was produced, which anyone can verify independently. It is listed on your dashboard.',
+  none: '',
+};
+const A6_CONTROL = { key: 'Sign in to publish', none: '' };
+const A6_LINE = { key: 'Sign in first, then re-run your query.', none: '' };
+const A7 = {
+  key: 'A new question replaces this answer. To keep this answer, publish it first.',
+  none: 'A new question replaces this answer.',
+};
+
+/** Every element that holds words of its own, as its words, in page order: a page read whole. */
+const wordsOf = (s: Surface): string[] => s.elements()
+  .filter((el) => { const children = [el.props.children].flat(Infinity); return children.some((c) => typeof c === 'string' || typeof c === 'number'); })
+  .map((el) => textOf(el).replace(/\s+/g, ' ').trim())
+  .filter((words) => words !== '');
+
+/** `page` with each sentence exchanged; each has to be there, once. */
+function exchanged(page: string[], sentences: Array<{ key: string; none: string }>): string[] {
+  let read = page;
+  for (const { key, none } of sentences) {
+    assert.equal(read.filter((words) => words === key).length, 1, `with a key, this is not on the page once: ${key}\n${read.join('\n')}`);
+    read = read.flatMap((words) => (words !== key ? [words] : none === '' ? [] : [none]));
+  }
+  return read;
+}
+
+/** The page, whole, with a key and with none, after a question where one is asked. */
+async function keyAndNone(open: (m: Mounting) => Promise<Surface>, m: Mounting, settings: Json, question?: string): Promise<{ key: string[]; none: string[] }> {
+  const read: string[][] = [];
+  for (const signing of [KEY, {}]) {
+    storage.clear();
+    storage.set(MODE_STORAGE_KEY, 'standard');
+    const s = await open({ ...m, settings: { ...settings, ...signing } });
+    if (question !== undefined) await ask(s, question);
+    read.push(wordsOf(s));
+    s.unmount();
+    mounted.splice(mounted.indexOf(s), 1);
+  }
+  return { key: read[0], none: read[1] };
+}
+const QUESTION = 'How many permits were issued last year?';
+const SIGNED_OUT_FORM = { ...GATE, ...ON };
+
+test('#550: with no signing key, /ask\'s description does not say an answer can be published; with one it is as it was', async () => {
+  const description = async (settings: Json): Promise<unknown> => {
+    for (const name of CASE_SETTINGS) delete env[name];
+    Object.assign(env, settings);
+    return (askModule.generateMetadata ? await askModule.generateMetadata() : askModule.metadata).description;
+  };
+  assert.deepEqual([await description(KEY), await description({}), await description(KEY)], [A1.key, A1.none, A1.key]);
+  // Half a key is none.
+  assert.equal(await description({ PUBLISHER_KEY_ID: KEY.PUBLISHER_KEY_ID }), A1.none);
+});
+
+test('#550: with no signing key, the sign-in panel says what a sign-in gives here, and is otherwise the same', async () => {
+  const panel = (m: Mounting) => askAt('/ask', m);
+  for (const providers of [ONE, TWO]) {
+    const read = await keyAndNone(panel, { ...READER, providers }, {});
+    assert.deepEqual(read.none, exchanged(read.key, [A2, A3]), `${providers.length} provider(s)`);
+  }
+  const noWayIn = await keyAndNone(panel, { ...READER, providers: NONE }, {});
+  assert.deepEqual(noWayIn.none, exchanged(noWayIn.key, [A2]));
+});
+
+test('#550: with no signing key, the form\'s framing does not say an answer can be published, and shows no "Getting started" note', async () => {
+  const first = await keyAndNone(onAsk, { ...ACCOUNT, firstRun: true }, {});
+  assert.deepEqual(first.none, exchanged(first.key.filter((words) => words !== 'Getting started.'), [A4, A5]));
+  const later = await keyAndNone(onAsk, { ...ACCOUNT }, {});
+  assert.deepEqual(later.none, exchanged(later.key, [A4]));
+  const signedOut = await keyAndNone(onAsk, { ...READER }, SIGNED_OUT_FORM);
+  assert.deepEqual(signedOut.none, exchanged(signedOut.key, [A4]));
+});
+
+test('#550: with no signing key, a finished answer shows a signed-out reader no publish control and no line under it', async () => {
+  for (const [name, m] of [
+    ['one provider', { providers: ONE }], ['two providers', { providers: TWO }], ['an app host', { providers: ONE, signInHref: `${ORIGIN}/ask?signin=1` }],
+  ] as Array<[string, Partial<Mounting>]>) {
+    const read = await keyAndNone(onAsk, { ...READER, ...m }, SIGNED_OUT_FORM, QUESTION);
+    assert.deepEqual(read.none, exchanged(read.key, [A6_CONTROL, A6_LINE]), name);
+  }
+});
+
+test('#550: with no signing key, a finished answer shows a signed-in reader the same publish control, and a line under the box that does not say to publish', async () => {
+  const read = await keyAndNone(onAsk, { ...ACCOUNT }, {}, QUESTION);
+  assert.ok(read.key.includes('Publish'), 'premise: the signed-in publish control');
+  assert.deepEqual(read.none, exchanged(read.key, [A7]));
+});
+
+test('#550: the home page says the same with a signing key and with none, its publish control included', async () => {
+  for (const m of [{ ...READER, providers: ONE }, { ...READER, providers: TWO }, { ...ACCOUNT }] as Mounting[]) {
+    const read = await keyAndNone(homeAt, m, SIGNED_OUT_FORM, QUESTION);
+    assert.ok(read.key.includes(m.signedIn ? 'Publish' : 'Sign in to publish'), `premise: its publish control: ${read.key.join('\n')}`);
+    if (m.signedIn) assert.ok(read.key.includes(A7.key), 'premise: its first-time line');
+    assert.deepEqual(read.none, read.key);
+    const before = await keyAndNone(homeAt, m, SIGNED_OUT_FORM);
+    assert.deepEqual(before.none, before.key);
   }
 });
