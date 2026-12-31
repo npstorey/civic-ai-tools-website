@@ -2743,6 +2743,9 @@ your longest replay until
 [#533](https://github.com/npstorey/civic-ai-tools-website/issues/533) changes
 these routes.
 
+**Large requests.** Set a request body limit on the reverse proxy in front of the
+site. The largest body the site accepts is 100 MB.
+
 ## Outbound traffic through an egress proxy
 
 On a network where outbound traffic must leave through a proxy, set the
