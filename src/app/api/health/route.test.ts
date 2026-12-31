@@ -12,17 +12,17 @@
 //   3. the route imports nothing, asserted over its SOURCE — a runtime
 //      200 proves nothing about what a later edit might pull in;
 //   4. the root-level address is exempt from host canonicalization and
-//      sits outside the proxy matcher, and the compose healthcheck and
-//      the deploy doc name the same path.
+//      is kept out of host routing in the proxy, and the compose
+//      healthcheck and the deploy doc name the same path.
 //
 // Tests 1-3 below (the compose probe, the canonicalization exemption, the
-// matcher exclusion) were written and driven RED at `0249928`, before any
-// of this existed — run 35284537002, check `build / test / lint /
-// typecheck`, head b760d139de5990674deddec4d7e54576cfb45aed. They are kept
-// verbatim in shape and can each fail again for the reason they were
-// written.
+// exclusion from host routing) were written and driven RED at `0249928`,
+// before any of this existed — run 35284537002, check `build / test / lint /
+// typecheck`, head b760d139de5990674deddec4d7e54576cfb45aed. The third read
+// the proxy's matcher until #550, when the proxy began to see every path and
+// the exclusion moved to `bypassesHostRouting`; it reads that now.
 //
-// `/api/health` gets its exemption and its matcher exclusion from the
+// `/api/health` gets its exemption and its exclusion from the
 // `/api` prefix, which is guarded in `src/lib/host-routing.test.ts`. Only
 // the ROOT path needs assertions of its own, so those are separate and
 // specific below rather than folded into a loop over both paths.
@@ -39,12 +39,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { isCanonicalizationExempt } from '../../../lib/host-routing.ts';
+import { bypassesHostRouting, isCanonicalizationExempt } from '../../../lib/host-routing.ts';
 
 const HEALTH_PATHS = ['/api/health', '/health'] as const;
 
 const composeText = readFileSync(new URL('../../../../docker-compose.yml', import.meta.url), 'utf8');
-const proxyText = readFileSync(new URL('../../../proxy.ts', import.meta.url), 'utf8');
 const deployDocText = readFileSync(new URL('../../../../docs/deploy.md', import.meta.url), 'utf8');
 const apiRouteSource = readFileSync(new URL('./route.ts', import.meta.url), 'utf8');
 const rootRouteSource = readFileSync(new URL('../../health/route.ts', import.meta.url), 'utf8');
@@ -159,13 +158,11 @@ test('the root-level health path is exempt from host canonicalization', () => {
   );
 });
 
-test('the root-level health path is outside the proxy matcher', () => {
-  const matcher = proxyText.match(/matcher:\s*\['([^']+)'\]/);
-  assert.notEqual(matcher, null, 'src/proxy.ts declares no single-entry matcher this test can read');
+test('the root-level health path is kept out of host routing in the proxy', () => {
   assert.equal(
-    new RegExp(`^${matcher![1]}$`).test('/health'),
-    false,
-    '/health must not reach the proxy — the matcher is the mechanism that runs in production',
+    bypassesHostRouting('/health'),
+    true,
+    '/health must not reach decideRoute — the bypass is the mechanism that runs in production',
   );
 });
 

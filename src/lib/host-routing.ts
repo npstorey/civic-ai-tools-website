@@ -466,6 +466,13 @@ export function isCanonicalizationExempt(pathname: string): boolean {
 }
 
 /**
+ * STUB: the paths the proxy serves without asking `decideRoute`.
+ */
+export function bypassesHostRouting(_pathname: string): boolean {
+  return false;
+}
+
+/**
  * The origin whose SPELLING this request's host should be canonicalized
  * to, or null when there is none to steer toward.
  *
