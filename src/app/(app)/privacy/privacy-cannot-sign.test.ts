@@ -49,6 +49,7 @@ const CLEANUP: Config = {
   CRON_SECRET: 'fixture', // gitleaks:allow
 };
 const DATABASE: Config = { DATABASE_URL: 'fixture' };
+const PG: Config = { DB_DRIVER: 'node-postgres' };
 
 interface Read { id: string; text: string; traces: string[]; section: string }
 
@@ -171,11 +172,16 @@ const CASES: Case[] = [
   { rule: 'P15', when: 'no key, the comparison hidden', id: 'browser-storage', config: { SITE_HIDE_COMPARISON: 'on' }, text: 'Your browser keeps two display choices for the current tab: notebook or standard mode, and which layout an answer is shown under. They are stored under civicaitools.notebookMode and civicaitools.answerLayout .' },
   { rule: 'P15', when: 'a key, the comparison hidden', id: 'browser-storage', config: { ...KEY, SITE_HIDE_COMPARISON: 'on' }, text: 'Your browser keeps two display choices for the current tab: notebook or standard mode, and which layout an answer is shown under. They are stored under civicaitools.notebookMode and civicaitools.answerLayout .' },
   { rule: 'P15', when: 'the comparison not hidden', id: 'browser-storage', config: {}, text: 'Your browser keeps three display choices for the current tab: notebook or standard mode, whether the comparison is shown, and which layout an answer is shown under. They are stored under civicaitools.notebookMode , civicaitools.showComparison and civicaitools.answerLayout .' },
+
+  { rule: 'P16', when: 'no key', id: 'recipient-database-neon', config: DATABASE, text: 'Accounts are kept in a Postgres database run by a managed database service (Neon).' },
+  { rule: 'P16', when: 'a key', id: 'recipient-database-neon', config: { ...KEY, ...DATABASE }, text: 'Accounts and records are kept in a Postgres database run by a managed database service (Neon).' },
+  { rule: 'P16', when: 'no key, the other driver', id: 'recipient-database-postgres', config: { ...DATABASE, ...PG }, text: 'Accounts are kept in a Postgres database the operator runs or rents.' },
+  { rule: 'P16', when: 'a key, the other driver', id: 'recipient-database-postgres', config: { ...KEY, ...DATABASE, ...PG }, text: 'Accounts and records are kept in a Postgres database the operator runs or rents.' },
 ];
 
-test('every sentence P1 to P15 is held with its condition true and with it false', () => {
+test('every sentence P1 to P16 is held with its condition true and with it false', () => {
   const rules = [...new Set(CASES.map((c) => c.rule))];
-  assert.deepEqual(rules, Array.from({ length: 15 }, (_, i) => `P${i + 1}`));
+  assert.deepEqual(rules, Array.from({ length: 16 }, (_, i) => `P${i + 1}`));
   for (const rule of rules) {
     assert.ok(new Set(CASES.filter((c) => c.rule === rule).map((c) => c.text)).size > 1, `${rule} is held in one state only`);
   }
@@ -200,10 +206,19 @@ test('P14 follows the daily-limit sentence', async () => {
   assert.equal(ids[ids.indexOf('daily-limits') + 1], 'shared-address-count');
 });
 
+// A site whose key was removed can still show its older records, so what their addresses tell the analytics service stays.
+test('with analytics on, the paragraph about record titles is the same with no key and with one', async () => {
+  const analytics: Config = { NEXT_PUBLIC_ANALYTICS_SERVICE: 'plausible', NEXT_PUBLIC_ANALYTICS_ID: 'pa-fixture' };
+  const text = async (config: Config) => (await read(config)).find((s) => s.id === 'recipient-analytics-plausible')?.text;
+  const without = await text(analytics);
+  assert.match(without ?? '', /A published record's address includes its title, so the title of any record you open reaches Plausible too\./);
+  assert.equal(without, await text({ ...KEY, ...analytics }));
+});
+
 // A sentence chosen by a setting names that setting in its traces, so the page's own trace check can hold it.
 test('a sentence that appears because of a setting traces it', async () => {
   const cannotSign = await read({ ...SIGN_IN, ...DATABASE, ...MAPS, ...CLEANUP });
-  for (const id of ['publishing-not-set-up', 'recipient-blob-vercel', 'account-row', 'also-kept', 'map-kept', 'sign-in', 'daily-limits']) {
+  for (const id of ['publishing-not-set-up', 'recipient-blob-vercel', 'account-row', 'also-kept', 'map-kept', 'sign-in', 'daily-limits', 'recipient-database-neon']) {
     const traces = cannotSign.find((s) => s.id === id)?.traces ?? [];
     for (const name of ['PUBLISHER_SIGNING_KEY', 'PUBLISHER_KEY_ID']) assert.ok(traces.includes(`env:${name}`), `${id} does not trace ${name}`);
   }
