@@ -50,6 +50,14 @@
  * case, trimmed, is on. Only that boolean leaves the parse; the value is never
  * printed, and the row it promotes is reported by NAME.
  *
+ * TWO SETTINGS ARE CHECKED FOR THEIR SHAPE: `SITE_GATE_USERNAME` and
+ * `SITE_GATE_PASSWORD` (#550), because the site refuses every request while
+ * either is present and not usable: blank, a space or line break at either end,
+ * or a `:` in the username. `evaluateSiteGate` (below) repeats the app's rule
+ * and yields the names to fix and nothing else. The two switches beside them,
+ * `SITE_ASK_SIGNED_OUT` and `SITE_HIDE_COMPARISON`, take `on` or `off` in any
+ * case (`allowedValues` with `anyCase`).
+ *
  * `op run` is recommended for local use so the op:// references in
  * .env.local resolve into this process's environment:
  *
@@ -236,7 +244,8 @@ export const DRIVER_SEAMS = {
  *     value must be one of these, or the run fails naming the variable and
  *     the set (the value itself is never printed). Unset is always allowed.
  *     Trimmed because the app's reader trims (`readMcpEnv` in
- *     `@typedstandards/civic-typed-router`).
+ *     `@typedstandards/civic-typed-router`). `anyCase: true` beside it compares
+ *     in lower case, for a switch the app reads in any case.
  *   - `requiredWhenValue: { <VAR>: '<v>' }` — tier becomes 'required' when
  *     <VAR>'s trimmed value is exactly <v>. Minted for SOURCE_BRIDGE_SECRET,
  *     which a hosted source cannot run without and which nothing else reads.
@@ -566,6 +575,15 @@ export const ENV_SPEC = [
   // evaluation (src/app/robots.ts `dynamic = 'force-dynamic'`) and needs it
   // only at run time.
   { name: 'SITE_NOINDEX', readBy: 'build-and-runtime', tier: 'optional', purpose: "Block crawler indexing site-wide — robots.txt disallows every path and page metadata carries noindex/nofollow (unset/empty = indexable, the standard web default)", hasFallback: true },
+
+  // --- Site password (#550; src/lib/site-gate.ts, applied in src/proxy.ts). For
+  //     an instance shown before it is open to everyone. Read per request, so
+  //     none is a build argument. Leave the lines out rather than blank: a
+  //     name that is present and blank closes the site. ---
+  { name: 'SITE_GATE_USERNAME', tier: 'optional', purpose: "Site password: the username the whole site asks for, set together with SITE_GATE_PASSWORD. No ':' and no space at either end. If either is present and not usable, blank included, every request is refused (neither set: no password asked)" },
+  { name: 'SITE_GATE_PASSWORD', tier: 'optional', purpose: 'Site password: the password beside SITE_GATE_USERNAME. No space or line break at either end. Serve the site over HTTPS: the browser sends both with every request' },
+  { name: 'SITE_ASK_SIGNED_OUT', tier: 'optional', purpose: "'on' shows a signed-out reader the question form on /ask, only while the site password is in force; alone it does nothing (unset or 'off': the sign-in panel)", allowedValues: ['on', 'off'], anyCase: true, hasFallback: true },
+  { name: 'SITE_HIDE_COMPARISON', tier: 'optional', purpose: "'on' takes the comparison answer off /ask, with or without the site password (unset or 'off': offered)", allowedValues: ['on', 'off'], anyCase: true, hasFallback: true },
 
   // --- Rate limiting (durable counter; without it, falls back to per-instance memory) ---
   // hasFallback, not a hard miss: rate-limit.ts:53-63 tests both vars and takes
@@ -1021,6 +1039,32 @@ function evaluateHostedSources(env, drivers) {
   return { errors, signInUnseen: on.length > 0 && !signInRequired && signInMissing.length > 0 };
 }
 
+/** The app's rule for each site password setting, in the operator's words (`src/lib/site-gate.ts`). */
+const SITE_GATE_RULES = {
+  SITE_GATE_USERNAME: "must be set, not blank, with no ':' and no space or line break at either end",
+  SITE_GATE_PASSWORD: 'must be set, not blank, with no space or line break at either end',
+};
+
+/**
+ * The site password's two settings, read as `readSiteGate` in
+ * `src/lib/site-gate.ts` reads them (#550): neither present, even blank, is
+ * off; otherwise both must be usable. Returns names only.
+ * `scripts/preflight-env-site-gate.test.mjs` holds the two readers equal.
+ *
+ * @param {Record<string, string | undefined>} env
+ */
+function evaluateSiteGate(env) {
+  const username = env.SITE_GATE_USERNAME;
+  const password = env.SITE_GATE_PASSWORD;
+  const usable = (raw) => typeof raw === 'string' && raw !== '' && raw.trim() === raw;
+  const present = username !== undefined || password !== undefined;
+  const unusable = [];
+  if (present && !(usable(username) && !username.includes(':'))) unusable.push('SITE_GATE_USERNAME');
+  if (present && !usable(password)) unusable.push('SITE_GATE_PASSWORD');
+  const askSignedOut = (env.SITE_ASK_SIGNED_OUT ?? '').trim().toLowerCase() === 'on';
+  return { unusable, askSignedOutWithoutGate: askSignedOut && !(present && unusable.length === 0) };
+}
+
 const TIER_ORDER = ['required', 'recommended', 'optional'];
 
 /**
@@ -1307,8 +1351,9 @@ export function evaluateEnv(env, spec = ENV_SPEC) {
   // any value but the allowed one as off, so an operator who wrote `on` or
   // `true` would get no source and no word why. Named, never echoed.
   const valueErrors = applicable
-    .filter((s) => s.allowedValues && isPresent(env[s.name]) && !s.allowedValues.includes(env[s.name].trim()))
+    .filter((s) => s.allowedValues && isPresent(env[s.name]) && !s.allowedValues.includes(s.anyCase ? env[s.name].trim().toLowerCase() : env[s.name].trim()))
     .map((s) => ({ name: s.name, allowed: [...s.allowedValues] }));
+  const siteGate = evaluateSiteGate(env);
   const hosted = evaluateHostedSources(env, drivers);
   // A signer variable still at the compose file's local default, by the name
   // that answered. Trimmed, as the app compares it.
@@ -1336,9 +1381,11 @@ export function evaluateEnv(env, spec = ENV_SPEC) {
     driverErrors,
     valueErrors,
     localDefaultErrors,
+    siteGateErrors: siteGate.unusable,
+    askSignedOutWithoutGate: siteGate.askSignedOutWithoutGate,
     hostedSourceErrors: hosted.errors,
     hostedSignInUnseen: hosted.signInUnseen,
-    ok: missingRequired.length === 0 && driverErrors.length === 0 && valueErrors.length === 0 && localDefaultErrors.length === 0 && hosted.errors.length === 0,
+    ok: missingRequired.length === 0 && driverErrors.length === 0 && valueErrors.length === 0 && localDefaultErrors.length === 0 && siteGate.unusable.length === 0 && hosted.errors.length === 0,
   };
 }
 
@@ -1395,6 +1442,8 @@ export function renderReport(result) {
     lines.push('  RESULT: FAIL — a variable is set to a value it does not take.');
   } else if (result.localDefaultErrors && result.localDefaultErrors.length > 0) {
     lines.push("  RESULT: FAIL — the signer identity is still the compose file's local default.");
+  } else if (result.siteGateErrors && result.siteGateErrors.length > 0) {
+    lines.push('  RESULT: FAIL — the site password is not usable as set, so the site refuses every request.');
   } else {
     lines.push('  RESULT: FAIL — a hosted source is on without the credentials it needs.');
   }
@@ -1410,6 +1459,14 @@ export function renderReport(result) {
   if (result.localDefaultErrors && result.localDefaultErrors.length > 0) {
     lines.push(`  ERROR: ${result.localDefaultErrors.length} signer variable(s) still at the compose file's local default, which the app does not sign under. Set your own:`);
     for (const name of result.localDefaultErrors) lines.push(`            - ${name}`);
+  }
+  // The site password asked for and not usable (#550). Names and the rule only.
+  if (result.siteGateErrors && result.siteGateErrors.length > 0) {
+    lines.push(`  ERROR: ${result.siteGateErrors.length} site password setting(s) not usable. Until fixed, or both lines are removed, only the open paths answer:`);
+    for (const name of result.siteGateErrors) lines.push(`            - ${name}: ${SITE_GATE_RULES[name]}`);
+  }
+  if (result.askSignedOutWithoutGate) {
+    lines.push('  WARN: SITE_ASK_SIGNED_OUT is on and does nothing: it takes effect only while both site password settings are usable.');
   }
   // A hosted source switched on without its credentials (#892). Names only.
   if (result.hostedSourceErrors && result.hostedSourceErrors.length > 0) {

@@ -172,13 +172,13 @@ export const GATE_MESSAGES: Record<401 | 503, string> = {
 export const GATE_CHALLENGE = 'Basic realm="This site", charset="UTF-8"';
 
 /**
- * One on/off switch: `on`, in any case and trimmed, is on; unset or blank is
- * off. Anything else is off too, and `unrecognized` lets a caller say so.
+ * One on/off switch: `on`, in any case and trimmed, is on; `off`, unset or
+ * blank is off. Anything else is off too, and the preflight names the setting.
  */
 export function readSwitch(raw: string | undefined): 'on' | 'off' | 'unrecognized' {
   const value = (raw ?? '').trim().toLowerCase();
   if (value === 'on') return 'on';
-  return value === '' ? 'off' : 'unrecognized';
+  return value === '' || value === 'off' ? 'off' : 'unrecognized';
 }
 
 /** `SITE_HIDE_COMPARISON`: `/ask` never offers or shows the comparison. Works with the gate on or off. */

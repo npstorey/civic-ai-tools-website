@@ -481,6 +481,13 @@ services:
       ROADMAP_RAW_URL:
       ROADMAP_GITHUB_URL:
       SITE_NOINDEX:
+      # The optional site password (website #550), read per request, so no build
+      # argument. Leave the lines out of .env rather than blank: a name present
+      # and blank reaches the container and closes the site.
+      SITE_GATE_USERNAME:
+      SITE_GATE_PASSWORD:
+      SITE_ASK_SIGNED_OUT:
+      SITE_HIDE_COMPARISON:
       # Tuning knobs; each falls back to a coded default when absent.
       ANONYMOUS_RATE_LIMIT:
       AUTHENTICATED_RATE_LIMIT:
