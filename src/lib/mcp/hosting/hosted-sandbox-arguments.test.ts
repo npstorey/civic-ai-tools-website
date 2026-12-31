@@ -121,6 +121,7 @@ async function under<T>(env: Record<string, string>, body: () => Promise<T>): Pr
   }
 }
 
+const { loadedInventory } = await import('../inventory.ts');
 const registry = await import('../registry.ts');
 const lifecycle = await import('./lifecycle.ts');
 
@@ -186,10 +187,15 @@ test('R8 W3 criterion 3 (a): the key reaches only State legislation\'s sandbox e
 });
 
 test('R8 W3 criterion 3: the key variable is named for exactly the variants that carry keyIn', () => {
-  const keyed = CIVIC_MANIFEST.filter((entry) => entry.hostings.some((v) => v.kind === 'npm-package' && v.keyIn !== undefined)).map((entry) => entry.sourceId);
-  assert.deepEqual(keyed, ['nys-legislation'], 'premise: State legislation is the one keyed variant');
+  // Over the inventory file the app loads: a keyed variant outside the router's code list is one too.
+  const keyed = loadedInventory().admitted.filter((entry) => entry.hostings.some((v) => v.kind === 'npm-package' && v.keyIn !== undefined));
+  assert.deepEqual(keyed.map((entry) => entry.sourceId), ['nys-legislation', 'us-census'], 'premise: the keyed variants are State legislation\'s and the Census server\'s');
   const named = (registry as unknown as Record<string, unknown>).HOSTED_SOURCE_KEY_VARIABLE as Record<string, string> | undefined;
-  assert.deepEqual(named, { 'nys-legislation': KEY }, 'the site does not name exactly one key variable per keyed variant');
+  assert.deepEqual(named, { 'nys-legislation': KEY, 'us-census': 'CENSUS_API_KEY' }, 'the site does not name exactly one key variable per keyed variant');
+  // Where the entry names its key's variable, the site names the same one.
+  for (const entry of keyed) {
+    if (entry.configuration.keyVariable !== undefined) assert.equal(new Map(Object.entries(named ?? {})).get(entry.sourceId), entry.configuration.keyVariable);
+  }
 });
 
 test('R8 W3 criterion 3 (b): switch set, key unset: not configured, named on three surfaces, and no sandbox call in either routing mode', async () => {

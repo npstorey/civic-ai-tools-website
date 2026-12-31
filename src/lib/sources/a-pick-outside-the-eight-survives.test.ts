@@ -1,5 +1,5 @@
 // F-B4 (S6 B3, the seat's ruling 6): a reader's pick of a source the app serves is kept, whether or not the source is
-// one of the eight the static router names. At the hundred the app admits 99 sources (`inventory.ts`), and the picks
+// one of the eight the static router names. At the hundred the app admits 100 sources (`inventory.ts`), and the picks
 // (`src/lib/sources/picks.ts`, the one server function every route that takes a question reads) must read the set the
 // app serves: a pick of HealthData.gov, a Socrata pack outside the eight, is a pick of a served source.
 //
@@ -7,7 +7,7 @@
 // (`nyc-record`), so a reader of the static eight keeps the second and drops the first. Decoys sit beside the survivor:
 // an id the inventory does not hold, a repeat, and a pick the reader has set Off, each of which must add nothing.
 //
-// S7 W1 (npstorey/civic-ai-tools#371): the set is the run's own router's. An in-loop run offers the 99; an `all-sources`
+// S7 W1 (npstorey/civic-ai-tools#371): the set is the run's own router's. An in-loop run reads the 100; an `all-sources`
 // run offers the static router's eight, so the same pick counts in the first and not in the second. Every assertion
 // names the run's routing.
 //
@@ -35,7 +35,7 @@ const INSIDE = 'nyc-record';
 
 test('F-B4 premise: the app serves the hundred, and HealthData.gov is a Socrata pack it serves outside the eight', () => {
   const admitted = inventory.loadedInventory().admitted;
-  assert.equal(admitted.length, 99);
+  assert.equal(admitted.length, 100);
   assert.equal(admitted.find((entry) => entry.sourceId === OUTSIDE)?.base, 'socrata');
   assert.equal(admitted.find((entry) => entry.sourceId === INSIDE)?.base, 'socrata');
   assert.ok(!CIVIC_MANIFEST.some((entry) => entry.sourceId === OUTSIDE), 'HealthData.gov is one of the eight');

@@ -999,8 +999,9 @@ test('the self-hosted profile passes with no platform-specific variables set', (
   const report = renderReport(result);
   assert.match(report, /PROFILE: db=node-postgres {2}blob=s3 {2}executor=container/);
   // Five, plus the two hosted-source variables (#617 P3; VERCEL_ENV is
-  // applicable everywhere since R6 W3).
-  assert.match(report, /10 variable\(s\) not applicable to this profile/);
+  // applicable everywhere since R6 W3), the three of R8 W3, and the Census
+  // server's two (npstorey/civic-ai-tools#379).
+  assert.match(report, /12 variable\(s\) not applicable to this profile/);
   for (const name of ['BLOB_READ_WRITE_TOKEN', ...SANDBOX_ONLY, ...HOSTED_SOURCE_ONLY]) {
     assert.ok(!report.includes(name), `${name} is never mentioned to a self-hosted instance`);
   }
@@ -1574,7 +1575,7 @@ const containerEnv = (extra = {}) => ({ ...envWithAllRequired(), EXECUTOR_DRIVER
 
 test('#892: under the container executor, a hosted-source switch on without its credentials fails, naming the switch and each missing name', () => {
   assert.equal(evaluateEnv(containerEnv()).ok, true, 'the environment is complete before a switch is set');
-  const own = { NYC_CHARTER_HOSTING: [], NYC_CHECKBOOK_HOSTING: [], NYS_LEGISLATION_HOSTING: ['NYS_LEGISLATION_API_KEY'] };
+  const own = { NYC_CHARTER_HOSTING: [], NYC_CHECKBOOK_HOSTING: [], NYS_LEGISLATION_HOSTING: ['NYS_LEGISLATION_API_KEY'], CENSUS_HOSTING: ['CENSUS_API_KEY'] };
   for (const [name, key] of Object.entries(own)) {
     const result = evaluateEnv(containerEnv({ [name]: ' sandbox ' }));
     const missing = ['SOURCE_BRIDGE_SECRET', ...key, ...SANDBOX_AUTH];

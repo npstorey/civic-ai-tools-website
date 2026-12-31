@@ -342,8 +342,9 @@ test('W2-9: no request to a source or any other host holds the search\'s words; 
 
 /** The first request's bytes (system prompt, then tools) for the searchable set listed whole, measured at 2d649c4.
  *  Re-pinned at S6 B1 (router 0.13.1): the directory's Socrata and City Record freshness lines move the prompt; 0.13.1
- *  with the two lines set back reproduces `8b6a9b19…`. */
-const EQUAL_SETS_FIRST_REQUEST_SHA256 = '004dfffdea6ee1a9bbfa30a3b19b8d24cdb920ea5650e90ed707532223d63ca0';
+ *  with the two lines set back reproduces `8b6a9b19…`. Re-pinned at the inventory file `2026-12-28.1`
+ *  (npstorey/civic-ai-tools#379), by its Data Commons description in the directory; router 0.15.0 alone does not move it. */
+const EQUAL_SETS_FIRST_REQUEST_SHA256 = '5b91ca4f64007f11351df43f99569d17b05059df0e50510a2dd31ea5765f6bbd';
 
 test('W2-3 pin: a run whose listed set equals its searchable set carries exactly load_source, and its first request does not move', async () => {
   const equal = await createInLoopRouting({
@@ -428,9 +429,9 @@ test('W2-7: the analysis page states the search in revision 5\'s words, names th
   // Router 0.12.0 (CKAN-2-WEB P1): the inventory held eight entries (the Boston pack retired), so the count was of 8.
   // S6 B1 (rider 2): the app loads the inventory file, and the count is of its 100 entries. S6 B3's two fix legs moved
   // it to the eight admitted, then to the four given (`SEARCHABLE_IDS`); leg D (the seat's 7870298121) restored the
-  // file's count. The words are unchanged (rider 3).
+  // file's count. The words are unchanged (rider 3). `2026-12-28.1` holds 101 entries (npstorey/civic-ai-tools#379).
   assert.equal(SEARCHABLE_IDS.length, 4, 'premise: the run was given four, so a count of the list given fails');
-  assert.ok(text.includes('The model was first shown 2 of the 100 sources'), text);
+  assert.ok(text.includes('The model was first shown 2 of the 101 sources'), text);
   assert.ok(text.includes('They were chosen by a rule recorded as test-listed-subset, version 1, which this site has no words for.'), text);
   assert.ok(!text.includes('Those were the sources set up on the site'), text);
   assert.ok(text.includes(`The model searched for sources, using the words: “${Q1}”. The search returned 4 sources. They are listed in the search's order, its best match first: NYC City Record; Data Commons; Socrata; NYS Open Legislation. The site that ran this question did the search itself. It did not send the search to any source.`), text);

@@ -755,9 +755,9 @@ export interface SourceDescription {
   base?: 'socrata';
   /**
    * Sentences that follow the reach sentence wherever it prints (the
-   * source's row, the privacy page's row, the pause card), as they read. The
-   * CKAN source's alone has them: what a portal receives
-   * (`CKAN_PORTAL_RECEIVES`, M5 = A).
+   * source's row, the privacy page's row, the pause card), as they read. Two
+   * sources have them: CKAN's, what a portal receives (`CKAN_PORTAL_RECEIVES`,
+   * M5 = A), and U.S. Census's, the Bureau's notice (`CENSUS_NOTICE`).
    */
   afterReach?: string;
 }
@@ -770,8 +770,25 @@ export interface SourceDescription {
 export const CKAN_PORTAL_RECEIVES = "That server sends the AI's searches and queries to the portal each one names. They are part of the web address the server requests, and can include words from your question.";
 
 /**
- * One entry per manifest source, keyed by `sourceId`, pinned to the manifest
- * both ways (`./source-name.test.ts`: the publisher, after a leading "the ",
+ * The notice the Census Bureau's Data API terms ask of a product that uses it (npstorey/civic-ai-tools#379, D5 = A), in
+ * the Bureau's own words. It prints in the site's footer (`CensusNotice.tsx`) and after the U.S. Census source's reach
+ * sentence, only where the site has that source set up. A disclosure: it claims no check of the data.
+ */
+export const CENSUS_NOTICE = 'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.';
+
+/**
+ * What the privacy page says of a hosted source's access key where the page's own sentence, "every request it makes to
+ * <its hosts>", is not true of it, by source id. U.S. Census has three hosts and its key goes to one of them, for two
+ * kinds of request (npstorey/civic-ai-tools#379, D3 = A).
+ */
+export const HOSTED_KEY_SENTENCES: Readonly<Record<string, string>> = {
+  'us-census': 'This site gives it an access key, which its software sends in the web address of its requests to api.census.gov for figures and for the values a filter can take. Its other requests do not carry the key.',
+};
+
+/**
+ * One entry per source with a server of its own, and one for the pack with
+ * words of its own (NYC City Record), keyed by `sourceId`, pinned to the
+ * manifest in force both ways (`./source-name.test.ts`: the publisher, after a leading "the ",
  * is the manifest's; the link is the address in the manifest entry's `id`,
  * Boston's excepted, whose `id` carries its endpoint). Read when a row
  * renders, never copied.
@@ -822,6 +839,15 @@ export const SOURCE_DESCRIPTIONS: Readonly<Record<string, SourceDescription>> = 
     publisher: 'onData',
     link: 'https://github.com/npstorey/ckan-mcp-server',
     afterReach: CKAN_PORTAL_RECEIVES,
+  },
+  // The first source the inventory file names and the code list does not (npstorey/civic-ai-tools#379). The `what` line
+  // is the owner's ruled words (D2), pinned by `src/components/sources/census-words-rendered.test.ts`: true of server
+  // 0.9.2, which has no yearly population estimates for cities.
+  'us-census': {
+    what: "statistics from the U.S. Census Bureau: population, income, poverty, housing, education, commuting, health insurance coverage and business counts, for the nation, states, counties, cities, census tracts and other areas. For city populations, it has the 2000, 2010 and 2020 Census counts and American Community Survey estimates. It does not have the Census Bureau's yearly population estimates for cities, such as those for the years since 2020.",
+    publisher: 'cyanheads',
+    link: 'https://github.com/cyanheads/census-mcp-server',
+    afterReach: CENSUS_NOTICE,
   },
 };
 
@@ -1075,7 +1101,8 @@ export const SELECTION_NOT_NARROWED_LINE = (model: string | null) =>
  * while it is open; once closed, W507, naming the model that made the step by its catalog name, or W406 where the event
  * names none. The counts are the run's: `listed` the list's length, `total` the length of the candidate list the
  * selection was given (`candidateListLength`; S6 B3, the seat's 7869439142 and 7870298121): the sources configured and
- * not turned off, 98 of the file's 100 with `CKAN_MCP_URL` unset. It is not the record's `considered.total`, which is
+ * not turned off: with every other source on, 98 of the 100 the file admits where neither CKAN nor U.S. Census is set
+ * up, 99 where one of them is. It is not the record's `considered.total`, which is
  * the file's entry count. These words are unchanged (rider 3).
  */
 export const SELECTION_STEP_ROW = {

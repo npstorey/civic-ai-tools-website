@@ -469,7 +469,7 @@ const RERUNNABLE_STEP_TOOLS = new Set(['get_observations', 'ckan__query_data', '
  * step (its operation type is `query`), so leaving it in the discovery summary
  * is the same disagreement between the two generators, one tool over.
  */
-const NOT_RERUNNABLE_STEP_TOOLS = new Set(['fetch', 'ckan__aggregate_data', 'get_section']);
+const NOT_RERUNNABLE_STEP_TOOLS = new Set(['fetch', 'ckan__aggregate_data', 'get_section', 'census_query_data', 'census_compare_geographies']);
 
 // `get_section`, NYC Charter, Laws and Rules' section read (#617 P4,
 // criterion 4), reaches the same place from a third side. It returns the text
@@ -477,18 +477,34 @@ const NOT_RERUNNABLE_STEP_TOOLS = new Set(['fetch', 'ckan__aggregate_data', 'get
 // not a discovery call, and no helper here calls a hosted source. So it is a
 // step stated as not reproduced, in both generators, through the one
 // predicate; `renderNotRerunnableStepCell` names the hosted source and its pin
-// (`hostedEntryFor`). Charter's other tools find or list what the corpus holds
+// (`hostedSourceFor`). Charter's other tools find or list what the corpus holds
 // (`search`, `list_titles`, `get_title`, `get_version`) and stay discovery.
 // Keyed, like every name here, by upstream name: no other source declares it.
 
-/** The hosted manifest entry that declares an upstream tool name, if any. */
-function hostedEntryFor(name: string) {
-  return CIVIC_MANIFEST.find((entry) => npmPackageVariants(entry).length > 0 && entry.toolNames.includes(name));
+//
+// The U.S. Census server's `census_query_data` and `census_compare_geographies`
+// (npstorey/civic-ai-tools#379) return the figures an answer rests on: steps,
+// not reproduced, for the same reason. Its six other tools find or list what
+// the server holds (datasets, variables, levels, codes, places) and stay
+// discovery.
+
+/** The hosted source that declares an upstream tool name, with the package an
+ *  instance runs for it, if any: the code list's, then the map's in force. */
+function hostedSourceFor(name: string): { displayName: string; pin: { package: string; version: string } } | undefined {
+  const entry = CIVIC_MANIFEST.find((candidate) => npmPackageVariants(candidate).length > 0 && candidate.toolNames.includes(name));
+  if (entry) return { displayName: entry.displayName, pin: npmPackageVariants(entry)[0] };
+  const map = sourceMap();
+  for (const target of map.dispatchMap.values()) {
+    if (target.upstreamName !== name) continue;
+    const source = map.source(target.sourceId);
+    if (source?.runs !== undefined) return { displayName: source.displayName, pin: source.runs };
+  }
+  return undefined;
 }
 
 // A tool of a server this site no longer runs (S2-B W11, npstorey/civic-ai-tools#309; card G0-B4 A). Records
 // sealed while NYC City Record ran its own server name that server's seven tools, which no manifest declares
-// from router 0.8.0 on, so the router no longer reads the alias off the name and `hostedEntryFor` finds no
+// from router 0.8.0 on, so the router no longer reads the alias off the name and `hostedSourceFor` finds no
 // entry. Each returned what an answer rests on, as Charter's `get_section` does, and no helper here calls it:
 // a step stated as not reproduced, in both generators, through the one predicate. Known by the frozen entry
 // in `RETIRED_HOSTED_SERVERS`: the call's name is `<alias>__<tool>`, or the bare tool name, which no live
@@ -1277,10 +1293,12 @@ function renderNotRerunnableStepCell(call: PhaseAToolCall): ToolCellOutput {
   // R8's words are City Record's; a later retirement brings its own words with its entry.
   const retired = retiredServerFor(call.name);
   const cityRecord = retired !== undefined && retired === RETIRED_HOSTED_SERVERS['nyc-record'] ? retired : undefined;
-  const hosted = hostedEntryFor(call.name);
-  // The entry's npm-package variant, whatever the configuration (#632 D11):
+  // With the entry's npm-package variant, whatever the configuration (#632 D11):
   // the notebook names what the source runs.
-  const pinned = hosted ? npmPackageVariants(hosted)[0] : undefined;
+  const hosted = hostedSourceFor(call.name);
+  // `get_section` alone reads a section of law; any other step of a hosted
+  // source is stated by its tool's name.
+  const readLaw = call.name === 'get_section';
   const why = cityRecord
     ? [
       // The research check's R8 (the owner's D4 = A), verbatim. The server is named as R8 spells it, never from
@@ -1292,11 +1310,11 @@ function renderNotRerunnableStepCell(call: PhaseAToolCall): ToolCellOutput {
       '',
       'No code cell is generated for it, and nothing is cited for it: this document did not read that source.',
     ]
-    : hosted && pinned
+    : hosted
     ? [
-      `The original analysis read a section of law through \`${call.name}\`, a tool of the ` +
+      `The original analysis ${readLaw ? 'read a section of law through' : 'called'} \`${call.name}\`, a tool of the ` +
         `${hosted.displayName}, which the instance runs from the pinned package ` +
-        `\`${pinned.package}@${pinned.version}\`. This notebook has no helper that ` +
+        `\`${hosted.pin.package}@${hosted.pin.version}\`. This notebook has no helper that ` +
         'calls that source, so no cell here repeats the request, and nothing here states what it returned.',
       '',
       'No code cell is generated for it, and nothing is cited for it: this document did not read that source.',

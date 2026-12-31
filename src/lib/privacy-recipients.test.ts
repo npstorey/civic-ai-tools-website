@@ -437,7 +437,7 @@ test('R6 W2: the held statements read in short sentences, with the agreed words'
       'When the sandbox stops, it keeps a copy of its files, which this site sets to expire 30 days after its last use. ' +
       'Vercel says snapshots expire 30 days after their last use by default (its sandbox snapshots page, read 2026-10-20). ' +
       "Vercel's sandbox pages do not say what else it keeps of what runs there. " +
-      "The program this site runs beside the source writes no searches or queries to the sandbox's logs. " +
+      "The program this site runs beside the source writes no searches or queries of its own to the sandbox's logs. " +
       "What the source's own software writes there has not been checked.",
   );
   const off = heldStatements({});

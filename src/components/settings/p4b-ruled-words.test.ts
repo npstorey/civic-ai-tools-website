@@ -292,6 +292,8 @@ function withoutW4bWords(lines: string[]): string[] {
     ['queries the AI writes', 'queries the AI model writes', 5],
     ['the AI writes a notebook', 'the AI model writes a notebook', 2],
     ['settings with the AI provider, including whether that provider may', 'settings with the AI model service, including whether that service may', 2],
+    // npstorey/civic-ai-tools#379: the bridge's own writing, on the one sandbox statement the golden holds.
+    ['writes no searches or queries of its own to', 'writes no searches or queries to', 1],
   ];
   let out = lines;
   for (const [now, before, times] of pairs) {

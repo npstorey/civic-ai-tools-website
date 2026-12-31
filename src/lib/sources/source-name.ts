@@ -109,6 +109,22 @@ export function keepsText(k: Pick<FlowsKeptBy, 'holder' | 'keeps'>): string {
   }
 }
 
+/**
+ * A source's kept-by lines with the repeats joined: a line equal to an earlier one in every field prints once
+ * (npstorey/civic-ai-tools#379, D4 = A). The flows statement has one recipient per host a source's software may reach,
+ * so a holder of three hosts states the same thing three times; it says it to a reader once. Every other line, and the
+ * order, stay.
+ */
+export function joinedKeptBy(lines: readonly FlowsKeptBy[]): FlowsKeptBy[] {
+  const seen = new Set<string>();
+  return lines.filter((line) => {
+    const same = JSON.stringify(Object.entries(line).sort(([a], [b]) => (a < b ? -1 : 1)));
+    if (seen.has(same)) return false;
+    seen.add(same);
+    return true;
+  });
+}
+
 /** The page and date a kept-by line rests on, when it rests on one: "(statement, read 2026-10-19)". */
 export function readOnText(k: Pick<FlowsKeptBy, 'readOn'>): string {
   return k.readOn ? `read ${k.readOn}` : '';
@@ -137,8 +153,8 @@ export interface SourceRowLines {
  * it runs; the second names the connector its example queries are taken
  * from, linked as the entry links it, which this site does not run.
  *
- * An entry's `afterReach` (CKAN-2-WEB P2, M5 = A: the CKAN source's) follows
- * the reach sentence, so every surface that prints the one prints the other.
+ * An entry's `afterReach` (CKAN-2-WEB P2, M5 = A; the CKAN source's and the
+ * U.S. Census source's) follows the reach sentence, so every surface that prints the one prints the other.
  *
  * A generated pack (S6 B1; GB0 card 2 = B): a Socrata pack the table has no
  * entry for, read from the source's served `base` and `place`. Its what-line

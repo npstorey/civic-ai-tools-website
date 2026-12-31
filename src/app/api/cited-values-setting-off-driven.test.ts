@@ -389,39 +389,45 @@ async function measure(run: SettingRun, env: Record<string, string> = {}): Promi
  *  (hub ADR-0041): each `record` moves by its `sourcesOffered` rows, now the sources shown, each with `listedBy`, and by
  *  the profile it declares, `civicaitools-v2`; no request, prompt or delivered answer moves. S6 B3 moves none of them.
  *  S7 W1 (the inventory file `2026-12-27.1`, npstorey/civic-ai-tools#371) moved the in-loop `record` alone, by the
- *  inventory reference it states; with the reference set back every value before returns. */
+ *  inventory reference it states; with the reference set back every value before returns. Re-pinned at router 0.15.0
+ *  and the inventory file `2026-12-28.1` (npstorey/civic-ai-tools#379), each measured alone. The router alone moves the
+ *  three all-sources runs' `systemPrompts` and `bodies` (the preamble's Data Commons line and the Data Commons, CKAN
+ *  and Boston guidance) and their `record` (those and the router's version); the inventory then moves none of them. The
+ *  in-loop run's `systemPrompts` and `bodies` move by the inventory alone (its Data Commons description, in the
+ *  directory); its `record` by the router's version (`f3b735f5…`), then by the inventory reference, the file's 101
+ *  entries and the directory. No `tools` and no `delivered` moves. */
 const PINS: Record<string, Measured> = {
   'auto, all sources': {
     requests: 2,
     tools: 'db3ae838b8d6620f45f39bbc48f11b4f3b08c4720ffddf6f635a184ef4f43c11',
-    systemPrompts: 'd0fe5b65ad883ee5add4faf74b976281afbe3d1a55db60264f2bccbf2296a742',
-    bodies: '9edf77071a7451637053c6f0e284dd033578c5078c400a1409a7eb18d230f495',
+    systemPrompts: '1ed469f40b4ba9c90e2209d67ef25d423ca72280cdf8e05bc51be04e55ac7865',
+    bodies: 'f398943c9bdc3899ef78ca529630ebbaece8694bfa3dbb608ce6942cce372161',
     delivered: '808b91f21a8d3800d5141fd8f2d6feec85fe134231d2f2415caac4a8eebd44ec',
-    record: '90b9a327a21d2d3a8f20fd17ec3ffa988de8554d0915bb2ac0006471f1efcf15',
+    record: 'e2d5ed4e2c00c1bedaa014c43f29fbf274dc1819ff29cbe7c72917ffdfb643cb',
   },
   'auto, in loop': {
     requests: 3,
     tools: '06aa508bf4dcb45238527574a4e30f203c030e97fc74d761be390ae578fb99eb',
-    systemPrompts: '4efb58fbc773c14a1a2df5d85c40267566c7b4ccd1ef7c5309fac9fe4ba9c162',
-    bodies: '7d66fb6207871619d1a07f65f4234d58afe11dc93c5cf52e74e8bc85ba6963c5',
+    systemPrompts: 'ad902e838ab595b95be340440cc4e26a1c82156ae2fe6d4dfc172a3472df67e5',
+    bodies: 'a4a400ba0d396f34023717eaf0284258ea0a709dec1524e53aa6a312e0d4c930',
     delivered: '808b91f21a8d3800d5141fd8f2d6feec85fe134231d2f2415caac4a8eebd44ec',
-    record: '8b3a956c5d32a3e22cc733dbd32d3e841478f2960d18f145254998bd8de7b1ae',
+    record: '2855a8b9b8ee7ed25aa20257f7594160931a20bc2aeab81f81113ee5d6952533',
   },
   'map format': {
     requests: 4,
     tools: '2dd15ea763a18447e4db655a1d8810fc4aef4f6909ae1d0029c4a51249951b5b',
-    systemPrompts: '4859bb0b8a8c3041d0b8a9c1ff91883fc4011fb7891bbf5e2ae69b0b88d90125',
-    bodies: '35e7a8950da4dad2f02ee5c5c3f1a938274f0366573cc227747fa21e4e3f441c',
+    systemPrompts: '648528de43298617484c2ac1463d33d8b42eddc73065ae0345d52bc10069bf26',
+    bodies: '7889e941242fefd29c11a55bbb47317e0d69721aa7d86e514fd9583b49a3b7d2',
     delivered: '808b91f21a8d3800d5141fd8f2d6feec85fe134231d2f2415caac4a8eebd44ec',
-    record: '569f1f5650a277c69d00d126725c1db77903a0bc4f92d477d88186de99ca3a56',
+    record: '7318db692486cda180d954534ad57b2a82858514fc2eefb9df55a6cba9f98778',
   },
   'answering turn': {
     requests: 3,
     tools: '07faca8a482f7ddce7b1da07ddfb1a2cd50bc12a8e4f9f71534882bc97ea6778',
-    systemPrompts: 'b2bceb0bee5e1b4b01baba072341dddb6795cc1e246246947bad007ec96d1d03',
-    bodies: 'c0e626d4e818d70ec38b403cc9123a03ca5ef678be3c7ba8af45fb90248e6609',
+    systemPrompts: '773154bd88cf189bd8443b36531d511c0e76547b6d60408ec04e33ccf0e6a7ef',
+    bodies: '118bcce1e46fc666a11936b861a360c420c3126b3d412f7e2abc86334fc51f6f',
     delivered: '808b91f21a8d3800d5141fd8f2d6feec85fe134231d2f2415caac4a8eebd44ec',
-    record: '4baf29b12e96d2d61fec9a0418db023cf6ace5a7812eaf8c6b854afe69a047e6',
+    record: '3da5c39c00384ce444928f427664d0d175559065adf302b0c359b17824491d76',
   },
 };
 
@@ -596,28 +602,29 @@ const ROUTE_DRIVES: Record<string, (env?: Record<string, string>) => Promise<Rou
  *  as `PINS`; the Sandbox route's `delivered` and `record` also move by the router's version, and the JSON route's and
  *  the replay's `delivered` do not move. Re-pinned at S6 B2-5: the Sandbox route's `delivered` (it carries the trace) and
  *  `record` move by the `sourcesOffered` rows, and `record` by the profile declared, as `PINS` above; the other two routes do
- *  not move. */
+ *  not move. Re-pinned at router 0.15.0 (npstorey/civic-ai-tools#379), by the router alone, as `PINS`; the Sandbox
+ *  route's `delivered` and `record` also move by the router's version. The inventory file `2026-12-28.1` moves none. */
 const ROUTE_PINS: Record<string, RouteMeasured> = {
   'JSON route': {
     requests: 3,
     tools: '07faca8a482f7ddce7b1da07ddfb1a2cd50bc12a8e4f9f71534882bc97ea6778',
-    systemPrompts: '9fe002c849b1030de7f49a86764a6d47e93575ce74ea9bccd949b0f19c8a10e0',
-    bodies: '33b5a8479bbe3f2f9e9f17199b104ddabba41a7d9081641e99a7b8375549bbd3',
+    systemPrompts: '3b5d06673197a5aac0203045b8d246f31512ed7aa4e79a2d09c07c97f9427219',
+    bodies: 'bafaa63bee438e2c24e72fbbabb685ad47c68c19c267a5cc50bde13386a3b42e',
     delivered: '3dff8d96d491d23de44160fed65d19195f96a2c3b38e31e3d3126dcdf2e25749',
   },
   'Sandbox route': {
     requests: 2,
     tools: 'db3ae838b8d6620f45f39bbc48f11b4f3b08c4720ffddf6f635a184ef4f43c11',
-    systemPrompts: 'd0fe5b65ad883ee5add4faf74b976281afbe3d1a55db60264f2bccbf2296a742',
-    bodies: '9edf77071a7451637053c6f0e284dd033578c5078c400a1409a7eb18d230f495',
-    delivered: '62dd3f4b3877581058a07b68730f55c28ba1c5ad968a19fea7236a7a25259d63',
-    record: '888b25456d17e4ed5c129cd927883b7344eaeb47c46bf62b131fea9a2d090376',
+    systemPrompts: '1ed469f40b4ba9c90e2209d67ef25d423ca72280cdf8e05bc51be04e55ac7865',
+    bodies: 'f398943c9bdc3899ef78ca529630ebbaece8694bfa3dbb608ce6942cce372161',
+    delivered: '4c5e092ebc310f65b679b76cb6c11c32b712fa671e37630bf59a7066cfc0feae',
+    record: '37439bc194fbf6c2c1da2551006ce47677b11e9609d7ac653400f432eb721c86',
   },
   replay: {
     requests: 2,
     tools: 'db3ae838b8d6620f45f39bbc48f11b4f3b08c4720ffddf6f635a184ef4f43c11',
-    systemPrompts: 'd0fe5b65ad883ee5add4faf74b976281afbe3d1a55db60264f2bccbf2296a742',
-    bodies: '9edf77071a7451637053c6f0e284dd033578c5078c400a1409a7eb18d230f495',
+    systemPrompts: '1ed469f40b4ba9c90e2209d67ef25d423ca72280cdf8e05bc51be04e55ac7865',
+    bodies: 'f398943c9bdc3899ef78ca529630ebbaece8694bfa3dbb608ce6942cce372161',
     delivered: '3788305574d81ab6dd8504c42ef284aa92a58ffc54939918dd2528a76a4c220e',
   },
 };

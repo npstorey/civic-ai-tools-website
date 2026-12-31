@@ -1337,6 +1337,7 @@ test('EVAL-OW C5: the preflight prints the environment by name, the key check, t
   for (const name of runVariables()) assert.match(result.stdout, new RegExp(`\\n {2}${name} +(set|absent)\\n`), name);
   assert.match(result.stdout, / {2}OPENROUTER_API_KEY +set\n/);
   assert.match(result.stdout, / {2}NYC_CHARTER_HOSTING +absent\n/);
+  assert.match(result.stdout, / {2}CENSUS_HOSTING +absent\n/);
   for (const value of [FAKE_KEY, 'fake-socrata.test', 'fake-datacommons.test']) assert.ok(!output.includes(value), `a value was printed: ${value}`);
   assert.match(result.stdout, /Key check: OK/);
   assert.match(result.stdout, /Roster check: OK\./);
@@ -1352,6 +1353,8 @@ test('EVAL-OW C5: each preflight stop line prints and exits before any model req
   const stops = [
     { name: 'the key absent', extra: { OPENROUTER_API_KEY: '' }, line: /Error: OPENROUTER_API_KEY environment variable is required/, network: false },
     { name: 'a 1Password reference', extra: { OPENROUTER_API_KEY: 'op://Private/OpenRouter/key' }, line: /Error: OPENROUTER_API_KEY holds a 1Password reference, not a key/, network: false },
+    // One the inventory file names and the router's code list does not (npstorey/civic-ai-tools#379).
+    { name: 'a hosted source outside the code list switched on', extra: { CENSUS_HOSTING: 'sandbox', CENSUS_API_KEY: 'placeholder-not-a-key' }, line: /Error: this configuration would start a sandbox for a hosted source \(census, CENSUS_HOSTING\)/, network: false },
     { name: 'a hosted source switched on', extra: { NYC_CHARTER_HOSTING: 'sandbox' }, line: /Error: this configuration would start a sandbox for a hosted source \(nyc_charter, NYC_CHARTER_HOSTING\)/, network: false },
     { name: 'a roster problem', extra: {}, list: missingGlm, line: /z-ai\/glm-5\.3-flash: not on OpenRouter's model list/ },
     { name: 'the key refused', extra: { FAKE_KEY_STATUS: '401' }, line: /Error: OpenRouter refused the key \(401 from its key endpoint\); nothing was spent/ },

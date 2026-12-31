@@ -297,8 +297,9 @@ const ALL_ASK_FIRST: States = { socrata: 'ask-first', 'data-commons': 'ask-first
 // H (S6 B3): "every source Off" is its subject, so it names every source the statement lists (99 at the hundred): a
 // source with no stored state is asked about first, not refused, so naming four left the other 91 to ask.
 const ALL_OFF: States = Object.fromEntries(((await buildFlowsStatement()).sources as Array<{ sourceId: string }>).map((s) => [s.sourceId, 'off']));
-/** The packs the inventory file adds to the eight, in its order. */
-const PACKS: string[] = loadedInventory().admitted.map((entry) => entry.sourceId).filter((id) => !THE_EIGHT.includes(id));
+/** The packs the inventory file adds to the eight, in its order. `us-census` is no pack: it has its own server, which this
+ *  file's configuration does not set up (npstorey/civic-ai-tools#379), so no record below may state it. */
+const PACKS: string[] = loadedInventory().admitted.filter((entry) => entry.base !== undefined).map((entry) => entry.sourceId).filter((id) => !THE_EIGHT.includes(id));
 /** One source On beside an Off and an Ask first: served at the base too, the reasons' reference. */
 const ONE_ON: States = { socrata: 'on', 'data-commons': 'off', 'boston-opencontext': 'ask-first' };
 /** The same Off and Ask first with the On source moved to Ask first: no source On. */
@@ -592,6 +593,7 @@ test('R9 P1a criterion 4: the all-Ask-first run\'s record states not-consented f
   // record states the sources shown alone, so the Off source and the ones not set up are in no row. "Every configured
   // source" is the subject, so it is stated at the hundred (S6 B3): the packs have no stored state, and are Ask first.
   assert.equal(PACKS.length, 91, 'premise: the packs the inventory file adds');
+  assert.deepEqual(loadedInventory().admitted.map((entry) => entry.sourceId).filter((id) => !THE_EIGHT.includes(id) && !PACKS.includes(id)), ['us-census'], 'premise: the one other source the file adds, not set up here');
   assert.deepEqual(
     oneOn.map((s) => [s.sourceId, s.reason]),
     [['socrata', 'selected'], ['boston-opencontext', 'not-consented'], ['nyc-record', 'not-consented'], ...PACKS.map((id) => [id, 'not-consented'])],

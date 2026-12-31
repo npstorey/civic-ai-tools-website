@@ -6,6 +6,7 @@
 import type { TraceEvent } from './traces';
 import type { AnimationStep } from './node-mapping';
 import { mapEventToNodes } from './node-mapping';
+import { sourceIdForToolName } from '@/lib/mcp/operation-types';
 import { buildSoqlClauses } from '@/lib/streaming';
 
 export type PlaybackSpeed = 1 | 2 | 4;
@@ -72,10 +73,19 @@ function truncateSoql(content: string): string {
   return lines.slice(0, 2).join('\n') + '\n...';
 }
 
+/**
+ * Whether a call's `group` and `limit` are clauses of a query. A U.S. Census call's `group` is the code of a published
+ * table and its `limit` a page of results (npstorey/civic-ai-tools#379). Every other source's call, and one the event
+ * does not name, draws as it did.
+ */
+function readsArgumentsAsClauses(toolName: string | undefined): boolean {
+  return toolName === undefined || sourceIdForToolName(toolName) !== 'us-census';
+}
+
 /** Build an overlay hint from a trace event (SoQL preview, result badge, etc.) */
 export function buildOverlay(event: TraceEvent): OverlayData | null {
   if (event.phase === 'tool_start' && event.args) {
-    const clauses = buildSoqlClauses(event.args);
+    const clauses = readsArgumentsAsClauses(event.toolName) ? buildSoqlClauses(event.args) : [];
     if (clauses.length > 0) {
       const content = truncateSoql(clauses.map(c => `${c.keyword} ${c.value}`).join('\n'));
       return { nodeId: 'task_ai_constructs_call', content, type: 'soql' };

@@ -181,11 +181,13 @@ for (const [label, configured] of [['the two always-on sources', TWO], ['every s
 // three run routes take to build an all-sources run's tools (`offeredMcpTools(mcpToolsFor(lock), configured, selection)`,
 // compare-stream/route.ts, query-notebook/route.ts and compare/route.ts) and its prompt (`composeSystemPrompt`), and
 // compares them with FROZEN values: the eight's 60 tool names, and the sha256 of the prompt the eight compose with every
-// source configured, no portal, on 2026-12-18, every fetch refused (49,647 characters). Fetch is refused in this file
+// source configured, no portal, on 2026-12-18, every fetch refused (50,481 characters). Fetch is refused in this file
 // for every host, so the composition takes each source's fallback and is the same on every machine.
 //
-// The values are router 0.13.2's. At 0.13.1 they were 59 names and 47,922 characters (sha256 b15c63db…): 0.13.2 adds
+// The names are router 0.13.2's. At 0.13.1 they were 59 names and 47,922 characters (sha256 b15c63db…): 0.13.2 adds
 // `data_commons__resolve_entities` and rewrites the Data Commons guidance for it, and no other line of the prompt moves.
+// The prompt is router 0.15.0's (npstorey/civic-ai-tools#379; 0.13.2's was 49,647 characters, a240d96a…): the preamble's
+// Data Commons line and the Data Commons, CKAN and Boston guidance move, the inventory file moves nothing here.
 //
 // RED: the same path given the loaded router (which holds the hundred) offers 242 names, and the pin fails on it.
 
@@ -208,7 +210,7 @@ const FROZEN_ALL_SOURCES_TOOL_NAMES: readonly string[] = Object.freeze([
   'ckan__ckan_package_search', 'ckan__ckan_find_relevant_datasets', 'ckan__ckan_package_show', 'ckan__ckan_list_resources',
   'ckan__ckan_datastore_search', 'ckan__ckan_datastore_search_sql', 'ckan__ckan_status_show',
 ]);
-const FROZEN_ALL_SOURCES_PROMPT = { length: 49_647, sha256: 'a240d96a07f2b1e07aad02149e8d71c23de83e19d7a2d235ad8a31faf1bea95a' };
+const FROZEN_ALL_SOURCES_PROMPT = { length: 50_481, sha256: 'a9062d81a704a802a1c9c7b903e57ffd5fa6b457e96ecfc961ebafebfab60b0b' };
 
 /** The all-sources pin: the tool names the path offers, and the prompt it composes, against the frozen values. */
 function assertAllSourcesPin(toolNames: readonly string[], prompt: string | undefined, label: string): void {

@@ -24,6 +24,7 @@ import {
   type McpRegistryEnv,
 } from './registry.ts';
 import { civicRouter, NYC_CHARTER_TOOL_NAMES } from '@typedstandards/civic-typed-router';
+import { loadedInventory } from './inventory.ts';
 import { mcpTools, mcpToolsFor, offeredMcpTools } from './tools.ts';
 import {
   CROSS_SOURCE_PREAMBLE,
@@ -69,15 +70,24 @@ const NEW_HOSTED = civicRouter.manifest.filter((entry) => ['nyc-checkbook', 'nys
 /** The website's preamble helper composes the three code sources' entries; a pack's entry is the router's (its goldens). */
 const CODE_SOURCES = <T extends string>(sources: readonly T[]): T[] => sources.filter((id) => id !== 'nyc-record');
 const NEW_HOSTED_EXPOSED = NEW_HOSTED.flatMap((entry) => entry.toolNames.map((tool) => `${entry.alias}__${tool}`));
-const HOSTED_EXPOSED = [...CHARTER_EXPOSED, ...NEW_HOSTED_EXPOSED];
+/**
+ * `us-census` (npstorey/civic-ai-tools#379): a hosted source of the inventory file (2026-12-28.1) that is not in the
+ * router's code list, offered by its own switch. Its eight tools are withheld in UNSET and SET and refused naming the
+ * switch, as Charter's are; ALL_ON switches it on.
+ */
+const CENSUS_EXPOSED = loadedInventory().router.manifest
+  .filter((entry) => entry.sourceId === 'us-census')
+  .flatMap((entry) => entry.toolNames.map((tool) => `${entry.alias}__${tool}`));
+const HOSTED_EXPOSED = [...CHARTER_EXPOSED, ...NEW_HOSTED_EXPOSED, ...CENSUS_EXPOSED];
 const HOSTED_PREFIXES = ['nyc_charter__', ...NEW_HOSTED.map((entry) => `${entry.alias}__`)];
 
 const UNSET: McpRegistryEnv = { socrataUrl: 'https://socrata.invalid', dataCommonsUrl: 'https://data-commons.invalid' };
 const SET: McpRegistryEnv = { ...UNSET, bostonOpencontextUrl: 'https://opencontext.invalid/mcp' };
-const ALL_ON: McpRegistryEnv = { ...SET, nycCharterHosting: 'sandbox', nycCheckbookHosting: 'sandbox', nysLegislationHosting: 'sandbox', ckanUrl: 'https://ckan.invalid/mcp' };
+const ALL_ON: McpRegistryEnv = { ...SET, nycCharterHosting: 'sandbox', nycCheckbookHosting: 'sandbox', nysLegislationHosting: 'sandbox', ckanUrl: 'https://ckan.invalid/mcp', hostedSources: { 'us-census': 'sandbox' } };
 const hostedUnconfigured = {
   ...Object.fromEntries(CHARTER_EXPOSED.map((tool) => [tool, 'NYC_CHARTER_HOSTING'])),
   ...Object.fromEntries(NEW_HOSTED.flatMap((entry) => entry.toolNames.map((tool) => [`${entry.alias}__${tool}`, entry.configuration.addressVariable]))),
+  ...Object.fromEntries(CENSUS_EXPOSED.map((tool) => [tool, 'CENSUS_HOSTING'])),
 };
 const NEEDLES = ['Boston OpenContext', 'ckan__', 'data-mcp.boston.gov'];
 
@@ -87,7 +97,7 @@ test('the registry: configured, the Boston server routes its six tools; unset, t
   const set = buildMcpRegistry(SET);
   assert.equal(set.servers['boston-opencontext']?.endpointUrl, 'https://opencontext.invalid/mcp');
   assert.deepEqual(set.unconfiguredTools, hostedUnconfigured, 'with Boston set, only the hosted sources\' tools (switches unset) are refused, each naming its own switch');
-  assert.deepEqual([...new Set(Object.values(hostedUnconfigured))], ['NYC_CHARTER_HOSTING', 'NYC_CHECKBOOK_HOSTING', 'NYS_LEGISLATION_HOSTING', 'CKAN_MCP_URL']);
+  assert.deepEqual([...new Set(Object.values(hostedUnconfigured))], ['NYC_CHARTER_HOSTING', 'NYC_CHECKBOOK_HOSTING', 'NYS_LEGISLATION_HOSTING', 'CKAN_MCP_URL', 'CENSUS_HOSTING']);
   assert.deepEqual(buildMcpRegistry(ALL_ON).unconfiguredTools, {}, 'with every optional source on, nothing is refused');
   // Router 0.12.0 (CKAN-2-WEB P1): with every optional source on, the CKAN server's own seven route to it.
   const allOn = buildMcpRegistry(ALL_ON);
@@ -99,7 +109,7 @@ test('the registry: configured, the Boston server routes its six tools; unset, t
     assert.equal(unset.toolIndex[tool], undefined, `${tool} is routable with the source unset`);
     assert.equal(unset.unconfiguredTools[tool], 'BOSTON_OPENCONTEXT_MCP_URL', `${tool} does not name its variable`);
   }
-  assert.deepEqual(Object.keys(unset.unconfiguredTools).sort(), [...CKAN_EXPOSED, ...HOSTED_EXPOSED].sort(), 'unset refuses more or fewer than Boston OpenContext\'s six and the hosted sources\' and the CKAN server\'s forty-six');
+  assert.deepEqual(Object.keys(unset.unconfiguredTools).sort(), [...CKAN_EXPOSED, ...HOSTED_EXPOSED].sort(), 'unset refuses more or fewer than Boston OpenContext\'s six and the hosted sources\' and the CKAN server\'s fifty-four');
   assert.deepEqual(Object.keys(unset.servers), ['socrata', 'data-commons']);
   assert.deepEqual(Object.keys(set.servers), ['socrata', 'data-commons', 'boston-opencontext'], 'insertion order moved');
   // An empty string is unset, as `configuredAddressForSource` reads it.
@@ -114,6 +124,8 @@ test('offered and withheld agree with the registry, and only optional sources ar
   assert.equal(isSourceOffered({ dataCommonsUrl: 'https://data-commons.invalid' }, 'socrata'), true);
   assert.equal(isSourceOffered(SET, 'nyc-charter'), false);
   assert.equal(isSourceOffered(ALL_ON, 'nyc-charter'), true);
+  assert.equal(CENSUS_EXPOSED.length, 8);
+  assert.deepEqual([isSourceOffered(SET, 'us-census'), isSourceOffered(ALL_ON, 'us-census')], [false, true]);
   assert.deepEqual(withheldToolNames(ALL_ON), []);
   for (const entry of NEW_HOSTED) {
     assert.equal(isSourceOffered(SET, entry.sourceId), false);

@@ -46,6 +46,7 @@ import {
   type Surface,
 } from './surface-test-harness.ts';
 import { FAKE_VERCEL_KV_MODULE } from '../../lib/sources/decision-store-for-tests.ts';
+import { beforeTheErrorOutputLine } from '../../lib/flows/error-output-line-test-helper.ts';
 
 // `next/script` renders nothing outside Next; the analytics module imports it. `@vercel/kv` for the decision route,
 // which the card reads (S4 fix round, GR1-B finding 2: Allow waits on the routing read).
@@ -102,6 +103,7 @@ const decisionRoute = await load('app/api/sources/consent/decision/route.ts');
 const { buildFlowsStatement, statementHash } = await load('lib/flows/statement.ts');
 const facts = await load('lib/privacy-facts.ts');
 const copy = await load('lib/sources/copy.ts');
+const { buildMcpRegistry, readMcpEnvFromProcess } = await load('lib/mcp/registry.ts');
 
 const ORIGIN = 'https://site.fixture.example';
 
@@ -300,19 +302,28 @@ const sha = (value: unknown) => createHash('sha256').update(typeof value === 'st
  * (`PRIVACY_BEFORE_B2`, asserted below). The statement, its version and its hash do not move, so nobody is asked again.
  * Moved by npstorey/civic-ai-tools#273: the two `privacy` values, by one trace alone, the setting that names the code's
  * repository beside the footer's (`withoutCodeRepoTrace`, asserted below). No text moves, and nobody is asked again.
+ * Moved by npstorey/civic-ai-tools#379: the six sources' `statement` and `hash`, by the basis line on NYS Open
+ * Legislation's error output alone. With that line read back the two values pinned before return
+ * (`SIX_BEFORE_THE_LINE`, asserted below). The version does not move, so nobody is asked again.
+ * The same issue moved the two `privacy` values, by "of its own" in each hosted source's sandbox statement alone
+ * (`withoutOwnWriting`: with it read back `PRIVACY_BEFORE_B2` still returns). The statement does not move.
  */
+const SIX_BEFORE_THE_LINE = {
+  statement: '54825f3fdcb2fb32d1f329f046954a5d2cc443613841bc32f0e97bcf41e167dc',
+  hash: '9c2ac4a54f04dacd18c52ec5457026ea0bd83f0d4d7ed46e617421c9da99167a',
+};
 const BASE: Record<'six' | 'three', { statement: string; version: string; hash: string; privacy: string }> = {
   six: {
-    statement: '54825f3fdcb2fb32d1f329f046954a5d2cc443613841bc32f0e97bcf41e167dc',
+    statement: '567341f832dd723b59514612df7644f1b32dd72e2afce0eef50a7bb022af8000',
     version: '2489d0dda25a79b3286c380379c6d2c8202e66a77fe5b4f493f558a7ce190f9c',
-    hash: '9c2ac4a54f04dacd18c52ec5457026ea0bd83f0d4d7ed46e617421c9da99167a',
-    privacy: 'e4eafb750805cc56e3aa00320a2be8d70d13562058eda7dd7576d9f37ba4ee15',
+    hash: 'ad8da0907497c44250fec12a84d1f7f0bcacbfcc4429d5bf0bc515168d9c25b6',
+    privacy: '4b5ef03e756e660a3ce33b5adbfcc91446934598af766672b5514bd363482f75',
   },
   three: {
     statement: '41cc92a7c6a97f298a75328bf35a1d294257929d8365e676f96485156eb8d931',
     version: 'ce0f4f09dff9d9d998a00cca59b12ee92486752ce9d94ed1eb310eae01c69325',
     hash: 'a8d2c4378b631987022e2a3840cea2ff9dceb435acdc321d7ce3b1037f7d9734',
-    privacy: 'c1f0290cf73cc1985197e59bfe4794a070f95e981e0fbc1f1c01810d923e118e',
+    privacy: '5d894037cb13e604db0d9cc20c9f2b701ad46500dd6c7e20caf43579c1222d4f',
   },
 };
 /** The privacy page's statements before S6 B2's words: the model statement without the company's name and trace. */
@@ -325,6 +336,12 @@ function withoutCodeRepoTrace(json: string): string {
   const now = '"env:SITE_CODE_REPO_URL",';
   assert.equal(json.split(now).length - 1, 1, 'premise: the code repository traced once on the page');
   return json.replace(now, '');
+}
+/** "of its own" (npstorey/civic-ai-tools#379) read out of the page's sandbox statements, found once per hosted source. */
+function withoutOwnWriting(json: string, hosted: number): string {
+  const now = "writes no searches or queries of its own to the sandbox's logs.";
+  assert.equal(json.split(now).length - 1, hosted, 'premise: the sandbox statement once per hosted source');
+  return json.replaceAll(now, "writes no searches or queries to the sandbox's logs.");
 }
 /** S6 B2's words read back to the ones before them, each found exactly once. */
 function withoutB2Words(json: string): string {
@@ -350,6 +367,8 @@ for (const config of ['six', 'three'] as const) {
   test(`criterion 2 (${config} sources): the flows statement, its base version and hash, and the privacy page's statements are the base's, byte for byte`, async () => {
     await under(ENV[config], async () => {
       const statement = await buildFlowsStatement();
+      const HOSTED = Object.keys(buildMcpRegistry(readMcpEnvFromProcess()).hosted).length;
+      assert.ok(HOSTED > 0, 'premise: the configuration runs a hosted source');
       const now = {
         statement: sha(statement),
         version: statement.version,
@@ -357,8 +376,10 @@ for (const config of ['six', 'three'] as const) {
         privacy: sha(facts.buildPrivacySections(null)),
       };
       assert.deepEqual(now, BASE[config], 'the statement, its version or hash, or the privacy page moved: a re-ask, or a changed page');
-      assert.equal(sha(withoutB2Words(withoutCodeRepoTrace(JSON.stringify(facts.buildPrivacySections(null))))), PRIVACY_BEFORE_B2[config], 'the privacy page moved by more than S6 B2\'s words and the code repository\'s trace');
-      const without = { ...statement, sources: statement.sources.map(({ place: _place, base: _base, ...rest }: Record<string, unknown>) => rest) }; // eslint-disable-line @typescript-eslint/no-unused-vars
+      assert.equal(sha(withoutOwnWriting(withoutB2Words(withoutCodeRepoTrace(JSON.stringify(facts.buildPrivacySections(null)))), HOSTED)), PRIVACY_BEFORE_B2[config], 'the privacy page moved by more than S6 B2\'s words, the code repository\'s trace and "of its own"');
+      const before = beforeTheErrorOutputLine(statement, config === 'six' ? 1 : 0);
+      if (config === 'six') assert.deepEqual({ statement: sha(before), hash: statementHash(before) }, SIX_BEFORE_THE_LINE, 'more than the error-output line moved');
+      const without = { ...before, sources: before.sources.map(({ place: _place, base: _base, ...rest }: Record<string, unknown>) => rest) }; // eslint-disable-line @typescript-eslint/no-unused-vars
       assert.equal(statementHash(without), WITHOUT_PLACE_AND_BASE[config], 'more than the place and the base moved');
     });
   });

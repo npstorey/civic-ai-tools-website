@@ -187,7 +187,7 @@ import OpenAI from 'openai';
 import { CIVIC_MANIFEST } from '@typedstandards/civic-typed-router';
 
 import { runToolLoop } from '../src/lib/model-loop/run-tool-loop.ts';
-import { HOSTED_SOURCE_KEY_VARIABLE, hostingVariantInForce, readMcpEnvFromProcess } from '../src/lib/mcp/registry.ts';
+import { HOSTED_SOURCE_KEY_VARIABLE, hostingVariantInForce, readMcpEnvFromProcess, serverEntriesInForce } from '../src/lib/mcp/registry.ts';
 import { createInLoopRouting, DIRECTORY_SET_RULE, directorySet, entersInLoop } from '../src/lib/mcp/routing-mode.ts';
 import { composeInLoopSystemPrompt } from '../src/lib/mcp/socrata-skill.ts';
 import { createCiteStep } from '../src/lib/cited-values/step.ts';
@@ -696,7 +696,7 @@ export function runEnvProblem(env, options) {
  * manifest), the hosted sources' keys, and the one the shared loop reads.
  */
 export function runVariables() {
-  const sources = CIVIC_MANIFEST.flatMap((entry) => [entry.configuration.addressVariable, entry.configuration.keyVariable].filter(Boolean));
+  const sources = serverEntriesInForce().flatMap((entry) => [entry.configuration.addressVariable, entry.configuration.keyVariable].filter(Boolean));
   return [
     'OPENROUTER_API_KEY',
     ...new Set([...sources, ...Object.values(HOSTED_SOURCE_KEY_VARIABLE)]),
@@ -714,12 +714,13 @@ export function environmentLines(env) {
 }
 
 /**
- * Every source of the manifest at `configured`, with how it would be served:
+ * Every source of the code list, and every server the inventory file names
+ * beside them, at `configured`, with how it would be served:
  * `remote` (an address), `sandbox` (a hosted source's switch on: a model's
  * call to it would start a sandbox), or `not configured`.
  */
 export function sourceHostings(configured) {
-  return CIVIC_MANIFEST.map((entry) => {
+  return serverEntriesInForce().map((entry) => {
     const variant = hostingVariantInForce(entry, configured);
     const hosting = variant === undefined ? 'not configured' : variant.kind === 'npm-package' ? 'sandbox' : 'remote';
     return { sourceId: entry.sourceId, alias: entry.alias, variable: entry.configuration.addressVariable, hosting };

@@ -1268,19 +1268,21 @@ plain HTTP 500 carrying its message.
 Most data sources are servers the instance calls at a configured address. A
 **hosted source** is one the instance runs itself: a publisher-bundled MCP
 server that speaks stdio only. The router (`@typedstandards/civic-typed-router`)
-pins three, each published by BetaNYC, by version together with the
-commit the registry states for that version. Each is off unless its own
-switch is `sandbox`.
+pins three, each published by BetaNYC, and the inventory file this site loads
+(`src/lib/mcp/inventory.ts`) pins a fourth, U.S. Census, published by
+cyanheads. Each is pinned by version together with the commit the registry
+states for that version. Each is off unless its own switch is `sandbox`.
 
 **Hosted sources need the managed platform**: each runs in a Vercel
 Sandbox, and the compose stack in this guide passes the app neither their
 switches nor the credentials they need.
 
-| Source | Pinned package | Switch | The one host its sandbox may reach | Key | First creation, then a resume |
+| Source | Pinned package | Switch | The hosts its sandbox may reach | Key | First creation, then a resume |
 |---|---|---|---|---|---|
 | NYC Charter, Laws and Rules | `@betanyc/nyc-charter-laws-rules` 0.3.1 | `NYC_CHARTER_HOSTING` | none (`deny-all`) | none | 7.7 s with `npm ci`, then 3.8 s (a local process, 2026-10-16 and 17) |
 | NYC Checkbook | `@betanyc/nyc-checkbook-mcp` 1.6.3 | `NYC_CHECKBOOK_HOSTING` | `www.checkbooknyc.com` | none | bridge ready 5.9 s after a first creation (the router's probe, a local process, 2026-10-20); on preview, and a resume: to be timed at R8 G9 |
 | NYS Open Legislation | `@betanyc/nys-openlegislation-mcp` 2.4.0 | `NYS_LEGISLATION_HOSTING` | `legislation.nysenate.gov` | `NYS_LEGISLATION_API_KEY`, sent in the request URL | not yet timed: it needs the key; on preview at R8 G9 |
+| U.S. Census | `@cyanheads/census-mcp-server` 0.9.2 | `CENSUS_HOSTING` | `api.census.gov`, `geocoding.geo.census.gov`, `tigerweb.geo.census.gov` | `CENSUS_API_KEY`, sent in the request URL to `api.census.gov` only | not yet timed: it needs the key |
 
 - **The host that answered 403.** Checkbook NYC's own pages answered HTTP 403
   to a page read (the router's census, 2026-10-18), so the source's privacy
@@ -1289,8 +1291,11 @@ switches nor the credentials they need.
   requests from a sandbox at all is decided by the first call from preview.
 - **Where the key travels.** State legislation's server sends the key in the
   request URL (the query string) of every call to `legislation.nysenate.gov`.
-  The app puts the key in that one sandbox's environment when it creates the
-  sandbox, beside the bridge token, and the bridge hands the server that one
+  The U.S. Census server sends its key in the request URL to `api.census.gov`,
+  for figures and for the values a filter can take. Its other requests, to that
+  host and to the other two, carry no key.
+  The app puts a source's key in that one sandbox's environment when it creates
+  the sandbox, beside the bridge token, and the bridge hands the server that one
   variable beyond the SDK's default environment; no other sandbox gets it.
   With the switch set and the key unset the source is not configured: it is
   offered to no run, its calls are refused naming the key, and one log line
@@ -1299,6 +1304,19 @@ switches nor the credentials they need.
   sandbox is created, and the preview sandbox is shared across branches (see
   "One secret per environment, not per branch" below). So a key change means
   deleting that source's sandbox, by its name, in that environment.
+- **Where U.S. Census is offered.** U.S. Census is offered only under
+  `SOURCE_ROUTING=in-loop`, where the AI chooses its sources. Under
+  `all-sources`, the default, no run is offered it, with the switch and the key
+  set or not. The other three are offered in both ([In-loop
+  routing](#in-loop-routing)).
+- **The Node version.** The U.S. Census server needs Node 24 or later. The
+  sandbox platform's default image has it today; this site names no runtime for
+  a hosted source's sandbox, so the platform's default decides.
+- **The footer's notice.** With U.S. Census set up, every page's footer carries
+  the Census Bureau's notice. A prerendered page keeps the footer of its build,
+  so the switch and the key are set for the build as well as at run time, and a
+  change to either takes a new build. On the managed platform every deployment
+  builds, and a changed variable takes effect with a new deployment.
 
 **What runs where.**
 
@@ -1321,7 +1339,9 @@ switches nor the credentials they need.
   over stdio and serves it over Streamable HTTP on one exposed port. It is
   built on `@modelcontextprotocol/server` and `@modelcontextprotocol/client`,
   pinned exactly. Toward the app it is a modern, sessionless MCP server, and
-  the app's client finds it modern.
+  the app's client finds it modern. A server without a key inherits the
+  bridge's error output. The bridge reads the error output of a server with a
+  key and passes it on to the sandbox's command log.
 - The app resolves the sandbox's address on every call, from the sandbox
   handle. The address is never configured and never kept (a resumed sandbox
   may answer at a new one).
@@ -1391,7 +1411,8 @@ or wrong token, on every path. The stdio server itself is not given the token.
 `registry.npmjs.org`. Then the manifest's outbound list is applied. For NYC
 Charter that list is empty, so the policy is `deny-all`: the server serves
 the index bundled in its package and reaches no host. For each of the other
-three it is the one host in the table above. **The policy filters
+three it is the hosts in the table above: one each for NYC Checkbook and NYS
+Open Legislation, three for U.S. Census. **The policy filters
 what starts, not what is running.** A process that already holds a
 connection keeps it. So revoking a running source's reach means stopping its
 sandbox, not changing its policy.
@@ -1457,8 +1478,9 @@ The secret goes through the pipe and is never shown, typed or written to a
 file. Use a different secret per environment.
 
 Each other source's switch is set the same way (`NYC_CHECKBOOK_HOSTING`,
-`NYS_LEGISLATION_HOSTING`). State legislation also needs
-`NYS_LEGISLATION_API_KEY`, piped into `vercel env add` from wherever the key
+`NYS_LEGISLATION_HOSTING`, `CENSUS_HOSTING`). State legislation also needs
+`NYS_LEGISLATION_API_KEY`, and U.S. Census needs
+`CENSUS_API_KEY`, piped into `vercel env add` from wherever the key
 is kept, never typed on a command line, and set once for all preview branches.
 
 **What a hosted source's record states.** A record of a run that offered
@@ -1490,8 +1512,8 @@ the keys they had.
 
 | Setting | Read by | What it does |
 |---|---|---|
-| `NYC_CHARTER_HOSTING`, `NYC_CHECKBOOK_HOSTING`, `NYS_LEGISLATION_HOSTING` | `src/lib/mcp/registry.ts` (`readMcpEnvFromProcess`) | `sandbox` offers that source; anything else leaves it off |
-| `NYS_LEGISLATION_API_KEY` | `src/lib/mcp/registry.ts` (`hostedSourceKeyEnv`) | State legislation's key, into its sandbox at creation; unset with the switch on, the source is not configured |
+| `NYC_CHARTER_HOSTING`, `NYC_CHECKBOOK_HOSTING`, `NYS_LEGISLATION_HOSTING`, `CENSUS_HOSTING` | `src/lib/mcp/registry.ts` (`readMcpEnvFromProcess`) | `sandbox` offers that source (U.S. Census under in-loop routing only); anything else leaves it off |
+| `NYS_LEGISLATION_API_KEY`, `CENSUS_API_KEY` | `src/lib/mcp/registry.ts` (`hostedSourceKeyEnv`) | State legislation's key and U.S. Census's, each into its own source's sandbox at creation; unset with that source's switch on, the source is not configured |
 | `SOURCE_BRIDGE_SECRET` | `src/lib/mcp/hosting/token.ts` | the instance secret each sandbox's token derives from |
 | `VERCEL_TARGET_ENV`, `VERCEL_ENV` | `src/lib/hosting-environment.ts` (`hostingEnvironment`, which `lifecycle.ts` re-exports) | the environment in the sandbox's name, and the usage table's `environment` column: `VERCEL_TARGET_ENV` first (a custom environment's own name), then `VERCEL_ENV`; `local` when both are unset |
 | `VERCEL_TOKEN`, `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID` | `src/lib/sandbox/vercel-sandbox.ts` (`resolveSandboxAuthParams`) | off-platform sandbox authentication, all three or none; on the platform, OIDC |
@@ -1528,7 +1550,7 @@ the deployment.
   executor only.
 - A compose instance cannot host a source as its compose file stands: the
   compose file delivers neither the switches, `SOURCE_BRIDGE_SECRET` and the
-  legislation key, nor the sandbox authentication.
+  sources' keys, nor the sandbox authentication.
 
 ## Environment reference, tier by tier
 
@@ -1665,7 +1687,9 @@ doesn't):
 | `NYC_CHECKBOOK_HOSTING` | The hosted NYC Checkbook source, which is opt-in ([Hosted sources](#hosted-sources)). Only `sandbox` (trimmed) switches it on: the app runs the pinned package in a Vercel Sandbox it creates, allowed to reach `www.checkbooknyc.com` only, and offers the model its ten `nyc_checkbook__` tools. Unset, the source is absent from every run: no tools, no guidance, no request, no sandbox. A call to one of its tools anyway is refused before anything is sent and recorded as a rejected call (`not_configured`), naming this variable. Any other value leaves it off, and the preflight refuses the value under the `vercel-sandbox` executor profile. Switched on without the credentials it needs, it fails the preflight ([what counts as missing](#hosted-sources)). A reader's first consent takes it as Ask first. **What it makes a signed record say, with it unset:** nothing about this source. **With it set,** for a run that showed it: a `sourcesOffered` row for `nyc-checkbook`, the package by purl in `mcpServers`, and its pinned version (`1.6.3+f013a276e37e`) in `components[]`. |
 | `NYS_LEGISLATION_HOSTING` | The hosted NYS Open Legislation source, which is opt-in ([Hosted sources](#hosted-sources)). Only `sandbox` (trimmed) switches it on, and only with `NYS_LEGISLATION_API_KEY` set: the app runs the pinned package in a Vercel Sandbox it creates, allowed to reach `legislation.nysenate.gov` only, and offers the model its 24 `nys_legislation__` tools. Unset, or set with the key unset, the source is absent from every run, and a call to one of its tools is refused naming the switch (or, with the switch set, the key). Any other value leaves it off, and the preflight refuses the value under the `vercel-sandbox` executor profile. Switched on without the credentials it needs, it fails the preflight ([what counts as missing](#hosted-sources)). A reader's first consent takes it as Ask first. **What it makes a signed record say, with it unset:** nothing about this source. **With it set and the key set,** for a run that showed it: a `sourcesOffered` row for `nys-legislation`, the package by purl in `mcpServers`, and `2.4.0+cc069c46d52b` in `components[]`. |
 | `NYS_LEGISLATION_API_KEY` | The key State legislation's server sends to the New York State Senate's Open Legislation API (registered at the Senate's page). Required when `NYS_LEGISLATION_HOSTING=sandbox`, and read by the preflight for presence only; unread otherwise. It goes into that one source's sandbox environment when the sandbox is created, beside the bridge token, and the server sends it in the request URL of every call to `legislation.nysenate.gov`. It is never logged, hashed or recorded. With the switch set and the key unset the source is not configured, and one log line names this variable. Set it through a pipe, never on a command line, once for all preview branches (the preview sandbox is shared). Changing it means deleting that source's sandbox ([Hosted sources](#hosted-sources)). |
-| `SOURCE_BRIDGE_SECRET` | The instance secret each hosted source's bridge token derives from (HMAC-SHA256 of the sandbox's name). Required when any hosted source's switch (`NYC_CHARTER_HOSTING`, `NYC_CHECKBOOK_HOSTING`, `NYS_LEGISLATION_HOSTING`) is `sandbox`; unread otherwise. Set it through a pipe (`openssl rand -hex 32 \| vercel env add SOURCE_BRIDGE_SECRET <environment>`), never on a command line, and use a different one per environment. It is never logged and appears in no record. Rotating it means deleting each hosted source's sandbox ([Hosted sources](#hosted-sources)). |
+| `CENSUS_HOSTING` | The hosted U.S. Census source, which is opt-in ([Hosted sources](#hosted-sources)). Only `sandbox` (trimmed) switches it on, and only with `CENSUS_API_KEY` set: the app runs the pinned package in a Vercel Sandbox it creates, allowed to reach `api.census.gov`, `geocoding.geo.census.gov` and `tigerweb.geo.census.gov` only, and offers the model its eight `census__` tools under `SOURCE_ROUTING=in-loop`; under `all-sources` no run is offered it. Unset, or set with the key unset, the source is absent from every run, and a call to one of its tools is refused naming the switch (or, with the switch set, the key). Any other value leaves it off, and the preflight refuses the value under the `vercel-sandbox` executor profile. Switched on without the credentials it needs, it fails the preflight ([what counts as missing](#hosted-sources)). Where a question can stop to ask ([The consent pause](#the-consent-pause)), a reader's first Allow turns it on; elsewhere it starts as Ask first. Set up, every page's footer carries the Census Bureau's notice. **What it makes a signed record say, with it unset:** nothing about this source. **With it set and the key set,** the package by purl in `mcpServers`, and, for a run that showed it, a `sourcesOffered` row for `us-census` and `0.9.2+59c61eca983c` in `components[]`. |
+| `CENSUS_API_KEY` | The key the U.S. Census server sends to the Census Bureau's Data API. Required when `CENSUS_HOSTING=sandbox`, and read by the preflight for presence only; unread otherwise. It goes into that one source's sandbox environment when the sandbox is created, beside the bridge token, and the server sends it in the request URL to `api.census.gov`, for figures and for the values a filter can take. It is never logged, hashed or recorded. With the switch set and the key unset the source is not configured, and one log line names this variable. Set it through a pipe, never on a command line, once for all preview branches (the preview sandbox is shared). Changing it means deleting that source's sandbox ([Hosted sources](#hosted-sources)). |
+| `SOURCE_BRIDGE_SECRET` | The instance secret each hosted source's bridge token derives from (HMAC-SHA256 of the sandbox's name). Required when any hosted source's switch (`NYC_CHARTER_HOSTING`, `NYC_CHECKBOOK_HOSTING`, `NYS_LEGISLATION_HOSTING`, `CENSUS_HOSTING`) is `sandbox`; unread otherwise. Set it through a pipe (`openssl rand -hex 32 \| vercel env add SOURCE_BRIDGE_SECRET <environment>`), never on a command line, and use a different one per environment. It is never logged and appears in no record. Rotating it means deleting each hosted source's sandbox ([Hosted sources](#hosted-sources)). |
 | `CRON_SECRET` | The scheduled blob-GC endpoint rejects every caller with 401 — orphaned uploads are never swept. Set the same value on the app and the scheduler. |
 | `KV_REST_API_URL` + `KV_REST_API_TOKEN` | Durable rate limiting — the counter falls back to per-process memory (resets on restart; not shared across instances). Fine for a single-node instance. Also needed by the consent pause: without the pair, a question cannot stop to ask about a source set to Ask first, and that source is not used ([The consent pause](#the-consent-pause)). |
 | `SANDBOX_SNAPSHOT_ID` | (vercel-sandbox executor only) Prebuilt snapshot — absent, every execution pays a slow fresh boot + pip install. Not read by the container executor. A snapshot built under `@vercel/sandbox` 1.x boots under 3.x: measured on 2026-10-16 with 3.5.1, it booted Python 3.13.1 with the pinned stack importable. |

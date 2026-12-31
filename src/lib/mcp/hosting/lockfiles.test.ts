@@ -39,6 +39,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CIVIC_MANIFEST } from '@typedstandards/civic-typed-router';
+import { loadedInventory } from '../inventory.ts';
 import { BRIDGE_PACKAGES } from './bridge-source.ts';
 import { PACKAGE_REGISTRY_HOSTS, hostedInstallPlan, type HostedInstallDir } from './lifecycle.ts';
 
@@ -61,8 +62,9 @@ interface Lockfile {
 }
 
 // Router 0.4.0 (#632 D11): every npm-package variant of every entry, as the
-// lockfile script writes one per variant.
-const HOSTED = CIVIC_MANIFEST.flatMap((entry) =>
+// lockfile script writes one per variant. Read from the inventory file the app
+// loads, whose hosted entries include the code list's and may be more.
+const HOSTED = loadedInventory().admitted.flatMap((entry) =>
   entry.hostings.flatMap((variant) => (variant.kind === 'npm-package' ? [{ entry, hosting: variant }] : [])),
 );
 
@@ -97,6 +99,13 @@ function resolveEdge(lock: Lockfile, from: string, dep: string): string | undefi
 
 test('premise: the manifest has a hosted entry, so the assertions below have something to read', () => {
   assert.ok(HOSTED.length > 0, 'no manifest entry carries an npm-package hosting variant');
+  // Every pin the code list names is one the loaded file names: no hosted entry is left unread here.
+  const pins = HOSTED.map(({ hosting }) => `${hosting.package}@${hosting.version}`);
+  for (const entry of CIVIC_MANIFEST) {
+    for (const variant of entry.hostings) {
+      if (variant.kind === 'npm-package') assert.ok(pins.includes(`${variant.package}@${variant.version}`), `${entry.sourceId}: the loaded file names another pin`);
+    }
+  }
 });
 
 for (const { hosting } of HOSTED) {

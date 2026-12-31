@@ -64,11 +64,13 @@ import {
 } from './flows/sandbox-snapshots.ts';
 import { CONSENT_COOKIE_NAME } from './sources/consent.ts';
 import {
+  CENSUS_NOTICE,
   CKAN_PORTAL_RECEIVES,
   COOKIE_HOLDS,
   countInWords,
   GUIDE_LINK_TEXT,
   GUIDE_SENTENCE,
+  HOSTED_KEY_SENTENCES,
   INVENTORY_UNAVAILABLE_TEXT,
   KEPT_WITH_ACCOUNTS,
   KEPT_WITHOUT_ACCOUNTS,
@@ -97,7 +99,7 @@ import { FIRST_ALLOW_ENABLES } from './sources/first-allow.ts';
 import { readerBlocks } from './sources/reader-groups.ts';
 import { ANALYTICS_NOTICE_KEY, type AnalyticsNoticeForm } from './analytics-notice.ts';
 import { readHostRoutingConfig } from './host-routing.ts';
-import { generatedPackWhatLine, keepsText, readerSourceName, sourceRowLines, sourceWhere } from './sources/source-name.ts';
+import { generatedPackWhatLine, joinedKeptBy, keepsText, readerSourceName, sourceRowLines, sourceWhere } from './sources/source-name.ts';
 import { users } from './db/schema.ts';
 import { buildProviders, normalizeIssuer, OIDC_PROVIDER_ID } from './auth-providers.ts';
 import { toSignInOptions } from './auth-provider-options.ts';
@@ -110,7 +112,7 @@ import { DEFAULT_BASE_URL, getModelApiBaseUrl } from './model-client.ts';
 import { timestampAuthorityUrl, transparencyLogUrl } from './evidence/signing.ts';
 import { isSigningConfigured } from './evidence/unsigned-tier.ts';
 import { ORPHAN_GRACE_MS } from './evidence/blob-gc.ts';
-import { buildMcpRegistry, configuredAddressForSource, readMcpEnvFromProcess } from './mcp/registry.ts';
+import { buildMcpRegistry, configuredAddressForSource, readMcpEnvFromProcess, serverEntriesInForce } from './mcp/registry.ts';
 import { sourceRoutingMode } from './mcp/source-routing-mode.ts';
 import { COMPARISON_STORAGE_KEY, LAYOUT_STORAGE_KEY, MODE_STORAGE_KEY } from './query-presentation.ts';
 import { isOutboundProxyConfigured } from './outbound-proxy.ts';
@@ -588,6 +590,38 @@ const MCP_TRACES: Trace[] = [
   'const:@typedstandards/civic-typed-router#CIVIC_MANIFEST',
 ];
 
+/**
+ * A source's manifest entry among the ones in force (`serverEntriesInForce`): the code list's, or, for a source only the
+ * inventory file names (U.S. Census, npstorey/civic-ai-tools#379), the file's.
+ */
+function entryInForce(sourceId: string) {
+  return serverEntriesInForce().find((entry) => entry.sourceId === sourceId);
+}
+
+/** Where a hosted source's facts are read from: the list that names it. */
+function manifestTrace(sourceId: string): Trace {
+  return CIVIC_MANIFEST.some((entry) => entry.sourceId === sourceId)
+    ? 'const:@typedstandards/civic-typed-router#CIVIC_MANIFEST'
+    : 'const:src/lib/mcp/registry.ts#serverEntriesInForce';
+}
+
+/** The hosting switches a source's entry names: its own, or none for a source that is not hosted. */
+function switchTraces(sourceId: string): Trace[] {
+  const entry = entryInForce(sourceId);
+  return entry?.hostings.some((variant) => variant.kind === 'npm-package') ? [`env:${entry.configuration.addressVariable}`] : [];
+}
+
+/**
+ * Where a hosted source's key travels (R8 W3): the source's own sentence where it has one (`HOSTED_KEY_SENTENCES`), else
+ * the one its variant's `keyIn` gives. No sentence for a source that takes no key.
+ */
+function keySentence(sourceId: string, outbound: readonly string[]): string[] {
+  const keyIn = entryInForce(sourceId)?.hostings.find((variant) => variant.kind === 'npm-package')?.keyIn;
+  if (!keyIn) return [];
+  if (Object.hasOwn(HOSTED_KEY_SENTENCES, sourceId)) return [`${HOSTED_KEY_SENTENCES[sourceId]} `];
+  return [`This site gives it an access key, which its software sends ${keyIn === 'query' ? 'in the web address' : 'in a header'} of every request it makes to ${outbound.join(' and ')}. `];
+}
+
 function list(items: string[]): string {
   if (items.length <= 1) return items.join('');
   if (items.length === 2) return `${items[0]} and ${items[1]}`;
@@ -787,7 +821,7 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
 
   'MCP servers': ({ mcp }) =>
     Object.keys(buildMcpRegistry(mcp).servers).flatMap((sourceId) => {
-      const entry = CIVIC_MANIFEST.find((candidate) => candidate.sourceId === sourceId);
+      const entry = entryInForce(sourceId);
       const address = configuredAddressForSource(mcp, sourceId);
       if (!entry || address === undefined) return [];
       return [
@@ -1011,13 +1045,10 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
         `recipient-hosted-${server.sourceId}`,
         [
           `The data source ${readerSourceName(server)} runs in a Vercel Sandbox this site starts, running version ${server.hosting.version} of its publisher's software. `,
-          // R8 W3: where a keyed source's key travels, from its variant's `keyIn`.
-          ...((keyIn) => (keyIn ? [`This site gives it an access key, which its software sends ${keyIn === 'query' ? 'in the web address' : 'in a header'} of every request it makes to ${server.hosting.outbound.join(' and ')}. `] : []))(
-            CIVIC_MANIFEST.find((entry) => entry.sourceId === server.sourceId)?.hostings.find((variant) => variant.kind === 'npm-package')?.keyIn,
-          ),
-          `How current its data is: ${CIVIC_MANIFEST.find((entry) => entry.sourceId === server.sourceId)?.freshness ?? ''}`,
+          ...keySentence(server.sourceId, server.hosting.outbound),
+          `How current its data is: ${entryInForce(server.sourceId)?.freshness ?? ''}`,
         ],
-        [`env:${CIVIC_MANIFEST.find((entry) => entry.sourceId === server.sourceId)?.configuration.addressVariable}`, 'const:@typedstandards/civic-typed-router#CIVIC_MANIFEST', 'const:src/lib/mcp/registry.ts#HOSTED_SOURCE_KEY_VARIABLE'],
+        [...switchTraces(server.sourceId), manifestTrace(server.sourceId), 'const:src/lib/mcp/registry.ts#HOSTED_SOURCE_KEY_VARIABLE', ...(Object.hasOwn(HOSTED_KEY_SENTENCES, server.sourceId) ? [k('HOSTED_KEY_SENTENCES')] : [])],
       ),
     ),
 
@@ -1028,7 +1059,7 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
         [
           `The searches and queries the AI writes for ${readerSourceName(server)}, which can include words from your question, reach it inside that sandbox.`,
         ],
-        [`env:${CIVIC_MANIFEST.find((entry) => entry.sourceId === server.sourceId)?.configuration.addressVariable}`, 'const:@typedstandards/civic-typed-router#CIVIC_MANIFEST'],
+        [...switchTraces(server.sourceId), manifestTrace(server.sourceId)],
       ),
     ),
 
@@ -1142,11 +1173,11 @@ export const PLATFORM_HELD_RECIPIENTS: Readonly<Record<PlatformHeldKind, Platfor
               'Vercel says snapshots expire 30 days after their last use by default (its ',
             { link: VERCEL_SANDBOX_SNAPSHOTS, text: 'sandbox snapshots' },
             ` page, read ${SANDBOX_SNAPSHOTS_READ_DATE}). Vercel's sandbox pages do not say what else it keeps of what runs there. ` +
-              "The program this site runs beside the source writes no searches or queries to the sandbox's logs. " +
+              "The program this site runs beside the source writes no searches or queries of its own to the sandbox's logs. " +
               "What the source's own software writes there has not been checked.",
           ],
           [
-            `env:${CIVIC_MANIFEST.find((entry) => entry.sourceId === server.sourceId)?.configuration.addressVariable}`,
+            ...switchTraces(server.sourceId),
             c('PLATFORM_HELD_RECIPIENTS'),
             'const:src/lib/flows/statement.ts#PLATFORM_HELD_KINDS',
             'const:src/lib/mcp/hosting/lifecycle.ts#wakeHostedSource',
@@ -1737,12 +1768,12 @@ export function sourceRow(source: FlowsStatement['sources'][number], options: { 
   const parts: Segment[] = [`${readerSourceName(source)}: ${what === null ? '' : `${what} `}`, ...reach];
   if (options.sameAsGroup) parts.push(` ${PRIVACY_SOURCE_TABLE.sameAsGroup}`, ` How current its data is: ${source.freshness}`);
   else parts.push(' Who holds its logs: ', ...holderParts(keptByOf(source)), `. How current its data is: ${source.freshness}`);
-  return statement(`source-row-${source.sourceId}`, parts, [FLOWS_TRACE, k('SOURCE_DESCRIPTIONS'), k('REACH_SENTENCE'), ...(parts.includes(NYC_RECORD_EXAMPLES_SENTENCE.before) ? [k('NYC_RECORD_EXAMPLES_SENTENCE')] : []), ...(parts.includes(` ${CKAN_PORTAL_RECEIVES}`) ? [k('CKAN_PORTAL_RECEIVES')] : []), ...(options.sameAsGroup ? [k('PRIVACY_SOURCE_TABLE')] : []), ...sourceSwitchTraces(source)]);
+  return statement(`source-row-${source.sourceId}`, parts, [FLOWS_TRACE, k('SOURCE_DESCRIPTIONS'), k('REACH_SENTENCE'), ...(parts.includes(NYC_RECORD_EXAMPLES_SENTENCE.before) ? [k('NYC_RECORD_EXAMPLES_SENTENCE')] : []), ...(parts.includes(` ${CKAN_PORTAL_RECEIVES}`) ? [k('CKAN_PORTAL_RECEIVES')] : []), ...(parts.includes(` ${CENSUS_NOTICE}`) ? [k('CENSUS_NOTICE')] : []), ...(options.sameAsGroup ? [k('PRIVACY_SOURCE_TABLE')] : []), ...sourceSwitchTraces(source)]);
 }
 
-/** Every log holder a source's recipients name, in order. */
+/** Every log holder a source's recipients name, in order, an equal line once (`joinedKeptBy`). */
 function keptByOf(source: FlowsStatement['sources'][number]): FlowsKeptBy[] {
-  return source.recipients.flatMap((r) => r.keptBy);
+  return joinedKeptBy(source.recipients.flatMap((r) => r.keptBy));
 }
 
 /** Each holder as a source's line prints it: what it says it keeps, how long, and its page and the date read. */
@@ -1759,7 +1790,7 @@ function holderParts(keptBy: readonly FlowsKeptBy[]): Segment[] {
 
 /** The configuration a source's line reads: the remote addresses, and the source's own hosting switch when it has one. */
 function sourceSwitchTraces(source: Pick<FlowsStatement['sources'][number], 'sourceId'>): Trace[] {
-  return ['env:SOCRATA_MCP_URL', 'env:BOSTON_OPENCONTEXT_MCP_URL', ...CIVIC_MANIFEST.filter((entry) => entry.sourceId === source.sourceId && entry.hostings.some((variant) => variant.kind === 'npm-package')).map((entry): Trace => `env:${entry.configuration.addressVariable}`)];
+  return ['env:SOCRATA_MCP_URL', 'env:BOSTON_OPENCONTEXT_MCP_URL', ...switchTraces(source.sourceId)];
 }
 
 /** Two holder lists say the same: every line equal, in order. */

@@ -31,6 +31,46 @@ the statement's **hash** (the SHA-256 of the bytes `/api/flows` serves) under
 that configuration when the entry moves the hash but no version: such a
 change re-asks no one.
 
+## 2026-12-29 — U.S. Census, and a keyed source's error output (npstorey/civic-ai-tools#379)
+
+One source is added where this site has it set up: U.S. Census, a pinned
+package this site runs in its own sandbox. The statement then has 99 source
+rows: the 2026-12-24 entry's 98, at the versions that entry records, and this
+one, eighth in the statement's order.
+
+- The added row has four recipients: the sandbox platform, and three hosts of
+  the U.S. Census Bureau, `api.census.gov`, `geocoding.geo.census.gov` and
+  `tigerweb.geo.census.gov`. Each of the three carries the Bureau's own
+  statement on its logs, read 2026-12-28.
+- Nobody is asked again: U.S. Census is new to every reader's consent, and
+  arrives Ask first. Where a question can stop to ask, a reader's first Allow
+  enables it.
+- NYS Open Legislation's `basis` now says that the bridge reads what the
+  source's server writes to its error output and passes it to the sandbox's
+  command log. It said the server inherits the bridge's error output, which is
+  true only of a source without a key. A source's `version` does not cover its
+  `basis`, so no version moves. The statement's hash does: under this entry's
+  configuration with U.S. Census not set up, the hash moves from
+  `d7e02dd7dfbaace7efc49943da2a70cbfa072ba776fd200003f390158d53e3d4`
+  to `6007e78d018c49ee48d05d187a188dcb5f5e295205ed49b28bd9f4719abbcf70`. A
+  record that cites the earlier hash shows its statement as a dated link.
+- The base `version` does not move. The statement's `date` is 2026-12-28, the
+  day the Bureau's statement was read; with U.S. Census not set up it stays
+  2026-10-20.
+
+**Configuration:** the 2026-12-24 entry's, with `CENSUS_HOSTING` set to
+`sandbox` and `CENSUS_API_KEY` set.
+
+**Base `version`:** `2489d0dda25a79b3286c380379c6d2c8202e66a77fe5b4f493f558a7ce190f9c` (unchanged)
+
+| Source | Its `version` | Where it runs | What its holders say they keep |
+|---|---|---|---|
+| `us-census` | `886fc613191a8b7184f401d9bb27306488781ed467e732ca402f21ff48934ac4` | this site's sandbox (`@cyanheads/census-mcp-server` 0.9.2), which may reach `api.census.gov`, `geocoding.geo.census.gov` and `tigerweb.geo.census.gov` | added: the sandbox platform's; the U.S. Census Bureau, for each of the three hosts: request metadata |
+
+**`date`:** 2026-12-28.
+
+**Hash:** `509ccb71fb0b7b46f2e68ee6e32a424240cdb601f281f28a2245371ed71fe013`
+
 ## 2026-12-24 — 91 Socrata sources from the inventory (npstorey/civic-ai-tools#346, S6 B3)
 
 This site now admits the sources its inventory file lists beside the eight it

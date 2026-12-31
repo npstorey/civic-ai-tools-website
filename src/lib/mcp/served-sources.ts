@@ -32,6 +32,8 @@ export interface ServedSource {
   readonly datasetId?: string;
   /** The pattern a pack's `fetch` identifier must match, when its schema states one. */
   readonly idPattern?: string;
+  /** The pinned package an instance runs for the source, when it is one an instance runs (an `npm-package` hosting). */
+  readonly runs?: { readonly package: string; readonly version: string };
 }
 
 /** The map as served: plain data, so it crosses the wire. */
@@ -73,6 +75,8 @@ export function servedSourceMapOf(router: Pick<CivicRouter, 'manifest' | 'dispat
         const idPattern = propertiesOf(entry, 'fetch').id?.pattern;
         if (typeof idPattern === 'string') fixed.idPattern = idPattern;
       }
+      // Each entry has at most one such variant today (`npmPackageVariants`, `registry.ts`).
+      const pin = entry.hostings.find((variant) => variant.kind === 'npm-package');
       return {
         sourceId: entry.sourceId,
         alias: entry.alias,
@@ -80,6 +84,7 @@ export function servedSourceMapOf(router: Pick<CivicRouter, 'manifest' | 'dispat
         displayName: entry.displayName,
         ...(entry.base !== undefined ? { base: entry.base } : {}),
         ...fixed,
+        ...(pin?.kind === 'npm-package' ? { runs: { package: pin.package, version: pin.version } } : {}),
       };
     });
   return { sources, targets: [...router.dispatchMap.values()].map((target) => ({ ...target })) };

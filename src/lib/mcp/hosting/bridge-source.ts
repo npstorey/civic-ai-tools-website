@@ -26,7 +26,10 @@
  * the token, compared in constant time. The child gets the SDK's default
  * environment and, on top of it, only the variables its config names
  * (`childEnv`: a keyed source's key variable, R8 W3, the owner's ruling of
- * 2026-10-21), so it never sees the token. A child that exits is restarted.
+ * 2026-10-21), so it never sees the token. The bridge passes on no value it was
+ * given in `childEnv` (npstorey/civic-ai-tools#379; `bridge-child-values.test.ts`):
+ * a source that takes none is passed on unchanged. A child that exits is
+ * restarted.
  */
 
 /** The bridge's own packages, pinned exactly. 2.3.0 is the newest release of
@@ -136,15 +139,81 @@ function childEnvironment() {
 }
 // CHILD_ENVIRONMENT_END
 
+// The bridge passes on no value it was given in childEnv, in any form below.
+// With no such value there are no forms, and nothing is read or changed.
+const VALUE_FORMS = [...new Set(CHILD_ENV_NAMES.map((name) => (process.env[name] ?? '').trim()).filter((value) => value !== '').flatMap((value) => {
+  const encoded = [encodeURIComponent(value), encodeURI(value), new URLSearchParams([['', value]]).toString().slice(1)];
+  return [value, JSON.stringify(value).slice(1, -1), ...encoded, ...encoded.map((form) => form.replace(/%[0-9A-F]{2}/g, (escape) => escape.toLowerCase()))];
+}))].sort((a, b) => b.length - a.length);
+const removeWhole = (text, forms) => forms.reduce((left, form) => left.replaceAll(form, '(removed)'), text);
+// Nor the start of one, of this many characters or more.
+const START = 8;
+function removeStarts(text, forms) {
+  const long = forms.filter((form) => form.length > START);
+  let out = '';
+  let from = 0;
+  for (;;) {
+    const found = long.map((form) => text.indexOf(form.slice(0, START), from)).filter((at) => at !== -1);
+    if (found.length === 0) return out + text.slice(from);
+    const at = Math.min(...found);
+    const same = (form) => { let n = 0; while (n < form.length && text[at + n] === form[n]) n += 1; return n; };
+    out += text.slice(from, at) + '(removed)';
+    from = at + Math.max(...long.map(same));
+  }
+}
+const removeForms = (text, forms) => removeStarts(removeWhole(text, forms), forms);
+function withoutValues(value, done = new Map()) {
+  if (VALUE_FORMS.length === 0) return value;
+  if (typeof value === 'string') return removeForms(value, VALUE_FORMS);
+  if (value === null || typeof value !== 'object') return value;
+  if (done.has(value)) return done.get(value);
+  if (value instanceof Error) {
+    done.set(value, value);
+    try {
+      for (const name of new Set(['message', ...Object.getOwnPropertyNames(value)])) value[name] = withoutValues(value[name], done);
+      return value;
+    } catch {
+      return new Error(removeForms(String(value.message), VALUE_FORMS));
+    }
+  }
+  const clean = Array.isArray(value) ? [] : {};
+  done.set(value, clean);
+  for (const [name, item] of Object.entries(value)) {
+    Object.defineProperty(clean, removeForms(name, VALUE_FORMS), { value: withoutValues(item, done), enumerable: true, configurable: true, writable: true });
+  }
+  return clean;
+}
+// The child's stderr, byte for byte but for those values. A chunk can end
+// inside one, so an end that could be the start of one is held until the next
+// chunk or the child's end.
+const BYTE_FORMS = VALUE_FORMS.map((form) => Buffer.from(form, 'utf8').toString('latin1')).sort((a, b) => b.length - a.length);
+function passStderr(stream) {
+  let held = '';
+  const pass = (upTo) => {
+    if (upTo > 0) process.stderr.write(Buffer.from(removeStarts(held.slice(0, upTo), BYTE_FORMS), 'latin1'));
+    held = held.slice(upTo);
+  };
+  stream.on('data', (chunk) => {
+    held = removeWhole(held + chunk.toString('latin1'), BYTE_FORMS);
+    let open = Math.min(held.length, BYTE_FORMS[0].length - 1);
+    while (open > 0 && !BYTE_FORMS.some((form) => form.length > open && form.startsWith(held.slice(-open)))) open -= 1;
+    pass(held.length - open);
+  });
+  const end = () => pass(held.length);
+  stream.on('end', end);
+  stream.on('close', end);
+}
+
 let child = null;
 let starting = null;
 let restarts = 0;
 async function startChild() {
-  const transport = new StdioClientTransport({ command: process.execPath, args: [ENTRY], env: childEnvironment(), stderr: 'inherit' });
+  const transport = new StdioClientTransport({ command: process.execPath, args: [ENTRY], env: childEnvironment(), stderr: VALUE_FORMS.length === 0 ? 'inherit' : 'pipe' });
+  if (VALUE_FORMS.length > 0) passStderr(transport.stderr);
   const client = new Client({ name: 'civic-source-bridge', version: '1' }, { versionNegotiation: { mode: 'legacy' } });
   await client.connect(transport);
   const { tools } = await client.listTools();
-  const started = { client, tools, serverInfo: client.getServerVersion(), protocolVersion: client.getNegotiatedProtocolVersion?.() ?? null, pid: transport.pid };
+  const started = { client, tools: withoutValues(tools), serverInfo: withoutValues(client.getServerVersion()), protocolVersion: withoutValues(client.getNegotiatedProtocolVersion?.() ?? null), pid: transport.pid };
   client.onclose = () => {
     if (child !== started) return;
     child = null;
@@ -157,7 +226,7 @@ async function startChild() {
 }
 function ensureChild() {
   if (child) return Promise.resolve(child);
-  starting ??= startChild().finally(() => { starting = null; });
+  starting ??= startChild().catch((error) => { throw withoutValues(error); }).finally(() => { starting = null; });
   return starting;
 }
 
@@ -165,7 +234,13 @@ const handler = createMcpHandler(async () => {
   const c = await ensureChild();
   const server = new Server(c.serverInfo ?? { name: config.package, version: config.version }, { capabilities: { tools: {} } });
   server.setRequestHandler('tools/list', async () => ({ tools: c.tools }));
-  server.setRequestHandler('tools/call', async (request) => c.client.callTool({ name: request.params.name, arguments: request.params.arguments ?? {} }));
+  server.setRequestHandler('tools/call', async (request) => {
+    try {
+      return withoutValues(await c.client.callTool({ name: request.params.name, arguments: request.params.arguments ?? {} }));
+    } catch (error) {
+      throw withoutValues(error);
+    }
+  });
   return server;
 }, { responseMode: 'json' });
 

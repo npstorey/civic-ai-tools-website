@@ -612,7 +612,13 @@ export const ENV_SPEC = [
   // its upstream (router 0.6.0 `keyIn: 'query'`). Read for presence only; the
   // value goes into that source's sandbox at creation, beside the token.
   { name: 'NYS_LEGISLATION_API_KEY', tier: 'optional', purpose: "NYS Open Legislation's API key — required when NYS_LEGISLATION_HOSTING is sandbox; with the switch set and the key unset the source is not configured. It goes into that source's sandbox at creation and its server sends it in the request URL of every call; set it from a pipe, never on a command line. Changing it means deleting that source's sandbox", requiredWhenValue: { NYS_LEGISLATION_HOSTING: 'sandbox' }, onlyWhen: { executor: 'vercel-sandbox' } },
-  { name: 'SOURCE_BRIDGE_SECRET', tier: 'optional', purpose: "Instance secret each hosted source's bridge token derives from (HMAC-SHA256 of the sandbox name) — required when any hosted source's switch (NYC_CHARTER_HOSTING, NYC_CHECKBOOK_HOSTING, NYS_LEGISLATION_HOSTING) is sandbox; set it from a pipe, never on a command line. Rotating it means deleting each hosted source's sandbox", requiredWhenValue: { NYC_CHARTER_HOSTING: 'sandbox', NYC_CHECKBOOK_HOSTING: 'sandbox', NYS_LEGISLATION_HOSTING: 'sandbox' }, onlyWhen: { executor: 'vercel-sandbox' } },
+  // The U.S. Census server (npstorey/civic-ai-tools#379): a source the
+  // inventory file names and the router's code list does not, run the same way
+  // and keyed the same way (`keyIn: 'query'`). Its declared outbound list has
+  // three hosts.
+  { name: 'CENSUS_HOSTING', tier: 'optional', purpose: "U.S. Census — opt-in: 'sandbox' runs the pinned package in a Vercel Sandbox this instance creates, allowed to reach its three upstream hosts only, and offers its tools; unset, the source is not offered (no tools, no guidance, no request). Any other value is refused", allowedValues: ['sandbox'], onlyWhen: { executor: 'vercel-sandbox' } },
+  { name: 'CENSUS_API_KEY', tier: 'optional', purpose: "The U.S. Census server's API key — required when CENSUS_HOSTING is sandbox; with the switch set and the key unset the source is not configured. It goes into that source's sandbox at creation and its server sends it in the request URL of the data calls it makes; set it from a pipe, never on a command line. Changing it means deleting that source's sandbox", requiredWhenValue: { CENSUS_HOSTING: 'sandbox' }, onlyWhen: { executor: 'vercel-sandbox' } },
+  { name: 'SOURCE_BRIDGE_SECRET', tier: 'optional', purpose: "Instance secret each hosted source's bridge token derives from (HMAC-SHA256 of the sandbox name) — required when any hosted source's switch (NYC_CHARTER_HOSTING, NYC_CHECKBOOK_HOSTING, NYS_LEGISLATION_HOSTING, CENSUS_HOSTING) is sandbox; set it from a pipe, never on a command line. Rotating it means deleting each hosted source's sandbox", requiredWhenValue: { NYC_CHARTER_HOSTING: 'sandbox', NYC_CHECKBOOK_HOSTING: 'sandbox', NYS_LEGISLATION_HOSTING: 'sandbox', CENSUS_HOSTING: 'sandbox' }, onlyWhen: { executor: 'vercel-sandbox' } },
   // Two readers (R6 W5, then W3 #632 criterion 14): a hosted source's sandbox
   // name, and the usage table's `environment` column, which every instance
   // with a database writes. So it is not scoped to the sandbox executor.
@@ -970,6 +976,7 @@ const HOSTED_SOURCE_SWITCHES = {
   NYC_CHARTER_HOSTING: [],
   NYC_CHECKBOOK_HOSTING: [],
   NYS_LEGISLATION_HOSTING: ['NYS_LEGISLATION_API_KEY'],
+  CENSUS_HOSTING: ['CENSUS_API_KEY'],
 };
 const SANDBOX_SIGN_IN = ['VERCEL_TOKEN', 'VERCEL_TEAM_ID', 'VERCEL_PROJECT_ID'];
 
