@@ -106,6 +106,27 @@ test('the gate reads the request: its method, its path and its header', () => {
   assert.equal(told(drive('/api/models', GATE)), 'answer 401');
 });
 
+test('what the password opened is marked not to be stored; every other answer is left alone', () => {
+  const split = { MARKETING_HOST: 'example.test', APP_HOST: 'app.example.test' };
+  // Next sends a prerendered page with `s-maxage`, which lets a shared cache in
+  // front keep it and hand it to a request that brought no password.
+  for (const [pathname, host, outcome] of [
+    ['/learn', 'example.test', 'serve'],
+    ['/api/models', 'example.test', 'serve'],
+    ['/file.svg', 'example.test', 'serve'],
+    ['/learn', 'app.example.test', 'rewrite 404'],
+    ['/', 'app.example.test', 'redirect https://internal.test/ask'],
+  ]) {
+    const opened = drive(pathname, { ...split, ...GATE }, { host, authorization: PASSWORD });
+    assert.equal(told(opened), outcome, pathname);
+    assert.equal(opened.headers.get('cache-control'), 'private, no-store', pathname);
+    const noGate = drive(pathname, split, { host, authorization: PASSWORD });
+    assert.equal(told(noGate), outcome, `${pathname}, no gate`);
+    assert.equal(noGate.headers.get('cache-control'), null, `${pathname}, no gate`);
+  }
+  assert.equal(drive('/health', GATE, { authorization: PASSWORD }).headers.get('cache-control'), null, 'an open path');
+});
+
 // --- What reaches decideRoute --------------------------------------------------------------
 
 const FORMER_MATCHER = '/((?!api/|_next/|\\.well-known/|favicon\\.ico|robots\\.txt|health$).*)';
