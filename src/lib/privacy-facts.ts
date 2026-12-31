@@ -276,6 +276,10 @@ export const MAPS_IN_VERCEL_BLOB = 'The maps this site keeps for answers drawn a
 export const MAPS_IN_OPERATOR_STORE =
   'The maps this site keeps for answers drawn as a map are stored in a file store the operator runs or rents.';
 
+/** The database's sentence on a site that cannot sign: accounts, and no records (the owner's ruling of 2026-12-31). */
+export const ACCOUNTS_IN_NEON = 'Accounts are kept in a Postgres database run by a managed database service (Neon).';
+export const ACCOUNTS_IN_OPERATOR_DATABASE = 'Accounts are kept in a Postgres database the operator runs or rents.';
+
 /** After the daily limits, where a signed-out reader is offered the question form (`askSignedOutInForce`). */
 export const SHARED_ADDRESS_COUNT = 'People who share a network address share one count.';
 
@@ -1075,24 +1079,24 @@ export const RECIPIENT_STATEMENTS: Readonly<Record<string, (ctx: Context) => Sta
       );
     }),
 
-  'Database, `DB_DRIVER=neon-http`': () =>
+  'Database, `DB_DRIVER=neon-http`': ({ signing }) =>
     process.env.DATABASE_URL && (process.env.DB_DRIVER || DEFAULT_DB_DRIVER) === 'neon-http'
       ? [
           statement(
             'recipient-database-neon',
-            ['Accounts and records are kept in a Postgres database run by a managed database service (Neon).'],
-            ['env:DATABASE_URL', 'env:DB_DRIVER', c('DEFAULT_DB_DRIVER')],
+            [signing ? 'Accounts and records are kept in a Postgres database run by a managed database service (Neon).' : ACCOUNTS_IN_NEON],
+            ['env:DATABASE_URL', 'env:DB_DRIVER', c('DEFAULT_DB_DRIVER'), ...(signing ? [] : [c('ACCOUNTS_IN_NEON'), ...CANNOT_SIGN_TRACES])],
           ),
         ]
       : [],
 
-  'Database, `DB_DRIVER=node-postgres`': () =>
+  'Database, `DB_DRIVER=node-postgres`': ({ signing }) =>
     process.env.DATABASE_URL && process.env.DB_DRIVER === 'node-postgres'
       ? [
           statement(
             'recipient-database-postgres',
-            ['Accounts and records are kept in a Postgres database the operator runs or rents.'],
-            ['env:DATABASE_URL', 'env:DB_DRIVER'],
+            [signing ? 'Accounts and records are kept in a Postgres database the operator runs or rents.' : ACCOUNTS_IN_OPERATOR_DATABASE],
+            ['env:DATABASE_URL', 'env:DB_DRIVER', ...(signing ? [] : [c('ACCOUNTS_IN_OPERATOR_DATABASE'), ...CANNOT_SIGN_TRACES])],
           ),
         ]
       : [],
