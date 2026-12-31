@@ -3013,7 +3013,7 @@ Two facts worth restating from the deploy side:
   holds. Keep it in your secret manager; never commit it, paste it into
   an agent session, or bake it into an image.
 
-If you remove the signing key from a site that already holds published records, its privacy page no longer includes the sentences about those records.
+If you remove the signing key from a site that already holds published records, its privacy page no longer includes most of the sentences about those records.
 
 ### Outbound destinations the signing leg needs
 
