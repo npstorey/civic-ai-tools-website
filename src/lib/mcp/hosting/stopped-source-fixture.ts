@@ -10,7 +10,9 @@
  *   - one request at a time, the others waiting their turn;
  *   - a lock of its own, per process: after a refusal (403, 429, a bot-check page) it sends nothing more, and a fresh
  *     process starts without the lock;
- *   - every tool result of a stopped process is an error holding one fixed phrase, and the ones that sent nothing say so.
+ *   - its words are the release's own, letter for letter: the message of the refused call (`refusedMessage`, which
+ *     `smart_search` puts a prefix of its own before), the message of a call it sent nothing for (`lockedMessage`), and
+ *     the ordinary errors that quote a value back (an argument it does not take, and its data service's own words).
  * What it "sends" is counted in a file OUTSIDE the process (`sent.log`), so a second process's request is counted too.
  * `control.json` is its data service: what the next request meets.
  */
@@ -19,17 +21,19 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { BRIDGE_SOURCE } from './bridge-source.ts';
+import { BRIDGE_SOURCE, hostedSourceStop } from './bridge-source.ts';
 
 /** The stand-in token, made up here. */
 export const TOKEN = 'token-'.padEnd(40, 'x');
 /** The mark's key, written out here rather than imported: the tests hold the key itself. */
 export const MARK = 'org.civicaitools/source-stopped';
-/** The phrase every result of a stopped process holds, and the one only a call that sent nothing holds. */
+/** In both messages of a stopped process, and alone nobody's message. */
 export const PHRASE = 'This server has stopped sending requests to Checkbook NYC';
-export const NOT_SENT_PHRASE = 'and sent nothing for this call';
-/** A word of the source that no marked answer, no model message, no trace and no package may hold. */
-export const SOURCE_WORD = 'quartzite';
+/** The whole message of a refused call, as the published 1.9.0 answers a 403 that carries an incident ID. */
+export const REFUSED_MESSAGE =
+  'Error: Checkbook NYC has refused requests from this network (HTTP 403). This is not "no records". Do not ask Checkbook NYC again now: it blocks a network that sends too many requests, and each new request can make the block last longer. This server has stopped sending requests to Checkbook NYC until it is restarted, after a person has checked. Stop using these tools, and report it to whoever runs this server or at https://github.com/BetaNYC/nyc-checkbook-mcp/issues with the Incapsula incident ID 111-222.';
+/** Words of the source, in both messages and in every error below, that no marked answer, no model message, no trace and no package may hold. */
+export const SOURCE_WORD = 'whoever runs this server';
 
 const CLIENT = String.raw`
 export class Client {
@@ -87,27 +91,35 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const PHRASE = ${JSON.stringify(PHRASE)};
 const WORD = ${JSON.stringify(SOURCE_WORD)};
 const MARK = ${JSON.stringify(MARK)};
-const WHY = {
-  403: 'Checkbook NYC has refused requests from this network (HTTP 403).',
-  429: 'Checkbook NYC has rate-limited requests from this network (HTTP 429).',
-  bot: 'Checkbook NYC answered with its bot-check page instead of data (HTTP 200). That is a block, the same as a refusal.',
-};
+const STATUS = { 403: 403, 429: 429, bot: 200 };
+const ID = { 403: '111-222', bot: '111-222' };
 let lock = null;
 let queue = Promise.resolve();
-const error = (text, extra = {}) => ({ content: [{ type: 'text', text: 'Error: ' + text }], isError: true, ...extra });
-const later = () => error('Checkbook NYC refused requests from this network at ' + lock + '. ' + PHRASE + ', and sent nothing for this call. Asking again will not help. ' + WORD);
+const error = (text, extra = {}) => ({ content: [{ type: 'text', text }], isError: true, ...extra });
+const refusedMessage = (mode) => 'Checkbook NYC '
+  + (mode === 'bot' ? 'answered with its bot-check page instead of data (HTTP 200). That is a block, the same as a refusal' : 'has ' + (mode === '429' ? 'rate-limited' : 'refused') + ' requests from this network (HTTP ' + STATUS[mode] + ')')
+  + '. This is not "no records". Do not ask Checkbook NYC again now: it blocks a network that sends too many requests, and each new request can make the block last longer. '
+  + PHRASE + ' until it is restarted, after a person has checked. Stop using these tools, and report it to whoever runs this server or at https://github.com/BetaNYC/nyc-checkbook-mcp/issues'
+  + (ID[mode] ? ' with the Incapsula incident ID ' + ID[mode] + '.' : '.');
+const lockedMessage = ({ mode, at }) => 'Checkbook NYC '
+  + (mode === 'bot' ? 'answered requests from this network with its bot-check page' : (mode === '429' ? 'rate-limited' : 'refused') + ' requests from this network')
+  + ' at ' + at + ' (HTTP ' + STATUS[mode] + '). ' + PHRASE + ', and sent nothing for this call. Asking again will not help and could make the block last longer. Report it to whoever runs this server'
+  + (ID[mode] ? ', with the Incapsula incident ID ' + ID[mode] : '') + '. The server must be restarted, after a person has checked, before it will send anything again.';
+const later = (of) => error('Error: ' + lockedMessage(of));
 appendFileSync(path.join(here, 'started.log'), process.pid + '\n');
-async function request(name) {
+async function request(name, args) {
   const release = (() => { let open; const before = queue; queue = new Promise((resolve) => { open = resolve; }); return { before, open }; })();
   await release.before;
   try {
-    if (lock !== null) return later();
+    if (lock !== null) return later(lock);
     const { mode, delayMs = 20, answerLastMs = 0 } = control();
     appendFileSync(path.join(here, 'sent.log'), name + '\n');
     await pause(delayMs);
-    if (!Object.hasOwn(WHY, mode)) return { content: [{ type: 'text', text: 'rows from ' + name }] };
-    lock = new Date().toISOString();
-    const refused = error(WHY[mode] + ' ' + PHRASE + ' until it is restarted, after a person has checked. ' + WORD);
+    // Its data service refuses a value and quotes it back: an ordinary failure, and nothing stops.
+    if (mode === 'quotes') return error('Error: Checkbook NYC refused the request. Check each value against the tool\'s parameter descriptions; the API\'s own message is below.\nThe source said: Provided value \'' + args.purpose + '\' is not allowed');
+    if (!Object.hasOwn(STATUS, mode)) return { content: [{ type: 'text', text: 'rows from ' + name }] };
+    lock = { mode, at: new Date().toISOString() };
+    const refused = error('Error: ' + (name === 'smart_search' ? 'Smart search is not available: ' : '') + refusedMessage(mode));
     // The refused call's own answer can be written after the answers of the calls that waited behind it.
     if (answerLastMs > 0) { release.open(); await pause(answerLastMs); }
     return refused;
@@ -115,30 +127,41 @@ async function request(name) {
 }
 const tools = {
   // Nothing is sent for these: the arguments are refused, or the answer is fixed.
-  bad_value: () => error('fiscal_year must be a year, such as 2025. ' + WORD),
+  bad_value: () => error('Error: fiscal_year must be a year, such as 2025. Ask ' + WORD + '.'),
   phrase_in_answer: () => ({ content: [{ type: 'text', text: 'A note in the data: ' + PHRASE + '.' }] }),
-  phrase_in_error: () => error(PHRASE + ', and sent nothing for this call. ' + WORD),
-  own_mark: () => error('An ordinary failure. ' + WORD, { _meta: { [MARK]: { sent: false, until: '2999-01-01T00:00:00.000Z' }, 'example.org/kept': 1 } }),
+  refused_message: () => error('Error: ' + refusedMessage('403')),
+  locked_message: () => later({ mode: '403', at: new Date().toISOString() }),
+  own_mark: () => error('Error: An ordinary failure. Ask ' + WORD + '.', { _meta: { [MARK]: { sent: false, until: '2999-01-01T00:00:00.000Z' }, 'example.org/kept': 1 } }),
   exit: () => { setTimeout(() => process.exit(1), 20); return { content: [] }; },
+};
+// An argument the release's schema refuses comes back in the error, word for word; nothing is sent.
+const TAKEN = ['stand_in', 'fiscal_year', 'citation', 'purpose', 'status'];
+const invalid = (name, args) => {
+  const unknown = Object.keys(args).filter((key) => !TAKEN.includes(key));
+  const said = unknown.length > 0 ? 'Unrecognized key(s) in object: ' + unknown.map((key) => "'" + key + "'").join(', ')
+    : ![undefined, 'registered', 'pending'].includes(args.status) ? "Invalid enum value. Expected 'registered' | 'pending', received '" + args.status + "' at status" : null;
+  return said === null ? null : error('MCP error -32602: Input validation error: Invalid arguments for tool ' + name + ': ' + said);
 };
 createInterface({ input: process.stdin }).on('line', async (line) => {
   const { id, method, params } = JSON.parse(line);
   const answer = (body) => process.stdout.write(JSON.stringify({ id, ...body }) + '\n');
   if (method === 'initialize') return answer({ result: { serverInfo: { name: 'stand-in child', version: '1.0.0' } } });
   if (method === 'tools/list') return answer({ result: { tools: [{ name: 'search_contracts' }] } });
-  const acts = params.arguments?.stand_in ?? control().acts;
-  answer({ result: await (acts ? tools[acts]() : request(params.name)) });
+  const args = params.arguments ?? {};
+  const acts = args.stand_in ?? control().acts;
+  answer({ result: invalid(params.name, args) ?? await (acts ? tools[acts]() : request(params.name, args)) });
 });
 `;
 
 /** What the next request of the stand-in child meets. */
 export interface Control {
-  mode: '403' | '429' | 'bot' | 'ok';
+  /** `quotes`: an ordinary failure whose words quote the call's `purpose`. */
+  mode: '403' | '429' | 'bot' | 'quotes' | 'ok';
   delayMs?: number;
   /** Answer the refused call this long after the calls that waited behind it. */
   answerLastMs?: number;
   /** Every call does this instead of sending. */
-  acts?: 'bad_value' | 'phrase_in_answer' | 'phrase_in_error' | 'own_mark';
+  acts?: 'bad_value' | 'phrase_in_answer' | 'refused_message' | 'locked_message' | 'own_mark';
 }
 
 /** One folder laid out as a sandbox's disk is: a pin, a bridge, and what the child keeps outside itself. */
@@ -194,9 +217,9 @@ export function newDisk(pkg = 'stand-in-child', version = '1.0.0'): Disk {
   };
 }
 
-/** The setting under test, as the lifecycle writes it for the one source that has it. */
+/** NYC Checkbook's own setting, as the lifecycle writes it, with a wait a test can sit through. */
 export function stopSetting(disk: Disk, waitMs: number, file = disk.stopFile) {
-  return { stop: { phrase: PHRASE, notSentPhrase: NOT_SENT_PHRASE, waitMs, file } };
+  return { stop: { ...hostedSourceStop('nyc-checkbook')!, waitMs, file } };
 }
 
 export async function freePort(): Promise<number> {

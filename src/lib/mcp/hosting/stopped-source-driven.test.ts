@@ -11,9 +11,13 @@
 //     wait is not told apart, 1 when it is, and 0 when the refused call is lost too. The run during the wait alone reads
 //     1 or 0. An answered Socrata call stands beside them, so an empty section cannot pass for a right one.
 //   - Every error of the stand-in child holds one made-up word, searched for in everything that leaves the client.
-//   - NYC Charter has no such setting. Its server answers with the phrase, and with the mark itself: a client that read
+//   - NYC Charter has no such setting. Its server answers with the refused call's message, and with the mark itself: a client that read
 //     either from any source records a call to it as not sent.
 //   - Each session has four minutes of its ten left, so a window that is restarted is a counted call.
+//   - A bridge that has ended is started again on its own disk, so the exchange made once more meets the wait, or, with
+//     the file removed, a refusal: the marked answer comes on the path after a restart and on no other.
+//   - Two in-loop runs make the same loads, one call and one answer about a group; only whether the call was sent
+//     differs, so a record that counted either call by anything else reads the same in both.
 //
 // Run with: npm test
 
@@ -119,8 +123,11 @@ const HOME = '/vercel/civic-source';
       if (!p.detached) return { exitCode: 0, stdout: async () => '', stderr: async () => '' };
       box.starts += 1;
       const config = JSON.parse(box.config) as { package: string; version: string };
-      box.disk = newDisk(config.package, config.version);
-      box.disk.control(NEXT.control);
+      // A bridge started again finds the disk it left.
+      if (!box.disk) {
+        box.disk = newDisk(config.package, config.version);
+        box.disk.control(NEXT.control);
+      }
       box.bridge = await runBridge(box.disk, JSON.stringify({ ...JSON.parse(box.config.replaceAll(HOME, box.disk.dir)) as object, port: box.port }), box.port, box.token);
       return { logs: async function* () { yield { stream: 'stdout', data: 'BRIDGE_READY {}' }; } };
     },
@@ -168,7 +175,8 @@ const { TraceBuilder, CIVICAITOOLS_TRACE_CONFIG, runRecordAttributes } = await i
 const { buildEvidencePackage } = await import('../../evidence/packager.ts');
 const { describeQueryOutcome } = await import('../../evidence/query-step.ts');
 const { whereItWentFromCalls, whereItWentFromPackage } = await import('../../flows/where-it-went.ts');
-const { SOURCE_REFUSAL_FOR_LLM } = await import('../../streaming.ts');
+const { createInLoopRouting, directorySet, DIRECTORY_SET_RULE } = await import('../routing-mode.ts');
+const { formatToolResult, SOURCE_REFUSAL_FOR_LLM } = await import('../../streaming.ts');
 const { adaptRecord } = (await import('../../../components/answer-view/adapt-record.ts')) as unknown as { adaptRecord: (input: Json) => Loose };
 
 type Json = Record<string, unknown>;
@@ -213,6 +221,32 @@ async function run(turns: ScriptedToolCall[][]): Promise<Run> {
   }
 }
 
+/**
+ * One in-loop run: NYC Checkbook, On, is loaded and called once; Socrata, Ask first, is then refused with its group by
+ * a stand-in pause whose group holds both; NYC Checkbook is loaded again and declined with the group.
+ */
+async function runInLoop(): Promise<ToolCallRecord[]> {
+  const load = (id: string, alias: string) => ({ toolCalls: [{ id, name: 'load_source', args: { alias } }] });
+  const model = await startScriptedModelServer([load('first', 'nyc_checkbook'), { toolCalls: [contracts('asked')] }, load('group', 'socrata'), load('again', 'nyc_checkbook'), { content: 'An answer.' }]);
+  process.env.MODEL_API_BASE_URL = model.url;
+  _resetDefaultModelClientForTests();
+  try {
+    const directory = directorySet(configured, { enforced: true, states: { 'nyc-checkbook': 'on', socrata: 'ask-first' } });
+    const session = await createInLoopRouting({
+      configured, directory, searchable: directory, rule: DIRECTORY_SET_RULE, selection: ['nyc-checkbook'],
+      pause: { ask: async () => ({ decision: 'off-class', held: true, members: ['socrata', 'nyc-checkbook'] }) },
+    });
+    const { toolCalls } = await runToolLoop({
+      client: getModelClient(), endpointModel: 'fake/model', requestSettings: undefined, prompt: QUESTION,
+      systemPrompt: session.firstSystemPrompt, tools: session.firstTools, executeToolCall: session.executeToolCall, loadStep: session.loadStep,
+    });
+    return toolCalls;
+  } finally {
+    await new Promise((resolve) => model.server.close(resolve));
+    _resetDefaultModelClientForTests();
+  }
+}
+
 const call = (id: string, name: string, args: Record<string, unknown>): ScriptedToolCall => ({ id, name, args });
 const contracts = (id: string) => call(id, 'nyc_checkbook__search_contracts', { fiscal_year: '2025' });
 const spending = (id: string) => call(id, 'nyc_checkbook__search_spending', { fiscal_year: '2025' });
@@ -240,11 +274,25 @@ const middle = counters();
 const DURING = await run([[contracts('during')], [notices('answered')]]);
 const sentInDuring = checkbook.disk.sent() - sentBefore - sentInRefused;
 const end = counters();
-/** NYC Charter, whose server answers with an ordinary error, the phrase, and the mark. */
+const stopText = (): string | null => (fs.existsSync(checkbook.disk.stopFile) ? fs.readFileSync(checkbook.disk.stopFile, 'utf8') : null);
+const firstStop = stopText();
+/** The bridge ends while the wait stands: the exchange made again after its restart is answered with nothing sent. */
+await checkbook.bridge!.end();
+const RESTARTED = await run([[contracts('restarted')]]);
+const afterRestart = { ...counters(), sent: checkbook.disk.sent() - sentBefore - sentInRefused };
+/** An in-loop run while the wait stands, and one after it whose bridge had ended too: that one's call is refused. */
+const LOOP_UNSENT = await runInLoop();
+fs.rmSync(checkbook.disk.stopFile, { force: true });
+await checkbook.bridge!.end();
+const beforeSent = { ...counters(), sent: checkbook.disk.sent(), logged: logged.length, asked: asked.length };
+const LOOP_SENT = await runInLoop();
+const afterSent = { ...counters(), sent: checkbook.disk.sent(), logged: logged.length, asked: asked.length };
+const secondStop = stopText();
+/** NYC Charter, whose server answers with an ordinary error, the refused call's message, and the mark. */
 NEXT.control = { mode: 'ok', acts: 'bad_value' };
 const CHARTER_BAD_VALUE = await run([[section('e')]]);
-boxOf('nyc_charter').disk.control({ mode: 'ok', acts: 'phrase_in_error' });
-const CHARTER_PHRASE = await run([[section('f')]]);
+boxOf('nyc_charter').disk.control({ mode: 'ok', acts: 'refused_message' });
+const CHARTER_MESSAGE = await run([[section('f')]]);
 boxOf('nyc_charter').disk.control({ mode: 'ok', acts: 'own_mark' });
 const CHARTER_MARK = await run([[section('g')]]);
 
@@ -299,7 +347,7 @@ test('"Where it went" counts the one call that was sent, and none when every cal
 });
 
 test('no word of the source reaches the model, the trace, the record or the log', () => {
-  for (const r of [BAD_VALUE, REFUSED, DURING, CHARTER_BAD_VALUE, CHARTER_PHRASE, CHARTER_MARK]) {
+  for (const r of [BAD_VALUE, REFUSED, DURING, RESTARTED, CHARTER_BAD_VALUE, CHARTER_MESSAGE, CHARTER_MARK]) {
     for (const [where, text] of Object.entries({ messages: r.messages, trace: JSON.stringify(r.trace), record: JSON.stringify(r.record), log: r.logged.join('\n') })) {
       assert.ok(!text.includes(SOURCE_WORD) && !text.includes(PHRASE) && !text.includes('source-stopped'), `${where} holds the source's words or the mark`);
     }
@@ -312,11 +360,11 @@ test('an ordinary error of the same source is recorded and worded as today, and 
   assert.ok(PHRASE_IN_ANSWER.told[0].includes(PHRASE), 'the answer\'s text was changed');
 });
 
-test('another hosted source: its config is the base\'s bytes, and neither the phrase nor the mark is read from its answers', () => {
+test('another hosted source: its config is the base\'s bytes, and neither the message nor the mark is read from its answers', () => {
   const charter = boxOf('nyc_charter');
   const { package: name, version } = JSON.parse(charter.config) as { package: string; version: string };
   assert.equal(charter.config, `{\n  "package": "${name}",\n  "version": "${version}",\n  "pinDir": "${HOME}/pin",\n  "port": 8080\n}`);
-  for (const r of [CHARTER_PHRASE, CHARTER_MARK]) {
+  for (const r of [CHARTER_MESSAGE, CHARTER_MARK]) {
     assert.deepEqual([kinds(r), r.told.map(words)], [['unknown'], [SOURCE_REFUSAL_FOR_LLM]]);
     assert.ok(!r.logged.some((line) => line.startsWith('[hosting:') && / until /.test(line)), 'a wait was logged for a source that has none');
   }
@@ -330,12 +378,44 @@ test('a marked answer restarts the idle window and nothing else: no retry, no /h
   assert.deepEqual([middle.extends - before.extends, end.extends - middle.extends], [3, 1]);
 });
 
+/** The lines that state a wait, with the time `stop` (a file's text) gives it written as TIME. */
+function untilLines(lines: string[], stop: string | null): string[] {
+  assert.ok(stop !== null, 'no wait was kept, so no line can state one');
+  const time = new Date(Date.parse((JSON.parse(stop) as { stoppedAt: string }).stoppedAt) + 24 * 60 * 60_000).toISOString();
+  return lines.filter((line) => line.includes(' until ')).map((line) => line.replace(time, 'TIME'));
+}
+const REFUSED_LINE = '[hosting:nyc-checkbook] the source refused a request; no request is sent to it until TIME';
+const UNSENT_LINE = '[hosting:nyc-checkbook] a call was answered without a request to the source; no request is sent to it until TIME';
+
 test('the log says, once per call and in this site\'s words, that the source refused a request or that a call was not sent, and until when', () => {
-  assert.ok(fs.existsSync(checkbook.disk.stopFile), 'no wait was kept, so no line can state one');
-  const { stoppedAt } = JSON.parse(fs.readFileSync(checkbook.disk.stopFile, 'utf8')) as { stoppedAt: string };
-  const time = new Date(Date.parse(stoppedAt) + 24 * 60 * 60_000).toISOString();
-  const lines = (r: Run) => r.logged.filter((line) => line.includes(' until ')).map((line) => line.replace(time, 'TIME'));
-  const refused = '[hosting:nyc-checkbook] the source refused a request; no request is sent to it until TIME';
-  const unsent = '[hosting:nyc-checkbook] a call was answered without a request to the source; no request is sent to it until TIME';
-  assert.deepEqual([lines(REFUSED), lines(DURING)], [[refused, unsent, unsent], [unsent]]);
+  assert.deepEqual([untilLines(REFUSED.logged, firstStop), untilLines(DURING.logged, firstStop)], [[REFUSED_LINE, UNSENT_LINE, UNSENT_LINE], [UNSENT_LINE]]);
+});
+
+test('a bridge that had ended is started again once, and a marked answer to the exchange made again is logged once, with no third exchange', () => {
+  const port = String(checkbook.port);
+  const to = (requests: typeof asked) => requests.filter((each) => each.port === port).map((each) => each.what);
+  assert.deepEqual([kinds(RESTARTED), afterRestart.sent, to(RESTARTED.asked)], [['refused_before_send'], 0, ['tools/call', 'health', 'tools/call']]);
+  assert.deepEqual([kindOf(LOOP_SENT), afterSent.sent - beforeSent.sent, to(asked.slice(beforeSent.asked, afterSent.asked))], ['unavailable', 1, ['tools/call', 'health', 'tools/call']]);
+  assert.deepEqual([afterRestart.starts - end.starts, afterSent.starts - beforeSent.starts], [1, 1], 'bridges started');
+  assert.deepEqual([untilLines(RESTARTED.logged, firstStop), untilLines(logged.slice(beforeSent.logged, afterSent.logged), secondStop)], [[UNSENT_LINE], [REFUSED_LINE]]);
+});
+
+test('that marked answer restarts the idle window once', () => {
+  assert.deepEqual([afterRestart.extends - end.extends, afterSent.extends - beforeSent.extends], [1, 1]);
+});
+
+const loadsOf = (calls: ToolCallRecord[]) => calls.filter((c) => c.operationType === 'load_source');
+const kindOf = (calls: ToolCallRecord[]) => calls.find((c) => c.operationType !== 'load_source')?.failureKind;
+
+test('an in-loop run counts a source as called when its call was sent and refused, and not when the bridge answered it with nothing sent', () => {
+  for (const calls of [LOOP_UNSENT, LOOP_SENT]) {
+    assert.deepEqual(loadsOf(calls).map((c) => [c.args.alias, c.loadOutcome, c.loadByGroup]), [['nyc_checkbook', 'loaded', undefined], ['socrata', 'declined', undefined], ['nyc_checkbook', 'declined', true]], 'premise: the loads');
+  }
+  assert.deepEqual([kindOf(LOOP_UNSENT), kindOf(LOOP_SENT)], ['refused_before_send', 'unavailable'], 'premise: the one call of each run');
+  const line = (calls: ToolCallRecord[]) => {
+    const last = loadsOf(calls)[2];
+    return formatToolResult(last.args, undefined, last.name, last.loadOutcome, undefined, last.loadByGroup, last.loadCalledBefore);
+  };
+  const because = 'for this question, because of your answer about another source in its group';
+  assert.deepEqual([line(LOOP_UNSENT), line(LOOP_SENT)], [`The NYC Checkbook source was not used ${because}`, `The NYC Checkbook source was not used again ${because}`]);
 });

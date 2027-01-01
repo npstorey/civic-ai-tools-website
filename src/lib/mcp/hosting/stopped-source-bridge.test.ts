@@ -11,10 +11,14 @@
 //     own lock keeps one process at one request, so the count can only pass one by a second process sending: the
 //     scenario ends the child and then the bridge, and a bridge that kept nothing counts three.
 //   - The refused call's answer is made to arrive AFTER the answers of the calls that waited behind it, the one order in
-//     which "the first answer with the phrase is the refused call" names the wrong call.
+//     which "the first answer that says it has stopped is the refused call" names the wrong call.
+//   - The stand-in's messages are the release's own, whole, in each form and through each tool that words them: a
+//     setting that reads a form amiss answers that refusal as an ordinary error, and a second process sends.
+//   - An ordinary error quotes, as an argument's value, its name or the data service's own words, the phrase alone and
+//     the refused call's whole message: a bridge that reads either anywhere but at the start of the text waits.
 //   - The five calls after the wait go to a process that stood through it: a bridge that asked its old child again
 //     counts none, one that started a child per call counts five.
-//   - The sources with no setting get an error that holds the phrase and one that carries the mark: a bridge that
+//   - The sources with no setting get the refused call's message and an error that carries the mark: a bridge that
 //     acted on either without the setting changes them.
 //
 // Run with: npm test
@@ -24,7 +28,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { bridgeConfig } from './bridge-source.ts';
-import { cleanUp, freePort, MARK, newDisk, PHRASE, runBridge, SOURCE_WORD, stopSetting, TOKEN, until, type Disk } from './stopped-source-fixture.ts';
+import { cleanUp, freePort, MARK, newDisk, PHRASE, REFUSED_MESSAGE, runBridge, SOURCE_WORD, stopSetting, TOKEN, until, type Disk } from './stopped-source-fixture.ts';
 
 after(cleanUp);
 
@@ -61,7 +65,8 @@ const passed = (time: string) => new Promise((resolve) => setTimeout(resolve, Ma
 
 // --- A. One request, and none after it, in each of the three forms a refusal takes -------------------------------------
 
-for (const mode of ['403', '429', 'bot'] as const) {
+for (const [mode, asked] of (['403', '429', 'bot'] as const).flatMap((each) => [[each, 'search_contracts'], [each, 'smart_search']] as const)) {
+  const form = `${mode}, ${asked}`;
   const disk = newDisk();
   const counted: Record<string, number> = {};
   const answers: Record<string, ToolResult[]> = {};
@@ -72,7 +77,7 @@ for (const mode of ['403', '429', 'bot'] as const) {
   before(async () => {
     disk.control({ mode });
     const first = await startBridge(disk, stopSetting(disk, HOUR));
-    raw = await first.raw('search_contracts');
+    raw = await first.raw(asked);
     fileBeforeTheAnswer = existsSync(disk.stopFile);
     answers.refused = [(JSON.parse(raw) as { result: ToolResult }).result];
     counted['the refused call'] = disk.sent();
@@ -90,11 +95,11 @@ for (const mode of ['403', '429', 'bot'] as const) {
     output += second.output();
   });
 
-  test(`a refusal (${mode}): the service receives one request and none after it, over other tools, a child exit and a bridge restart`, () => {
+  test(`a refusal (${form}): the service receives one request and none after it, over other tools, a child exit and a bridge restart`, () => {
     assert.deepEqual(counted, { 'the refused call': 1, 'later calls, over every tool': 1, 'after a child exit': 1, 'after a bridge restart': 1 });
   });
 
-  test(`a refusal (${mode}): the refused call is marked sent, every later one not sent, until the same time`, () => {
+  test(`a refusal (${form}): the refused call is marked sent, every later one not sent, until the same time`, () => {
     const marks = Object.fromEntries(Object.entries(answers).map(([when, all]) => [when, all.map((each) => [each.isError, markOf(each)?.sent])]));
     assert.deepEqual(marks, {
       refused: [[true, true]], later: Array.from({ length: 6 }, () => [true, false]), 'after a child exit': [[true, false]], 'after a bridge restart': [[true, false]],
@@ -103,7 +108,7 @@ for (const mode of ['403', '429', 'bot'] as const) {
     assert.deepEqual([...times], [new Date(stoppedAt(disk) + HOUR).toISOString()]);
   });
 
-  test(`a refusal (${mode}): the time was on the disk before the answer, and nothing the source said is passed on or logged`, () => {
+  test(`a refusal (${form}): the time was on the disk before the answer, and nothing the source said is passed on or logged`, () => {
     assert.ok(fileBeforeTheAnswer, 'the refused call was answered with no time on the disk');
     for (const said of [raw, JSON.stringify(answers), output]) {
       assert.ok(!said.includes(SOURCE_WORD) && !said.includes(PHRASE) && !said.includes('Checkbook'), `the source's words were passed on: ${said}`);
@@ -121,6 +126,17 @@ test('the refused call is the one marked sent when its answer arrives after thos
   const [asked] = disk.sentFor();
   assert.equal(order.at(-1), asked, 'premise: the refused call was answered last');
   assert.deepEqual(Object.fromEntries(answers), Object.fromEntries(TOOLS.map((name) => [name, name === asked])));
+});
+
+test('a message that the server sent nothing starts the wait too, and is marked not sent', async () => {
+  const disk = newDisk();
+  disk.control({ mode: 'ok', acts: 'locked_message' });
+  const bridge = await startBridge(disk, stopSetting(disk, HOUR));
+  const first = markOf(await bridge.call('search_contracts'));
+  assert.equal(first?.sent, false);
+  assert.equal(first?.until, new Date(stoppedAt(disk) + HOUR).toISOString());
+  disk.control({ mode: 'ok' });
+  assert.deepEqual([markOf(await bridge.call('search_contracts'))?.sent, disk.sent()], [false, 0]);
 });
 
 // --- B. After the wait ---------------------------------------------------------------------------------------------------
@@ -217,17 +233,42 @@ for (const acts of ['bad_value', 'phrase_in_answer'] as const) {
   });
 }
 
+const QUOTED = { 'the phrase': PHRASE, 'the refused call\'s whole message': REFUSED_MESSAGE, 'that message without its first word': REFUSED_MESSAGE.replace(/^Error: /, '') };
+const QUOTING: Record<string, (said: string) => Record<string, unknown>> = {
+  'an argument\'s value': (said) => ({ status: said }),
+  'an argument\'s name': (said) => ({ [said]: '1' }),
+  'the data service\'s own words': (said) => ({ purpose: said }),
+};
+for (const [where, args] of Object.entries(QUOTING)) {
+  for (const [what, said] of Object.entries(QUOTED)) {
+    test(`an ordinary error that quotes ${what} as ${where} is passed on as it is and starts no wait: the next call is sent`, async () => {
+      const plain = newDisk();
+      const disk = newDisk();
+      for (const each of [plain, disk]) each.control({ mode: 'quotes' });
+      const [without, bridge] = [await startBridge(plain), await startBridge(disk, stopSetting(disk, HOUR))];
+      const ordinary = await without.call('search_contracts', args(said));
+      assert.ok(ordinary.isError === true && textOf(ordinary).includes(said), `premise: the error quotes it: ${textOf(ordinary)}`);
+      assert.deepEqual(await bridge.call('search_contracts', args(said)), ordinary);
+      assert.equal(existsSync(disk.stopFile), false, 'a wait was kept');
+      const sent = disk.sent();
+      disk.control({ mode: 'ok' });
+      assert.equal(textOf(await bridge.call('search_contracts')), 'rows from search_contracts');
+      assert.equal(disk.sent(), sent + 1);
+    });
+  }
+}
+
 test('a mark the child itself wrote is removed, and nothing else of its result', async () => {
   const disk = newDisk();
   const bridge = await startBridge(disk, stopSetting(disk, HOUR));
   const result = await bridge.call('x', { stand_in: 'own_mark' });
-  assert.deepEqual(result, { content: [{ type: 'text', text: `Error: An ordinary failure. ${SOURCE_WORD}` }], isError: true, _meta: { 'example.org/kept': 1 } });
+  assert.deepEqual(result, { content: [{ type: 'text', text: `Error: An ordinary failure. Ask ${SOURCE_WORD}.` }], isError: true, _meta: { 'example.org/kept': 1 } });
   assert.equal(existsSync(disk.stopFile), false);
 });
 
 // --- E. Every source with no such setting ------------------------------------------------------------------------------------
 
-test('a source with no setting: its config is the same bytes, and its results pass unchanged, the phrase and the mark included', async () => {
+test('a source with no setting: its config is the same bytes, and its results pass unchanged, the refused call\'s message and the mark included', async () => {
   assert.equal(
     bridgeConfig({ package: 'p', version: '1.0.0', pinDir: '/pin', port: 8080, childEnv: ['A_KEY'] }),
     '{\n  "package": "p",\n  "version": "1.0.0",\n  "pinDir": "/pin",\n  "port": 8080,\n  "childEnv": [\n    "A_KEY"\n  ]\n}',
@@ -235,9 +276,9 @@ test('a source with no setting: its config is the same bytes, and its results pa
   const disk = newDisk();
   disk.control({ mode: 'ok' });
   const bridge = await startBridge(disk);
-  assert.deepEqual(await bridge.call('x', { stand_in: 'phrase_in_error' }), { content: [{ type: 'text', text: `Error: ${PHRASE}, and sent nothing for this call. ${SOURCE_WORD}` }], isError: true });
+  assert.deepEqual(await bridge.call('x', { stand_in: 'refused_message' }), { content: [{ type: 'text', text: REFUSED_MESSAGE }], isError: true });
   assert.deepEqual(await bridge.call('x', { stand_in: 'own_mark' }), {
-    content: [{ type: 'text', text: `Error: An ordinary failure. ${SOURCE_WORD}` }], isError: true,
+    content: [{ type: 'text', text: `Error: An ordinary failure. Ask ${SOURCE_WORD}.` }], isError: true,
     _meta: { [MARK]: { sent: false, until: '2999-01-01T00:00:00.000Z' }, 'example.org/kept': 1 },
   });
   assert.equal(textOf(await bridge.call('search_contracts')), 'rows from search_contracts');

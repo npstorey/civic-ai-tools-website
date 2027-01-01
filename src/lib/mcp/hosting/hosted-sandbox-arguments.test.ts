@@ -124,6 +124,7 @@ async function under<T>(env: Record<string, string>, body: () => Promise<T>): Pr
 const { loadedInventory } = await import('../inventory.ts');
 const registry = await import('../registry.ts');
 const lifecycle = await import('./lifecycle.ts');
+const { hostedSourceStop } = await import('./bridge-source.ts');
 
 // S2-B: three since router 0.8.0, under which NYC City Record is a pack over the Socrata server, with no sandbox.
 const ALL_SWITCHES = { NYC_CHARTER_HOSTING: 'sandbox', NYC_CHECKBOOK_HOSTING: 'sandbox', NYS_LEGISLATION_HOSTING: 'sandbox' };
@@ -185,8 +186,7 @@ test('R8 W3 criterion 3 (a): the key reaches only State legislation\'s sandbox e
   }
   // NYC Checkbook's stop (website #927), whole: its file is in neither directory `npm ci` fills.
   assert.deepEqual(seen['nyc-checkbook'].config?.stop, {
-    phrase: 'This server has stopped sending requests to Checkbook NYC',
-    notSentPhrase: 'and sent nothing for this call',
+    ...hostedSourceStop('nyc-checkbook'),
     waitMs: 86_400_000,
     file: '/vercel/civic-source/stopped.json',
   });
