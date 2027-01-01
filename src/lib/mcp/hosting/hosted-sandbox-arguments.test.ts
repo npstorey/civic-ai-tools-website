@@ -124,6 +124,7 @@ async function under<T>(env: Record<string, string>, body: () => Promise<T>): Pr
 const { loadedInventory } = await import('../inventory.ts');
 const registry = await import('../registry.ts');
 const lifecycle = await import('./lifecycle.ts');
+const { hostedSourceStop } = await import('./bridge-source.ts');
 
 // S2-B: three since router 0.8.0, under which NYC City Record is a pack over the Socrata server, with no sandbox.
 const ALL_SWITCHES = { NYC_CHARTER_HOSTING: 'sandbox', NYC_CHECKBOOK_HOSTING: 'sandbox', NYS_LEGISLATION_HOSTING: 'sandbox' };
@@ -179,8 +180,17 @@ test('R8 W3 criterion 3 (a): the key reaches only State legislation\'s sandbox e
   assert.deepEqual(nys.config?.childEnv, [KEY], 'the bridge config does not name the key as the one variable its child receives');
   for (const sourceId of ['nyc-charter', 'nyc-checkbook']) {
     assert.deepEqual(Object.keys(seen[sourceId].created.env), ['SOURCE_BRIDGE_TOKEN'], `${sourceId}'s sandbox env carries more than its token`);
-    assert.deepEqual(Object.keys(seen[sourceId].config ?? {}).sort(), ['package', 'pinDir', 'port', 'version'], `${sourceId}'s bridge config is not the base's shape`);
+    const { stop, ...base } = seen[sourceId].config ?? {};
+    assert.deepEqual(Object.keys(base).sort(), ['package', 'pinDir', 'port', 'version'], `${sourceId}'s bridge config is not the base's shape`);
+    assert.equal(stop !== undefined, sourceId === 'nyc-checkbook', `${sourceId}'s stop`);
   }
+  // NYC Checkbook's stop (website #927), whole: its file is in neither directory `npm ci` fills.
+  assert.deepEqual(seen['nyc-checkbook'].config?.stop, {
+    ...hostedSourceStop('nyc-checkbook'),
+    waitMs: 86_400_000,
+    file: '/vercel/civic-source/stopped.json',
+  });
+  assert.equal(nys.config?.stop, undefined);
   for (const line of printed) assert.ok(!line.includes(PLACEHOLDER_KEY), `a log line carries the key: ${line}`);
   // The token is never on the child's list.
   assert.ok(!(nys.config?.childEnv as string[] | undefined ?? []).includes('SOURCE_BRIDGE_TOKEN'));

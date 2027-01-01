@@ -27,10 +27,35 @@
  * environment and, on top of it, only the variables its config names
  * (`childEnv`: a keyed source's key variable, R8 W3, the owner's ruling of
  * 2026-10-21), so it never sees the token. The bridge passes on no value it was
- * given in `childEnv` (npstorey/civic-ai-tools#379; `bridge-child-values.test.ts`):
- * a source that takes none is passed on unchanged. A child that exits is
- * restarted.
+ * given in `childEnv` (npstorey/civic-ai-tools#379; `bridge-child-values.test.ts`).
+ * A child that exits is restarted. A source with no `childEnv` and no `stop` is
+ * passed on unchanged.
+ *
+ * A SOURCE THAT STOPS SENDING (website #927; `stopped-source-bridge.test.ts`).
+ * A source's server may send nothing more, for the life of its process, once
+ * its data service has refused it. Its sandbox stops after the idle window and
+ * the next call starts a fresh process, which would send again. So for a source
+ * whose config has `stop`, the bridge keeps the wait:
+ *   - it starts only on the server's own message that it has stopped: an error
+ *     result whose text matches `refused` or `notSent` from its first character
+ *     (`HostedSourceStop`). An error that quotes those words back from a call's
+ *     arguments or from the data service is an ordinary error, passed on. The
+ *     time goes to `file`, whole, before that result is answered, and is read
+ *     at the bridge's start, so the wait holds across a child's exit, a
+ *     bridge's restart and a sandbox's stop. A file that is there and holds no
+ *     past time is a wait that starts now;
+ *   - while it stands, every tool call is answered here and the child is not
+ *     asked. When it has passed, the next call goes to a fresh child (the old
+ *     one stays stopped for its life), and so do the calls beside it: that
+ *     child's own stop holds them to one refused request. A second refusal
+ *     starts a second wait; an answer ends the matter and the file is removed;
+ *   - each of these results is the bridge's own, marked under `_meta`
+ *     (`SOURCE_STOPPED_META_KEY`) with whether this call was sent and when the
+ *     wait ends, and carries none of the source's words. `sent` is which of the
+ *     two messages the result is, never the order of the answers: the call that
+ *     was refused can be answered after the calls that waited behind it.
  */
+import { SOURCE_STOPPED_META_KEY } from '../tool-call-failure.ts';
 
 /** The bridge's own packages, pinned exactly. 2.3.0 is the newest release of
  *  both that was at least two weeks old when this was written (2026-10-16). */
@@ -49,13 +74,57 @@ export const BRIDGE_PACKAGE_JSON = JSON.stringify(
 /** What the bridge reads at start: the package it may run, the pinned
  *  version, where that package is installed, the port to listen on, and the
  *  variables of its own environment its child may receive beyond the SDK's
- *  default (`childEnv`, names only; absent for a source that takes no key). */
+ *  default (`childEnv`, names only; absent for a source that takes no key), and
+ *  the source's stop, with the file the bridge keeps its time in (`stop`;
+ *  absent for a source with none). */
 export interface BridgeConfig {
   package: string;
   version: string;
   pinDir: string;
   port: number;
   childEnv?: string[];
+  stop?: HostedSourceStop & { file: string };
+}
+
+/**
+ * How a hosted source says that it has stopped sending, and how long this site then sends it nothing. The two messages
+ * are regular expressions as text (the bridge reads them from its JSON config), matched against an error result's first
+ * text. Each is anchored at the first character and runs through the sentence that says the server has stopped; what
+ * varies in it is digits and the server's own fixed words, never `.*`, so a value quoted in another error cannot match.
+ * What follows that sentence is not read: it holds an incident ID of any length.
+ */
+export interface HostedSourceStop {
+  /** The message of the call the data service refused. */
+  refused: string;
+  /** The message of a call the stopped server sent nothing for. */
+  notSent: string;
+  waitMs: number;
+}
+
+/**
+ * The sources that stop, by source id. NYC Checkbook's server does from 1.9.0,
+ * whose two messages these are (`@betanyc/nyc-checkbook-mcp`, `refusedMessage`,
+ * with the prefix `smart_search` gives it, and `lockedMessage`); an earlier
+ * release says neither, so for it no wait starts. A pin move re-reads them.
+ */
+const HOSTED_SOURCE_STOPS: Readonly<Record<string, HostedSourceStop>> = {
+  'nyc-checkbook': {
+    refused:
+      String.raw`^Error: (?:Smart search is not available: )?Checkbook NYC ` +
+      String.raw`(?:has (?:refused|rate-limited) requests from this network \(HTTP \d{3}\)|answered with its bot-check page instead of data \(HTTP \d{3}\)\. That is a block, the same as a refusal)` +
+      String.raw`\. This is not "no records"\. Do not ask Checkbook NYC again now: it blocks a network that sends too many requests, and each new request can make the block last longer` +
+      String.raw`\. This server has stopped sending requests to Checkbook NYC until it is restarted, after a person has checked\.`,
+    notSent:
+      String.raw`^Error: Checkbook NYC (?:(?:refused|rate-limited) requests from this network|answered requests from this network with its bot-check page)` +
+      String.raw` at \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \(HTTP \d{3}\)` +
+      String.raw`\. This server has stopped sending requests to Checkbook NYC, and sent nothing for this call\.`,
+    waitMs: 24 * 60 * 60_000,
+  },
+};
+
+/** A source's stop, or undefined for a source with none. */
+export function hostedSourceStop(sourceId: string): HostedSourceStop | undefined {
+  return Object.hasOwn(HOSTED_SOURCE_STOPS, sourceId) ? HOSTED_SOURCE_STOPS[sourceId] : undefined;
 }
 
 /** The variable the bridge reads its token from; never on a child's list. */
@@ -89,9 +158,11 @@ export const BRIDGE_SOURCE: string = String.raw`// The source bridge: one publis
 //   variables bridge-config.json names in childEnv (a keyed source's key),
 //   taken from this process's environment, and nothing else.
 // - The child is restarted when it exits.
+// - A source whose config has 'stop' is sent nothing for a while after its data
+//   service refuses it: see "The wait" below. Without 'stop' none of it runs.
 import http from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { closeSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs';
 import path from 'node:path';
 import { createMcpHandler, Server } from '@modelcontextprotocol/server';
 import { Client } from '@modelcontextprotocol/client';
@@ -204,6 +275,83 @@ function passStderr(stream) {
   stream.on('close', end);
 }
 
+// The wait. 'waitsUntil' is when the last one ends or ended, or null; the file
+// holds the time it started. A passed time is kept until the source answers.
+const STOP = config.stop ?? null;
+// The server's two messages that it has stopped, each from the text's first character.
+const REFUSED = STOP && new RegExp(STOP.refused);
+const NOT_SENT = STOP && new RegExp(STOP.notSent);
+const STOP_MARK = '${SOURCE_STOPPED_META_KEY}';
+let waitsUntil = null;
+const waiting = () => waitsUntil !== null && Date.now() < waitsUntil;
+const isoOf = (ms) => new Date(ms).toISOString();
+function startWait(at) {
+  waitsUntil = at + STOP.waitMs;
+  const part = STOP.file + '.' + process.pid + '.part';
+  const synced = (file, flags, write) => {
+    const fd = openSync(file, flags);
+    try { write(fd); fsyncSync(fd); } finally { closeSync(fd); }
+  };
+  try {
+    synced(part, 'w', (fd) => writeSync(fd, JSON.stringify({ stoppedAt: isoOf(at) })));
+    renameSync(part, STOP.file);
+    synced(path.dirname(STOP.file), 'r', () => {});
+  } catch (error) {
+    // Held in memory, for as long as this process runs.
+    console.error('BRIDGE_STOP_NOT_WRITTEN ' + errorClassOf(error));
+  }
+}
+function readWait() {
+  try {
+    const { stoppedAt } = JSON.parse(readFileSync(STOP.file, 'utf8'));
+    const at = Date.parse(stoppedAt);
+    if (isoOf(at) !== stoppedAt || at > Date.now()) throw new RangeError('not a past time');
+    waitsUntil = at + STOP.waitMs;
+  } catch (error) {
+    if (error.code === 'ENOENT') return;
+    console.error('BRIDGE_STOP_NOT_READ ' + errorClassOf(error));
+    startWait(Date.now());
+  }
+}
+function endWait() {
+  waitsUntil = null;
+  // Left behind, the file holds a passed time, which is no wait.
+  try { rmSync(STOP.file, { force: true }); } catch (error) { console.error('BRIDGE_STOP_NOT_REMOVED ' + errorClassOf(error)); }
+}
+if (STOP) readWait();
+const stoppedResult = (sent) => ({
+  isError: true,
+  content: [{ type: 'text', text: 'This source is not available for now.' }],
+  _meta: { [STOP_MARK]: { sent, until: isoOf(waitsUntil) } },
+});
+// One tool call to a source that has a stop.
+async function callStoppable(params) {
+  if (waiting()) return stoppedResult(false);
+  if (child?.stopped) {
+    // The wait has passed, and this child stays stopped for its life. Nothing
+    // is in flight on it: a call ends within the client's request timeout.
+    const old = child;
+    child = null;
+    old.client.close().catch(() => {});
+  }
+  const c = await ensureChild();
+  if (waiting()) return stoppedResult(false);
+  const result = await c.client.callTool(params);
+  if (result.isError === true) {
+    const said = result.content?.[0]?.text;
+    const sent = REFUSED.test(said);
+    if (sent || NOT_SENT.test(said)) {
+      c.stopped = true;
+      if (!waiting()) startWait(Date.now());
+      return stoppedResult(sent);
+    }
+  } else if (waitsUntil !== null && !waiting()) endWait();
+  // The mark is this bridge's alone.
+  if (!Object.hasOwn(result._meta ?? {}, STOP_MARK)) return result;
+  const { [STOP_MARK]: _, ...others } = result._meta;
+  return { ...result, _meta: others };
+}
+
 let child = null;
 let starting = null;
 let restarts = 0;
@@ -235,8 +383,9 @@ const handler = createMcpHandler(async () => {
   const server = new Server(c.serverInfo ?? { name: config.package, version: config.version }, { capabilities: { tools: {} } });
   server.setRequestHandler('tools/list', async () => ({ tools: c.tools }));
   server.setRequestHandler('tools/call', async (request) => {
+    const params = { name: request.params.name, arguments: request.params.arguments ?? {} };
     try {
-      return withoutValues(await c.client.callTool({ name: request.params.name, arguments: request.params.arguments ?? {} }));
+      return withoutValues(await (STOP ? callStoppable(params) : c.client.callTool(params)));
     } catch (error) {
       throw withoutValues(error);
     }

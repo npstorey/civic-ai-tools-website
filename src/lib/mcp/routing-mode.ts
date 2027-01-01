@@ -68,6 +68,7 @@ import { dispatchTargetOf, routedSourceId, SourceNotOfferedError } from './regis
 import { composeDirectoryPrompt, composeInLoopSystemPrompt, routerComponent, withPortalLockGuidance, type CompositionComponent } from './socrata-skill.ts';
 import { findSourceTool, loadSourceTool, mcpToolsFor, offeredMcpTools } from './tools.ts';
 import { sourceIdForToolName } from './operation-types.ts';
+import { SourceStoppedError } from './tool-call-failure.ts';
 import { classifyStreamError, type ConsentPausePayload } from '../streaming.ts';
 import { callMcpTool, type McpToolCallOptions } from './client.ts';
 import type { CiteStep, LoadStep, PresentStep, SearchStep } from '../model-loop/run-tool-loop.ts';
@@ -557,8 +558,9 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
     return entry !== undefined && classAnswerFor(entry) === 'off';
   };
   // GR1-B flag 2 (the owner's ruling A, 7495749439): the sources this run sent a call to. A load is not a call, and a
-  // call refused before the transport (`not_offered`) was not sent. A load refused with its group reads "again" only
-  // for a source held here; every such call precedes the answer, since from the answer on nothing more is sent to it.
+  // call refused before the transport (`not_offered`) was not sent, nor was one the source's bridge answered with nothing
+  // sent (`SourceStoppedError`, `sent: false`). A load refused with its group reads "again" only for a source held here;
+  // every such call precedes the answer, since from the answer on nothing more is sent to it.
   const calledIds = new Set<string>();
 
   let current: { systemPrompt: string; tools: ChatCompletionTool[]; components: CompositionComponent[] } = {
@@ -765,8 +767,10 @@ export async function createInLoopRouting(input: InLoopRoutingInput): Promise<In
         // model text. A source the run does not list keeps R6's text.
         const sourceId = sourceIdForToolName(name);
         const notOffered = classifyStreamError(error) === 'not_offered';
-        // Any other failure came from the send: the call was made (GR1-B flag 2).
-        if (!notOffered && sentTo !== undefined) calledIds.add(sentTo);
+        // Nothing was sent for a call to a source that had already stopped sending (website #927); the call its data
+        // service refused was sent. Any other failure is counted as a call made (GR1-B flag 2).
+        const answeredUnsent = error instanceof SourceStoppedError && !error.sent;
+        if (!notOffered && !answeredUnsent && sentTo !== undefined) calledIds.add(sentTo);
         if (notOffered && sourceId !== undefined && directoryIds.includes(sourceId)) {
           throw new SourceNotLoadedError(name);
         }

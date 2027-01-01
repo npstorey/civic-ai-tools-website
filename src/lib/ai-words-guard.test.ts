@@ -179,6 +179,8 @@ const EXCEPTIONS: readonly Exception[] = [
   { path: "src/lib/flows/statement.ts", kind: 'flows-statement', text: "the searches and queries the AI model writes to answer your question, which can include words from your question", count: 1, rows: 'K10-1 (:289), kept by K10-S = A' },
   { path: "src/lib/flows/statement.ts", kind: 'flows-statement', text: "the notebook the AI model writes for your question, which includes your question's text", count: 1, rows: 'K10-2 (:471), kept by K10-S = A' },
   { path: "src/lib/flows/statement.ts", kind: 'other', other: 'code value', text: "Model endpoint", count: 1, rows: 'K10-3 (:519), the model recipient\'s key' },
+  { path: "src/lib/mcp/hosting/bridge-source.ts", kind: 'other', other: 'code value', phrase: "This is not \"no records\"", count: 1, rows: ':115 (website #927: the hosted server\'s own message, matched and never shown)' },
+  { path: "src/lib/mcp/hosting/stopped-source-fixture.ts", kind: 'other', other: 'code value', phrase: "This is not \"no records\"", count: 2, rows: ':34, :101 (the same message, as the tests\' stand-in server says it)' },
   { path: "src/lib/model-catalog.ts", kind: 'operator', text: "\") is a deployment name — an operator's label for a resource — so it cannot stand in for the model identity that signed records will assert.", count: 2, rows: ':796' },
   { path: "src/lib/model-catalog.ts", kind: 'operator', text: "has an empty or non-string \"model\". Give it the model identity this instance will assert in signed records, or remove it, then restart the server.", count: 2, rows: ':788' },
   { path: "src/lib/model-client.ts", kind: 'operator', text: "No model API key is configured:", count: 1, rows: ':103' },

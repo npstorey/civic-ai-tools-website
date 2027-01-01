@@ -30,8 +30,16 @@
  * through the error. The client's session retry cannot fire on a refusal
  * either, for a reason that does not depend on this message: it reads no
  * message at all, only the HTTP status and the JSON-RPC code (sprint 238,
- * ruling D5), and a refusal arrives in a 200. The source's text stays in the
- * operator's log, where `client.ts` writes every raw response.
+ * ruling D5), and a refusal arrives in a 200. The source's text is kept
+ * nowhere: `client.ts` logs an answer's size and never its words (#503).
+ *
+ * `SourceStoppedError` is a third shape, and it is read by structure too
+ * (website #927): an `isError: true` result carrying the mark the site's own
+ * bridge writes (`SOURCE_STOPPED_META_KEY`, `./hosting/bridge-source.ts`) when a
+ * hosted source has stopped sending. Only the bridge reads the source's words.
+ * The client passes `stoppedSource` for the sources whose bridge writes the
+ * mark (`hostedSourceStop`) and for no other, so a mark any other server sends
+ * is not read. It is not an `isSourceRefusal`: the model gets words of its own.
  *
  * `isSourceRefusal` is how `describeToolFailureForLlm` tells a failure the source
  * ANSWERED with from one that happened on this side (Wave N11 ruling R6). It
@@ -80,9 +88,49 @@ export class McpErrorResult extends Error {
   }
 }
 
-/** Throw `McpErrorResult` when a `tools/call` result carries `isError: true`; return otherwise. */
-export function throwIfErrorResult(result: unknown): void {
+/** The `_meta` key of the bridge's mark on a result: `{ sent: boolean, until: <ISO time> }`. */
+export const SOURCE_STOPPED_META_KEY = 'org.civicaitools/source-stopped';
+
+/**
+ * A hosted source that has stopped sending, until `until` (website #927). Either this call is the one its data service
+ * refused (`sent: true`, recorded `unavailable`), or the bridge answered it and sent nothing (`sent: false`, recorded
+ * `refused_before_send`). Its message is fixed.
+ */
+export class SourceStoppedError extends Error {
+  readonly code = 'mcp_unavailable' as const;
+  readonly sent: boolean;
+  readonly until: string;
+  /** The source's name as a reader reads it. */
+  readonly source: string;
+
+  constructor(source: string, mark: { sent: boolean; until: string }) {
+    super('The hosted source is unavailable: no request is sent to it for now.');
+    this.name = 'SourceStoppedError';
+    this.source = source;
+    this.sent = mark.sent;
+    this.until = mark.until;
+  }
+}
+
+/** The bridge's mark on a result, or null for a result with none or with one that is not of the mark's shape. */
+function stoppedMark(result: object): { sent: boolean; until: string } | null {
+  const mark = (result as { _meta?: Record<string, unknown> | null })._meta?.[SOURCE_STOPPED_META_KEY];
+  if (mark === null || typeof mark !== 'object') return null;
+  const { sent, until } = mark as { sent?: unknown; until?: unknown };
+  if (typeof sent !== 'boolean' || typeof until !== 'string') return null;
+  const time = Date.parse(until);
+  return Number.isNaN(time) || new Date(time).toISOString() !== until ? null : { sent, until };
+}
+
+/**
+ * Throw when a `tools/call` result carries `isError: true`; return otherwise. The error is `McpErrorResult`, or, for a
+ * source whose bridge marks its results (`stoppedSource`, its reader name) and a result that holds the mark,
+ * `SourceStoppedError`.
+ */
+export function throwIfErrorResult(result: unknown, stoppedSource?: string): void {
   if (result !== null && typeof result === 'object' && (result as { isError?: unknown }).isError === true) {
+    const mark = stoppedSource === undefined ? null : stoppedMark(result);
+    if (mark !== null) throw new SourceStoppedError(stoppedSource as string, mark);
     throw new McpErrorResult();
   }
 }

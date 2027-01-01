@@ -19,10 +19,13 @@
  * the call met decides what happens to the session: the idle window restarts
  * only once the call has met a live bridge, and a dead bridge is restarted
  * once and the exchange retried once (`WokenSource.checkBridge`). Bounded:
- * one restart and one retry per call, never more.
+ * one restart and one retry per call, never more. A source that has stopped
+ * sending (`SourceStoppedError`, website #927) is a failure the bridge itself
+ * answered with, so it is neither: nothing is asked of `/health`.
  */
 import { McpConfigurationError, type HostedMcpServer, type McpServerConfig } from '../registry.ts';
-import { HostedSourceUnavailableError, wakeHostedSource, type WakeOptions } from './lifecycle.ts';
+import { SourceStoppedError } from '../tool-call-failure.ts';
+import { HostedSourceUnavailableError, log, wakeHostedSource, type WakeOptions } from './lifecycle.ts';
 import { readBridgeSecret, SOURCE_BRIDGE_SECRET_VARIABLE } from './token.ts';
 
 /**
@@ -30,6 +33,9 @@ import { readBridgeSecret, SOURCE_BRIDGE_SECRET_VARIABLE } from './token.ts';
  * address is the bridge's now and whose headers carry the bridge token, and
  * act on the outcome:
  *   - answered: restart the idle window, return the answer;
+ *   - answered by the bridge for a source that has stopped sending: say so in
+ *     the log, restart the idle window and rethrow it, with no retry. The same
+ *     on the exchange made again after a restart;
  *   - failed, and the bridge answers `/health`: the failure is the source's
  *     own; restart the idle window and rethrow it unchanged;
  *   - failed, and the bridge is restarted: retry the exchange once; its
@@ -58,17 +64,33 @@ export async function callHostedSource<T>(
     alias: hosted.alias,
     serverId: hosted.serverId,
   };
+  /** The exchange, once; a stopped source's answer is logged and restarts the idle window here. */
+  const once = async (): Promise<T> => {
+    try {
+      return await exchange(server);
+    } catch (error) {
+      if (error instanceof SourceStoppedError) {
+        log(
+          hosted.sourceId,
+          `${error.sent ? 'the source refused a request' : 'a call was answered without a request to the source'}; no request is sent to it until ${error.until}`,
+        );
+        await woken.keepAlive();
+      }
+      throw error;
+    }
+  };
   let answer: T;
   try {
-    answer = await exchange(server);
+    answer = await once();
   } catch (error) {
+    if (error instanceof SourceStoppedError) throw error;
     const bridge = await woken.checkBridge();
     if (bridge === 'dead') throw new HostedSourceUnavailableError(hosted.sourceId);
     if (bridge === 'alive') {
       await woken.keepAlive();
       throw error;
     }
-    answer = await exchange(server);
+    answer = await once();
   }
   await woken.keepAlive();
   return answer;

@@ -45,7 +45,9 @@ function byUpstreamName<T extends { name?: string }>(call: T): T {
  * that change what a notebook reader should conclude:
  *
  *   - `timeout`         — the source was reached but did not answer in time.
- *   - `unavailable`     — the source could not be reached at all.
+ *   - `unavailable`     — the source could not be reached at all, or its data
+ *                         service refused this call and the source then stopped
+ *                         sending (a hosted source, website #927).
  *   - `not_configured`  — this instance has no live source for that request.
  *   - `not_offered`     — the source is configured here, but this run was not
  *                         offered it, so nothing was sent (R6 W1).
@@ -59,7 +61,10 @@ function byUpstreamName<T extends { name?: string }>(call: T): T {
  *                         fixed values, a statement the CKAN server's SQL tool
  *                         may not send, or a bare name two sources share
  *                         (website #756). Records made before it state these
- *                         as `unknown`.
+ *                         as `unknown`. Also a call to a hosted source that
+ *                         had already stopped sending: this site's bridge
+ *                         answered it, and the source was sent nothing
+ *                         (website #927).
  *
  * `unknown` is a real member, not a placeholder: claiming a specific cause we
  * did not measure is exactly the false precision docs/design-principles.md
