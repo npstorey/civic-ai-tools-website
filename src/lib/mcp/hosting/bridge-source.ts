@@ -36,7 +36,10 @@
  * its data service has refused it. Its sandbox stops after the idle window and
  * the next call starts a fresh process, which would send again. So for a source
  * whose config has `stop`, the bridge keeps the wait:
- *   - it starts at the first tool result that is an error holding `phrase`. The
+ *   - it starts only on the server's own message that it has stopped: an error
+ *     result whose text matches `refused` or `notSent` from its first character
+ *     (`HostedSourceStop`). An error that quotes those words back from a call's
+ *     arguments or from the data service is an ordinary error, passed on. The
  *     time goes to `file`, whole, before that result is answered, and is read
  *     at the bridge's start, so the wait holds across a child's exit, a
  *     bridge's restart and a sandbox's stop. A file that is there and holds no
@@ -48,8 +51,8 @@
  *     starts a second wait; an answer ends the matter and the file is removed;
  *   - each of these results is the bridge's own, marked under `_meta`
  *     (`SOURCE_STOPPED_META_KEY`) with whether this call was sent and when the
- *     wait ends, and carries none of the source's words. `sent` is read from
- *     the result's own text, never from the order of the answers: the call that
+ *     wait ends, and carries none of the source's words. `sent` is which of the
+ *     two messages the result is, never the order of the answers: the call that
  *     was refused can be answered after the calls that waited behind it.
  */
 import { SOURCE_STOPPED_META_KEY } from '../tool-call-failure.ts';
@@ -83,24 +86,38 @@ export interface BridgeConfig {
   stop?: HostedSourceStop & { file: string };
 }
 
-/** How a hosted source says that it has stopped sending, and how long this site then sends it nothing. */
+/**
+ * How a hosted source says that it has stopped sending, and how long this site then sends it nothing. The two messages
+ * are regular expressions as text (the bridge reads them from its JSON config), matched against an error result's first
+ * text. Each is anchored at the first character and runs through the sentence that says the server has stopped; what
+ * varies in it is digits and the server's own fixed words, never `.*`, so a value quoted in another error cannot match.
+ * What follows that sentence is not read: it holds an incident ID of any length.
+ */
 export interface HostedSourceStop {
-  /** In every error result of a server that has stopped. */
-  phrase: string;
-  /** Beside it, in the result of a call the server sent nothing for; never in the refused call's own. */
-  notSentPhrase: string;
+  /** The message of the call the data service refused. */
+  refused: string;
+  /** The message of a call the stopped server sent nothing for. */
+  notSent: string;
   waitMs: number;
 }
 
 /**
  * The sources that stop, by source id. NYC Checkbook's server does from 1.9.0,
- * whose two phrases these are (`@betanyc/nyc-checkbook-mcp`); an earlier
- * release says neither, so for it nothing changes. A pin move re-reads them.
+ * whose two messages these are (`@betanyc/nyc-checkbook-mcp`, `refusedMessage`,
+ * with the prefix `smart_search` gives it, and `lockedMessage`); an earlier
+ * release says neither, so for it no wait starts. A pin move re-reads them.
  */
 const HOSTED_SOURCE_STOPS: Readonly<Record<string, HostedSourceStop>> = {
   'nyc-checkbook': {
-    phrase: 'This server has stopped sending requests to Checkbook NYC',
-    notSentPhrase: 'and sent nothing for this call',
+    refused:
+      String.raw`^Error: (?:Smart search is not available: )?Checkbook NYC ` +
+      String.raw`(?:has (?:refused|rate-limited) requests from this network \(HTTP \d{3}\)|answered with its bot-check page instead of data \(HTTP \d{3}\)\. That is a block, the same as a refusal)` +
+      String.raw`\. This is not "no records"\. Do not ask Checkbook NYC again now: it blocks a network that sends too many requests, and each new request can make the block last longer` +
+      String.raw`\. This server has stopped sending requests to Checkbook NYC until it is restarted, after a person has checked\.`,
+    notSent:
+      String.raw`^Error: Checkbook NYC (?:(?:refused|rate-limited) requests from this network|answered requests from this network with its bot-check page)` +
+      String.raw` at \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \(HTTP \d{3}\)` +
+      String.raw`\. This server has stopped sending requests to Checkbook NYC, and sent nothing for this call\.`,
     waitMs: 24 * 60 * 60_000,
   },
 };
@@ -261,6 +278,9 @@ function passStderr(stream) {
 // The wait. 'waitsUntil' is when the last one ends or ended, or null; the file
 // holds the time it started. A passed time is kept until the source answers.
 const STOP = config.stop ?? null;
+// The server's two messages that it has stopped, each from the text's first character.
+const REFUSED = STOP && new RegExp(STOP.refused);
+const NOT_SENT = STOP && new RegExp(STOP.notSent);
 const STOP_MARK = '${SOURCE_STOPPED_META_KEY}';
 let waitsUntil = null;
 const waiting = () => waitsUntil !== null && Date.now() < waitsUntil;
@@ -318,11 +338,12 @@ async function callStoppable(params) {
   if (waiting()) return stoppedResult(false);
   const result = await c.client.callTool(params);
   if (result.isError === true) {
-    const said = (Array.isArray(result.content) ? result.content : []).map((part) => part?.text ?? '').join(' ');
-    if (said.includes(STOP.phrase)) {
+    const said = result.content?.[0]?.text;
+    const sent = REFUSED.test(said);
+    if (sent || NOT_SENT.test(said)) {
       c.stopped = true;
       if (!waiting()) startWait(Date.now());
-      return stoppedResult(!said.includes(STOP.notSentPhrase));
+      return stoppedResult(sent);
     }
   } else if (waitsUntil !== null && !waiting()) endWait();
   // The mark is this bridge's alone.

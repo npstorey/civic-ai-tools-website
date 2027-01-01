@@ -1435,6 +1435,9 @@ wait:
   another 24 hours start; if it is answered, the source works as before. The
   wait covers all of the source's tools. The pinned release before 1.9.0 never
   says it has stopped, so with it no wait starts.
+- The wait starts only on the server's own complete message that it has stopped,
+  read from the first character of an error's text. An error that quotes those
+  words, from a call's arguments or from the data service, is an ordinary error.
 - The bridge keeps the time of the refusal in
   `/vercel/civic-source/stopped.json`, on the sandbox's own disk, so the wait
   holds when the server exits, the bridge restarts, or the sandbox stops and is
@@ -1505,10 +1508,12 @@ a change to `BRIDGE_PACKAGES`):
    sandbox. The old one is deleted by the pin move's owner step, or left to
    expire, about 44 days after its last use (its snapshot expires 30 days
    after last use).
-3. For NYC Checkbook, read the new version's wording for a stopped server. The
-   bridge looks for two phrases of it (`HOSTED_SOURCE_STOPS`): without the
-   first, a refusal starts no wait; without the second, a call that sent
-   nothing is recorded as sent.
+3. For NYC Checkbook, read the new version's two messages for a stopped server,
+   and every tool that words them. The bridge matches each from its first
+   character (`HOSTED_SOURCE_STOPS`): one for the refused call (`refused`), one
+   for a call that sent nothing (`notSent`). A message that no longer matches is
+   passed on as an ordinary error and starts no wait, so a changed wording
+   changes these patterns in the same pull request.
 
 **Setting it up (preview first, then production):**
 
