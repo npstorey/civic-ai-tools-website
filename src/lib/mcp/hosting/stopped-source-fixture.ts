@@ -19,7 +19,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { BRIDGE_SOURCE, bridgeConfig } from './bridge-source.ts';
+import { BRIDGE_SOURCE } from './bridge-source.ts';
 
 /** The stand-in token, made up here. */
 export const TOKEN = 'token-'.padEnd(40, 'x');
@@ -50,7 +50,7 @@ export class Client {
 const STDIO = String.raw`
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-export const getDefaultEnvironment = () => ({ PATH: process.env.PATH });
+export const getDefaultEnvironment = () => ({});
 export class StdioClientTransport {
   constructor(params) { this.params = params; }
   async start() {
@@ -105,9 +105,9 @@ async function request(name) {
     const { mode, delayMs = 20, answerLastMs = 0 } = control();
     appendFileSync(path.join(here, 'sent.log'), name + '\n');
     await pause(delayMs);
-    if (!Object.hasOwn(WHY, mode)) return { content: [{ type: 'text', text: 'records from ' + name }] };
+    if (!Object.hasOwn(WHY, mode)) return { content: [{ type: 'text', text: 'rows from ' + name }] };
     lock = new Date().toISOString();
-    const refused = error(WHY[mode] + ' This is not "no records". ' + PHRASE + ' until it is restarted, after a person has checked. ' + WORD);
+    const refused = error(WHY[mode] + ' ' + PHRASE + ' until it is restarted, after a person has checked. ' + WORD);
     // The refused call's own answer can be written after the answers of the calls that waited behind it.
     if (answerLastMs > 0) { release.open(); await pause(answerLastMs); }
     return refused;
@@ -207,16 +207,7 @@ export async function freePort(): Promise<number> {
   return port;
 }
 
-export interface ToolResult {
-  content?: Array<{ type: string; text?: string }>;
-  isError?: boolean;
-  _meta?: Record<string, unknown>;
-}
-
 export interface RunningBridge {
-  /** The raw body the bridge answered a `tools/call` with. */
-  raw(name: string, args?: Record<string, unknown>): Promise<string>;
-  call(name: string, args?: Record<string, unknown>): Promise<ToolResult>;
   /** Both outputs of the bridge so far. */
   output(): string;
   /** End the bridge process, as a stopped sandbox ends it. */
@@ -229,7 +220,7 @@ export async function runBridge(disk: Disk, configText: string, port: number, to
   const dir = path.join(disk.dir, 'bridge');
   writeFileSync(path.join(dir, 'bridge.mjs'), BRIDGE_SOURCE);
   writeFileSync(path.join(dir, 'bridge-config.json'), configText);
-  const child = spawn(process.execPath, ['bridge.mjs'], { cwd: dir, env: { PATH: process.env.PATH, SOURCE_BRIDGE_TOKEN: token } as unknown as NodeJS.ProcessEnv });
+  const child = spawn(process.execPath, ['bridge.mjs'], { cwd: dir, env: { SOURCE_BRIDGE_TOKEN: token } as unknown as NodeJS.ProcessEnv });
   processes.push(child);
   let out = '';
   child.stdout.on('data', (chunk: Buffer) => { out += chunk.toString('utf8'); });
@@ -238,24 +229,11 @@ export async function runBridge(disk: Disk, configText: string, port: number, to
     if (tries > 1200 || child.exitCode !== null) throw new Error(`the bridge did not become ready: ${out}`);
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
-  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
-  let id = 0;
-  const raw = async (name: string, args: Record<string, unknown> = {}) =>
-    (await fetch(`http://127.0.0.1:${port}/mcp`, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: (id += 1), method: 'tools/call', params: { name, arguments: args } }) })).text();
   return {
-    raw,
-    call: async (name, args) => (JSON.parse(await raw(name, args)) as { result?: ToolResult }).result ?? {},
     output: () => out,
     end: () => new Promise((resolve) => { child.once('close', () => resolve()); child.kill(); }),
     port,
   };
-}
-
-/** The bridge on a disk, with the setting or without it. */
-export async function startBridge(disk: Disk, setting: object = {}): Promise<RunningBridge> {
-  const port = await freePort();
-  const config = { package: 'stand-in-child', version: '1.0.0', pinDir: path.join(disk.dir, 'pin'), port, ...setting };
-  return runBridge(disk, bridgeConfig(config), port);
 }
 
 export async function until(what: string, holds: () => boolean): Promise<void> {

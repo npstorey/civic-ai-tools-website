@@ -19,6 +19,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { McpErrorEnvelope, throwIfErrorResult } from './tool-call-failure.ts';
 import { BASE_READ_KEPT_MS } from './base-check.ts';
 import { errorLogFacts } from '../streaming.ts';
+import { readerSourceName } from '../sources/source-name.ts';
 
 const MCP_TIMEOUT_MS = 45_000; // 45-second timeout for MCP server requests
 
@@ -1052,8 +1053,8 @@ export async function callMcpTool(
   const { server: routed, upstreamName } = routeToolCall(withSelection(registry, configured, options.selection), name);
   // A hosted source (#617 P3, seam c1) is replaced, for this call only, by a
   // config whose address is its sandbox's address now and whose headers carry
-  // its bridge token; everything below runs on that copy unchanged. The module
-  // is loaded only here, so an instance with no hosted source never loads the
+  // its bridge token; everything below runs on that copy unchanged. The modules
+  // are loaded only here, so an instance with no hosted source never loads the
   // sandbox SDK. A resumed sandbox may answer at a new address, which is a new
   // origin to the era cache below: it is probed once, so `eraByOrigin` gains
   // at most one entry per resume per process, and holds only an era each.
@@ -1063,7 +1064,10 @@ export async function callMcpTool(
   // once (`callHostedSource`).
   if (isHostedServer(routed)) {
     const { callHostedSource } = await import('./hosting/address.ts');
-    return callHostedSource(routed, (server) => inEra(server, (era, state) => makeToolCall(server, upstreamName, args, era, state)));
+    const { hostedSourceStop } = await import('./hosting/bridge-source.ts');
+    // Only a source whose bridge marks a stopped source's results has its marks read (website #927).
+    const stoppedSource = hostedSourceStop(routed.sourceId) ? readerSourceName(routed) : undefined;
+    return callHostedSource(routed, (server) => inEra(server, (era, state) => makeToolCall(server, upstreamName, args, era, state, stoppedSource)));
   }
   return inEra(routed, (era, state) => makeToolCall(routed, upstreamName, args, era, state));
 }
@@ -1074,6 +1078,7 @@ async function makeToolCall(
   args: Record<string, unknown>,
   era: Era,
   state: ServerState,
+  stoppedSource?: string,
 ): Promise<string> {
   // #503: the source and the tool name are operator facts; the ARGUMENTS are
   // the reader's question in other words — for a search tool they ARE the
@@ -1157,7 +1162,7 @@ async function makeToolCall(
         // #429: a result carrying `isError: true` is the source refusing the
         // call, not an answer. Thrown here and recorded by the loop's catch
         // site as a rejected call, by its structure (`tool-call-failure.ts`).
-        throwIfErrorResult(parsed.result);
+        throwIfErrorResult(parsed.result, stoppedSource);
         return formatMcpResult(parsed.result);
       }
       if (parsed.error) {
@@ -1175,7 +1180,7 @@ async function makeToolCall(
   const parsed = parseSsePayload(jsonData);
   if (parsed.result) {
     if (era.kind === 'modern') throwIfNotComplete(parsed.result);
-    throwIfErrorResult(parsed.result);
+    throwIfErrorResult(parsed.result, stoppedSource);
     return formatMcpResult(parsed.result);
   }
   if (parsed.error) {

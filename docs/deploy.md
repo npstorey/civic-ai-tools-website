@@ -1423,6 +1423,45 @@ with kind `unavailable`. The model is told the source is unavailable, and
 the reader is told the data source could not be reached. That is never
 reported as data that came back empty.
 
+**A source that stops sending.** From 1.9.0, NYC Checkbook's server sends
+nothing more, for the life of its process, once its data service has refused it
+(a 403, a 429 or a bot-check page). Its sandbox stops when idle and the next
+call starts a fresh process, which would send again, so the bridge keeps a
+wait:
+
+- After a refusal the site sends NYC Checkbook nothing for 24 hours
+  (`HOSTED_SOURCE_STOPS` in `src/lib/mcp/hosting/bridge-source.ts`). Then the
+  next call is let through to a fresh process. If that one is refused too,
+  another 24 hours start; if it is answered, the source works as before. The
+  wait covers all of the source's tools. The pinned release before 1.9.0 never
+  says it has stopped, so with it no wait starts.
+- The bridge keeps the time of the refusal in
+  `/vercel/civic-source/stopped.json`, on the sandbox's own disk, so the wait
+  holds when the server exits, the bridge restarts, or the sandbox stops and is
+  resumed. A file that cannot be read, or that holds no past time, counts as a
+  wait that starts now.
+- The wait belongs to one sandbox: one environment, at one pinned version. A
+  refusal in preview does not stop production, and a pin move starts with no
+  wait.
+- The refused call is recorded as failed with kind `unavailable`. A call during
+  the wait is answered by the bridge and recorded as `refused_before_send`,
+  because nothing was sent. Neither restarts the bridge or is retried.
+- The function log has one line for each of those calls:
+
+  ```text
+  [hosting:nyc-checkbook] the source refused a request; no request is sent to it until <time>
+  [hosting:nyc-checkbook] a call was answered without a request to the source; no request is sent to it until <time>
+  ```
+
+  The sandbox's command log has a line only when the file fails:
+  `BRIDGE_STOP_NOT_WRITTEN` (the wait is then held in memory and ends with the
+  bridge's process), `BRIDGE_STOP_NOT_READ` or `BRIDGE_STOP_NOT_REMOVED`, with
+  the error's class.
+- To end a wait early, first check that the data service accepts requests
+  again. Then delete that one sandbox by its name
+  (`civic-src-<environment>-nyc_checkbook__<version>`). The next call creates it
+  again, with no wait, and sends its request.
+
 **Rotating the secret.** A sandbox keeps its token for its whole life. So
 rotating `SOURCE_BRIDGE_SECRET` means deleting each hosted source's sandbox,
 by its name, in each environment you rotate. Until then its bridge answers
@@ -1466,6 +1505,10 @@ a change to `BRIDGE_PACKAGES`):
    sandbox. The old one is deleted by the pin move's owner step, or left to
    expire, about 44 days after its last use (its snapshot expires 30 days
    after last use).
+3. For NYC Checkbook, read the new version's wording for a stopped server. The
+   bridge looks for two phrases of it (`HOSTED_SOURCE_STOPS`): without the
+   first, a refusal starts no wait; without the second, a call that sent
+   nothing is recorded as sent.
 
 **Setting it up (preview first, then production):**
 

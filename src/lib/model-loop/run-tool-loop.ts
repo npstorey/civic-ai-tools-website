@@ -60,6 +60,7 @@ import { injectPackFilter, packCallRefusal, PackFilterRefusedError, packFilterOf
 import { ambiguousToolNameOf } from '../mcp/tool-name-refusal.ts';
 import { stripWithheldArguments } from '../mcp/withheld-arguments.ts';
 import { BaseChangedError, createBaseCheck, type BaseCheck, type BaseReader } from '../mcp/base-check.ts';
+import { SourceStoppedError } from '../mcp/tool-call-failure.ts';
 import { findRows, serverCutOf, withRowsAt, type RowsDeclaration } from '../result-rows/rows.ts';
 import { rowsDeclarationForTool } from '../result-rows/declarations.ts';
 
@@ -750,8 +751,11 @@ const UNRUN_TOOL_CALL_NOTE =
  * words. The five refusals made before a request are `refused_before_send`
  * (website #756): arguments that do not parse, a portal outside the lock, a
  * pack's fixed values, the CKAN server's one-statement rule, and a bare name
- * two sources share. A tool name no source has is a sixth refusal made before a
- * request (`../mcp/registry.ts`), and it stays `unavailable`, the kind the
+ * two sources share. So is a call to a hosted source that had already stopped
+ * sending, which this site's bridge answered itself (website #927); the call the
+ * source's data service refused was sent, and is `unavailable`. A tool name no
+ * source has is a further refusal made before a request
+ * (`../mcp/registry.ts`), and it stays `unavailable`, the kind the
  * published guidance documents for it. `unknown` is what is left: a call a
  * source answered with an error, or a failure this app cannot place.
  */
@@ -764,6 +768,7 @@ function toolFailureKindOf(error: unknown): ToolFailureKind {
     error instanceof PortalLockedCallError ||
     error instanceof PackFilterRefusedError ||
     error instanceof SqlStatementRefusedError ||
+    (error instanceof SourceStoppedError && !error.sent) ||
     ambiguousToolNameOf(error) !== null
   ) return 'refused_before_send';
   switch (classifyStreamError(error)) {

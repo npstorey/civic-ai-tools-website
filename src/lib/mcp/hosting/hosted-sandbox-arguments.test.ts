@@ -179,8 +179,18 @@ test('R8 W3 criterion 3 (a): the key reaches only State legislation\'s sandbox e
   assert.deepEqual(nys.config?.childEnv, [KEY], 'the bridge config does not name the key as the one variable its child receives');
   for (const sourceId of ['nyc-charter', 'nyc-checkbook']) {
     assert.deepEqual(Object.keys(seen[sourceId].created.env), ['SOURCE_BRIDGE_TOKEN'], `${sourceId}'s sandbox env carries more than its token`);
-    assert.deepEqual(Object.keys(seen[sourceId].config ?? {}).sort(), ['package', 'pinDir', 'port', 'version'], `${sourceId}'s bridge config is not the base's shape`);
+    const { stop, ...base } = seen[sourceId].config ?? {};
+    assert.deepEqual(Object.keys(base).sort(), ['package', 'pinDir', 'port', 'version'], `${sourceId}'s bridge config is not the base's shape`);
+    assert.equal(stop !== undefined, sourceId === 'nyc-checkbook', `${sourceId}'s stop`);
   }
+  // NYC Checkbook's stop (website #927), whole: its file is in neither directory `npm ci` fills.
+  assert.deepEqual(seen['nyc-checkbook'].config?.stop, {
+    phrase: 'This server has stopped sending requests to Checkbook NYC',
+    notSentPhrase: 'and sent nothing for this call',
+    waitMs: 86_400_000,
+    file: '/vercel/civic-source/stopped.json',
+  });
+  assert.equal(nys.config?.stop, undefined);
   for (const line of printed) assert.ok(!line.includes(PLACEHOLDER_KEY), `a log line carries the key: ${line}`);
   // The token is never on the child's list.
   assert.ok(!(nys.config?.childEnv as string[] | undefined ?? []).includes('SOURCE_BRIDGE_TOKEN'));

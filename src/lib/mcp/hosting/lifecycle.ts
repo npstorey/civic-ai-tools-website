@@ -72,7 +72,7 @@ import { HOSTED_SOURCE_KEY_VARIABLE, hostedSourceKeyEnv, type HostedMcpServer } 
 import type { SourceHosting } from '@typedstandards/civic-typed-router';
 import { proxyAwareSandboxFetch, resolveSandboxAuthParams } from '../../sandbox/vercel-sandbox.ts';
 import { errorLogFacts } from '../../streaming.ts';
-import { BRIDGE_PACKAGE_JSON, BRIDGE_READY_LINE, BRIDGE_SOURCE, bridgeConfig } from './bridge-source.ts';
+import { BRIDGE_PACKAGE_JSON, BRIDGE_READY_LINE, BRIDGE_SOURCE, bridgeConfig, hostedSourceStop, type BridgeConfig } from './bridge-source.ts';
 import { bridgeToken } from './token.ts';
 import { pinLockfileKey, pinPackageJson, type NpmLockfile } from './install-manifests.ts';
 import { BRIDGE_LOCKFILE, PIN_LOCKFILES } from './lockfiles.generated.ts';
@@ -189,7 +189,7 @@ const readySessions = new Set<string>();
 /** One wake per sandbox name at a time in this process: concurrent first calls share it. */
 const wakesInFlight = new Map<string, Promise<{ handle: Handle; wake: WokenSource['wake'] }>>();
 
-function log(sourceId: string, message: string): void {
+export function log(sourceId: string, message: string): void {
   console.log(`[hosting:${sourceId}] ${message}`);
 }
 
@@ -302,7 +302,7 @@ async function installAndStart(sandbox: Handle, source: HostedMcpServer, ms: num
     { path: `${BRIDGE_DIR}/bridge.mjs`, content: BRIDGE_SOURCE },
     {
       path: `${BRIDGE_DIR}/bridge-config.json`,
-      content: bridgeConfig({ package: hosting.package, version: hosting.version, pinDir: PIN_DIR, port: HOSTED_SOURCE_PORT, ...bridgeChildEnv(source) }),
+      content: bridgeConfig({ package: hosting.package, version: hosting.version, pinDir: PIN_DIR, port: HOSTED_SOURCE_PORT, ...bridgeChildEnv(source), ...bridgeStop(source) }),
     },
   ]);
   for (const step of plan) {
@@ -373,6 +373,18 @@ function sandboxKeyEnv(source: HostedMcpServer): Record<string, string> {
  *  base's (R8 W3). */
 function bridgeChildEnv(source: HostedMcpServer): { childEnv?: string[] } {
   return Object.hasOwn(HOSTED_SOURCE_KEY_VARIABLE, source.sourceId) ? { childEnv: [HOSTED_SOURCE_KEY_VARIABLE[source.sourceId]] } : {};
+}
+
+/**
+ * The stop setting of a source that has one (website #927), with the file its
+ * bridge keeps the time of the refusal in: on the sandbox's own disk, beside
+ * the two directories `npm ci` fills and in neither, so it outlives the
+ * sandbox's stop and goes with the sandbox. Every other source's config is the
+ * base's.
+ */
+function bridgeStop(source: HostedMcpServer): Pick<BridgeConfig, 'stop'> {
+  const stop = hostedSourceStop(source.sourceId);
+  return stop ? { stop: { ...stop, file: `${HOME}/stopped.json` } } : {};
 }
 
 /**

@@ -24,13 +24,33 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { bridgeConfig } from './bridge-source.ts';
-import { cleanUp, MARK, newDisk, PHRASE, SOURCE_WORD, startBridge, stopSetting, until, type Disk, type ToolResult } from './stopped-source-fixture.ts';
+import { cleanUp, freePort, MARK, newDisk, PHRASE, runBridge, SOURCE_WORD, stopSetting, TOKEN, until, type Disk } from './stopped-source-fixture.ts';
 
 after(cleanUp);
 
 const HOUR = 60 * 60_000;
 /** Long enough that a wait started in a test still stands at its last assertion, short enough to sit through once. */
 const SHORT = 4_000;
+
+interface ToolResult {
+  content?: Array<{ type: string; text?: string }>;
+  isError?: boolean;
+  _meta?: Record<string, unknown>;
+}
+
+/** The bridge on a disk, with the setting or without it, and the calls a test sends it. */
+async function startBridge(disk: Disk, setting: object = {}) {
+  const port = await freePort();
+  const config = { package: 'stand-in-child', version: '1.0.0', pinDir: path.join(disk.dir, 'pin'), port, ...setting };
+  const bridge = await runBridge(disk, bridgeConfig(config), port);
+  const headers = { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' };
+  let id = 0;
+  /** The raw body the bridge answered with. */
+  const raw = async (name: string, args: Record<string, unknown> = {}): Promise<string> =>
+    (await fetch(`http://127.0.0.1:${port}/mcp`, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: (id += 1), method: 'tools/call', params: { name, arguments: args } }) })).text();
+  const call = async (name: string, args?: Record<string, unknown>): Promise<ToolResult> => (JSON.parse(await raw(name, args)) as { result?: ToolResult }).result ?? {};
+  return { ...bridge, raw, call };
+}
 
 interface Mark { sent: boolean; until: string }
 const markOf = (result: ToolResult): Mark | undefined => result._meta?.[MARK] as Mark | undefined;
@@ -132,10 +152,10 @@ test('after the wait, five calls together make one more request, by one fresh pr
 
 test('after the wait, a request that is answered ends it: every call is answered and the file is gone', async () => {
   const { disk, bridge, five } = await throughAWait('ok');
-  assert.deepEqual(five.map(textOf), TOOLS.map((name) => `records from ${name}`));
+  assert.deepEqual(five.map(textOf), TOOLS.map((name) => `rows from ${name}`));
   assert.equal(disk.started().length, 2, 'processes started');
   assert.equal(existsSync(disk.stopFile), false, 'the file is still there');
-  assert.equal(textOf(await bridge.call('search_contracts')), 'records from search_contracts');
+  assert.equal(textOf(await bridge.call('search_contracts')), 'rows from search_contracts');
   assert.equal(disk.sent(), 1 + TOOLS.length + 1);
 });
 
@@ -144,7 +164,7 @@ test('a wait that passed while no bridge ran: the next call is sent', async () =
   disk.control({ mode: 'ok' });
   writeFileSync(disk.stopFile, JSON.stringify({ stoppedAt: new Date(Date.now() - 2 * HOUR).toISOString() }));
   const bridge = await startBridge(disk, stopSetting(disk, HOUR));
-  assert.equal(textOf(await bridge.call('search_contracts')), 'records from search_contracts');
+  assert.equal(textOf(await bridge.call('search_contracts')), 'rows from search_contracts');
   assert.deepEqual([disk.sent(), existsSync(disk.stopFile)], [1, false]);
 });
 
@@ -192,7 +212,7 @@ for (const acts of ['bad_value', 'phrase_in_answer'] as const) {
     const [without, bridge] = [await startBridge(plain), await startBridge(disk, stopSetting(disk, HOUR))];
     assert.deepEqual(await bridge.call('x', { stand_in: acts }), await without.call('x', { stand_in: acts }));
     assert.equal(existsSync(disk.stopFile), false);
-    assert.equal(textOf(await bridge.call('search_contracts')), 'records from search_contracts');
+    assert.equal(textOf(await bridge.call('search_contracts')), 'rows from search_contracts');
     assert.equal(disk.sent(), 1);
   });
 }
@@ -220,6 +240,6 @@ test('a source with no setting: its config is the same bytes, and its results pa
     content: [{ type: 'text', text: `Error: An ordinary failure. ${SOURCE_WORD}` }], isError: true,
     _meta: { [MARK]: { sent: false, until: '2999-01-01T00:00:00.000Z' }, 'example.org/kept': 1 },
   });
-  assert.equal(textOf(await bridge.call('search_contracts')), 'records from search_contracts');
+  assert.equal(textOf(await bridge.call('search_contracts')), 'rows from search_contracts');
   assert.deepEqual([disk.sent(), disk.started().length, existsSync(disk.stopFile)], [1, 1, false]);
 });

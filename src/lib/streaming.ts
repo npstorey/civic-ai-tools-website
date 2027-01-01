@@ -2,7 +2,7 @@
 import { RETIRED_PACKS } from '@typedstandards/civic-typed-router';
 import { sourceMap } from './mcp/served-sources.ts';
 import { deriveOperationType, isTool, upstreamToolName } from './mcp/operation-types.ts';
-import { isSourceRefusal } from './mcp/tool-call-failure.ts';
+import { isSourceRefusal, SourceStoppedError } from './mcp/tool-call-failure.ts';
 import { ambiguousToolNameOf } from './mcp/tool-name-refusal.ts';
 import { PortalLockedCallError } from './portal-lock.ts';
 import { PackFilterRefusedError, SqlStatementRefusedError, type PackFilter } from './mcp/pack-filter.ts';
@@ -1170,6 +1170,19 @@ export function baseChangedRefusalForLlm(filter: Pick<PackFilter, 'source'>): st
 }
 
 /**
+ * What the model is told when a hosted source has stopped sending (website
+ * #927), for the call its data service refused and for every call after it
+ * alike. {source} is the site's reader name for the source.
+ */
+export function sourceStoppedForLlm(source: string): string {
+  return (
+    `${TOOL_FAILURE_PREAMBLE} ${source} is unavailable right now. Do not call ${source}'s tools again for this question.` +
+    ` If another data source you have tools for can answer the question, make that request instead.` +
+    ` Either way, tell the user in plain language that ${source} is unavailable right now and that its figures could not be checked, and do not include any raw error text, status codes, server names, or system details.`
+  );
+}
+
+/**
  * What the model is told when dispatch refused a bare tool name that two or
  * more offered sources have (#599 W3; D6's dispatch rule). The call was never
  * sent. The candidates are names from this app's own dispatch map, every one a
@@ -1214,6 +1227,8 @@ export function describeToolFailureForLlm(_toolName: string, input: unknown): st
   if (input instanceof SqlStatementRefusedError) return sqlStatementRefusalForLlm(input.filter);
   // The base check's refusal (S2-B P3R): not sent, recognised by type.
   if (input instanceof BaseChangedError) return baseChangedRefusalForLlm(input.filter);
+  // A hosted source that has stopped sending (website #927), recognised by type.
+  if (input instanceof SourceStoppedError) return sourceStoppedForLlm(input.source);
   // Dispatch refused a bare name two offered sources share (#599 W3, D6),
   // before anything was sent. Recognised by its marker, not its words.
   const ambiguous = ambiguousToolNameOf(input);
