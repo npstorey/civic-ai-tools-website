@@ -15,7 +15,7 @@
 //   - The stand-in's messages are the release's own, whole, in each form and through each tool that words them: a
 //     setting that reads a form amiss answers that refusal as an ordinary error, and a second process sends.
 //   - An ordinary error quotes, as an argument's value, its name or the data service's own words, the phrase alone and
-//     the refused call's whole message: a bridge that reads either anywhere but at the start of the text waits.
+//     each of the two whole messages: a bridge that reads one anywhere but at the start of the text waits.
 //   - The five calls after the wait go to a process that stood through it: a bridge that asked its old child again
 //     counts none, one that started a child per call counts five.
 //   - The sources with no setting get the refused call's message and an error that carries the mark: a bridge that
@@ -233,7 +233,15 @@ for (const acts of ['bad_value', 'phrase_in_answer'] as const) {
   });
 }
 
-const QUOTED = { 'the phrase': PHRASE, 'the refused call\'s whole message': REFUSED_MESSAGE, 'that message without its first word': REFUSED_MESSAGE.replace(/^Error: /, '') };
+/** The whole message of a call that sent nothing, as the published 1.9.0 answers it after a 403. */
+const NOT_SENT_MESSAGE =
+  'Error: Checkbook NYC refused requests from this network at 2027-01-01T12:00:00.000Z (HTTP 403). This server has stopped sending requests to Checkbook NYC, and sent nothing for this call. Asking again will not help and could make the block last longer. Report it to whoever runs this server. The server must be restarted, after a person has checked, before it will send anything again.';
+const QUOTED = {
+  'the phrase': PHRASE,
+  'the refused call\'s whole message': REFUSED_MESSAGE,
+  'that message without its first word': REFUSED_MESSAGE.replace(/^Error: /, ''),
+  'the whole message of a call that sent nothing': NOT_SENT_MESSAGE,
+};
 const QUOTING: Record<string, (said: string) => Record<string, unknown>> = {
   'an argument\'s value': (said) => ({ status: said }),
   'an argument\'s name': (said) => ({ [said]: '1' }),
