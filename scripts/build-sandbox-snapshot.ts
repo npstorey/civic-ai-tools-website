@@ -4,10 +4,10 @@
  * (project-plan N5; ADR-0005 Phase C). Run this once locally when:
  *   - pinned library versions in src/lib/notebook-author/prompt.ts change;
  *   - a new helper-function dependency is added;
- *   - the Vercel Sandbox runtime version bumps.
+ *   - the image the executor boots (SANDBOX_PYTHON_IMAGE) changes.
  *
  * Mechanics:
- *   1. Boot a fresh python3.13 sandbox.
+ *   1. Boot a fresh sandbox from SANDBOX_PYTHON_IMAGE (Python 3.13).
  *   2. `pip install` pinned pandas/requests/numpy/matplotlib + the pinned
  *      notebook tooling (EXECUTOR_TOOLING_PACKAGES).
  *   3. `sandbox.snapshot()` — freezes the VM state; returns a snapshotId.
@@ -33,23 +33,23 @@ import { Sandbox } from '@vercel/sandbox';
 // all derive from PINNED_LIBRARIES. Versions are chosen there so every pin
 // has a prebuilt CPython 3.13 wheel — no compiler needed in the sandbox image.
 import { PINNED_LIBRARIES } from '../src/lib/notebook-author/prompt.ts';
-import { executorToolingPipSpecs } from '../src/lib/sandbox/driver.ts';
+import { executorToolingPipSpecs, SANDBOX_PYTHON_IMAGE } from '../src/lib/sandbox/driver.ts';
 
 const SNAPSHOT_BUILD_TIMEOUT_MS = 600_000; // 10 minutes — pip install + freeze
 const SNAPSHOT_EXPIRATION_MS = 0;          // 0 = never expire (operator controls cadence)
 
 async function main(): Promise<void> {
-  console.log('[sandbox-snapshot] booting fresh python3.13 sandbox…');
-  // `runtime` is deprecated in @vercel/sandbox 3.x in favour of `image`, and
-  // still boots python3.13 there (measured 2026-10-16, #617 P1). Not
-  // persistent: the one snapshot this script wants is the explicit one below,
-  // and a persistent sandbox would add an automatic one when it stops. Named
-  // `nbsnap-` plus 32 random hex digits rather than 3.x's generated words, and
-  // apart from the executor's `nbexec-` prefix, so a cleanup by the executor's
-  // prefix never matches it.
+  console.log(`[sandbox-snapshot] booting a fresh sandbox from ${SANDBOX_PYTHON_IMAGE}…`);
+  // The image is the one a fresh executor sandbox boots, so the snapshot and
+  // the no-snapshot path hold one system and one Python. Not persistent: the
+  // one snapshot this script wants is the explicit one below, and a persistent
+  // sandbox would add an automatic one when it stops. Named
+  // `nbsnap-` plus 32 random hex digits rather than the SDK's generated words,
+  // and apart from the executor's `nbexec-` prefix, so a cleanup by the
+  // executor's prefix never matches it.
   const sandbox = await Sandbox.create({
     name: `nbsnap-${randomBytes(16).toString('hex')}`,
-    runtime: 'python3.13',
+    image: SANDBOX_PYTHON_IMAGE,
     timeout: SNAPSHOT_BUILD_TIMEOUT_MS,
     persistent: false,
   });
@@ -62,7 +62,7 @@ async function main(): Promise<void> {
       // Pinned tooling (#450) — the same table the container image installs.
       ...executorToolingPipSpecs(),
     ];
-    // The python3.13 sandbox image expects the CA bundle at the Debian
+    // Python in SANDBOX_PYTHON_IMAGE expects the CA bundle at the Debian
     // path `/etc/ssl/certs/ca-certificates.crt`, but Amazon Linux 2023
     // ships it at `/etc/pki/tls/certs/ca-bundle.crt`. Point pip's TLS
     // stack at the correct path so the install can reach PyPI.

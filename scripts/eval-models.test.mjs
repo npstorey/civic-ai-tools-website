@@ -159,8 +159,7 @@ test('#356: a flagless `node` can import the shared tool-calling core', () => {
     0,
     'a flagless `node` could not import src/lib/model-loop/run-tool-loop.ts, which ' +
       'scripts/eval-models.mjs imports at module scope. Node strips types from an imported `.ts` ' +
-      'by default only from v22.18; below that the harness needs --experimental-strip-types, and ' +
-      `package.json's engines.node is ">=22", which still admits those versions. Running ` +
+      'by default only from v22.18, and package.json\'s engines.node is ">=22.19.0". Running ' +
       `${process.version}.\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`,
   );
   assert.equal(result.stdout, 'function');

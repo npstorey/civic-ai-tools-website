@@ -1136,20 +1136,25 @@ import { EnvHttpProxyAgent } from 'undici';
 // SDK's agent for a proxy-aware dispatcher built by `createProxyDispatcher`.
 //
 // EVERY DRIVE BELOW IS OFFLINE. The lifecycle drives run the REAL driver
-// (`createVercelSandboxDriver`) against the INSTALLED SDK with
-// `globalThis.fetch` replaced by a recorder that answers each API route with a
-// canned response the SDK's own validators accept, so each request's init —
-// and with it the dispatcher it would have used — is read at the point it
-// would have left the process. The credential triple is a placeholder no
-// request forwards anywhere. The one drive that issues a real request sends it
-// to a loopback proxy that records the CONNECT and refuses it, so nothing
-// leaves the machine; it is interlocked so it will not run unless the fetch
-// under test has first been shown to carry a proxy-aware dispatcher whose
-// routing sends that host to the proxy.
+// (`createVercelSandboxDriver`) against the INSTALLED SDK, in one of two ways.
+// With a proxy configured the driver's `fetch` issues each request through
+// `globalThis.fetch`, so a recorder there answers each API route with a canned
+// response the SDK's own validators accept, and each request's init — and with
+// it the dispatcher it would have used — is read at the point it would have
+// left the process. With none configured the SDK issues its requests with its
+// own undici's `fetch` (from 4.0.0), which nothing in this process can
+// replace, so the same canned answers are served by a loopback server named in
+// `VERCEL_SANDBOX_API_URL` (from 5.4.0). One more drive sends a whole
+// lifecycle over real sockets through a loopback proxy to that server. The
+// credential triple is a placeholder no request forwards anywhere. The one
+// drive that names the real API's host sends its request to a loopback proxy
+// that records the CONNECT and refuses it, so nothing leaves the machine; it is
+// interlocked so it will not run unless the fetch under test has first been
+// shown to carry a proxy-aware dispatcher whose routing sends that host to the
+// proxy.
 
-/** The SDK's own nested undici (7.29.0 at 1.10.2, 7.30.1 at 3.5.1), resolved the
- *  way the SDK resolves it — so "the SDK's agent" is identified by class, not
- *  by name. */
+/** The SDK's own nested undici (8.14.1 at 5.4.1), resolved the way the SDK
+ *  resolves it — so "the SDK's agent" is identified by class, not by name. */
 const SdkUndici = createRequire(new URL('../node_modules/@vercel/sandbox/package.json', import.meta.url))('undici');
 
 const SANDBOX_PLACEHOLDER_AUTH = {
@@ -1157,22 +1162,26 @@ const SANDBOX_PLACEHOLDER_AUTH = {
   VERCEL_TEAM_ID: 'team_probe',
   VERCEL_PROJECT_ID: 'prj_probe',
   VERCEL_OIDC_TOKEN: null,
+  VERCEL_SANDBOX_API_URL: null,
 };
-const SANDBOX_NO_AUTH = { VERCEL_TOKEN: null, VERCEL_TEAM_ID: null, VERCEL_PROJECT_ID: null, VERCEL_OIDC_TOKEN: null };
+const SANDBOX_NO_AUTH = { VERCEL_TOKEN: null, VERCEL_TEAM_ID: null, VERCEL_PROJECT_ID: null, VERCEL_OIDC_TOKEN: null, VERCEL_SANDBOX_API_URL: null };
 
-// THE CANNED API IS THE INSTALLED SDK'S (#491, sprint #617 P1). @vercel/sandbox
-// 3.x addresses a sandbox by name and its running VM by session: create is
-// `POST /v3/sandboxes` when no `runtime` is given (the snapshot branch this
-// drive takes; `/v2/sandboxes` with one) and answers `{ sandbox, session,
-// routes }`; commands, files and stop go to `/v2/sandboxes/sessions/<id>/…`.
-// 1.x's `/v1/sandboxes/<id>/…` routes are gone. Only the fixture moved: the
-// SDK still sets its own `bodyTimeout: 0` Agent as every request's
-// `dispatcher` through the `fetch` it is handed (`dist/api-client/
-// base-client.js`), which is the seam every assertion below reads.
+/** The host the installed SDK calls, and the one an operator allowlists or exempts. */
+const SANDBOX_API_HOST = 'api.vercel.com';
+
+// THE CANNED API IS THE INSTALLED SDK'S (#491, sprint #617 P1; #907). At 5.4.1
+// the API is `https://api.vercel.com`, with no `/api` before the version. A
+// sandbox is addressed by name and its running VM by session: create is
+// `POST /v3/sandboxes` and answers `{ sandbox, session, routes }`; commands,
+// files and stop go to `/v2/sandboxes/sessions/<id>/…`. Handed a `fetch`, the
+// SDK sets its own `bodyTimeout: 0` agent, in a wrapper for older undici
+// releases (`Dispatcher1Wrapper`), as every request's `dispatcher`
+// (`dist/api-client/base-client.js`), which is the seam the proxied
+// assertions below read.
 const SANDBOX_NAME = 'probe-sandbox';
 const SESSION_ID = 'sbx_probe';
 const sessionJson = (status) => ({
-  id: SESSION_ID, memory: 2048, vcpus: 1, region: 'iad1', runtime: 'python3.13', timeout: 60000,
+  id: SESSION_ID, memory: 2048, vcpus: 1, region: 'iad1', timeout: 60000,
   status, requestedAt: 0, createdAt: 0, cwd: '/vercel/sandbox', updatedAt: 0,
 });
 const sandboxJson = (status) => ({
@@ -1193,13 +1202,12 @@ const ndjson = (lines) =>
  *  unrouted request is answered 400 and recorded, so a new route shows up in
  *  the record rather than hanging the drive. */
 function cannedSandboxApi(method, pathname) {
-  const session = `/api/v2/sandboxes/sessions/${SESSION_ID}`;
-  if (method === 'POST' && (pathname === '/api/v3/sandboxes' || pathname === '/api/v2/sandboxes')) {
+  const session = `/v2/sandboxes/sessions/${SESSION_ID}`;
+  if (method === 'POST' && pathname === '/v3/sandboxes') {
     return json({ sandbox: sandboxJson('running'), session: sessionJson('running'), routes: [] });
   }
-  // A waited command's output arrives inline in its own stream in 3.x (the
-  // SDK sends `logs: true`), between the started and finished records; 1.x
-  // read it from a separate `…/cmd/<id>/logs` request, which 3.x no longer makes.
+  // A waited command's output arrives inline in its own stream (the SDK sends
+  // `logs: true`), between the started and finished records.
   if (method === 'POST' && pathname === `${session}/cmd`) {
     return ndjson([
       { command: commandJson(null) },
@@ -1220,11 +1228,34 @@ function cannedSandboxApi(method, pathname) {
   });
 }
 
+/** The canned API, served on loopback. Reports each request it receives, with
+ *  the number of body bytes that arrived. */
+async function loopbackSandboxApi() {
+  const api = { onRequest: () => {} };
+  const server = http.createServer(async (req, res) => {
+    let bytes = 0;
+    for await (const chunk of req) bytes += chunk.length;
+    const url = new URL(req.url, `http://${req.headers.host}`);
+    api.onRequest({ method: req.method, url: url.toString(), bytes, hasPlaceholderToken: req.headers.authorization === `Bearer ${SANDBOX_PLACEHOLDER_AUTH.VERCEL_TOKEN}` });
+    const answer = cannedSandboxApi(req.method, url.pathname);
+    res.writeHead(answer.status, Object.fromEntries(answer.headers));
+    res.end(Buffer.from(await answer.arrayBuffer()));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  api.port = server.address().port;
+  api.base = `http://127.0.0.1:${api.port}`;
+  api.close = () => { server.close(); server.closeAllConnections(); };
+  return api;
+}
+
+/** The SDK's own agent, as it travels in a request's init: wrapped when the SDK was handed a `fetch`. */
+const isSdkAgent = (dispatcher) => dispatcher instanceof SdkUndici.Agent || dispatcher instanceof SdkUndici.Dispatcher1Wrapper;
+
 /** Name the dispatcher a request carried, in the terms the assertions use. */
 function describeDispatcher(dispatcher, proxyAware) {
   if (dispatcher == null) return 'no dispatcher (the global one)';
   if (proxyAware && dispatcher === proxyAware) return "the driver's proxy-aware dispatcher";
-  if (dispatcher instanceof SdkUndici.Agent) return "the SDK's own Agent (its nested undici)";
+  if (isSdkAgent(dispatcher)) return "the SDK's own agent (its nested undici)";
   if (dispatcher instanceof EnvHttpProxyAgent) return 'an EnvHttpProxyAgent the driver does not report having built';
   return `an unrecognised ${dispatcher?.constructor?.name}`;
 }
@@ -1234,12 +1265,16 @@ const SANDBOX_STEPS = ['createSession', 'runCommand', 'writeFiles', 'readFileToB
 /**
  * Drive the real driver through one whole session — create, run a command and
  * read its output, write a file, read it back, stop — with every API request
- * recorded at `globalThis.fetch` and answered from `cannedSandboxApi`. Returns
- * each request tagged with the step that issued it, the params the driver
- * handed `Sandbox.create`, and the dispatcher the driver reports having built.
+ * recorded at `globalThis.fetch` and answered from `cannedSandboxApi`. Given an
+ * `api` (`loopbackSandboxApi`), every request is instead really sent, to the
+ * address `VERCEL_SANDBOX_API_URL` names in `envValues`, and recorded where it
+ * arrives; `globalThis.fetch` is then only counted. Returns each request
+ * tagged with the step that issued it, the params the driver handed
+ * `Sandbox.create`, and the dispatcher the driver reports having built.
  */
-async function driveSandboxLifecycle(envValues) {
+async function driveSandboxLifecycle(envValues, api) {
   const recorded = [];
+  let runtimeFetches = 0;
   const createParams = [];
   let step = 'import';
   const { Sandbox } = await import('@vercel/sandbox');
@@ -1253,7 +1288,10 @@ async function driveSandboxLifecycle(envValues) {
         createParams.push(params);
         return realCreate.call(this, params);
       };
+      if (api) api.onRequest = (request) => recorded.push({ step, ...request });
       globalThis.fetch = async (input, init = {}) => {
+        runtimeFetches += 1;
+        if (api) return realFetch(input, init);
         const url = new URL(String(input));
         recorded.push({ step, method: init.method ?? 'GET', url: url.toString(), dispatcher: init.dispatcher });
         return cannedSandboxApi(init.method ?? 'GET', url.pathname);
@@ -1276,6 +1314,7 @@ async function driveSandboxLifecycle(envValues) {
       return {
         recorded,
         createParams,
+        runtimeFetches,
         stdout,
         read: read?.toString(),
         exitCode: result.exitCode,
@@ -1320,7 +1359,7 @@ test('with a proxy configured, every request of a sandbox lifecycle carries the 
 
   for (const r of drive.recorded) {
     assert.ok(
-      !(r.dispatcher instanceof SdkUndici.Agent),
+      !isSdkAgent(r.dispatcher),
       `${r.step}: ${r.method} ${r.url} carried ${describeDispatcher(r.dispatcher, drive.proxyAware)}; with a ` +
         "proxy configured the SDK's own agent overrides every global dispatcher, so this request would " +
         'never reach the proxy',
@@ -1343,6 +1382,50 @@ test('with a proxy configured, every request of a sandbox lifecycle carries the 
   assert.equal(typeof drive.createParams[0].fetch, 'function', 'Sandbox.create was handed no fetch');
 });
 
+// #907: the same lifecycle over real sockets. The assertion above reads which
+// dispatcher a request carries; this one reads what arrives: the SDK's request
+// bodies, the runtime's `fetch` and this repository's dispatcher have to work
+// together through a tunnel, and the SDK's undici is two majors from ours.
+// Plain HTTP inside the tunnel, so the TLS a real run adds is not measured here.
+test('with a proxy configured, a whole sandbox lifecycle completes through the tunnel, and nothing goes around it', async () => {
+  const api = await loopbackSandboxApi();
+  const tunnels = [];
+  const proxy = http.createServer((req, res) => { tunnels.push(`not a tunnel: ${req.url}`); res.writeHead(403).end(); });
+  proxy.on('connect', (req, socket, head) => {
+    tunnels.push(req.url);
+    const upstream = net.connect(api.port, '127.0.0.1', () => {
+      socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      if (head?.length) upstream.write(head);
+      upstream.pipe(socket);
+      socket.pipe(upstream);
+    });
+    upstream.on('error', () => socket.destroy());
+    socket.on('error', () => upstream.destroy());
+  });
+  await new Promise((r) => proxy.listen(0, '127.0.0.1', r));
+  let drive;
+  try {
+    drive = await driveSandboxLifecycle(
+      { ...sandboxProxyEnv(proxy.address().port), ...SANDBOX_PLACEHOLDER_AUTH, VERCEL_SANDBOX_API_URL: `http://${UNRESOLVABLE}` },
+      api,
+    );
+  } finally {
+    await drive?.proxyAware?.close?.();
+    proxy.close();
+    api.close();
+  }
+  assertEveryStepRecorded(drive);
+  // The name resolves nowhere, so a request that arrived came through the tunnel.
+  assert.ok(tunnels.length >= 1);
+  assert.deepEqual([...new Set(tunnels)], [`${UNRESOLVABLE}:80`]);
+  for (const r of drive.recorded) {
+    assert.equal(new URL(r.url).host, UNRESOLVABLE);
+    assert.ok(r.hasPlaceholderToken, `${r.step}: ${r.method} ${r.url} arrived without its Authorization header`);
+  }
+  const written = drive.recorded.find((r) => r.url.includes('/fs/write'));
+  assert.ok(written?.bytes > 0, 'the uploaded file arrived with no bytes');
+});
+
 /** A loopback proxy that records each request it is asked to make — in either
  *  form — and refuses all of them, so a drive through it never leaves the
  *  machine. */
@@ -1362,7 +1445,7 @@ async function refusingProxy() {
 }
 
 // #492 criterion 2: that dispatcher reaches the proxy, and NO_PROXY holds.
-test("the sandbox API's fetch reaches the proxy as CONNECT vercel.com:443, and NO_PROXY keeps an exempt host away", async () => {
+test("the sandbox API's fetch reaches the proxy as CONNECT api.vercel.com:443, and NO_PROXY keeps an exempt host away", async () => {
   const proxy = await refusingProxy();
   const env = { ...sandboxProxyEnv(proxy.port), NO_PROXY: UNRESOLVABLE, no_proxy: UNRESOLVABLE, ...SANDBOX_NO_AUTH };
   const { Sandbox } = await import('@vercel/sandbox');
@@ -1395,23 +1478,23 @@ test("the sandbox API's fetch reaches the proxy as CONNECT vercel.com:443, and N
 
       // INTERLOCK. Before any real request: the fetch must swap in a
       // proxy-aware dispatcher, and that dispatcher's exempt set must send
-      // vercel.com to the proxy. Otherwise the request below would go direct.
-      const sdkAgent = new SdkUndici.Agent({ bodyTimeout: 0 });
+      // the API's host to the proxy. Otherwise the request below would go direct.
+      const sdkAgent = new SdkUndici.Dispatcher1Wrapper(new SdkUndici.Agent({ bodyTimeout: 0 }));
       let swapped;
       globalThis.fetch = async (_input, init) => { swapped = init.dispatcher; return new Response('{}'); };
-      await sandboxFetch('https://vercel.com/api/v1/sandboxes', { dispatcher: sdkAgent });
+      await sandboxFetch(`https://${SANDBOX_API_HOST}/v3/sandboxes`, { dispatcher: sdkAgent });
       globalThis.fetch = realFetch;
       assert.ok(
         swapped instanceof EnvHttpProxyAgent && swapped !== sdkAgent,
         `the sandbox fetch passed on ${describeDispatcher(swapped, null)}; refusing to issue a real request`,
       );
-      assert.ok(shouldProxyDestination(new URL('https://vercel.com/api'), resolveProxySettings().noProxy));
+      assert.ok(shouldProxyDestination(new URL(`https://${SANDBOX_API_HOST}`), resolveProxySettings().noProxy));
 
       // The real requests. Each is refused (or dies in DNS, for the exempt
       // `.invalid` host), so each rejects; only the proxy's record matters.
       for (const [label, url] of [
-        ['vercel', 'https://vercel.com/api/v1/sandboxes?teamId=team_probe'],
-        ['exempt', `https://${UNRESOLVABLE}/api/v1/sandboxes`],
+        ['vercel', `https://${SANDBOX_API_HOST}/v2/sandboxes?teamId=team_probe`],
+        ['exempt', `https://${UNRESOLVABLE}/v2/sandboxes`],
       ]) {
         try {
           await sandboxFetch(url, { method: 'GET', dispatcher: sdkAgent });
@@ -1431,9 +1514,9 @@ test("the sandbox API's fetch reaches the proxy as CONNECT vercel.com:443, and N
 
   assert.deepEqual(
     proxy.seen,
-    ['vercel.com:443'],
+    [`${SANDBOX_API_HOST}:443`],
     `the proxy saw ${JSON.stringify(proxy.seen)} (outcomes ${JSON.stringify(outcomes)}); the sandbox API request ` +
-      `must arrive as CONNECT vercel.com:443, and ${UNRESOLVABLE}, which NO_PROXY names, must not arrive at all`,
+      `must arrive as CONNECT ${SANDBOX_API_HOST}:443, and ${UNRESOLVABLE}, which NO_PROXY names, must not arrive at all`,
   );
   assert.match(outcomes.vercel, /^rejected/, 'the refused tunnel should have failed the request, not completed it');
 });
@@ -1525,15 +1608,23 @@ function namePlaceheld(params) {
   return { ...params, name: EXECUTOR_NAME };
 }
 test('with the three variables unset the sandbox SDK is called exactly as before and no dispatcher is built', async () => {
-  const drive = await driveSandboxLifecycle({ ...noProxyEnv, ...SANDBOX_PLACEHOLDER_AUTH });
-  assertEveryStepRecorded(drive);
-  for (const r of drive.recorded) {
-    assert.ok(
-      r.dispatcher instanceof SdkUndici.Agent,
-      `${r.step}: ${r.method} ${r.url} carried ${describeDispatcher(r.dispatcher, drive.proxyAware)} with no proxy ` +
-        "configured; unset must leave every request on the SDK's own agent",
-    );
+  // The SDK's own `fetch` and agent are out of this process's reach, so they
+  // are measured by what they do: every request arrives at the loopback API,
+  // and the runtime's `fetch`, which is how the driver's would send it, issues
+  // none of them.
+  const api = await loopbackSandboxApi();
+  let drive;
+  try {
+    drive = await driveSandboxLifecycle({ ...noProxyEnv, ...SANDBOX_PLACEHOLDER_AUTH, VERCEL_SANDBOX_API_URL: api.base }, api);
+  } finally {
+    api.close();
   }
+  assertEveryStepRecorded(drive);
+  assert.equal(
+    drive.runtimeFetches,
+    0,
+    "a request left through the runtime's fetch with no proxy configured; unset must leave every request on the SDK's own fetch and agent",
+  );
   assert.equal(drive.proxyAware ?? null, null, 'the driver built a proxy-aware dispatcher with no proxy configured');
 
   const expectedBase = {

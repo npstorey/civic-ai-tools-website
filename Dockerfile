@@ -47,7 +47,7 @@ ARG DOCKER_CLI_IMAGE=docker:29-cli
 ARG RUNTIME_BASE=runtime-with-docker-cli
 
 # --- dependencies ----------------------------------------------------------
-# package.json engines require Node >=22; the base image pins the major.
+# package.json engines require Node >=22.19.0; the base image pins the major.
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./

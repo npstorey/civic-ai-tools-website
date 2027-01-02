@@ -13,16 +13,11 @@
  * `VERCEL_OIDC_TOKEN` (via `vercel link` + `vercel env pull`) OR the
  * VERCEL_TOKEN+VERCEL_TEAM_ID+VERCEL_PROJECT_ID triple.
  *
- * IMPORTANT — how that triple actually reaches the SDK: `@vercel/sandbox`
- * and `@vercel/oidc` read exactly ONE auth variable from the environment,
- * `VERCEL_OIDC_TOKEN`. The token/teamId/projectId triple is accepted *only*
- * as explicit `Sandbox.create({ token, teamId, projectId })` parameters, so
- * THIS MODULE reads the three variables and passes them through (see
- * `resolveSandboxAuthParams`). Without that pass-through an off-platform run
- * with the triple set still fails with `LocalOidcContextError` — and under a
- * non-TTY wrapper (e.g. `op run`) the SDK's interactive-login fallback is
- * disabled (`shouldPromptForCredentials()` requires a TTY), so it throws
- * rather than prompting.
+ * How that triple reaches the SDK: THIS MODULE reads the three variables and
+ * passes them as explicit `Sandbox.create({ token, teamId, projectId })`
+ * parameters (see `resolveSandboxAuthParams`), all three or none. By its
+ * changelog, from 5.2.0 `@vercel/sandbox` also reads them itself when it finds
+ * no other credential, and takes `VERCEL_ORG_ID` for the team as well.
  *
  * Two runtime modules import `@vercel/sandbox`: this one, for the notebook
  * executor, and `../mcp/hosting/lifecycle.ts`, for a hosted MCP source's
@@ -33,10 +28,10 @@
  * an instance with no hosted source, never touch the SDK or its auth
  * requirements.
  *
- * EGRESS PROXY (#492). The SDK passes its own undici `Agent` as the
- * `dispatcher` of every API request, which overrides the global dispatcher
- * `../outbound-proxy.ts` installs, so `HTTP_PROXY` / `HTTPS_PROXY` /
- * `NO_PROXY` never reached these calls on their own. With a proxy configured,
+ * EGRESS PROXY (#492). The SDK sends every API request with its own undici's
+ * `fetch` and its own agent as the `dispatcher`, which the global dispatcher
+ * `../outbound-proxy.ts` installs does not govern, so `HTTP_PROXY` /
+ * `HTTPS_PROXY` / `NO_PROXY` never reach these calls on their own. With a proxy configured,
  * this module hands the SDK a `fetch` that swaps that agent for a proxy-aware
  * one — see `proxyAwareSandboxFetch`. With none configured the SDK is called
  * exactly as before and no dispatcher is built.
@@ -53,7 +48,7 @@ import {
   resolveProxySettings,
   type ProxySettings,
 } from '../outbound-proxy.ts';
-import { isPlainHostName } from './driver.ts';
+import { isPlainHostName, SANDBOX_PYTHON_IMAGE } from './driver.ts';
 import type {
   CreateSessionOptions,
   ExecutorCommand,
@@ -142,7 +137,7 @@ export function resolveSandboxAuthParams(
 /**
  * The agent options the SDK's own API agent carries, kept on the proxied path.
  * `@vercel/sandbox` builds `new Agent({ bodyTimeout: 0 })`
- * (`dist/api-client/base-client.js`, unchanged from 1.10.2 to 3.5.1): a
+ * (`dist/api-client/base-client.js`, read at 1.10.2, 3.5.1 and 5.4.1): a
  * command's output arrives as one
  * long-lived NDJSON response, and undici's default body timeout (300 s of
  * silence) would cut a quiet long-running command off mid-stream. A
@@ -180,21 +175,21 @@ function dispatcherFor(settings: ProxySettings): Dispatcher {
 /**
  * The `fetch` to hand `Sandbox.create`, as a spreadable fragment: `{}` with no
  * proxy configured, so the SDK call is exactly the pre-#492 call and the SDK
- * keeps `globalThis.fetch` with its own agent; `{ fetch }` otherwise.
+ * keeps its own undici's `fetch` with its own agent; `{ fetch }` otherwise.
  *
  * WHY THE FETCH REPLACES `init.dispatcher` RATHER THAN MERELY EXISTING. The
- * SDK sets `dispatcher: <its own Agent>` in the init of every request it makes,
- * including through a caller's `fetch`, so a `fetch` that passed its init on
+ * SDK sets `dispatcher: <its own agent>` in the init of every request it makes,
+ * including through a caller's `fetch` (there in a `Dispatcher1Wrapper`, for
+ * older undici releases), so a `fetch` that passed its init on
  * unchanged would still send every request through the SDK's agent. This one
  * overwrites that key with a dispatcher from `createProxyDispatcher` — the
  * same three variables and the same exempt set as the global dispatcher —
  * built with `SANDBOX_API_AGENT_OPTIONS`.
  *
- * `globalThis.fetch` is read at call time, as the SDK itself would have used
- * it: the request is issued by the runtime's own `fetch`, and only its
- * dispatcher changes. `scripts/outbound-proxy.test.mjs` drives that pairing
- * (the runtime's `fetch`, this repository's pinned `undici` dispatcher) to a
- * loopback proxy rather than assuming it.
+ * `globalThis.fetch` is read at call time: the request is issued by the
+ * runtime's own `fetch`, with this repository's pinned `undici` dispatcher.
+ * `scripts/outbound-proxy.test.mjs` drives that pairing, with the request
+ * bodies the SDK builds, through a loopback proxy rather than assuming it.
  */
 export function proxyAwareSandboxFetch(
   env: Record<string, string | undefined> = process.env,
@@ -217,8 +212,8 @@ export const EXECUTOR_SANDBOX_NAME_PREFIX = 'nbexec-';
 /**
  * A new executor sandbox name: the prefix, then 128 random bits as 32
  * lowercase hex digits (39 characters). The executor names each sandbox
- * itself because, given no name, `@vercel/sandbox` 3.x generates one from
- * English words, and the name is what a signed record carries in its
+ * itself because, given no name, `@vercel/sandbox` generates one (from
+ * English words, on 3.5.1), and the name is what a signed record carries in its
  * execution extension's `sandboxId`. Measured on 3.5.1 (2026-10-16, #617
  * P1): the API accepts names matching `^[a-zA-Z0-9_-]+$` of 1 to 128
  * characters, and a stopped sandbox's name stays taken until the sandbox is
@@ -249,9 +244,10 @@ function createSandbox(
     // No snapshot configured — boot a fresh python3.13 sandbox; the
     // orchestrator installs the pinned scientific stack inline. Slower
     // (~10-30s cold start) and intended only for the snapshot-build script +
-    // local-dev smoke tests. `runtime` is deprecated in 3.x in favour of
-    // `image`, and still boots python3.13 there (measured 2026-10-16, #617 P1).
-    : { ...oneUse, networkPolicy: { allow: [...PACKAGE_INDEX_HOSTS] }, runtime: 'python3.13' as const };
+    // local-dev smoke tests. The image is named: with neither an image nor a
+    // source, the platform's default image boots, which is another system and
+    // another Python (`SANDBOX_PYTHON_IMAGE`, `./driver.ts`).
+    : { ...oneUse, networkPolicy: { allow: [...PACKAGE_INDEX_HOSTS] }, image: SANDBOX_PYTHON_IMAGE };
 
   // Attach the auth triple ONLY when complete. Two distinct call shapes
   // rather than a spread of possibly-undefined keys: an undefined-valued
@@ -263,8 +259,8 @@ function createSandbox(
   // configured, so with the proxy variables unset neither shape gains a key.
   // Every later call — commands, files, stop — reuses the client `create`
   // builds from this `fetch` (`@vercel/sandbox` `dist/sandbox.js` `create` →
-  // `new APIClient({ fetch })`, handed to the sandbox and to each command, in
-  // 1.10.2 and in 3.5.1), so one fragment here governs the whole session.
+  // `new APIClient({ fetch })`, handed to the sandbox and to each command, read
+  // at 1.10.2, 3.5.1 and 5.4.1), so one fragment here governs the whole session.
   const auth = resolveSandboxAuthParams();
   const transport = proxyAwareSandboxFetch();
   return auth
@@ -296,7 +292,7 @@ export function createVercelSandboxDriver(): SessionExecutorDriver {
 
       return {
         // The instance id a record carries in its execution extension's
-        // `sandboxId`. 3.x has no `sandboxId`; a sandbox is identified by its
+        // `sandboxId`. From 3.x there is no `sandboxId`; a sandbox is identified by its
         // `name`, which the executor sets per creation (`executorSandboxName`:
         // `nbexec-` plus 32 lowercase hex digits) — one-use (above), so one
         // name per run. The field stays a string; its value changed from an
