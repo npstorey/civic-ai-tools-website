@@ -100,8 +100,8 @@ const toolsOf = (sourceIds: readonly string[]): string[] => sourceIds.flatMap((s
   const entry = CIVIC_MANIFEST.find((candidate) => candidate.sourceId === sourceId)!;
   return entry.toolNames.map((tool) => `${entry.alias}__${tool}`);
 });
-const AFTER_CHARTER_THIRTY_SIX: readonly string[] = toolsOf(['nyc-checkbook', 'nyc-record', 'nys-legislation']);
-const HOSTED_THIRTY_FOUR: readonly string[] = toolsOf(['nyc-checkbook', 'nys-legislation']);
+const AFTER_CHARTER_THIRTY_NINE: readonly string[] = toolsOf(['nyc-checkbook', 'nyc-record', 'nys-legislation']);
+const HOSTED_THIRTY_SEVEN: readonly string[] = toolsOf(['nyc-checkbook', 'nys-legislation']);
 /** Router 0.11.0 (CKAN-1 P2): the CKAN server declared no tools; its Boston pack's six joined the vocabulary last, under
  *  the alias `boston` (Boston OpenContext's is `boston_opencontext` since). Router 0.12.0 (CKAN-2-WEB P1): the pack is
  *  retired and the server's own seven join last, under `ckan`, withheld while `CKAN_MCP_URL` is unset. */
@@ -124,14 +124,15 @@ test('the tools array names every tool <alias>__<upstream>, and is the router\'s
   // The vocabulary: the twelve (eleven before router 0.13.2 added
   // `data_commons__resolve_entities`), in their order, then Charter's five at the end
   // (the router 0.3.0 move, #617 P3), then router 0.6.0's forty-one (R8 W3),
-  // thirty-six since router 0.8.0 (S2-B).
+  // thirty-six since router 0.8.0 (S2-B), and thirty-nine since router 0.17.0
+  // (#927), whose NYC Checkbook pin has three more tools.
   assert.deepEqual(names(mcpTools).slice(0, 12).sort(), TWELVE.map(([, exposed]) => exposed).sort());
   assert.deepEqual(names(mcpTools).slice(12, 17), [...CHARTER_FIVE]);
-  assert.equal(AFTER_CHARTER_THIRTY_SIX.length, 36);
-  assert.deepEqual(names(mcpTools).slice(17, 53), [...AFTER_CHARTER_THIRTY_SIX]);
+  assert.equal(AFTER_CHARTER_THIRTY_NINE.length, 39);
+  assert.deepEqual(names(mcpTools).slice(17, 56), [...AFTER_CHARTER_THIRTY_NINE]);
   assert.equal(SERVER_SEVEN.length, 7);
-  assert.deepEqual(names(mcpTools).slice(53), [...SERVER_SEVEN]);
-  assert.equal(names(mcpTools).length, 60);
+  assert.deepEqual(names(mcpTools).slice(56), [...SERVER_SEVEN]);
+  assert.equal(names(mcpTools).length, 63);
   // The router's own aliased array, less the arguments this site withholds (CKAN-2-WEB P1, criterion 7:
   // `check_source_portal` on `ckan__ckan_list_resources`); every other byte is the router's.
   const withheld = (tools: unknown) => withholdArgumentsFromTools(tools as typeof mcpTools);
@@ -164,11 +165,12 @@ test('the withheld tools are named as the model would have been offered them', (
   assert.deepEqual(withheldToolNames(ALL_ON), []);
   // Router 0.6.0 (R8 W3): the three new hosted sources' forty-one likewise,
   // while their switches are unset; since router 0.8.0 the two hosted ones'
-  // thirty-four (City Record is a pack, offered wherever Socrata is).
-  assert.deepEqual(withheldToolNames(FULL), [...CHARTER_FIVE, ...HOSTED_THIRTY_FOUR, ...SERVER_SEVEN]);
+  // thirty-four (City Record is a pack, offered wherever Socrata is), and
+  // thirty-seven since router 0.17.0 (#927).
+  assert.deepEqual(withheldToolNames(FULL), [...CHARTER_FIVE, ...HOSTED_THIRTY_SEVEN, ...SERVER_SEVEN]);
   assert.deepEqual(
     new Set(withheldToolNames(NO_BOSTON)),
-    new Set([...TWELVE.filter(([, , source]) => source === 'boston-opencontext').map(([, exposed]) => exposed), ...CHARTER_FIVE, ...HOSTED_THIRTY_FOUR, ...SERVER_SEVEN]),
+    new Set([...TWELVE.filter(([, , source]) => source === 'boston-opencontext').map(([, exposed]) => exposed), ...CHARTER_FIVE, ...HOSTED_THIRTY_SEVEN, ...SERVER_SEVEN]),
   );
 });
 

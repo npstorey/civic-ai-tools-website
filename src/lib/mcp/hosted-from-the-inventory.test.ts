@@ -131,9 +131,20 @@ function unknownTo(entry: Entry): string[] {
   return missing;
 }
 
-test('every hosted source the file offers is known to each reader that must know it, inside the eight or not', () => {
-  assert.ok(HOSTED.some((entry) => !THE_EIGHT.has(entry.sourceId)), 'premise: the file offers a hosted source outside the eight');
-  assert.deepEqual(Object.fromEntries(HOSTED.map((entry) => [entry.sourceId, unknownTo(entry)])), Object.fromEntries(HOSTED.map((entry) => [entry.sourceId, []])));
+/**
+ * A NAMED EXCEPTION, #916: the three hosted sources this app reads no switch for yet, each with the readers that do not
+ * know it. Nothing runs one of them: the registry builds no server for it with its switch set. The step that adds a
+ * source's switch takes it off this list; this test fails until it does.
+ */
+const NO_SWITCH_YET: Readonly<Record<string, readonly string[]>> = {
+  'nyc-311': ['the key variable', 'the key variable the entry names', 'the registry', 'the preflight (NYC_311_HOSTING)'],
+  'nyc-council': ['the key variable', 'the key variable the entry names', 'the registry', 'the preflight (NYC_COUNCIL_HOSTING)'],
+  'ny-data-registry': ['the registry', 'the preflight (NY_DATA_REGISTRY_HOSTING)'],
+};
+
+test('every hosted source the file offers is known to each reader that must know it, inside the eight or not, but the three with no switch', () => {
+  assert.ok(HOSTED.some((entry) => !THE_EIGHT.has(entry.sourceId) && !Object.hasOwn(NO_SWITCH_YET, entry.sourceId)), 'premise: the file offers a hosted source outside the eight that this app can run');
+  assert.deepEqual(Object.fromEntries(HOSTED.map((entry) => [entry.sourceId, unknownTo(entry)])), Object.fromEntries(HOSTED.map((entry) => [entry.sourceId, NO_SWITCH_YET[entry.sourceId] ?? []])));
   assert.equal(manifest.length > admitted.length, true, 'premise: the file holds an entry it does not offer');
 });
 

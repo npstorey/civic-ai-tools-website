@@ -218,8 +218,9 @@ async function choosePlace(s: Surface, place: string): Promise<void> {
 
 test('the picker\'s route serves each entry\'s categories, as the inventory file writes them', async () => {
   const served = (await ((await pickerRoute.GET()) as Response).json()) as { entries: Json[] };
-  // Every admitted source, set up or not: the flows statement below lists the 99 this configuration sets up.
-  assert.equal(served.entries.length, 100);
+  // Every admitted source, set up or not: the flows statement below lists the 99 this configuration sets up. 103 since
+  // the 2026-12-31.1 inventory (#927), which admits three more; this site has no switch for them, so the 99 stand.
+  assert.equal(served.entries.length, 103);
   assert.deepEqual(
     served.entries.map((entry) => [entry.sourceId, entry.categories]),
     served.entries.map((entry) => [entry.sourceId, CATEGORIES.get(entry.sourceId as string)]),

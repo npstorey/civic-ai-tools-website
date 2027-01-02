@@ -21,6 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as nodeModule from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { beforeCheckbook190 } from './checkbook-pin-test-helper.ts';
 import { beforeTheErrorOutputLine } from './error-output-line-test-helper.ts';
 
 interface ResolveResult { url: string; format?: string | null; shortCircuit?: boolean }
@@ -84,20 +85,24 @@ const inventoryHelpers = (await import(pathToFileURL(path.join(SRC, 'lib', 'mcp'
  *  `WITHOUT_PLACE_AND_BASE` asserts below.
  *  Re-pinned by npstorey/civic-ai-tools#379: the bytes and the hash move by the basis line on NYS Open Legislation's
  *  error output alone (45 bytes); with that line read back they are the values pinned before, as
- *  `BEFORE_THE_ERROR_OUTPUT_LINE` asserts below. No basis enters a version. */
+ *  `BEFORE_THE_ERROR_OUTPUT_LINE` asserts below. No basis enters a version.
+ *  Re-pinned by #927 (NYC Checkbook's package 1.6.3 to 1.9.0): the bytes, the hash and NYC Checkbook's version move, by
+ *  the package's version and the source's line on how current its data is (16 bytes); with those read back they are the
+ *  values pinned before (`e3fdc7b8…`, 12,242 bytes), as `BEFORE_CHECKBOOK_1_9_0` asserts below. */
+const BEFORE_CHECKBOOK_1_9_0 = { sha256: 'e3fdc7b81f134592eda8179c13f7f38c1f0489858ccc0c75a921a7894a248d2e', length: 12242 };
 const WITHOUT_PLACE_AND_BASE = { sha256: '8b81e4aebd7b0a72632f09556c0170eaa7c67354ee3fa21d849745d5a033e8b8', length: 11622 };
 const BEFORE_THE_ERROR_OUTPUT_LINE = { sha256: '0629f74e5a5652f4991637fda936de68d2a4b849c205cd3faebf92710304ef1a', length: 12197 };
 const AT_THE_BASE = {
-  bytesSha256: 'e3fdc7b81f134592eda8179c13f7f38c1f0489858ccc0c75a921a7894a248d2e',
-  length: 12242,
-  hash: 'e3fdc7b81f134592eda8179c13f7f38c1f0489858ccc0c75a921a7894a248d2e',
+  bytesSha256: '008de18ab3f3177839f3d282c186af0eb30b70b259fcbcb77f6a70313bfca999',
+  length: 12258,
+  hash: '008de18ab3f3177839f3d282c186af0eb30b70b259fcbcb77f6a70313bfca999',
   version: 'ce0f4f09dff9d9d998a00cca59b12ee92486752ce9d94ed1eb310eae01c69325',
   sources: {
     socrata: 'ad5fb26f9443c95c520b9523140352a2badc51f6f841db018d8a567f768de3e1',
     'data-commons': 'da03fdb61a3a3a6055cf53977fdbff2d84fb295000f52aa942b85ad6b4cd5e3b',
     'boston-opencontext': 'a73b8194f103d3d8f2e5594bd497b93d5a205f090707b13f6633b9f945f9a785',
     'nyc-charter': 'e381ddafc6d461ef1fdb913270aaac637d51801909613f6d7dc495fbcf6c7e61',
-    'nyc-checkbook': 'bb350a722fbf9a740096edbb561d00182bd4c9841d3254336a61ebfadeb17ec4',
+    'nyc-checkbook': 'c5ce71c68c85a4bf4695126c26f6fe601a5c9ce05bde121947b6b875d9b01e08',
     'nyc-record': 'dd85ba32e4af1e20ae5240db657877aad7e10b5f2bbf15472d50b811eb579327',
     'nys-legislation': '83b334e65e930c58f4adca15b11fe59e04e212c978fbd60d1b645693d587adf8',
     'ckan-server': '932f885b589590a5e59d72f42673879a0cdcf09f0dc1f4f9bc626920908daeae',
@@ -128,7 +133,10 @@ test('A5 (pin): over the manifest\'s eight, the bytes /api/flows serves, the has
   // S6 B1: the move is the two fields the inventory file adds to the rows, and nothing else.
   assert.ok(statement.sources.every((s: Mod) => s.place !== undefined), 'a row has no place');
   assert.deepEqual(statement.sources.filter((s: Mod) => s.base !== undefined).map((s: Mod) => [s.sourceId, s.base]), [['nyc-record', 'socrata']]);
-  const before = beforeTheErrorOutputLine(statement);
+  const at163 = beforeCheckbook190(statement);
+  const at163Bytes = Buffer.from(flows.serializeFlowsStatement(at163), 'utf8');
+  assert.deepEqual({ sha256: createHash('sha256').update(at163Bytes).digest('hex'), length: at163Bytes.length }, BEFORE_CHECKBOOK_1_9_0);
+  const before: Mod = beforeTheErrorOutputLine(at163);
   const beforeBytes = Buffer.from(flows.serializeFlowsStatement(before), 'utf8');
   assert.deepEqual({ sha256: createHash('sha256').update(beforeBytes).digest('hex'), length: beforeBytes.length }, BEFORE_THE_ERROR_OUTPUT_LINE);
   const without = Buffer.from(flows.serializeFlowsStatement({

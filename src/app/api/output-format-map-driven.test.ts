@@ -866,18 +866,25 @@ const digest = (text: string) => createHash('sha256').update(normalize(text)).di
  * moves the all-sources send and prompt (the preamble's Data Commons line and the Data Commons, CKAN and Boston
  * guidance) and its record (those and the router's version), and the inventory then moves none of the three. The in-loop
  * send and prompt move by the inventory alone (its Data Commons description, in the directory), and its record by the
- * router's version (`0f1e39b8…`), then by the inventory reference, the file's 101 entries and the directory.
+ * router's version (`0f1e39b8…`), then by the inventory reference, the file's 101 entries and the directory. Router
+ * 0.17.0 and the inventory file `2026-12-31.1` (#927), each measured alone; the router alone is 0.17.0 with the old
+ * file's NYC Checkbook pin moved, since 0.17.0 refuses the old pin. The router alone moves the all-sources send and
+ * prompt (the preamble's Socrata and Data Commons lines and the Data Commons guidance) and its record (those and the
+ * router's version), and the inventory then moves none of the three. The in-loop prompt moves by the inventory alone (its
+ * Socrata and Data Commons descriptions, in the directory); its send by the router (the Socrata line, in the turns after
+ * Socrata is loaded: `c71a2c2c…`), then the same descriptions; its record by those, the router's version (`df77e75f…`),
+ * the inventory reference and the file's 104 entries.
  */
 const BASE_DIGESTS = {
   'Auto, all sources': {
-    send: '5c1ca6338b9d7fef64df704fa165f82a9c259dddb0b5d9d29e9c439a2d5a1dd0',
-    prompt: '3a62b1d347dae1e96ab490d221b6cbe9ba907217beeadd026861aee818ff8fbb',
-    record: '514c1413b416de029551701655ec1e0625aebecec09145344294d4f195d1111e',
+    send: 'f52a0a84d2f92acb5552eddfb5a18d558338d2caf2ea4d7dbddab5d945c2e01a',
+    prompt: 'a9cddfe6fa1fee70fe5be21bf1cb17df161bf01b4d46d4f617a6b2283ab9695b',
+    record: '345bb7711b03af19b0e9a383524bb1c7fa2f401cb229ac6d019a8d6a95a78caa',
   },
   'Auto, in loop': {
-    send: '21d31448de2d1fd4559c17f20ee1e0aa1a177fbc447d8907f18e75897a1f6064',
-    prompt: 'f2fd95ec87b224c577014763db0c3d54fa631aca5b89a1e4430906b7f7997121',
-    record: '5f80d8b442da5a4d0c2f533611a3de9ad0aaf8e558b23514175a28aa0cda49ea',
+    send: '7612be218efd58b21f88e7c5318734ba4fc04bdb20a8d5df1273d0ab010af2a8',
+    prompt: 'eaed7d2315896fec74bfb420ccc6f103f15f8928d04b87471e84fa0cf902b099',
+    record: 'eafaaf56f3ddba487611cb0da533e98312023c5aaf829c099a4507e455b3da97',
   },
 } as const;
 
@@ -1686,30 +1693,34 @@ function lessNotShown(part: unknown): unknown {
  * (npstorey/civic-ai-tools#379), each measured alone: the router alone moves every entry (its version, and in the
  * fifteen all-sources drives the preamble's Data Commons line and the Data Commons, CKAN and Boston guidance); the
  * inventory then moves the six in-loop drives alone, by its reference, the file's 101 entries and the directory's Data
- * Commons description.
+ * Commons description. Router 0.17.0 and the inventory file `2026-12-31.1` (#927), each measured alone; the router alone
+ * is 0.17.0 with the old file's NYC Checkbook pin moved, since 0.17.0 refuses the old pin: the router alone moves every
+ * entry (its version, the preamble's Socrata line, and in the fifteen all-sources drives the preamble's Data Commons line
+ * and the Data Commons guidance); the inventory then moves the six in-loop drives alone, by its reference, the file's 104
+ * entries and the directory's Socrata and Data Commons descriptions.
  */
 const FX3_RECORD_AT_BASE: Record<string, string> = {
-  'map: points': 'c4537d8e9997161283367e5ba30d36285cd3b39600f4d87d2b6711907a756d53',
-  'map: over the cap': '20536782613fdd5c82b7e9f58672382aa60f9102368ef7a1d8ee755c74686e94',
-  'map: in loop': 'f6a87bfa034b924f9f97fd65b267a83174584432db2cd56f9c8e871c261304f4',
-  'map: a result that names no call': '73b0ee85ed158492b416ba2fb9a68d32f09b60438d984d5cd13e771ec562cc4d',
-  'map: a label the result lacks': 'ec2a0435bc95f23f944e46c63979982f6a755710726cac2a286d7dde2a350a42',
-  'map: the step never called': '073516be0d9c8629946753691053039c968e7f3b693a74f5be947bbee36c363f',
-  'map: no location column': '183bf61b6601f1d1bc9ff2820db53e94ada804c722f128858c0e6390ca2203b9',
-  'map: none of 2 rows located': 'f19fa2ca4982df1f294cd443d72064e3f8a42c89cd52e0a7274694db47f14a97',
-  'map: the one row not located': '2fadcefcced44ccaed3c1f678df90deccade1a6d7e25551dbc86043f091967e3',
-  'map: no rows': '6056af700a6967ed994febecdb123183e4732fffdda676300c0485bb8e7849aa',
-  'map: the named call failed': '8b00d76d793d53e1cd43729ac6bb334bb6362039d935037ddceafa5b6af5ece7',
-  "map: the site's own plain map": '3c48f97f485cd3aabb9b2b2b5651ad39676d747920a798db1f272cb92897b2aa',
-  'map: accepted, then refused': 'acc2e99d39f78108c072acbebb2a2af295c7378076252cbd1b3d83530fcc2178',
-  'map: refused twice, the last for a failed call': '8cb3ba71b929950f49ba9529e0d9c08f125f0c98a1b2d61d00c81c2d6da84239',
-  'map: one of two requests failed, then the step': '12fdfc499fda3da771e927047920f33be855dd3299eb9b446e4d029734127c64',
-  'map: the only request failed, then the step': '629c87b534157f879cdecfc6c3fc0e3f8b4f619bb582b492481d323ac0314ca7',
-  "map: the staging run's shape": '63db02f5e2e9afd0df5287364fd06bcf59dd8e1081f4f9a3118ce8245c89cb7c',
-  'map: the staging shape, the load named first': 'e49ab51a5e711e9c5d106c2011dec02b5e5dd373e6655eb8b37a45e711013ac4',
-  'map: the sample chosen, then corrected': 'c15fb5ada1b00f1c9e9483d96461468b452f919bf3c6e94632afd9f5068b08c0',
-  'map: no location column, then one located row': 'cf161b7c4f6e1e4bb63cd04c18552df173c29494ae8baf0c6a877e78377292cc',
-  'map: one located row, then no location column': 'a8cf0fb55b3625fb8bcef1cfee7369d43041a80e0f6a018a305406c0ad6832f1',
+  'map: points': 'bcf31cf8d5b0fd2e433443b13d32e9bd4c9b155c90a1039681262ca34348e09b',
+  'map: over the cap': '593415493e13bb8269737a43040f77dc978bd2f3768e89bc763988ae4896bef2',
+  'map: in loop': 'fa67c6684c59a897b5b635797b4fd5f7da920bce3a7f28a3e9f5997e0443c09c',
+  'map: a result that names no call': '771b4d293ab373a9574e3330ed324e4bba81e7b16a8155a019b12aabc8df452f',
+  'map: a label the result lacks': '7bd54fa92a89de88928f262e86708d457247f55c85544c5c60fe6d7aec7f167a',
+  'map: the step never called': '2bbcc7fc9775dffb4376343b7018e1c37eb835be6a1a4139770deb5a6d710b7f',
+  'map: no location column': '75d52a4f5309da2b6f8b831d468d891a3aa320860c6c28a0f771cc31bf3ad755',
+  'map: none of 2 rows located': '2c84a290d757e315b8aecc1a2fed84f2af69841e5295e93c1722e2ea3cb63ea3',
+  'map: the one row not located': '5345898794321acafb22d75027d49f0ebaf13ec17172b5fc13179ae3f3354f32',
+  'map: no rows': '33b8d1eb371d03a599ec5ae1b75cfca8d6bf5aa767d6a479735738896027c80a',
+  'map: the named call failed': 'dc6a0398cf5ba54cd527d3240b19b1a1ffff0186354e1d78eed7de6edb1dc0af',
+  "map: the site's own plain map": 'a1a498511e32c9d3fd124293ff8169569910205ae46f0bc00af10c11e1c7fb51',
+  'map: accepted, then refused': 'f9adf4a476382891aaeb4092adce1b90f1bab67e7df76bf144e39af73d92b85f',
+  'map: refused twice, the last for a failed call': '47c8946be651fb47f67f19f8ec98a009970120a4ef62dda58ee297bd189d721a',
+  'map: one of two requests failed, then the step': 'a527d7122dc52a7f8362059a12aad44c89dc5f1ec6ea984ae724436ae60ec89e',
+  'map: the only request failed, then the step': '5cbaf51544300b18d1cc79fdf05b19edfaa62dc2acdfb15e21506f18005dfb7e',
+  "map: the staging run's shape": '6c47e86719f99d86d1dc15161b6b885cbc7d46c67c09dd691e631fd81dec6f43',
+  'map: the staging shape, the load named first': '8483f0f20ad665c5991e35825cfc14baadf2343990e3f6c0319b9a9989c9309b',
+  'map: the sample chosen, then corrected': 'ad5a045657b62b9facde5695e50f92d0e2ea1423264aec59576c86fba5d43ab7',
+  'map: no location column, then one located row': '48894ffbc3ebb56c86a5324727e40e51102ce672fd9908c16b40a7e8d98ae5a2',
+  'map: one located row, then no location column': 'bad1ac9e2d49efcb2d71dd9caf96a2d68e9761b8e1effcf7cfa72a3dee112d27',
 };
 /**
  * Measured at `5a9fe0d` by this test's first run: each map drive's record map part, less `notShownLine`, digested. OF4

@@ -180,16 +180,19 @@ for (const [label, configured] of [['the two always-on sources', TWO], ['every s
 // Before B3 this pin compared two static reads (`tools.ts:36` and `:61`), so it could not fail. It now reads the path the
 // three run routes take to build an all-sources run's tools (`offeredMcpTools(mcpToolsFor(lock), configured, selection)`,
 // compare-stream/route.ts, query-notebook/route.ts and compare/route.ts) and its prompt (`composeSystemPrompt`), and
-// compares them with FROZEN values: the eight's 60 tool names, and the sha256 of the prompt the eight compose with every
-// source configured, no portal, on 2026-12-18, every fetch refused (50,481 characters). Fetch is refused in this file
+// compares them with FROZEN values: the eight's 63 tool names, and the sha256 of the prompt the eight compose with every
+// source configured, no portal, on 2026-12-18, every fetch refused (51,798 characters). Fetch is refused in this file
 // for every host, so the composition takes each source's fallback and is the same on every machine.
 //
 // The names are router 0.13.2's. At 0.13.1 they were 59 names and 47,922 characters (sha256 b15c63db…): 0.13.2 adds
 // `data_commons__resolve_entities` and rewrites the Data Commons guidance for it, and no other line of the prompt moves.
 // The prompt is router 0.15.0's (npstorey/civic-ai-tools#379; 0.13.2's was 49,647 characters, a240d96a…): the preamble's
 // Data Commons line and the Data Commons, CKAN and Boston guidance move, the inventory file moves nothing here.
+// Router 0.17.0 (#927) adds NYC Checkbook's three tools (60 names before) and moves the prompt (50,481 characters,
+// a9062d81… before): the preamble's Socrata, Data Commons and NYC Checkbook lines, the Data Commons guidance, and NYC
+// Checkbook's own guidance, new. The inventory file moves nothing here.
 //
-// RED: the same path given the loaded router (which holds the hundred) offers 242 names, and the pin fails on it.
+// RED: the same path given the loaded router (which holds the hundred) offers 245 names (242 before 0.17.0), and the pin fails on it.
 
 const FROZEN_ALL_SOURCES_TOOL_NAMES: readonly string[] = Object.freeze([
   'socrata__get_data', 'socrata__search', 'socrata__fetch',
@@ -200,6 +203,7 @@ const FROZEN_ALL_SOURCES_TOOL_NAMES: readonly string[] = Object.freeze([
   'nyc_checkbook__smart_search', 'nyc_checkbook__search_contracts', 'nyc_checkbook__get_contract', 'nyc_checkbook__search_spending',
   'nyc_checkbook__search_budget', 'nyc_checkbook__search_payroll', 'nyc_checkbook__search_revenue', 'nyc_checkbook__get_agency_spending',
   'nyc_checkbook__search_nycedc_contracts', 'nyc_checkbook__search_nycha_contracts',
+  'nyc_checkbook__whats_changed', 'nyc_checkbook__about_betanyc', 'nyc_checkbook__about_data',
   'nyc_record__get_data', 'nyc_record__fetch',
   'nys_legislation__search_bills', 'nys_legislation__get_bill', 'nys_legislation__list_bills', 'nys_legislation__get_bill_votes',
   'nys_legislation__get_bill_updates', 'nys_legislation__list_laws', 'nys_legislation__get_law_tree', 'nys_legislation__get_law_section',
@@ -210,7 +214,7 @@ const FROZEN_ALL_SOURCES_TOOL_NAMES: readonly string[] = Object.freeze([
   'ckan__ckan_package_search', 'ckan__ckan_find_relevant_datasets', 'ckan__ckan_package_show', 'ckan__ckan_list_resources',
   'ckan__ckan_datastore_search', 'ckan__ckan_datastore_search_sql', 'ckan__ckan_status_show',
 ]);
-const FROZEN_ALL_SOURCES_PROMPT = { length: 50_481, sha256: 'a9062d81a704a802a1c9c7b903e57ffd5fa6b457e96ecfc961ebafebfab60b0b' };
+const FROZEN_ALL_SOURCES_PROMPT = { length: 51_798, sha256: '05574ea468bdfca0e738bbb09cd29ec30849db853f49081633dc169e0c429dd1' };
 
 /** The all-sources pin: the tool names the path offers, and the prompt it composes, against the frozen values. */
 function assertAllSourcesPin(toolNames: readonly string[], prompt: string | undefined, label: string): void {
@@ -220,8 +224,8 @@ function assertAllSourcesPin(toolNames: readonly string[], prompt: string | unde
   }
 }
 
-test('B2-4 (pin): the all-sources path the routes take offers the eight\'s 60 tool names and composes the frozen prompt, locked and not', async () => {
-  assert.equal(FROZEN_ALL_SOURCES_TOOL_NAMES.length, 60, 'premise: the frozen list holds 60 names');
+test('B2-4 (pin): the all-sources path the routes take offers the eight\'s 63 tool names and composes the frozen prompt, locked and not', async () => {
+  assert.equal(FROZEN_ALL_SOURCES_TOOL_NAMES.length, 63, 'premise: the frozen list holds 63 names');
   const composed = await skill.composeSystemPrompt({ configured: EVERY, now: NOW });
   for (const lock of [undefined, 'data.cityofnewyork.us']) {
     assertAllSourcesPin(namesOf(tools.offeredMcpTools(tools.mcpToolsFor(lock), EVERY, undefined)), composed.prompt, `lock ${lock}`);
@@ -229,10 +233,10 @@ test('B2-4 (pin): the all-sources path the routes take offers the eight\'s 60 to
 });
 
 // The red, kept as the pin's proof that it can fail: committed first as a direct call (red at its commit), then wrapped.
-test('B2-4 (able to fail): the same path given the loaded router offers 242 names, and the pin fails on it', () => {
+test('B2-4 (able to fail): the same path given the loaded router offers 245 names, and the pin fails on it', () => {
   const loadedRouter = inventory.loadedInventory().router;
   const planted = namesOf(tools.offeredMcpTools(tools.mcpToolsFor(undefined, loadedRouter), EVERY, undefined, loadedRouter));
-  assert.equal(planted.length, 242, 'premise: the loaded router\'s all-sources tools');
+  assert.equal(planted.length, 245,'premise: the loaded router\'s all-sources tools');
   assert.throws(() => assertAllSourcesPin(planted, undefined, 'the path given the loaded router'), /the all-sources tool names/);
   assert.throws(() => assertAllSourcesPin(FROZEN_ALL_SOURCES_TOOL_NAMES, 'a prompt the eight did not compose', 'a changed prompt'), /the all-sources prompt/);
 });

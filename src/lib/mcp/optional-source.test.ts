@@ -78,7 +78,17 @@ const NEW_HOSTED_EXPOSED = NEW_HOSTED.flatMap((entry) => entry.toolNames.map((to
 const CENSUS_EXPOSED = loadedInventory().router.manifest
   .filter((entry) => entry.sourceId === 'us-census')
   .flatMap((entry) => entry.toolNames.map((tool) => `${entry.alias}__${tool}`));
-const HOSTED_EXPOSED = [...CHARTER_EXPOSED, ...NEW_HOSTED_EXPOSED, ...CENSUS_EXPOSED];
+/**
+ * A NAMED EXCEPTION, #916: `nyc-311`, `nyc-council` and `ny-data-registry` are hosted sources of the inventory file
+ * (2026-12-31.1), and this app reads no switch for them yet. Their forty-eight tools are withheld in every
+ * configuration below, ALL_ON included, and refused naming each one's switch. The step that adds a source's switch puts
+ * it in ALL_ON and takes it off this list; `inventory.test.ts` sets the three switches and fails until it does.
+ */
+const NOT_YET_CONFIGURABLE = ['nyc-311', 'nyc-council', 'ny-data-registry'];
+const NOT_YET_CONFIGURABLE_ENTRIES = loadedInventory().router.manifest.filter((entry) => NOT_YET_CONFIGURABLE.includes(entry.sourceId));
+const NOT_YET_CONFIGURABLE_EXPOSED = NOT_YET_CONFIGURABLE_ENTRIES.flatMap((entry) => entry.toolNames.map((tool) => `${entry.alias}__${tool}`));
+const notYetConfigurable = Object.fromEntries(NOT_YET_CONFIGURABLE_ENTRIES.flatMap((entry) => entry.toolNames.map((tool) => [`${entry.alias}__${tool}`, entry.configuration.addressVariable])));
+const HOSTED_EXPOSED = [...CHARTER_EXPOSED, ...NEW_HOSTED_EXPOSED, ...CENSUS_EXPOSED, ...NOT_YET_CONFIGURABLE_EXPOSED];
 const HOSTED_PREFIXES = ['nyc_charter__', ...NEW_HOSTED.map((entry) => `${entry.alias}__`)];
 
 const UNSET: McpRegistryEnv = { socrataUrl: 'https://socrata.invalid', dataCommonsUrl: 'https://data-commons.invalid' };
@@ -88,6 +98,7 @@ const hostedUnconfigured = {
   ...Object.fromEntries(CHARTER_EXPOSED.map((tool) => [tool, 'NYC_CHARTER_HOSTING'])),
   ...Object.fromEntries(NEW_HOSTED.flatMap((entry) => entry.toolNames.map((tool) => [`${entry.alias}__${tool}`, entry.configuration.addressVariable]))),
   ...Object.fromEntries(CENSUS_EXPOSED.map((tool) => [tool, 'CENSUS_HOSTING'])),
+  ...notYetConfigurable,
 };
 const NEEDLES = ['Boston OpenContext', 'ckan__', 'data-mcp.boston.gov'];
 
@@ -97,8 +108,8 @@ test('the registry: configured, the Boston server routes its six tools; unset, t
   const set = buildMcpRegistry(SET);
   assert.equal(set.servers['boston-opencontext']?.endpointUrl, 'https://opencontext.invalid/mcp');
   assert.deepEqual(set.unconfiguredTools, hostedUnconfigured, 'with Boston set, only the hosted sources\' tools (switches unset) are refused, each naming its own switch');
-  assert.deepEqual([...new Set(Object.values(hostedUnconfigured))], ['NYC_CHARTER_HOSTING', 'NYC_CHECKBOOK_HOSTING', 'NYS_LEGISLATION_HOSTING', 'CKAN_MCP_URL', 'CENSUS_HOSTING']);
-  assert.deepEqual(buildMcpRegistry(ALL_ON).unconfiguredTools, {}, 'with every optional source on, nothing is refused');
+  assert.deepEqual([...new Set(Object.values(hostedUnconfigured))], ['NYC_CHARTER_HOSTING', 'NYC_CHECKBOOK_HOSTING', 'NYS_LEGISLATION_HOSTING', 'CKAN_MCP_URL', 'CENSUS_HOSTING', 'NYC_311_HOSTING', 'NYC_COUNCIL_HOSTING', 'NY_DATA_REGISTRY_HOSTING']);
+  assert.deepEqual(buildMcpRegistry(ALL_ON).unconfiguredTools, notYetConfigurable, 'with every optional source on, only the three with no switch are refused');
   // Router 0.12.0 (CKAN-2-WEB P1): with every optional source on, the CKAN server's own seven route to it.
   const allOn = buildMcpRegistry(ALL_ON);
   const ckan = civicRouter.manifest.find((entry) => entry.sourceId === 'ckan-server')!;
@@ -126,7 +137,9 @@ test('offered and withheld agree with the registry, and only optional sources ar
   assert.equal(isSourceOffered(ALL_ON, 'nyc-charter'), true);
   assert.equal(CENSUS_EXPOSED.length, 8);
   assert.deepEqual([isSourceOffered(SET, 'us-census'), isSourceOffered(ALL_ON, 'us-census')], [false, true]);
-  assert.deepEqual(withheldToolNames(ALL_ON), []);
+  assert.equal(NOT_YET_CONFIGURABLE_EXPOSED.length, 48);
+  assert.deepEqual(NOT_YET_CONFIGURABLE.map((id) => isSourceOffered(ALL_ON, id)), [false, false, false]);
+  assert.deepEqual(withheldToolNames(ALL_ON), NOT_YET_CONFIGURABLE_EXPOSED);
   for (const entry of NEW_HOSTED) {
     assert.equal(isSourceOffered(SET, entry.sourceId), false);
     assert.equal(isSourceOffered(ALL_ON, entry.sourceId), true);
@@ -144,10 +157,11 @@ test('the offered tools: configured, the very same array; unset, the list withou
     // the hosted sources' thirty-nine (Charter's five, and thirty-four since
     // router 0.8.0 made City Record a pack; router 0.6.0's forty-one before),
     // and the CKAN server's seven since router 0.12.0 (the Boston pack's six
-    // under 0.11.0; `CKAN_MCP_URL` unset).
+    // under 0.11.0; `CKAN_MCP_URL` unset). Forty-nine in all since router
+    // 0.17.0, whose NYC Checkbook pin has three more tools (#927).
     const set = offeredMcpTools(all, SET);
     assert.deepEqual(set, all.filter((t) => t.type === 'function' && !HOSTED_PREFIXES.some((prefix) => t.function.name.startsWith(prefix))), 'SET is not the vocabulary less the hosted sources\' tools');
-    assert.equal(names(all).length - names(set).length, 46);
+    assert.equal(names(all).length - names(set).length, 49);
     const offered = offeredMcpTools(all, UNSET);
     assert.deepEqual(names(offered), names(set).filter((n) => !n.startsWith('boston_opencontext__ckan__')));
     assert.equal(names(set).length - names(offered).length, 6);

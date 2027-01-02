@@ -274,7 +274,7 @@ const DRIVES: Array<[string, Drive]> = [
 const attr = (span: OtlpSpan | undefined, key: string) => span?.attributes?.find((a) => a.key === key)?.value;
 
 test('F-T1 premise: the app is at the hundred, and HealthData.gov is a Socrata pack outside the eight', () => {
-  assert.equal(inventory.loadedInventory().admitted.length, 100);
+  assert.equal(inventory.loadedInventory().admitted.length, 103);
   assert.equal(HEALTH?.base, 'socrata');
   assert.equal(RECORD?.base, 'socrata');
 });

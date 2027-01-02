@@ -199,11 +199,15 @@ test('R8 W3 criterion 3 (a): the key reaches only State legislation\'s sandbox e
 test('R8 W3 criterion 3: the key variable is named for exactly the variants that carry keyIn', () => {
   // Over the inventory file the app loads: a keyed variant outside the router's code list is one too.
   const keyed = loadedInventory().admitted.filter((entry) => entry.hostings.some((v) => v.kind === 'npm-package' && v.keyIn !== undefined));
-  assert.deepEqual(keyed.map((entry) => entry.sourceId), ['nys-legislation', 'us-census'], 'premise: the keyed variants are State legislation\'s and the Census server\'s');
+  // The 2026-12-31.1 inventory (#927) also admits NYC 311 and NYC Council, whose variants take a key. This site has no
+  // switch for either, so it runs neither and names no key variable for them; offering them is #916's.
+  const NO_SWITCH_YET = ['nyc-311', 'nyc-council'];
+  assert.deepEqual(keyed.map((entry) => entry.sourceId).filter((id) => !NO_SWITCH_YET.includes(id)), ['nys-legislation', 'us-census'], 'premise: the keyed variants this site can run are State legislation\'s and the Census server\'s');
+  assert.deepEqual(keyed.map((entry) => entry.sourceId).filter((id) => NO_SWITCH_YET.includes(id)).sort(), NO_SWITCH_YET, 'premise: the two keyed variants with no switch');
   const named = (registry as unknown as Record<string, unknown>).HOSTED_SOURCE_KEY_VARIABLE as Record<string, string> | undefined;
   assert.deepEqual(named, { 'nys-legislation': KEY, 'us-census': 'CENSUS_API_KEY' }, 'the site does not name exactly one key variable per keyed variant');
   // Where the entry names its key's variable, the site names the same one.
-  for (const entry of keyed) {
+  for (const entry of keyed.filter(({ sourceId }) => !NO_SWITCH_YET.includes(sourceId))) {
     if (entry.configuration.keyVariable !== undefined) assert.equal(new Map(Object.entries(named ?? {})).get(entry.sourceId), entry.configuration.keyVariable);
   }
 });

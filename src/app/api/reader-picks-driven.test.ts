@@ -422,8 +422,8 @@ for (const d of [PICKED_STREAM, PICKED_NOTEBOOK]) {
     assert.equal(considered!.listed, 2);
     // S6 B1 (rider 2): the inventory file's entry count, not the code list's eight. S6 B3's two fix legs moved it to the
     // eight admitted, then to the two picks given; leg D (the seat's 7870298121) restored the file's count.
-    // `2026-12-28.1` holds 101 entries (npstorey/civic-ai-tools#379).
-    assert.equal(considered!.total, 101);
+    // `2026-12-31.1` holds 104 entries (#927).
+    assert.equal(considered!.total, 104);
   });
 
   test(`W1-1 (${d.name}): the routing configuration reads rule reader-picked 1, cap none, search none`, () => {
@@ -440,16 +440,16 @@ for (const d of [PICKED_STREAM, PICKED_NOTEBOOK]) {
 // 3 for an Auto run here.) A picked run is given its two surviving picks, and an Auto run the directory set of three
 // (the eight this file admits, less the four not configured and the one stored Off); each list is read from the run's
 // own first request, so a total counted from the list given, or from the eight admitted, fails.
-test('the record\'s total: a picked run (given 2) and an Auto run (given 3) both state the file\'s 101', () => {
+test('the record\'s total: a picked run (given 2) and an Auto run (given 3) both state the file\'s 104', () => {
   for (const d of [PICKED_STREAM, PICKED_NOTEBOOK]) {
     const considered = JSON.parse(rootAttributes(traceOf(d))['analysis.considered']) as Json;
     assert.equal(loadEnum(toolRequests(d)[0])!.length, 2, `${d.name}: premise — the two picks`);
-    assert.equal(considered.total, 101, d.name);
+    assert.equal(considered.total, 104, d.name);
   }
   for (const d of [AUTO_STREAM, AUTO_NOTEBOOK]) {
     const considered = JSON.parse(rootAttributes(traceOf(d))['analysis.considered']) as Json;
     assert.deepEqual(loadEnum(toolRequests(d)[0]), ['socrata', 'data_commons', 'nyc_record'], `${d.name}: premise — the directory set`);
-    assert.equal(considered.total, 101, d.name);
+    assert.equal(considered.total, 104, d.name);
   }
 });
 
@@ -500,8 +500,11 @@ function autoBytes(): string {
  *  back, `01381ed1…` returns. No model request moved. Router 0.15.0 and the inventory file `2026-12-28.1`
  *  (npstorey/civic-ai-tools#379), each measured alone: the router alone moves them by its version, component and
  *  routing, to `a504e52f…`; the inventory then by its reference, the two hashes over it, the file's 101 entries and its
- *  Data Commons description in the directory. */
-const AUTO_BYTES_SHA256 = '6c2da209ecc9bbc2e41e8bc1fd8c6dbd9470752df9cc9dec4ec908e5de523190';
+ *  Data Commons description in the directory. Router 0.17.0 and the inventory file `2026-12-31.1` (#927), each measured
+ *  alone: the router, with the old file's NYC Checkbook pin moved as 0.17.0 requires, moves them by its version and the
+ *  reference to `9251468659e1…`; the new file then by its reference, its 104 entries and its Socrata and Data Commons
+ *  descriptions in the directory. */
+const AUTO_BYTES_SHA256 = '671e0779d08d52afa5dc1566aef9cd3dea15dc6d726aa4fb9e7d4fb09de0cc27';
 
 test('W1-1 pin (decoy): an Auto run\'s request and record bytes do not move', () => {
   assert.equal(sha(autoBytes()), AUTO_BYTES_SHA256);
@@ -654,8 +657,8 @@ test('W1-7: the analysis page names the reader\'s choice in revision 5\'s reader
   // Router 0.12.0 (CKAN-2-WEB P1): the inventory held eight entries (the Boston pack retired), so the count was of 8.
   // S6 B1 (rider 2): the app loads the inventory file, and the count is of its 100 entries. S6 B3's two fix legs moved
   // it to the eight admitted, then to the two picks given; leg D (the seat's 7870298121) restored the file's count.
-  // `2026-12-28.1` holds 101 entries (npstorey/civic-ai-tools#379).
-  assert.ok(text.includes('The model was shown 2 of the 101 sources'), text);
+  // `2026-12-31.1` holds 104 entries (#927).
+  assert.ok(text.includes('The model was shown 2 of the 104 sources'), text);
   assert.ok(text.includes('The person who asked this question picked those sources. A picked source was left out if it was turned off, or not set up on the site that ran this question.'), text);
   assert.ok(!text.includes('Those were the sources set up on the site'), text);
   assert.ok(!text.includes('which this site has no words for'), text);

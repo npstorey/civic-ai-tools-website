@@ -218,7 +218,7 @@ const toolAliases = (d: Drive): string[] => [...new Set(firstTools(d).map((tool)
 
 test('premise: the site serves both picks, set up and On; neither is one of the eight an all-sources run offers', () => {
   const admitted = loadedInventory().admitted;
-  assert.equal(admitted.length, 100);
+  assert.equal(admitted.length, 103);
   for (const id of OUTSIDE) {
     assert.equal(admitted.find((entry) => entry.sourceId === id)?.base, 'socrata', id);
     assert.ok(!CIVIC_MANIFEST.some((entry) => entry.sourceId === id), id);

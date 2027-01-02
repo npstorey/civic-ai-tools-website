@@ -168,6 +168,11 @@ test('#323: every tool the model can call is either typed or knowingly untyped',
     get_agency_spending: "Checkbook NYC: one agency's spending for a year: \"query\" would count it in records analyzed, \"metrics\" reads dataset statistics",
     search_nycedc_contracts: "Checkbook NYC: filtered NYCEDC contract records: \"query\" would count them in records analyzed and narrate a SoQL-style query",
     search_nycha_contracts: "Checkbook NYC: filtered NYCHA contract records: \"query\" would count them in records analyzed and narrate a SoQL-style query",
+    // Router 0.17.0 (#927): the three tools NYC Checkbook's server has from 1.9.0 that say what the server is. None
+    // reads a record: each answers from the package's own files and sends no request.
+    whats_changed: "NYC Checkbook: what changed in the server's releases: \"metadata\" reads columns, \"catalog\" reads datasets, \"search\" reads what a source holds on a topic",
+    about_betanyc: "NYC Checkbook: who publishes the server: \"metadata\" reads columns, \"catalog\" reads datasets",
+    about_data: "NYC Checkbook: where the server's data comes from: \"metadata\" reads columns, \"catalog\" reads datasets",
     search_bills: "NYS Open Legislation: bills matching a keyword: \"search\" reads what a source holds on a topic, \"query\" would count them in records analyzed",
     get_bill: "NYS Open Legislation: one bill's text and status: \"query\" would count it in records analyzed, \"metadata\" reads columns",
     list_bills: "NYS Open Legislation: a session's bills: \"catalog\" reads datasets, \"query\" would count them in records analyzed",

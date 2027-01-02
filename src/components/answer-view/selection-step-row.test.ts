@@ -122,9 +122,9 @@ const TOTAL: number = DIRECTORY.length;
 
 test('premise: the candidates\' count is the directory\'s length, and neither the file\'s count, the admitted count nor the listed count', () => {
   const loaded = loadedInventory();
-  assert.equal(loaded.total, 101, 'premise: the file holds 101 entries');
+  assert.equal(loaded.total, 104, 'premise: the file holds 104 entries');
   assert.equal(loaded.held.length, 1, 'premise: the loader holds one');
-  assert.equal(loaded.admitted.length, 100, 'premise: the app admits 100');
+  assert.equal(loaded.admitted.length, 103, 'premise: the app admits 103');
   assert.equal(TOTAL, 30);
   assert.notEqual(TOTAL, loaded.total, 'premise: a total read from the file fails');
   assert.notEqual(TOTAL, loaded.admitted.length, 'premise: a total read from the admitted count fails');
