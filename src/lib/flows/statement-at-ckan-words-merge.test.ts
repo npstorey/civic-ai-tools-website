@@ -34,6 +34,10 @@
 // else moves, 45 bytes. The first two tests pin the new bytes, and assert that with that line read back
 // (`beforeTheErrorOutputLine`) the bytes are the values pinned before; the third reads the line back before it compares.
 //
+// RE-PINNED BY #927 (NYC Checkbook's package 1.6.3 to 1.9.0). That source's row moves, by the package's version, its
+// line on how current its data is, and its own `version`; nothing else does, 16 bytes. Same form: the first two pin the
+// new bytes and, with the row read back (`beforeCheckbook190`), the values pinned before; the third reads it back.
+//
 // Run with: npm test
 
 import { test } from 'node:test';
@@ -41,6 +45,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { buildFlowsStatementFor, serializeFlowsStatement, type FlowsKeptBy, type FlowsStatement } from './statement.ts';
 import { admitTheEight } from '../mcp/inventory-test-helpers.ts';
+import { beforeCheckbook190 } from './checkbook-pin-test-helper.ts';
 import { beforeTheErrorOutputLine } from './error-output-line-test-helper.ts';
 
 // E8 (S6 B3): the subject is that the CKAN words merge moved only two fields, pinned in bytes at the eight; not the count.
@@ -105,9 +110,11 @@ function withoutPlaceAndBase(statement: FlowsStatement): FlowsStatement {
 test('criterion 3: under the 2026-11-14 entry\'s configuration (CKAN unset), the served bytes are the base\'s', () => {
   const statement = statementUnder(ENTRY_2026_11_14);
   const bytes = serializeFlowsStatement(statement);
-  assert.equal(Buffer.byteLength(bytes), 12461, 'the bytes\' length moved');
-  assert.equal(sha256(bytes), '931ac43aee3462d584c4cce315e3b5e0a056dc4b4f6d611d7526b6c71a8e335b');
-  const before = beforeTheErrorOutputLine(statement);
+  assert.equal(Buffer.byteLength(bytes), 12477, 'the bytes\' length moved');
+  assert.equal(sha256(bytes), 'b5347bbc8231db69ae8da676c100f3f9315d0c62196acc6f0b2092e871870092');
+  const at163 = beforeCheckbook190(statement);
+  assert.equal(sha256(serializeFlowsStatement(at163)), '931ac43aee3462d584c4cce315e3b5e0a056dc4b4f6d611d7526b6c71a8e335b', 'more than NYC Checkbook\'s row moved');
+  const before = beforeTheErrorOutputLine(at163);
   assert.equal(sha256(serializeFlowsStatement(before)), 'ad776af22b38832e741d7e5c0efb798201cd876ca085c6f055a852b39c494d1a', 'more than the error-output line moved');
   const without = serializeFlowsStatement(withoutPlaceAndBase(before));
   assert.equal(Buffer.byteLength(without), 11979, 'more than the place and the base moved (length)');
@@ -118,9 +125,11 @@ test('criterion 3: under production\'s configuration (CKAN unset), the served by
   const statement = statementUnder(PRODUCTION);
   const bytes = serializeFlowsStatement(statement);
   assert.ok(bytes.includes('"operatorStatement"'), 'premise: the bytes carry the operator\'s no-training statement');
-  assert.equal(Buffer.byteLength(bytes), 12590, 'the bytes\' length moved');
-  assert.equal(sha256(bytes), '08cb613610bea1afeba2f471d3bb37a05b2bc856163cd243b95aa4ee6db9d4a8');
-  const before = beforeTheErrorOutputLine(statement);
+  assert.equal(Buffer.byteLength(bytes), 12606, 'the bytes\' length moved');
+  assert.equal(sha256(bytes), 'f5bef5c78dbd0b2a77c3481f115bc0706d2c2007eb10254ec9c8aa51ea941d87');
+  const at163 = beforeCheckbook190(statement);
+  assert.equal(sha256(serializeFlowsStatement(at163)), '08cb613610bea1afeba2f471d3bb37a05b2bc856163cd243b95aa4ee6db9d4a8', 'more than NYC Checkbook\'s row moved');
+  const before = beforeTheErrorOutputLine(at163);
   assert.equal(sha256(serializeFlowsStatement(before)), '3535f83bf98eeb001111ef952c4e0126c00ef19ee6a0bb6c57edff8d6a85aa1f', 'more than the error-output line moved');
   const without = serializeFlowsStatement(withoutPlaceAndBase(before));
   assert.equal(Buffer.byteLength(without), 12108, 'more than the place and the base moved (length)');
@@ -150,7 +159,7 @@ test('criterion 3: with CKAN_MCP_URL set, the head differs from the base by exac
   assert.equal(head.date, '2026-10-20', 'the statement\'s date is not 2026-10-20');
   assert.notEqual(ckan!.version, BASE_CKAN_VERSION, 'CKAN\'s version did not move');
   // The base's three, put back: the bytes are the base's.
-  const putBack = beforeTheErrorOutputLine(head);
+  const putBack = beforeTheErrorOutputLine(beforeCheckbook190(head));
   const row = putBack.sources.find((s) => s.sourceId === 'ckan-server')!;
   row.recipients[0].keptBy[1] = { ...BASE_PORTAL_LINE };
   row.version = BASE_CKAN_VERSION;

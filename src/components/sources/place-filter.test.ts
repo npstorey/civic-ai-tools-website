@@ -294,7 +294,11 @@ test('B3-1: the picker\'s rows for words are the ranking\'s (its index unchanged
   assert.equal(all.searched, true);
   assert.ok(all.rows.length > 1, 'premise: "new york" finds several');
   const local = pickerRows('new york', full, served, 'local') as { rows: Json[] };
-  const levelById = new Map<string, string | undefined>(full.sources.map((source: Json) => [source.sourceId, levelOf(source)]));
+  // A hit this site has not set up has no row in the statement: its level is the served entry's. Since the 2026-12-31.1
+  // inventory (#927) two such hits are local, NYC 311 and NYC Council, and the picker lists them as not set up.
+  const levelById = new Map<string, string | undefined>([...served.entries, ...full.sources].map((source: Json) => [source.sourceId, levelOf(source)]));
+  const notSetUp = local.rows.filter((row) => row.kind === 'not-set-up').map((row) => row.sourceId).sort();
+  assert.deepEqual(notSetUp, ['nyc-311', 'nyc-council'], 'the local hits this site has not set up');
   assert.deepEqual(local.rows.map((row) => row.sourceId), all.rows.map((row) => row.sourceId).filter((id) => levelById.get(id) === 'local'), 'the ranking\'s order, narrowed');
   assert.ok(local.rows.length < all.rows.length, 'the choice narrowed nothing');
 });
@@ -320,7 +324,7 @@ test('B3-1: at the eight there is no place control, in Settings or in the picker
 // in a local change that was reverted, not committed.
 
 const inventory = await load('lib/mcp/inventory.ts');
-const inventoryFile = ((await import(pathToFileURL(path.join(SRC, 'lib', 'mcp', 'inventory', 'civic-inventory.2026-12-28.1.json')).href, { with: { type: 'json' } })) as { default: unknown }).default;
+const inventoryFile = ((await import(pathToFileURL(path.join(SRC, 'lib', 'mcp', 'inventory', 'civic-inventory.2026-12-31.1.json')).href, { with: { type: 'json' } })) as { default: unknown }).default;
 
 function admitExactly(n: number): void {
   const fileIds = statement().sources.map((source) => source.sourceId as string);

@@ -593,7 +593,7 @@ test('R9 P1a criterion 4: the all-Ask-first run\'s record states not-consented f
   // record states the sources shown alone, so the Off source and the ones not set up are in no row. "Every configured
   // source" is the subject, so it is stated at the hundred (S6 B3): the packs have no stored state, and are Ask first.
   assert.equal(PACKS.length, 91, 'premise: the packs the inventory file adds');
-  assert.deepEqual(loadedInventory().admitted.map((entry) => entry.sourceId).filter((id) => !THE_EIGHT.includes(id) && !PACKS.includes(id)), ['us-census'], 'premise: the one other source the file adds, not set up here');
+  assert.deepEqual(loadedInventory().admitted.map((entry) => entry.sourceId).filter((id) => !THE_EIGHT.includes(id) && !PACKS.includes(id)), ['us-census', 'nyc-311', 'nyc-council', 'ny-data-registry'], 'premise: the other sources the file adds, not set up here');
   assert.deepEqual(
     oneOn.map((s) => [s.sourceId, s.reason]),
     [['socrata', 'selected'], ['boston-opencontext', 'not-consented'], ['nyc-record', 'not-consented'], ...PACKS.map((id) => [id, 'not-consented'])],

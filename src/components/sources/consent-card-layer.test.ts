@@ -46,6 +46,7 @@ import {
   type Surface,
 } from './surface-test-harness.ts';
 import { FAKE_VERCEL_KV_MODULE } from '../../lib/sources/decision-store-for-tests.ts';
+import { FRESHNESS_AT_1_6_3, FRESHNESS_AT_1_9_0, beforeCheckbook190 } from '../../lib/flows/checkbook-pin-test-helper.ts';
 import { beforeTheErrorOutputLine } from '../../lib/flows/error-output-line-test-helper.ts';
 
 // `next/script` renders nothing outside Next; the analytics module imports it. `@vercel/kv` for the decision route,
@@ -308,17 +309,26 @@ const sha = (value: unknown) => createHash('sha256').update(typeof value === 'st
  * (`SIX_BEFORE_THE_LINE`, asserted below). The version does not move, so nobody is asked again.
  * The same issue moved the two `privacy` values, by "of its own" in each hosted source's sandbox statement alone
  * (`withoutOwnWriting`: with it read back `PRIVACY_BEFORE_B2` still returns). The statement does not move.
+ * Moved by #927 (NYC Checkbook's package 1.6.3 to 1.9.0): the six sources' `statement`, `hash` and `privacy`, by NYC
+ * Checkbook's row and by the two lines of the page that state the same facts, alone. With those read back the values pinned before
+ * return (`SIX_BEFORE_CHECKBOOK_1_9_0`, asserted below). The base version does not move; NYC Checkbook's own does, so a
+ * reader who answered before it is asked again about NYC Checkbook (the change log's 2027-01-02 entry).
  */
+const SIX_BEFORE_CHECKBOOK_1_9_0 = {
+  statement: '567341f832dd723b59514612df7644f1b32dd72e2afce0eef50a7bb022af8000',
+  hash: 'ad8da0907497c44250fec12a84d1f7f0bcacbfcc4429d5bf0bc515168d9c25b6',
+  privacy: '4b5ef03e756e660a3ce33b5adbfcc91446934598af766672b5514bd363482f75',
+};
 const SIX_BEFORE_THE_LINE = {
   statement: '54825f3fdcb2fb32d1f329f046954a5d2cc443613841bc32f0e97bcf41e167dc',
   hash: '9c2ac4a54f04dacd18c52ec5457026ea0bd83f0d4d7ed46e617421c9da99167a',
 };
 const BASE: Record<'six' | 'three', { statement: string; version: string; hash: string; privacy: string }> = {
   six: {
-    statement: '567341f832dd723b59514612df7644f1b32dd72e2afce0eef50a7bb022af8000',
+    statement: '8c6e714e1054c9a252efeea6486eff6ee8e97c8b4c16ec33d3909989cde8c887',
     version: '2489d0dda25a79b3286c380379c6d2c8202e66a77fe5b4f493f558a7ce190f9c',
-    hash: 'ad8da0907497c44250fec12a84d1f7f0bcacbfcc4429d5bf0bc515168d9c25b6',
-    privacy: '4b5ef03e756e660a3ce33b5adbfcc91446934598af766672b5514bd363482f75',
+    hash: 'bb5a6d58b6aad011dade06feee5d8e4afccc2ca9106c9940a8a99a8293c98e88',
+    privacy: 'daf4f5262f12efd46d51f28df737abbd8bc096cb812d9c31c855d0cb82cb4ab3',
   },
   three: {
     statement: '41cc92a7c6a97f298a75328bf35a1d294257929d8365e676f96485156eb8d931',
@@ -364,6 +374,14 @@ function withoutOwnWriting(json: string, hosted: number): string {
   assert.equal(json.split(now).length - 1, hosted, 'premise: the sandbox statement once per hosted source');
   return json.replaceAll(now, "writes no searches or queries to the sandbox's logs.");
 }
+/** #927: the package's version in the page's sandbox statement for NYC Checkbook, found once, and the source's line on how
+ *  current its data is, read back to 1.6.3's. */
+function withCheckbook163(json: string): string {
+  const now = "running version 1.9.0 of its publisher's software.";
+  assert.equal(json.split(now).length - 1, 1, 'premise: the page states NYC Checkbook\'s version once');
+  assert.ok(json.includes(FRESHNESS_AT_1_9_0), 'premise: the page states how current NYC Checkbook\'s data is');
+  return json.replace(now, "running version 1.6.3 of its publisher's software.").replaceAll(FRESHNESS_AT_1_9_0, FRESHNESS_AT_1_6_3);
+}
 /** S6 B2's words read back to the ones before them, each found exactly once. */
 function withoutB2Words(json: string): string {
   const pairs: Array<[string, string]> = [
@@ -398,8 +416,11 @@ for (const config of ['six', 'three'] as const) {
         privacy: sha(page),
       };
       assert.deepEqual(now, BASE[config], 'the statement, its version or hash, or the privacy page moved: a re-ask, or a changed page');
-      assert.equal(sha(withoutOwnWriting(withoutB2Words(withoutCodeRepoTrace(JSON.stringify(page))), HOSTED)), PRIVACY_BEFORE_B2[config], 'the privacy page moved by more than S6 B2\'s words, the code repository\'s trace and "of its own"');
-      const before = beforeTheErrorOutputLine(statement, config === 'six' ? 1 : 0);
+      const at163 = config === 'six' ? beforeCheckbook190(statement) : statement;
+      const pageJson = config === 'six' ? withCheckbook163(JSON.stringify(page)) : JSON.stringify(page);
+      if (config === 'six') assert.deepEqual({ statement: sha(at163), hash: statementHash(at163), privacy: sha(JSON.parse(pageJson)) }, SIX_BEFORE_CHECKBOOK_1_9_0, 'more than NYC Checkbook\'s package version moved');
+      assert.equal(sha(withoutOwnWriting(withoutB2Words(withoutCodeRepoTrace(pageJson)), HOSTED)), PRIVACY_BEFORE_B2[config], 'the privacy page moved by more than S6 B2\'s words, the code repository\'s trace and "of its own"');
+      const before = beforeTheErrorOutputLine(at163, config === 'six' ? 1 : 0);
       if (config === 'six') assert.deepEqual({ statement: sha(before), hash: statementHash(before) }, SIX_BEFORE_THE_LINE, 'more than the error-output line moved');
       const without = { ...before, sources: before.sources.map(({ place: _place, base: _base, ...rest }: Record<string, unknown>) => rest) }; // eslint-disable-line @typescript-eslint/no-unused-vars
       assert.equal(statementHash(without), WITHOUT_PLACE_AND_BASE[config], 'more than the place and the base moved');

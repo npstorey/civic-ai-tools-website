@@ -193,6 +193,15 @@ const AT_ROUTER_0_15_0 = {
   promptNoPortal: '916bd1b6a3fa11b75ce3cffcc13adf26482c6c0c2bf1ed292bcd72a21352094b',
   dataCommonsGuidanceHash: '975307be08efba1448fec55c8b31d039a28c0f9dd77cd45471449f59a3f1637f',
 };
+/** What router 0.17.0 moves (#927): the prompts alone, by the preamble's Socrata and Data Commons lines and the Data
+ *  Commons guidance with its worked example. No tools hash moves (0.13.2's above still hold), and the Boston block is
+ *  0.15.0's. NYC Checkbook's new tools and guidance are not here: its switch is unset. The inventory file `2026-12-31.1`
+ *  moves none of these. */
+const AT_ROUTER_0_17_0 = {
+  promptWithPortal: 'd30e0b64325fc07c1d74fabe122bd27df980b64455a3ceff46777f809d644bb6',
+  promptNoPortal: 'e57b2a703d04825751033c8b97b23031fc8ace8ba2e3c436ac9cec814b0707c7',
+  dataCommonsGuidanceHash: '1b3e5da14b45263a7b6931ff6fa6737c9422540d6f35d8fc022440fef1d17709',
+};
 /** Router 0.15.0's three changed sentences in the Boston OpenContext block, each with 0.13.2's. Undone, and only these,
  *  the block is the one before, so any other changed byte still fails. */
 const BOSTON_AT_0_15_0: ReadonlyArray<readonly [now: string, before: string]> = [
@@ -224,16 +233,18 @@ test('premise: the three sources are configured and the switch is unset', () => 
   // the router component's version.
   // npstorey/civic-ai-tools#379: router 0.15.0. The prompts move (`AT_ROUTER_0_15_0`), and the router component's version;
   // `us-census`, in the inventory file and not in the router's eight, adds nothing here.
-  assert.equal(ROUTER_VERSION, '0.15.0','premise: the installed router is the pin this criterion is for');
+  // #927: router 0.17.0. The prompts move (`AT_ROUTER_0_17_0`), and the router component's version.
+  assert.equal(ROUTER_VERSION, '0.17.0', 'premise: the installed router is the pin this criterion is for');
   for (const [key, text] of Object.entries(withoutPackText)) {
     assert.ok(text.includes('boston_opencontext__ckan__'), `premise: ${key} names Boston OpenContext's tools under the new alias`);
     assert.ok(!text.includes('boston__'), `premise: ${key} names a tool under the old alias, or the pack's`);
   }
 });
 
-test('criterion P: the composed prompt is byte-identical to 3e9717b\'s but for router 0.13.2\'s Data Commons text and router 0.15.0\'s Census words, with and without a portal', () => {
-  assert.equal(withoutPack.promptWithPortal, AT_ROUTER_0_15_0.promptWithPortal);
-  assert.equal(withoutPack.promptNoPortal, AT_ROUTER_0_15_0.promptNoPortal);
+test('criterion P: the composed prompt is byte-identical to 3e9717b\'s but for router 0.13.2\'s Data Commons text, router 0.15.0\'s Census words and router 0.17.0\'s Socrata and Data Commons words, with and without a portal', () => {
+  assert.notEqual(AT_ROUTER_0_17_0.promptWithPortal, AT_ROUTER_0_15_0.promptWithPortal, 'premise: 0.17.0 moved the prompt');
+  assert.equal(withoutPack.promptWithPortal, AT_ROUTER_0_17_0.promptWithPortal);
+  assert.equal(withoutPack.promptNoPortal, AT_ROUTER_0_17_0.promptNoPortal);
 });
 
 test('criterion P: the offered tools are byte-identical to 3e9717b\'s but for router 0.13.2\'s Data Commons tools, unlocked and locked', () => {
@@ -276,13 +287,13 @@ test('criterion P: the composition moves exactly the two named facts', async () 
   assert.notEqual(sha(block), baseOpenContext.guidanceHash, 'premise: the rename moves the OpenContext block');
   const expected = base.slice(0, -1).map((c) => ((c as { id: string }).id === G0_C1.from ? { ...c, id: G0_C1.to } : c))
     .map((c) => ((c as { id: string }).id === OPENCONTEXT_ID ? { ...c, guidanceHash: sha(block) } : c))
-    // DC-FIX P3 (router 0.13.2), and router 0.15.0 (npstorey/civic-ai-tools#379): the embedded Data Commons guidance moves
-    // its component's hash, and nothing else in it.
-    .map((c) => ((c as { id: string }).id === G0_C1.to ? { ...c, guidanceHash: AT_ROUTER_0_15_0.dataCommonsGuidanceHash } : c));
+    // DC-FIX P3 (router 0.13.2), router 0.15.0 (npstorey/civic-ai-tools#379) and router 0.17.0 (#927): the embedded Data
+    // Commons guidance moves its component's hash, and nothing else in it.
+    .map((c) => ((c as { id: string }).id === G0_C1.to ? { ...c, guidanceHash: AT_ROUTER_0_17_0.dataCommonsGuidanceHash } : c));
   assert.notDeepEqual(expected, base.slice(0, -1), 'premise: the base states Data Commons by its old id');
   assert.deepEqual(observed.components.slice(0, 3), expected, 'a source\'s component moved');
   assert.equal(observed.components.length, base.length + 1);
   assert.equal((observed.components[3] as { id: string }).id, 'nyc-record@https://data.cityofnewyork.us/d/dg92-zbpx');
   assert.deepEqual(base.at(-1), { id: '@typedstandards/civic-typed-router', version: '0.2.0' });
-  assert.deepEqual(observed.components.at(-1), { id: '@typedstandards/civic-typed-router', version: '0.15.0' });
+  assert.deepEqual(observed.components.at(-1), { id: '@typedstandards/civic-typed-router', version: '0.17.0' });
 });

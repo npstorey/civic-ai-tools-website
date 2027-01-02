@@ -499,7 +499,7 @@ const ROUTER_VERSION = (JSON.parse(fs.readFileSync(path.join(process.cwd(), 'nod
  * npstorey/civic-ai-tools#371).
  */
 const { CIVIC_INVENTORY } = router;
-const INVENTORY_DOCUMENT = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/lib/mcp/inventory/civic-inventory.2026-12-28.1.json'), 'utf8')) as { id: string; version: string; entries: Array<{ sourceId: string }> };
+const INVENTORY_DOCUMENT = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src/lib/mcp/inventory/civic-inventory.2026-12-31.1.json'), 'utf8')) as { id: string; version: string; entries: Array<{ sourceId: string }> };
 const INVENTORY_HASH = router.sha256Hex(router.canonicalJson(INVENTORY_DOCUMENT));
 const INVENTORY_REFERENCE = {
   id: INVENTORY_DOCUMENT.id,
@@ -888,16 +888,17 @@ const EXPECTED_CONSIDERED = {
 // tools moved to the hosted server's v2 list.
 // Router 0.15.0 (npstorey/civic-ai-tools#379): `2026-12-28.1`, the file's own version; the code list is still the eight, and
 // the file's `us-census` is its 101st entry.
-test('S2-B W4 premise: the installed router\'s inventory is civic 2026-12-28.1, its code list eight entries, the file 101 with one held, this file admits eight, and the drives\' directory set lists four', () => {
+// Router 0.17.0 (#927): `2026-12-31.1`, the file's own version; the code list is still the eight, and the file adds three.
+test('S2-B W4 premise: the installed router\'s inventory is civic 2026-12-31.1, its code list eight entries, the file 104 with one held, this file admits eight, and the drives\' directory set lists four', () => {
   assert.equal(CIVIC_INVENTORY.id, 'civic');
-  assert.equal(CIVIC_INVENTORY.version, '2026-12-28.1');
+  assert.equal(CIVIC_INVENTORY.version, '2026-12-31.1');
   assert.equal(router.civicRouter.manifest.length, 8);
-  assert.equal(INVENTORY_FILE_TOTAL, 101);
+  assert.equal(INVENTORY_FILE_TOTAL, 104);
   for (const id of HELD_IN_FILE) assert.ok(INVENTORY_FILE_ENTRIES.some((entry) => entry.sourceId === id), `premise: the file carries ${id}`);
   assert.equal(INVENTORY_ADMITTED_TOTAL, 8);
   assert.notEqual(INVENTORY_ADMITTED_TOTAL, INVENTORY_FILE_TOTAL, 'premise: a total read from the file fails');
   assert.deepEqual(DIRECTORY_IDS, ['socrata', 'data-commons', 'boston-opencontext', 'nyc-record']);
-  // S6 B3 leg D: the list given, four, differs from the admitted eight and from the file's 101, so a total read from
+  // S6 B3 leg D: the list given, four, differs from the admitted eight and from the file's 104, so a total read from
   // either decoy, in place of the file, fails.
   assert.equal(CANDIDATES_TOTAL, 4);
   assert.notEqual(CANDIDATES_TOTAL, INVENTORY_FILE_TOTAL, 'premise: a total read from the list given fails');
@@ -932,11 +933,11 @@ function seamOfferedProblems(offered: ReadonlyArray<{ sourceId: string; reason?:
   return problems;
 }
 
-test('S6 B1 rider 2: one record built under the seam with the real file: the reference names the file, total is 101 (S6 B3 leg D: not the eight admitted nor the four given), listed the four, sourcesOffered the seam\'s sources only', () => {
+test('S6 B1 rider 2: one record built under the seam with the real file: the reference names the file, total is 104 (S6 B3 leg D: not the eight admitted nor the four given), listed the four, sourcesOffered the seam\'s sources only', () => {
   const composition = packageOf(IN_LOOP).pkg.extensions?.['org.civicaitools.composition'] as Json;
   const considered = composition.considered as typeof EXPECTED_CONSIDERED;
-  assert.deepEqual(considered.inventory, { id: 'civic', version: '2026-12-28.1+612f255eb407', hash: '612f255eb4071a852058eac30616b243b8b1fc33312e1f93bb9c9a32bd8a89db' });
-  assert.equal(considered.total, 101);
+  assert.deepEqual(considered.inventory, { id: 'civic', version: '2026-12-31.1+1d2ad2811ee7', hash: '1d2ad2811ee7b1afa43bdf77ce911a5ba928b856b481a28998ce90463a37f0a5' });
+  assert.equal(considered.total, 104);
   assert.equal(considered.listed, DIRECTORY_IDS.length);
   const offered = composition.sourcesOffered as Array<{ sourceId: string; alias: string; reason: string }>;
   assert.ok(Array.isArray(offered) && offered.length > 0, 'premise: the record states sourcesOffered');

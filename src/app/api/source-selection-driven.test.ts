@@ -554,30 +554,33 @@ test('B2-6 pin, a model the map does not name, the hundred: under directory-set 
 // --- W507's count (S6 B3 fix leg; the seat's ruling 7868946812, item 1) --------------------------------------------------
 //
 // The step row counts the sources the app admits, since a held source is not one "this question could use". MEASURED
-// FIRST, by these drives: the file holds 101 entries, the loader holds one (`nyc-record-server`), and the selection's own
+// FIRST, by these drives: the file holds 104 entries, the loader holds one (`nyc-record-server`), and the selection's own
 // request lists 99 aliases, none of them the held one's. The held entry never reaches the selector's candidates. (This
 // leg moved the record's `considered.total` to the admitted count too; leg D returned it to the file's count.)
 //
-// WHAT MAKES IT ABLE TO FAIL. The file's count (101) differs from the admitted count (100) by exactly the held entry, and
-// the admitted count from the candidates' (99) by exactly the source these drives do not set up; a row that read the
+// WHAT MAKES IT ABLE TO FAIL. The file's count (104) differs from the admitted count (103) by exactly the held entry, and
+// the admitted count from the candidates' (99) by exactly the four sources these drives do not set up; a row that read the
 // file's count or the admitted count fails, a record that read the selection's list fails, and the premise fails if
 // either of the two ever reached the selection.
 //
 // S6 B3 second fix leg (the seat's 7869439142): the row's count is the length of the list the selection was given, not
-// the admitted count. In these drives every admitted source but `us-census` is configured and none is stored Off, so that
-// list is 99 and the row pins below read 99; the section after this one drives the cases where it is 98.
+// the admitted count. In these drives every admitted source but the four of `NOT_SET_UP_IDS` is configured and none is
+// stored Off, so that list is 99 and the row pins below read 99; the section after this one drives the cases where it is 98.
 // S6 B3 leg D (the seat's 7870298121): the record's `considered.total` is the file's count again, from its own source, so
-// the record pins below read 101 (see "The two totals").
+// the record pins below read 104 (see "The two totals").
 //
 // The inventory file `2026-12-28.1` (npstorey/civic-ai-tools#379) adds `us-census`, admitted by the loader. It has its own
 // switch, which these drives do not set, so no run is given it: every candidates' count here is what it was.
+//
+// The inventory file `2026-12-31.1` (#927) adds NYC 311, NYC Council and the NY Data Registry, admitted by the loader.
+// This app reads no switch for them (#916), so no run is given one: the file's count moves and the candidates' do not.
 
 const HELD_ID = 'nyc-record-server';
-/** The admitted source these drives do not set up, named, so that any other source missing from a run's list fails. */
-const NOT_SET_UP_ID = 'us-census';
+/** The admitted sources these drives do not set up, named, so that any other source missing from a run's list fails. */
+const NOT_SET_UP_IDS: readonly string[] = ['us-census', 'nyc-311', 'nyc-council', 'ny-data-registry'];
 const ADMITTED_COUNT = FILE.entries.length - 1;
 /** What a run with every other source set up and none stored Off is given. */
-const CANDIDATES_COUNT = ADMITTED_COUNT - 1;
+const CANDIDATES_COUNT = ADMITTED_COUNT - NOT_SET_UP_IDS.length;
 const selectionMessagesOf = (d: Drive): string[] =>
   d.body.split('\n').filter((l) => l.startsWith('data: ')).flatMap((l) => {
     try {
@@ -588,20 +591,20 @@ const selectionMessagesOf = (d: Drive): string[] =>
 const W507 = (name: string, listed: number, total: number) =>
   `${name} narrowed the list to ${listed} of the ${total} sources this question could use, in a step before the AI answers. The AI can search for the others.`;
 
-test('W507\'s count, premise (measured): the file holds 101 entries, one held and one not set up here, and neither ever reaches the selection', () => {
-  assert.equal(FILE.entries.length, 101);
+test('W507\'s count, premise (measured): the file holds 104 entries, one held and four not set up here, and none of them ever reaches the selection', () => {
+  assert.equal(FILE.entries.length, 104);
   assert.ok(FILE.entries.some((entry) => entry.sourceId === HELD_ID), 'premise: the file carries the held entry');
   const loaded = inventory.loadedInventory();
   assert.deepEqual(loaded.held.map((entry) => entry.sourceId), [HELD_ID]);
   assert.equal(loaded.admitted.length, ADMITTED_COUNT);
   const heldAlias = loaded.manifest.find((entry) => entry.sourceId === HELD_ID)!.alias;
   const notSetUp = loaded.admitted.filter((entry) => !OFFERED_IDS.includes(entry.sourceId));
-  assert.deepEqual(notSetUp.map((entry) => entry.sourceId), [NOT_SET_UP_ID], 'premise: the admitted sources these drives do not set up');
+  assert.deepEqual(notSetUp.map((entry) => entry.sourceId), NOT_SET_UP_IDS, 'premise: the admitted sources these drives do not set up');
   for (const d of [HAIKU_RUN, MIMO_RUN, SONNET_RUN, OPUS_RUN, NOTEBOOK_RUN]) {
     const candidates = selectionDirectory(d);
     assert.equal(candidates.length, CANDIDATES_COUNT, `${d.name}: the selection chose from the admitted sources that are set up`);
     assert.ok(!candidates.includes(heldAlias), `${d.name}: the held entry reached the selection`);
-    assert.ok(!candidates.includes(notSetUp[0].alias), `${d.name}: a source that is not set up reached the selection`);
+    for (const entry of notSetUp) assert.ok(!candidates.includes(entry.alias), `${d.name}: ${entry.sourceId}, not set up, reached the selection`);
   }
 });
 
@@ -610,7 +613,7 @@ for (const [d, name] of [[HAIKU_RUN, 'Claude Haiku 5.5'], [MIMO_RUN, 'MiMo-V2.6-
     assert.deepEqual(selectionMessagesOf(d), [W507(name, selection.SELECTION_CAP, CANDIDATES_COUNT)]);
   });
 
-  test(`W507's count, ${d.name}: the record's considered.total is the file's 101, not the 99 the selection was given`, () => {
+  test(`W507's count, ${d.name}: the record's considered.total is the file's 104, not the 99 the selection was given`, () => {
     assert.equal(selectionDirectory(d).length, CANDIDATES_COUNT, 'premise: the selection was given 99');
     assert.equal(consideredOf(d).total, FILE.entries.length);
   });
@@ -620,7 +623,7 @@ for (const [d, name] of [[HAIKU_RUN, 'Claude Haiku 5.5'], [MIMO_RUN, 'MiMo-V2.6-
 //
 // The `total` W507 prints is the length of the candidate list the selection call is actually given, measured at that
 // call site: not a count re-derived from the inventory. (The second fix leg made `considered.total` that length too;
-// leg D, the seat's 7870298121, returned it to the file's 101, so the record pins below read 101.) MEASURED FIRST (step 1, by the
+// leg D, the seat's 7870298121, returned it to the file's 104, so the record pins below read 104.) MEASURED FIRST (step 1, by the
 // real `directorySet`, `inLoopListing` and `createInLoopRouting` with a capturing selector): with `CKAN_MCP_URL` unset
 // the selection's candidates are 98, and with one source stored Off under the enforced gate they are 98 too
 // (`directorySet` leaves a stored Off out, `routing-mode.ts:126`), while both numbers stayed the admitted count.
@@ -661,15 +664,15 @@ for (const [d, name, total] of [
     assert.deepEqual(selectionMessagesOf(d), [W507(name, selection.SELECTION_CAP, total)]);
   });
 
-  test(`the candidates' count, ${d.name}: the record's considered.total is the file's 101, not the ${total} the selection was given`, () => {
+  test(`the candidates' count, ${d.name}: the record's considered.total is the file's 104, not the ${total} the selection was given`, () => {
     assert.equal(selectionDirectory(d).length, total, 'premise: the selection request lists that many');
     assert.equal(consideredOf(d).total, FILE.entries.length);
   });
 }
 
 // A run with no selection call (a model the rule is off for) lists the directory set whole, 98 here, and its record
-// states the file's 101 (leg D; the second fix leg had it state the 98 it was given).
-test(`the candidates' count, ${CKAN_UNSET_UNLISTED_RUN.name}: no selection, lists the 98 it was given, and considered.total is the file's 101`, () => {
+// states the file's 104 (leg D; the second fix leg had it state the 98 it was given).
+test(`the candidates' count, ${CKAN_UNSET_UNLISTED_RUN.name}: no selection, lists the 98 it was given, and considered.total is the file's 104`, () => {
   const d = CKAN_UNSET_UNLISTED_RUN;
   assert.equal(selectionRequests(d).length, 0, 'premise: no selection request');
   const listed = loadEnum(firstLoopRequest(d));
@@ -684,14 +687,14 @@ test(`the candidates' count, ${CKAN_UNSET_UNLISTED_RUN.name}: no selection, list
 // Two numbers, from two named sources (item 3). The record's `considered.total` is the inventory file's entry count in
 // every configuration (item 1): its published definition, "`total`, the inventory's entry count" (the harness README,
 // ADR-0033 amendment 3). W507's `total` is the length of the candidate list the selection was given (item 2): 99 with
-// every source but `us-census` configured, 98 with `CKAN_MCP_URL` unset, one fewer per source stored Off.
+// every source but the four of `NOT_SET_UP_IDS` configured, 98 with `CKAN_MCP_URL` unset, one fewer per source stored Off.
 //
 // WHAT MAKES IT ABLE TO FAIL. In every drive here the two numbers differ, and each is read from its own place: the record
 // from the root span's `analysis.considered`, the row from the `source_selection` event's message and its `selection`
 // facts, and the candidates from the run's own selection request. A record that counted the run's list (99, 98, 26, 8)
-// fails; a row that counted the file (101) fails. The 26-source drive admits a narrower set of the same file, as
+// fails; a row that counted the file (104) fails. The 26-source drive admits a narrower set of the same file, as
 // `admitTheEight()` does, so a record computed from the candidates or from the admitted set reads 26 and fails, and a row
-// computed from the loaded inventory reads 101 and fails. The eight-source drive is `admitTheEight()`'s set itself.
+// computed from the loaded inventory reads 104 and fails. The eight-source drive is `admitTheEight()`'s set itself.
 
 const FILE_TOTAL = FILE.entries.length;
 const selectionFactsOf = (d: Drive): Array<{ listed: number; total: number }> =>
@@ -702,8 +705,8 @@ const selectionFactsOf = (d: Drive): Array<{ listed: number; total: number }> =>
     } catch { return []; }
   });
 
-test('the two totals, premise: the file holds 101 entries, the loader reads it so, and no run below is given 101', () => {
-  assert.equal(FILE_TOTAL, 101);
+test('the two totals, premise: the file holds 104 entries, the loader reads it so, and no run below is given 104', () => {
+  assert.equal(FILE_TOTAL, 104);
   assert.equal(inventory.loadedInventory().total, FILE_TOTAL);
   for (const d of [HAIKU_RUN, CKAN_UNSET_HAIKU_RUN, ONE_OFF_RUN, TWENTY_SIX_RUN]) {
     assert.notEqual(selectionDirectory(d).length, FILE_TOTAL, `${d.name}: premise — the candidates are not the file`);
@@ -722,12 +725,12 @@ for (const [d, name, rowTotal] of [
   [ONE_OFF_RUN, 'Claude Haiku 5.5', 98],
   [TWENTY_SIX_RUN, 'Claude Haiku 5.5', 26],
 ] as const) {
-  test(`the two totals, ${d.name}: the record's considered.total is the file's 101`, () => {
+  test(`the two totals, ${d.name}: the record's considered.total is the file's 104`, () => {
     assert.equal(consideredOf(d).total, FILE_TOTAL);
-    assert.equal(consideredOf(d).total, 101);
+    assert.equal(consideredOf(d).total, 104);
   });
 
-  test(`the two totals, ${d.name}: the W507 row reads 25 of the ${rowTotal} the selection was given, not the record's 101`, () => {
+  test(`the two totals, ${d.name}: the W507 row reads 25 of the ${rowTotal} the selection was given, not the record's 104`, () => {
     assert.equal(selectionDirectory(d).length, rowTotal, 'premise: the selection request lists that many');
     assert.deepEqual(selectionMessagesOf(d), [W507(name, selection.SELECTION_CAP, rowTotal)]);
     // compare-stream's event carries the row's facts beside its words; query-notebook's carries the words only.
@@ -737,10 +740,10 @@ for (const [d, name, rowTotal] of [
 }
 
 // Neither number feeds the other (item 3), in one run: under a narrower admitted set (the 26-source drive, as
-// `admitTheEight()` narrows it) the record states the file's 101 while the row states the run's 26.
-test(`the two totals, ${TWENTY_SIX_RUN.name}: one run states 101 in its record and 26 in its row`, () => {
+// `admitTheEight()` narrows it) the record states the file's 104 while the row states the run's 26.
+test(`the two totals, ${TWENTY_SIX_RUN.name}: one run states 104 in its record and 26 in its row`, () => {
   const d = TWENTY_SIX_RUN;
-  assert.equal(consideredOf(d).total, 101, 'the record');
+  assert.equal(consideredOf(d).total, 104, 'the record');
   assert.deepEqual(selectionFactsOf(d).map((facts) => facts.total), [26], 'the row');
   assert.equal(consideredOf(d).listed, selection.SELECTION_CAP);
 });
@@ -748,12 +751,12 @@ test(`the two totals, ${TWENTY_SIX_RUN.name}: one run states 101 in its record a
 // A run with no selection call has no row, and its record still states the file's count: the unnamed model with
 // `CKAN_MCP_URL` unset (given 98), and `admitTheEight()`'s set (given what of the eight this configuration offers).
 for (const d of [CKAN_UNSET_UNLISTED_RUN, EIGHT_RUN]) {
-  test(`the two totals, ${d.name}: no row, and the record's considered.total is the file's 101`, () => {
+  test(`the two totals, ${d.name}: no row, and the record's considered.total is the file's 104`, () => {
     assert.equal(selectionRequests(d).length, 0, 'premise: no selection request');
     assert.deepEqual(selectionMessagesOf(d), [], 'premise: no row');
     const given = loadEnum(firstLoopRequest(d)).length;
     assert.equal(consideredOf(d).listed, given, 'premise: it lists the list it was given');
-    assert.ok(given < FILE_TOTAL, `premise: it was given ${given}, fewer than the file's 101`);
-    assert.equal(consideredOf(d).total, 101);
+    assert.ok(given < FILE_TOTAL, `premise: it was given ${given}, fewer than the file's 104`);
+    assert.equal(consideredOf(d).total, 104);
   });
 }

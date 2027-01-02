@@ -582,7 +582,7 @@ for (const [answering, endpoint] of [[HAIKU, 'fixture-endpoint-haiku'], [SONNET,
       const said = chooserOf(html);
       assert.ok(said.includes('Loaded: HealthData.gov (U.S. Department of Health and Human Services) (a pack recorded as'), JSON.stringify(said.slice(0, 6)));
       const { id, version } = loadedInventory().reference;
-      assert.ok(said.includes(`Not shown to the AI at first: 76 of 101 sources in the source inventory ${id} (version ${version}). The first list of sources was chosen by a first step that narrowed the list to 25 sources at most, before the AI began.`), JSON.stringify(said.slice(-2)));
+      assert.ok(said.includes(`Not shown to the AI at first: 79 of 104 sources in the source inventory ${id} (version ${version}). The first list of sources was chosen by a first step that narrowed the list to 25 sources at most, before the AI began.`), JSON.stringify(said.slice(-2)));
       const shown = (ending: string) => said.filter((line) => line.endsWith(`Enabled when this question was sent, but not used. ${ending}`)).length;
       const bySearch = 'Listed by a search for sources that the AI asked for.';
       assert.ok(FOUND.added.includes('socrata'), 'premise: the search is what listed Socrata');

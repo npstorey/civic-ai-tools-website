@@ -31,6 +31,38 @@ the statement's **hash** (the SHA-256 of the bytes `/api/flows` serves) under
 that configuration when the entry moves the hash but no version: such a
 change re-asks no one.
 
+## 2027-01-02 — NYC Checkbook's package, 1.6.3 to 1.9.0 (#927)
+
+This site now runs version 1.9.0 of NYC Checkbook's package,
+`@betanyc/nyc-checkbook-mcp`, in its sandbox; it ran 1.6.3. Under the
+2026-12-29 entry's configuration, unchanged, the statement has the same 99
+source rows.
+
+- NYC Checkbook's recipients, what each receives and what each holder says it
+  keeps do not change: the package still runs in this site's sandbox, which may
+  reach `www.checkbooknyc.com` and no other host.
+- A source's `version` covers the version of the package this site runs, so NYC
+  Checkbook's `version` moves. No other source's does, nor does the base
+  `version`.
+- A reader who answered before this change is asked again about NYC Checkbook,
+  whatever state they gave it, and about nothing else. A consent kept in a
+  cookie that has no state for NYC Checkbook stays in force.
+- The row's line on how current its data is now reads as the package's 1.9.0
+  entry in the inventory states it. That line is in the statement's hash, not
+  in a `version`.
+
+**Configuration:** the 2026-12-29 entry's, unchanged.
+
+**Base `version`:** `2489d0dda25a79b3286c380379c6d2c8202e66a77fe5b4f493f558a7ce190f9c` (unchanged)
+
+| Source | Its `version` | Where it runs | What its holders say they keep |
+|---|---|---|---|
+| `nyc-checkbook` | `c5ce71c68c85a4bf4695126c26f6fe601a5c9ce05bde121947b6b875d9b01e08` | this site's sandbox (`@betanyc/nyc-checkbook-mcp` 1.9.0), which may reach `www.checkbooknyc.com` | unchanged |
+
+**`date`:** 2026-12-28 (unchanged).
+
+**Hash:** `1ad73e236064fe7cf7736ef16c24d840e80c2118f2f36515dd0d60c1560f1792`
+
 ## 2026-12-29 — U.S. Census, and a keyed source's error output (npstorey/civic-ai-tools#379)
 
 One source is added where this site has it set up: U.S. Census, a pinned

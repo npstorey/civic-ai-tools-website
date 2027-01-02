@@ -717,6 +717,10 @@ const ARG_SHAPES: Record<string, Array<Record<string, unknown>>> = {
   get_agency_spending: [{ agency_code: '040', fiscal_year: 2025 }],
   search_nycedc_contracts: [{ fiscal_year: 2025 }],
   search_nycha_contracts: [{ fiscal_year: 2025 }],
+  // NYC Checkbook's three tools about itself, which its package 1.9.0 adds (#927). None has a required argument.
+  whats_changed: [{}, { since: '2026-12-01' }],
+  about_betanyc: [{}],
+  about_data: [{}],
   search_notices: [{ query: 'public hearing' }],
   get_notices_by_agency: [{ agency_name: 'Parks' }],
   get_notices_by_type: [{ notice_type: 'Solicitation' }],

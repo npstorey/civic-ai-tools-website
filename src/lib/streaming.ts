@@ -1956,6 +1956,11 @@ export function generateToolReason(args: Record<string, unknown>, name?: string)
     default:
       if (isTool(name, 'fetch')) return id ? `to look up ${id}` : 'to look up one item';
       if (isTool(name, 'resolve_entities')) return `to look up ${placesAskedFor(args)}`;
+      // Three tools that say what a source's server is (website #927): NYC Checkbook's has them from 1.9.0. The words
+      // name no source, since another source's server can have the same three.
+      if (isTool(name, 'whats_changed')) return "to read what changed in this data source's tools";
+      if (isTool(name, 'about_betanyc')) return "to read about BetaNYC, which publishes this data source's tools";
+      if (isTool(name, 'about_data')) return "to read where this data source's data comes from";
       // A tool whose operation neither its name nor its arguments state: the
       // reason repeats the recorded name. `get_data`'s name in user language
       // is "gather data" — the one string P4 reads off a `get_data` record

@@ -28,8 +28,10 @@
  *   - `data-commons`: `get_observations` answers one block per variable, its values in lists of values
  *     (`observations[i].data.rows`, each like `["country/USA", "2015", 316515021]`), not one list of objects. Check
  *     records `00` (its tool list) and `03` (`get_observations`) in `scripts/fixtures/cv-sources/data-commons/`.
- *   - `nyc-checkbook` and `nys-legislation`: a result is JSON followed by a line of text, so it is not JSON as a whole;
- *     read from each server's source, with no captured result.
+ *   - `nyc-checkbook`: a result that holds records is JSON, then a line that states its source, then a disclaimer, so it
+ *     is not JSON as a whole; read from the server's source at the pinned version, 1.9.0, with no captured result.
+ *   - `nys-legislation`: a result is JSON followed by a line of text, so it is not JSON as a whole; read from the
+ *     server's source, with no captured result.
  *   - `nyc-charter`: the text of the law; no rows.
  *   - `boston-opencontext`: not measured, by ruling.
  *   - `ckan-server`'s other five tools (`ckan_package_search`, `ckan_find_relevant_datasets`, `ckan_package_show`,
@@ -60,7 +62,7 @@ export const LEFT_OUT: Readonly<Record<string, string>> = Object.freeze({
   socrata: 'Its rows are at data, which the rule reads without a declaration.',
   'nyc-record': 'A pack of socrata: its calls go to the Socrata server and read as its calls do.',
   'data-commons': 'Its observations are lists of values in one block per variable, not one list of rows (check files 00 and 03).',
-  'nyc-checkbook': 'A result is JSON followed by a line of text, not JSON as a whole; no result was captured.',
+  'nyc-checkbook': 'A result is JSON followed by its source and a disclaimer, not JSON as a whole; no result was captured.',
   'nys-legislation': 'A result is JSON followed by a line of text, not JSON as a whole; no result was captured.',
   'nyc-charter': 'It returns the text of the law, not rows.',
   'boston-opencontext': 'Not measured, by ruling.',

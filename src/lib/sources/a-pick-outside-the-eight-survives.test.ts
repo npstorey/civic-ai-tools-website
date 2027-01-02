@@ -33,9 +33,10 @@ const configured = readMcpEnvFromProcess();
 const OUTSIDE = 'healthdata-gov';
 const INSIDE = 'nyc-record';
 
-test('F-B4 premise: the app serves the hundred, and HealthData.gov is a Socrata pack it serves outside the eight', () => {
+test('F-B4 premise: the app serves every source its inventory admits, and HealthData.gov is a Socrata pack it serves outside the eight', () => {
   const admitted = inventory.loadedInventory().admitted;
-  assert.equal(admitted.length, 100);
+  // 100 at the 2026-12-28.1 inventory; 103 at 2026-12-31.1 (#927), which admits three more with no switch here.
+  assert.equal(admitted.length, 103);
   assert.equal(admitted.find((entry) => entry.sourceId === OUTSIDE)?.base, 'socrata');
   assert.equal(admitted.find((entry) => entry.sourceId === INSIDE)?.base, 'socrata');
   assert.ok(!CIVIC_MANIFEST.some((entry) => entry.sourceId === OUTSIDE), 'HealthData.gov is one of the eight');

@@ -150,8 +150,12 @@ test('PL criterion 2: the map is pinned to the manifest both ways, and the check
   assert.ok(map && typeof map === 'object', './copy.ts exports no SOURCE_DESCRIPTIONS');
   // npstorey/civic-ai-tools#379: the manifest in force, the code list's entries and each server the inventory file adds
   // (U.S. Census). The file's Socrata packs have generated words and no map entry (`../mcp/inventory.test.ts`).
-  const manifest = serverEntriesInForce(loadedInventory().admitted) as unknown as ManifestLike[];
-  assert.deepEqual(manifest.slice(CIVIC_MANIFEST.length).map((e) => e.sourceId), ['us-census'], 'premise: the file adds one server');
+  // #927: the 2026-12-31.1 file adds three more servers this site has no switch for, and the map has no words of its own
+  // for them. Their words come with their switch (#916), and an entry for one of them fails here.
+  const NO_SWITCH_YET = ['nyc-311', 'nyc-council', 'ny-data-registry'];
+  const inForce = serverEntriesInForce(loadedInventory().admitted) as unknown as ManifestLike[];
+  assert.deepEqual(inForce.slice(CIVIC_MANIFEST.length).map((e) => e.sourceId), ['us-census', ...NO_SWITCH_YET], 'premise: the file adds four servers');
+  const manifest = inForce.filter((e) => !NO_SWITCH_YET.includes(e.sourceId));
   const extra = [...manifest, { sourceId: 'fixture-extra', id: 'fixture-extra@https://github.com/fixture/extra', publisher: 'Fixture' }];
   assert.deepEqual(mapDrift(map!, extra), ['fixture-extra: no map entry'], 'a manifest with an extra entry is not reported');
   const missing = { ...map! };

@@ -199,12 +199,17 @@ test('R8 W3 criterion 4 (a): the record\'s server list carries each new source\'
   }
 });
 
+/** The SHA-256 of the guidance text the router carries for NYC Checkbook 1.9.0. */
+const CHECKBOOK_GUIDANCE_SHA256 = '5bf8dcce96c36d5bfb94b501dcb7002f7c4c91d5a17cd4339682b1f5652a55cf';
+
 test('R8 W3 criterion 4 (a): each new source\'s components[] entry states x.y.z+commit, from its pin', () => {
   const components = ((record.extensions as Record<string, { components: Array<{ id: string; version?: string }> }>)['org.civicaitools.composition']).components;
   for (const sourceId of NEW) {
     const entry = CIVIC_MANIFEST.find((e) => e.sourceId === sourceId)!;
     const variant = variantOf(sourceId);
-    assert.deepEqual(components.filter((c) => c.id === entry.id), [{ id: entry.id, version: `${variant.version}+${variant.commit.slice(0, 12)}` }], `${sourceId}'s component`);
+    // NYC Checkbook's entry has guidance since its package 1.9.0 (#927, router 0.17.0), so its component states which.
+    const guidance = sourceId === 'nyc-checkbook' ? { guidanceHash: CHECKBOOK_GUIDANCE_SHA256, guidanceOrigin: 'inline' } : {};
+    assert.deepEqual(components.filter((c) => c.id === entry.id), [{ id: entry.id, version: `${variant.version}+${variant.commit.slice(0, 12)}`, ...guidance }], `${sourceId}'s component`);
   }
 });
 

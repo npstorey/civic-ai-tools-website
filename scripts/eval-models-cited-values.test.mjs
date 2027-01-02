@@ -106,8 +106,10 @@ const BASE_ROW = await driveRow([
  *  the bodies move by the router's moved facts alone (Socrata's and City Record's freshness lines, City Record's pack
  *  1.2), shown by 0.13.1 with those facts set back to 0.12.0's reproducing `85f9b96c…`. Re-pinned at the inventory file
  *  `2026-12-28.1` (npstorey/civic-ai-tools#379), by its Data Commons description in the directory; router 0.15.0 alone
- *  does not move them. */
-const BASE_PIN = { requests: 3, bodies: 'ec6a6a0586c07e8772dd48dbd8b4928510f2bb550bd6b66b077e2a263f6248e2' };
+ *  does not move them. Re-pinned at router 0.17.0 and the inventory file `2026-12-31.1` (#927), each measured alone: by
+ *  the router's Socrata line in the turns after Socrata is loaded (`5794cb43…`, the old file's NYC Checkbook pin moved,
+ *  since 0.17.0 refuses the old pin), then by the file's Socrata and Data Commons descriptions in the directory. */
+const BASE_PIN = { requests: 3, bodies: '495c3db79956e5e7a7c3b41b56de46f78271377189f2fc3b9cfd735f805c69d3' };
 
 test('A13 (pin): a row whose plan does not ask runs the base\'s request bodies byte for byte', (t) => {
   const measured = { requests: BASE_ROW.bodies.length, bodies: sha(JSON.stringify(BASE_ROW.bodies)) };

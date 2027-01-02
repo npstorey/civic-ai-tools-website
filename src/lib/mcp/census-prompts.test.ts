@@ -18,10 +18,11 @@
 //
 // WHAT IS CHECKED, LINE BY LINE. Every line of the prompt, and of the tools offered beside it, that mentions the
 // Bureau's figures (`FIGURES`) is read:
-//   - Census listed: the line states the condition "where a U.S. Census Bureau source is listed", or is the Census
-//     source's own and does not name Data Commons, or is one of `FACTS`, which state something and send nothing, or is
-//     a line of Data Commons' worked example, held whole (`WORKED_EXAMPLE`). Any other line fails, so a new or reworded
-//     line is read by a person before it passes;
+//   - Census listed: the line states the condition "where a U.S. Census Bureau source is listed", or "if the U.S.
+//     Census Bureau source is unavailable for this question" (`CONDITION`), or is the Census source's own and does not
+//     name Data Commons, or is one of `FACTS`, which state something and send nothing. Any other line fails, so a new or
+//     reworded line is read by a person before it passes. Data Commons' worked example needs no exception since router
+//     0.17.0: it asks for an unemployment rate, which is not one of `FIGURES`;
 //   - Census off: no line names the source's tools, alias or rule, and Data Commons is named for those figures;
 //   - in every state the tools agree with the prompt: `load_source` takes the aliases the directory lists, the prompt
 //     names no tool that is not offered, and the Census tools are offered exactly when the source is loaded.
@@ -136,8 +137,8 @@ async function run(configured: Configured, aliases: readonly string[], states: R
 
 /** A line that mentions the Bureau's figures. */
 const FIGURES = /census|\bACS\b|decennial|demographic|population|poverty|income|how many people/i;
-/** The condition, as the router states it. */
-const CONDITION = /where (?:a U\.S\. Census Bureau source|one) is listed|when no U\.S\. Census Bureau source is listed/i;
+/** The condition, as the router states it: no such source is listed, or (router 0.17.0) it is listed and unavailable. */
+const CONDITION = /where (?:a U\.S\. Census Bureau source|one) is listed|when no U\.S\. Census Bureau source is listed|if the U\.S\. Census Bureau source is unavailable for this question/i;
 /** Words that send a reader to Data Commons, or call one of its tools. No fact may hold them. */
 const SENDS = /(?:\b(?:use|from|for|see|query)\b[^.]*|→ )Data Commons|\b(?:call|use) data_commons__/i;
 
@@ -167,14 +168,6 @@ const FACTS: ReadonlyArray<[opening: string, where: string]> = [
   ['- **Neighborhoods**: not Census tracts.', 'CKAN: geography'],
   ['- **ZIP codes**: the `021xx` range.', 'CKAN: geography'],
   ['Neighborhoods do **not** map cleanly to Census tracts.', 'CKAN: geography'],
-];
-/** Data Commons' worked example: a household income figure, fetched with its own tools, with no condition beside it. It
- *  shows the tools' order and is not an instruction about which source to use, but the figure is one the Bureau
- *  publishes. It is the router's text, whole lines, held here as it stands so that a change to it is read. */
-const WORKED_EXAMPLE: readonly string[] = [
-  'User: *"What was the median household income for Manhattan?"*',
-  '2. Call data_commons__search_indicators with the query "median household income" and entity_dcids ["geoId/36061"]. The response lists candidate variable DCIDs — typically Median_Income_Household and close relatives — kept to those with data for that county.',
-  '3. Call data_commons__get_observations with variable_dcids ["Median_Income_Household"] and entity_dcids ["geoId/36061"], and no date, for the latest observation. The response gives the value, its date, and its source_metadata.',
 ];
 /** Rows of Boston OpenContext's table that compares its tools with Socrata's: they name Socrata's tool, loaded or not. */
 const COMPARISON_ROWS = /^\| (?:Schema discovery|Aggregation) \|/;
@@ -210,7 +203,7 @@ function isCensusOwn(line: string): boolean {
 /** The lines that mention the Bureau's figures and are none of the three allowed kinds. */
 function sentWithNoCondition(text: string, facts: ReadonlyArray<[string, string]> = FACTS): string[] {
   return linesOf(text).filter((line) =>
-    FIGURES.test(line) && !CONDITION.test(line) && !isCensusOwn(line) && !WORKED_EXAMPLE.includes(line) && !facts.some(([opening]) => line.startsWith(opening) && !SENDS.test(line)));
+    FIGURES.test(line) && !CONDITION.test(line) && !isCensusOwn(line) && !facts.some(([opening]) => line.startsWith(opening) && !SENDS.test(line)));
 }
 
 /** The lines that name the Census source's tools, alias or rule, or say to use a Census source with no condition. */
@@ -288,7 +281,6 @@ test('every fact the check passes over is a line of these prompts and tools, and
       for (const line of found) assert.ok(FIGURES.test(line) && !SENDS.test(line), `not a fact: ${line}`);
     }
   }
-  assert.deepEqual(WORKED_EXAMPLE.filter((line) => !linesOf(DATA_COMMONS_LOADED.prompt).includes(line)), [], 'the worked example moved');
 });
 
 test('Census listed or loaded: the tools offered agree with the prompt, and the Census tools come with the load', () => {
