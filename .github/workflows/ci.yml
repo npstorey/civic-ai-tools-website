@@ -78,7 +78,7 @@ jobs:
       - uses: actions/checkout@v7
 
       # Node version comes from the repo's own constraint: package.json
-      # `engines.node` is ">=22" and .nvmrc pins 24, the major the hosted
+      # `engines.node` is ">=22.19.0" and .nvmrc pins 24, the major the hosted
       # production runtime uses (Next.js 16 requires >=20.9). Reading .nvmrc
       # keeps CI from drifting away from local and container builds. No
       # dependency cache is configured on purpose — a cold `npm ci` every run

@@ -1,13 +1,12 @@
 // Unit tests for the vercel-sandbox driver's pure auth-params helper
 // (S3b P4 fix-on-top).
 //
-// Why this exists: `@vercel/sandbox` / `@vercel/oidc` read exactly ONE auth
-// variable from the environment — VERCEL_OIDC_TOKEN. The
-// VERCEL_TOKEN/VERCEL_TEAM_ID/VERCEL_PROJECT_ID triple is accepted only as
+// Why this exists: the driver reads the
+// VERCEL_TOKEN/VERCEL_TEAM_ID/VERCEL_PROJECT_ID triple and passes it as
 // explicit Sandbox.create({ token, teamId, projectId }) parameters, and the
-// SDK's resolver THROWS on a partial triple (returning to the OIDC path only
-// when all three are absent). So the resolution rule is all-three-or-none,
-// and that rule is what these tests pin.
+// SDK's resolver THROWS on a partial triple of parameters (returning to the
+// OIDC path only when all three are absent). So the resolution rule is
+// all-three-or-none, and that rule is what these tests pin.
 //
 // No network, no SDK calls: the helper is pure and takes its env as an
 // argument. Fixture values below are obviously-fake placeholders — no
@@ -17,6 +16,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { Sandbox } from '@vercel/sandbox';
 import { createVercelSandboxDriver, resolveSandboxAuthParams } from './vercel-sandbox.ts';
 
@@ -85,7 +86,7 @@ test('the returned object has exactly the SDK credential keys (no extras, no und
 //
 // Driven through the real driver with `Sandbox.create` replaced by a recorder
 // that answers with a stand-in sandbox, so no request is made. Every executor
-// creation is one-use: `@vercel/sandbox` 3.x makes a sandbox persistent unless
+// creation is one-use: from 3.x `@vercel/sandbox` makes a sandbox persistent unless
 // told otherwise, and a persistent sandbox is snapshotted when it stops — a
 // visitor's notebook files would be kept, and the snapshot storage would grow
 // with every run. The four shapes are every branch `createSandbox` takes:
@@ -138,26 +139,73 @@ for (const snapshotId of ['snap_fixture', undefined]) {
       assert.equal(
         params.persistent,
         false,
-        `Sandbox.create received persistent=${String(params.persistent)}; 3.x keeps a sandbox's ` +
+        `Sandbox.create received persistent=${String(params.persistent)}; the SDK keeps a sandbox's ` +
           'filesystem across sessions unless persistent is false',
       );
     });
   }
 }
 
-test("the session id is the sandbox's name, the 3.x instance identifier", async () => {
+// 5.0.0 removed `runtime`, and the library drops a key it does not know: a
+// create that still passed one would boot the platform's default image, another
+// system with another Python, and say nothing (#907).
+test('a fresh executor sandbox names its image, and no creation passes a runtime', async () => {
+  for (const withAuth of [false, true]) {
+    const fresh = await recordCreate(undefined, withAuth);
+    assert.equal(fresh.params.image, 'vercel/sandbox/python:al-3.13.1');
+    assert.equal('runtime' in fresh.params, false, 'Sandbox.create received a runtime, which 5.x ignores');
+    const fromSnapshot = await recordCreate('snap_fixture', withAuth);
+    assert.equal('image' in fromSnapshot.params, false, 'a snapshot carries its own system; the create named an image too');
+    assert.equal('runtime' in fromSnapshot.params, false);
+  }
+});
+
+// The snapshot script runs when it is loaded, so it is run as a process of its
+// own, with the library replaced by a recorder: nothing is created, no request
+// is made, and the script's own create call is what is read.
+test('the snapshot script builds from the image a fresh executor sandbox boots', async () => {
+  const recorder = `export const Sandbox = { create: async (params) => {
+    console.log('CREATED ' + JSON.stringify(params));
+    const done = { exitCode: 0, stdout: async () => '{}', stderr: async () => '' };
+    return { name: params.name, runCommand: async () => done, stop: async () => {}, snapshot: async () => ({ snapshotId: 'snap_fixture' }) };
+  } };`;
+  const hooks = `import { registerHooks } from 'node:module';
+    registerHooks({ resolve: (specifier, context, next) => specifier === '@vercel/sandbox'
+      ? { url: ${JSON.stringify(`data:text/javascript,${encodeURIComponent(recorder)}`)}, format: 'module', shortCircuit: true }
+      : next(specifier, context) });`;
+  const run = spawnSync(
+    process.execPath,
+    [
+      '--experimental-strip-types',
+      '--import',
+      `data:text/javascript,${encodeURIComponent(hooks)}`,
+      fileURLToPath(new URL('../../../scripts/build-sandbox-snapshot.ts', import.meta.url)),
+    ],
+    { encoding: 'utf8', timeout: 60_000 },
+  );
+  assert.equal(run.status, 0, run.stderr);
+  const created = run.stdout.split('\n').filter((line) => line.startsWith('CREATED '));
+  assert.equal(created.length, 1, `the script made ${created.length} create calls`);
+  const params = JSON.parse(created[0]!.slice('CREATED '.length)) as Record<string, unknown>;
+  const fresh = await recordCreate(undefined, false);
+  assert.equal(params.image, fresh.params.image, 'the snapshot and a fresh sandbox would hold different systems');
+  assert.equal('runtime' in params, false, 'Sandbox.create received a runtime, which 5.x ignores');
+  assert.equal(params.persistent, false);
+});
+
+test("the session id is the sandbox's name, the SDK's instance identifier from 3.x", async () => {
   const { params, sessionId } = await recordCreate('snap_fixture', false);
   assert.equal(
     sessionId,
     params.name,
-    `the session id is ${sessionId}; 3.x has no sandboxId, so the id a record carries is the name`,
+    `the session id is ${sessionId}; the SDK has had no sandboxId since 3.x, so the id a record carries is the name`,
   );
 });
 
 // --- the name the executor gives every sandbox (#617 P1, the seat's ruling) ---
 //
-// 3.x names a sandbox with random English words when no name is given, and the
-// name is what a signed record carries in `sandboxId`. The executor names each
+// The SDK names a sandbox itself when no name is given (random English words, on
+// 3.5.1), and the name is what a signed record carries in `sandboxId`. The executor names each
 // sandbox itself: a fixed prefix, then 128 random bits as 32 lowercase hex
 // digits. The API allows `^[a-zA-Z0-9_-]+$`, at most 128 characters, and keeps
 // a stopped sandbox's name taken until it is deleted (measured 2026-10-16), so
@@ -177,8 +225,8 @@ for (const snapshotId of ['snap_fixture', undefined]) {
         assert.match(
           String(params.name),
           EXECUTOR_NAME_SHAPE,
-          `Sandbox.create received name=${String(params.name)}; without one, 3.x generates a name from ` +
-            'English words, and that name is stamped into the signed record',
+          `Sandbox.create received name=${String(params.name)}; without one, the SDK generates a ` +
+            'name of its own, and that name is stamped into the signed record',
         );
       }
       assert.notEqual(first.params.name, second.params.name, 'two creations received the same name');

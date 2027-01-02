@@ -74,9 +74,35 @@ export const EXECUTOR_TOOLING_PACKAGES = {
  *   fields were masked (`compare` exit 0); the execution extension built
  *   from each run differed only in `sandboxId` and `executionDuration_ms`,
  *   with `executedAt` (the route's clock, not the executor's) held fixed.
+ *
+ * Raised from 3 to 5 with the move measured first (#907): on 2027-01-01 this
+ * repository's own code ran the same checks on 3.9.1 and then on 5.4.1, and
+ * every check passed on both.
+ * - The parity notebook ran through this driver from the snapshot then in use
+ *   and, with none, from the `python3.13` runtime on 3.9.1 and from
+ *   `SANDBOX_PYTHON_IMAGE` below on 5.4.1. Each way the two versions gave the
+ *   same executed notebook, `executor-parity.mjs`'s fields masked, on Python
+ *   3.13.1 with every pinned library at its pin.
+ * - A hosted source's sandbox was created, answered, was extended, stopped,
+ *   and was resumed by the next call.
+ * - 5.0.0 removed the `runtime` option: `SANDBOX_PYTHON_IMAGE` replaces it.
+ * - From 4.0.0 the API is `https://api.vercel.com`, no longer
+ *   `https://vercel.com/api`, and Node 22.19.0 is the minimum.
  * The next major is its own issue with its own measurement.
  */
-export const SANDBOX_SDK_MAJOR = 3;
+export const SANDBOX_SDK_MAJOR = 5;
+
+/**
+ * The image a fresh executor sandbox boots, and the one the snapshot is built
+ * from: Python 3.13.1 on Amazon Linux 2023, the system the `python3.13`
+ * runtime booted before 5.0.0 removed the `runtime` option. Measured on
+ * 2027-01-01: that runtime under 3.9.1 and this image under 5.4.1 both booted
+ * Python 3.13.1 on Amazon Linux 2023.12.20261217. The pinned
+ * libraries are chosen for CPython 3.13 and the certificate paths
+ * (`./vercel-sandbox.ts`) are Amazon Linux's, so neither the `python:3.14`
+ * image (Ubuntu) nor the platform's default image fits.
+ */
+export const SANDBOX_PYTHON_IMAGE = 'vercel/sandbox/python:al-3.13.1';
 
 /**
  * The AWS Lambda runtime interface client the `lambda` target of

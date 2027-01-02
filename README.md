@@ -43,7 +43,7 @@ so the same code runs on a managed platform or on your own hardware
 
 ## Quick start (local development)
 
-Node.js ≥ 22 (`.nvmrc` pins 24, the major the hosted production runtime uses).
+Node.js ≥ 22.19 (`.nvmrc` pins 24, the major the hosted production runtime uses).
 
 <!-- guide-check: quick-start -->
 ```bash

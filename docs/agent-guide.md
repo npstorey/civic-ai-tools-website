@@ -209,7 +209,7 @@ tests in ways that look like code defects — `npm ci` first.
        still have printed "STRAYS: 0". Both were fixed before any measurement was taken.
 
 - **`Sandbox.list()` returns a promise of a paginator, and one page is not the count.** At the
-  installed `@vercel/sandbox` 3.9.1 the call returns a promise of a `Paginator`, so it is awaited
+  installed `@vercel/sandbox` 5.4.1 the call returns a promise of a `Paginator`, so it is awaited
   before `toArray()`, `pages()` or `for await`:
   `await (await Sandbox.list({ namePrefix, sortBy: 'name' })).toArray()`. The awaited value holds the
   first page's `sandboxes` and `pagination` at the top level, and only those three walk every page. A
@@ -222,9 +222,9 @@ tests in ways that look like code defects — `npm ci` first.
        instrument that cannot fail is not an instrument — the fixture rule above, one level down.
        Corrected 2026-11-24: until then this rule described 1.10.2, the spike's version, where the call
        returned a wrapper `{ json, response, text }` with the rows at `.json.sandboxes`, and a bare call
-       returned 20 rows of a scope holding 37. The repository pins `^3.9.1` (one lockfile copy, 3.9.1);
-       the shape above is read from its `dist/sandbox.d.ts`, `dist/sandbox.js` and
-       `dist/utils/paginator.js`. FX-S3 (#821, 2026-11-23) read its rows with `toArray()`; its close
+       returned 20 rows of a scope holding 37. The repository pins `^5.4.1` (one lockfile copy, 5.4.1;
+       #907); the shape above is read from its `dist/sandbox.js` and `dist/utils/paginator.js`, and is
+       the one 3.9.1 had. FX-S3 (#821, 2026-11-23) read its rows with `toArray()`; its close
        record wrote the call as `list({ … }).toArray()`, which leaves out the await on `list()`.
 
 - **A sandbox network policy filters what starts, not what is already running.** An outbound

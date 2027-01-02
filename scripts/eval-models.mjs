@@ -130,12 +130,8 @@
  *   OPENROUTER_API_KEY=<your-key> SOCRATA_MCP_URL=https://your-mcp-host \
  *     node scripts/eval-models.mjs --cap 35
  *
- * On Node 22.0 – 22.17 the same run needs the flag, because of that import:
- *   OPENROUTER_API_KEY=<your-key> SOCRATA_MCP_URL=https://your-mcp-host \
- *     node --experimental-strip-types scripts/eval-models.mjs --cap 35
- *
- * package.json's `engines.node` is ">=22", which admits those versions, so the
- * floor is load-bearing for the flagless form rather than incidental.
+ * package.json's `engines.node` is ">=22.19.0", so every Node this repository
+ * supports runs the flagless form.
  * `scripts/eval-models.test.mjs` runs a flagless `node` against that import and
  * fails by name on a Node that cannot strip, so the gap is reported by the
  * suite rather than met by an operator.

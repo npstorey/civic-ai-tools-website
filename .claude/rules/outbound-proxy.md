@@ -17,8 +17,8 @@ transports: [`src/lib/outbound-proxy.ts`](../../src/lib/outbound-proxy.ts) insta
 [`src/lib/signin-proxy.ts`](../../src/lib/signin-proxy.ts) routes the sign-in provider leg, which
 leaves through `node:http(s)` and which no `fetch` dispatcher can reach (#483);
 [`src/lib/sandbox/vercel-sandbox.ts`](../../src/lib/sandbox/vercel-sandbox.ts) hands
-`@vercel/sandbox` a `fetch` that replaces the SDK's own per-request agent, which overrides any
-global dispatcher, with one built by `createProxyDispatcher` in `outbound-proxy.ts`, keeping the
+`@vercel/sandbox` a `fetch` in place of the SDK's own, which no global dispatcher governs, and
+replaces the SDK's per-request agent with one built by `createProxyDispatcher` in `outbound-proxy.ts`, keeping the
 SDK's `bodyTimeout: 0` (#492); and
 [`src/lib/sandbox/container.ts`](../../src/lib/sandbox/container.ts) hands the values
 `resolveProxySettings` resolves to the clients inside the notebook container: each `docker exec`

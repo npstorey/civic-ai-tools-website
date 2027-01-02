@@ -66,7 +66,7 @@ You need:
   Without a key the app starts and serves pages, but every query
   fails fast with an operator-actionable error (shown
   [below](#the-model-seam)).
-- **Node.js ≥ 22** on the host if you want to run the preflight and
+- **Node.js ≥ 22.19** on the host if you want to run the preflight and
   rehearsal scripts from the checkout (recommended; the containers
   themselves don't need it).
 
@@ -735,9 +735,12 @@ use (and fails the preflight). What the defaults hide:
   ([Object storage](#object-storage-configuration-and-rehearsal)).
 - **`EXECUTOR_DRIVER`.** The default, `vercel-sandbox`, boots a managed
   microVM and needs platform auth off-deploy. It is written against
-  `@vercel/sandbox` 3.x (`SANDBOX_SDK_MAJOR` in `src/lib/sandbox/driver.ts`).
+  `@vercel/sandbox` 5.x (`SANDBOX_SDK_MAJOR` in `src/lib/sandbox/driver.ts`),
+  which needs Node 22.19 or later and calls `https://api.vercel.com`. If your
+  network limits outbound hosts, see
+  [what to allow](#what-the-proxy-carries-and-what-it-cannot).
   Each run creates a one-use sandbox (`persistent: false`), so stopping it
-  snapshots nothing; 3.x sandboxes are persistent unless told otherwise. A
+  snapshots nothing; from 3.x a sandbox is persistent unless told otherwise. A
   record's `sandboxId` is that sandbox's name, which the executor sets:
   `nbexec-` followed by 32 lowercase hex digits (128 random bits), such as
   `nbexec-1b0e34e0b531296ff94b86be48e2e0b7`. Under 1.x it was an `sbx_…` id.
@@ -1740,7 +1743,7 @@ doesn't):
 | `SOURCE_BRIDGE_SECRET` | The instance secret each hosted source's bridge token derives from (HMAC-SHA256 of the sandbox's name). Required when any hosted source's switch (`NYC_CHARTER_HOSTING`, `NYC_CHECKBOOK_HOSTING`, `NYS_LEGISLATION_HOSTING`, `CENSUS_HOSTING`) is `sandbox`; unread otherwise. Set it through a pipe (`openssl rand -hex 32 \| vercel env add SOURCE_BRIDGE_SECRET <environment>`), never on a command line, and use a different one per environment. It is never logged and appears in no record. Rotating it means deleting each hosted source's sandbox ([Hosted sources](#hosted-sources)). |
 | `CRON_SECRET` | The scheduled blob-GC endpoint rejects every caller with 401 — orphaned uploads are never swept. Set the same value on the app and the scheduler. |
 | `KV_REST_API_URL` + `KV_REST_API_TOKEN` | Durable rate limiting — the counter falls back to per-process memory (resets on restart; not shared across instances). Fine for a single-node instance. Also needed by the consent pause: without the pair, a question cannot stop to ask about a source set to Ask first, and that source is not used ([The consent pause](#the-consent-pause)). |
-| `SANDBOX_SNAPSHOT_ID` | (vercel-sandbox executor only) Prebuilt snapshot — absent, every execution pays a slow fresh boot + pip install. Not read by the container executor. A snapshot built under `@vercel/sandbox` 1.x boots under 3.x: measured on 2026-10-16 with 3.5.1, it booted Python 3.13.1 with the pinned stack importable. |
+| `SANDBOX_SNAPSHOT_ID` | (vercel-sandbox executor only) Prebuilt snapshot — absent, every execution pays a slow fresh boot + pip install. Not read by the container executor. A snapshot outlives a move of `@vercel/sandbox`. One built under 1.x boots under 3.x: measured on 2026-10-16 with 3.5.1, it booted Python 3.13.1 with the pinned stack importable. The one the reference deployment used on 2027-01-01 boots under 3.9.1 and under 5.4.1: measured that day, each ran the parity notebook from it on Python 3.13.1, with the pinned stack at its versions and the same executed notebook. |
 | `SOCRATA_APP_TOKEN` | Socrata API app token passed into executed notebooks — absent, requests run anonymously against Socrata's lower rate limits. Its value, and `DC_API_KEY`'s, never appears in a notebook output, a stream event or a record: both are removed by value (raw, URL-encoded and JSON-escaped, each replaced by `[NAME removed]`) from every executed notebook before it is streamed and from every notebook a publish request submits before the package is built. Under `EXECUTOR_DRIVER=lambda` the function's handler does the removal, so an instance on `lambda` gets it only when it rebuilds and redeploys its function image. |
 | `SOCRATA_TRUSTED_CLIENT_KEY` | The Socrata MCP server's per-caller request limits apply to this instance. Set, its value rides on every request to `SOCRATA_MCP_URL` as the `X-Trusted-Client-Key` header, and a server whose own `TRUSTED_CLIENT_KEY` equals it places the instance outside those limits (socrata-mcp-server#110). Unset, no header is sent and nothing else changes; a server with no key of its own ignores the header. It goes to the Socrata server only, and is never logged or recorded. |
 | `CKAN_TRUSTED_CLIENT_KEY` | The hosted CKAN server's per-caller request limits apply to this instance, when that server has them on. Set, its value rides on every request to `CKAN_MCP_URL` as the `X-Trusted-Client-Key` header, and a server whose own `TRUSTED_CLIENT_KEY` equals it places the instance outside those limits: the two values must be equal. Unset (empty or whitespace-only counts as unset), no header is sent and nothing else changes; a server with no key of its own ignores the header. It is a separate variable from `SOCRATA_TRUSTED_CLIENT_KEY`: it goes to the CKAN server only, the Socrata server is sent its own, and neither is logged or recorded. |
@@ -2867,8 +2870,8 @@ table's `DB_DRIVER=node-postgres` row).
 | Sign-in provider (GitHub / OIDC) discovery, token and userinfo calls | `node:http(s)`, in the sign-in library's `openid-client` | yes — see below |
 | Database, `DB_DRIVER=neon-http` | `fetch` | yes |
 | Database, `DB_DRIVER=node-postgres` | a raw TCP socket (`pg`) | **no** |
-| Notebook execution, `EXECUTOR_DRIVER=vercel-sandbox` | `fetch`, in `@vercel/sandbox`, to `https://vercel.com/api`, through a proxy-aware dispatcher the driver hands the SDK (`src/lib/sandbox/vercel-sandbox.ts`) | yes — see below |
-| Hosted source (`<SOURCE>_HOSTING=sandbox`): its sandbox's lifecycle | `fetch`, in `@vercel/sandbox`, to `https://vercel.com/api`, through the same proxy-aware dispatcher the executor uses (`src/lib/mcp/hosting/lifecycle.ts`, reusing `src/lib/sandbox/vercel-sandbox.ts`) | yes |
+| Notebook execution, `EXECUTOR_DRIVER=vercel-sandbox` | `fetch`, in `@vercel/sandbox`, to `https://api.vercel.com`, through a proxy-aware dispatcher the driver hands the SDK (`src/lib/sandbox/vercel-sandbox.ts`) | yes — see below |
+| Hosted source (`<SOURCE>_HOSTING=sandbox`): its sandbox's lifecycle | `fetch`, in `@vercel/sandbox`, to `https://api.vercel.com`, through the same proxy-aware dispatcher the executor uses (`src/lib/mcp/hosting/lifecycle.ts`, reusing `src/lib/sandbox/vercel-sandbox.ts`) | yes |
 | Hosted source: the MCP exchange with its bridge | `fetch`, to the sandbox's `*.vercel.run` address (`src/lib/mcp/client.ts`) | yes |
 | Notebook execution, `EXECUTOR_DRIVER=container` | the app: the container-runtime socket on the host. The notebook's own requests: the executor container, on the runtime's default network (`src/lib/sandbox/container.ts`) | the socket: **no** — it is not network traffic. The notebook's requests: yes — see below |
 | Notebook execution, `EXECUTOR_DRIVER=lambda` | the app: the AWS SDK's Lambda client, to `lambda.<region>.amazonaws.com` (`src/lib/sandbox/lambda.ts`). The notebook's own requests: the function, from wherever it runs | the invoke: yes, as the S3 driver's calls do, with the fetch transport's header timeout raised to the session cap. The notebook's requests: the **function's** proxy variables, set on the function — see [The Lambda executor](#the-lambda-executor) |
@@ -2941,19 +2944,19 @@ its own terms.
 **The managed-sandbox executor row is a "yes", reached through the
 SDK's own seam.** Under `EXECUTOR_DRIVER=vercel-sandbox`, the default,
 every call that creates, drives, reads from or stops a sandbox goes to
-`https://vercel.com/api` through `@vercel/sandbox`. That SDK calls
-`fetch` but passes its own `undici` agent as each request's dispatcher
-(built with no body timeout, which long command-output streams rely on),
-and an explicit dispatcher overrides the global one. So with a proxy
+`https://api.vercel.com` through `@vercel/sandbox`. That SDK sends each
+request with its own `undici`'s `fetch` and its own agent as the
+dispatcher (built with no body timeout, which long command-output streams
+rely on), and the global dispatcher governs neither. So with a proxy
 configured, the driver hands the SDK a `fetch` that replaces that agent
 with a proxy-aware dispatcher built from the same three variables and the
 same exempt set as every other row, **also with no body timeout**. The
-sandbox API is reached with `CONNECT vercel.com:443` through
+sandbox API is reached with `CONNECT api.vercel.com:443` through
 `HTTPS_PROXY` (or `HTTP_PROXY` when only that is set), and `NO_PROXY`
 exempts a host here exactly as it does on every other path. **You
-configure nothing extra for it.** With the three variables unset the SDK
-is called exactly as before, with its own agent, and no dispatcher is
-built. Separately, refreshing an expired OIDC token from a local Vercel
+configure no extra variable for it.** With the three variables unset the SDK
+is called exactly as before, with its own `fetch` and agent, and no dispatcher
+is built. Separately, refreshing an expired OIDC token from a local Vercel
 CLI login (a development path) calls `https://api.vercel.com` and, when
 the login itself has expired, `https://vercel.com`, both through the
 global `fetch`, which also honours the variables. The notebook's own
@@ -2966,8 +2969,19 @@ SDK directly rather than through this driver, and does not take this
 path. `scripts/outbound-proxy.test.mjs` runs a whole sandbox session
 through the real driver against the installed SDK, offline, and fails
 if any request of it carries a dispatcher other than the proxy-aware
-one, if that dispatcher loses the zero body timeout, or if it stops
-reaching a loopback proxy as `CONNECT vercel.com:443`.
+one, if that dispatcher loses the zero body timeout, if it stops
+reaching a loopback proxy as `CONNECT api.vercel.com:443`, or if a whole
+session does not complete through that proxy's tunnel.
+
+**If your network limits outbound hosts, allow `api.vercel.com` on port
+443** before you deploy a release with `@vercel/sandbox` 5.x, under
+`EXECUTOR_DRIVER=vercel-sandbox` or with any hosted source on. Up to 3.x
+the SDK called `vercel.com` instead, so an allowlist written for it names
+the wrong host now. The same holds for `NO_PROXY`: an entry `vercel.com`
+matches that host only, so add `api.vercel.com` (an entry `.vercel.com`
+already covers it). Two other needs are unchanged: a hosted source's
+address is under `*.vercel.run`, and `vercel.com` is still called when a
+local Vercel CLI login is refreshed.
 
 **The S3 driver changes transport when a proxy is set.** The AWS SDK's
 default Node transport speaks `node:http(s)`, which a `fetch`

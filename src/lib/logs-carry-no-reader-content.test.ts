@@ -96,7 +96,7 @@ import * as nodeModule from 'node:module';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-// `module.registerHooks()` is Node 22.15+ (this repo requires >=22) but is not
+// `module.registerHooks()` is Node 22.15+ (this repo requires >=22.19) but is not
 // in the `@types/node` this tree pins, and #503's rider forbids touching
 // `package.json`. Declared locally rather than depended on.
 interface ResolveResult { url: string; format?: string | null; shortCircuit?: boolean }

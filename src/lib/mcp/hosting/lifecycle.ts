@@ -17,7 +17,7 @@
  * Then the exchange runs (`./address.ts`), and the idle window restarts only
  * once the call has met a live bridge — the exchange answered, or it failed
  * and `/health` answered: `extendTimeout` ADDS to the session's timeout
- * (`@vercel/sandbox` 3.x; #617 correction n), so the session is extended only
+ * (`@vercel/sandbox` 3.x and 5.x; #617 correction n), so the session is extended only
  * by what it lacks of one window, never past it. A source left idle stops by
  * itself after one window and writes one snapshot
  * (`keepLastSnapshots: { count: 1 }`).

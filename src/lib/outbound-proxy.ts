@@ -42,8 +42,8 @@
 //
 // WHAT IT DOES NOT REACH ON ITS OWN. A global fetch dispatcher governs a
 // `fetch` call that names no dispatcher of its own. It does not govern a call
-// that does: `@vercel/sandbox` passes its own undici `Agent` (built with
-// `bodyTimeout: 0`) on every API request, so the vercel-sandbox executor's
+// that does: `@vercel/sandbox` sends every API request with its own undici's
+// `fetch` and agent (built with `bodyTimeout: 0`), so the vercel-sandbox executor's
 // calls to the sandbox API never consult the global one. That path is routed
 // at the SDK's own `fetch` seam instead — `proxyAwareSandboxFetch` in
 // `src/lib/sandbox/vercel-sandbox.ts` (#492) hands the SDK a `fetch` that

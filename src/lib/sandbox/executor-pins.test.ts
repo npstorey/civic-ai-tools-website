@@ -207,7 +207,8 @@ test('the sandbox SDK major is named in the pin table and matches what is instal
     `the table names @vercel/sandbox major ${SANDBOX_SDK_MAJOR} but ${installed} is installed — a ` +
       'floor test on the INSTALLED version is what keeps the named major honest. A major move is ' +
       'measured before it is made: the instance id the driver stamps into the execution extension, ' +
-      'the persistence default, and the runtime option each changed across 1.x to 3.x (#491)',
+      'the persistence default and the runtime option each changed across 1.x to 3.x (#491), and 4.x and ' +
+      '5.x moved the API host and removed the runtime option (#907)',
   );
 });
 
